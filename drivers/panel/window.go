@@ -308,10 +308,10 @@ const cmdPowerOff = 0x02
 // pathStepFrames is how many frames a step's drive lasts. Each table holds
 // one phase byte, the level in bits 7–6 (00 GND, 01 VDH, 10 VDL) and the
 // frame count in bits 5–0; the vendor DU tables drive 20 frames (0x14, 0x54,
-// 0x94). A step drives 4: 9 frames measured 222 ms, 7 frames 182 ms,
-// 6 frames 162 ms and 5 frames 142 ms on the board (20 ms a frame plus
-// about 42 ms).
-const pathStepFrames = 4
+// 0x94). A step drives 3: 9 frames measured 222 ms, 7 frames 182 ms,
+// 6 frames 162 ms, 5 frames 142 ms and 4 frames 123 ms on the board
+// (20 ms a frame plus about 42 ms).
+const pathStepFrames = 3
 
 // pathDUTables are the step tables: the vendor DU tables (VCOM GND, WW GND,
 // BW VDL, WB VDH, BB GND) with the phase cut to pathStepFrames frames.

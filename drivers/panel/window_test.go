@@ -333,10 +333,10 @@ func inverted(frame []byte) []byte {
 	return out
 }
 
-// shortDU is one step table: the vendor DU table with its phase cut to 4
+// shortDU is one step table: the vendor DU table with its phase cut to 3
 // frames, same level (00 GND, 01 VDH, 10 VDL).
 func shortDU(level byte) []byte {
-	return duTable(level<<6 | 4)
+	return duTable(level<<6 | 3)
 }
 
 type cmdData = struct {
@@ -358,7 +358,7 @@ func slideOpening() []cmdData {
 // slideStep is the byte stream of one step on the powered controller: no
 // reset, no setup, no power on or off; the old plane with the mark it clears,
 // the new plane with the mark it draws, partial mode on over the two marks,
-// the 4-frame DU tables, refresh (12) and partial mode off.
+// the 3-frame DU tables, refresh (12) and partial mode off.
 func slideStep(fx, fy, tx, ty int) []cmdData {
 	return []cmdData{
 		{0x10, refMarkPage(fx, fy)},
@@ -378,7 +378,7 @@ func slideStep(fx, fy, tx, ty int) []cmdData {
 // TestPathKeepsPowerAndSlides: `pattern path` powers the controller up once,
 // clears the whole glass to the mark at (40, 40), and then steps the mark 4
 // across and 3 down with the controller kept powered: no power-up, no power
-// off and no auto sequence on a step, only a 4-frame DU refresh over the two
+// off and no auto sequence on a step, only a 3-frame DU refresh over the two
 // marks. The answer carries the slowest of the four steps (not the opening)
 // and count 4.
 func TestPathKeepsPowerAndSlides(t *testing.T) {
@@ -406,8 +406,8 @@ func TestPathKeepsPowerAndSlides(t *testing.T) {
 			"step 1 draws the mark at %s (want x 44–83 y 43–66: 4 across, 3 down)", powerUps, firstMove)
 	}
 	for _, i := range cmdIndexes(w.cmds, 0x22)[1:] {
-		if f := w.data[i][1] & 0x3F; f != 4 {
-			t.Fatalf("a step drives %d frames (its 0x22 phase byte is %#02x), want 4", f, w.data[i][1])
+		if f := w.data[i][1] & 0x3F; f != 3 {
+			t.Fatalf("a step drives %d frames (its 0x22 phase byte is %#02x), want 3", f, w.data[i][1])
 		}
 	}
 	if answer != "ok path low_ms=181 count=4\n" {
