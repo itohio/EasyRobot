@@ -63,25 +63,61 @@ func windowRow(y int, dst []byte) {
 	}
 }
 
-// Window draws the window on a controller that has just been reset, with one
-// full update that writes both planes: an all-white old plane and the white
-// page with the window as the new plane, then the GC tables, the auto sequence
-// and deep sleep (FullFrame). After a power-up both planes hold whatever the
-// RAM came up with, and a partial update that writes only its own bytes
-// leaves speckle; writing both planes over the whole glass leaves none. It
+// Partial-mode commands of the UC81xx command set: enter partial mode, set the
+// partial window, leave partial mode.
+const (
+	cmdPartialWindow = 0x90
+	cmdPartialIn     = 0x91
+	cmdPartialOut    = 0x92
+)
+
+// windowPTL is the 0x90 window: x 160 to 239 (the start's low 3 bits zero,
+// the end's set), y 80 to 119, then 01 (scan inside and outside the window).
+var windowPTL = [9]byte{
+	windowX >> 8, windowX & 0xF8,
+	(windowX + windowW - 1) >> 8, (windowX+windowW-1)&0xFF | 0x07,
+	windowY >> 8, windowY & 0xFF,
+	(windowY + windowH - 1) >> 8, (windowY + windowH - 1) & 0xFF,
+	0x01,
+}
+
+// Window runs the fast window update on a controller that has just been
+// reset. After a power-up both planes hold whatever the RAM came up with, so
+// it writes both over the whole glass first: an all-white old plane and the
+// white page with the window as the new plane. Then it turns partial mode on
+// for the window, sends the five DU tables, starts the auto sequence (power
+// on, refresh, power off), waits up to 15 s for BUSY to go low and back high,
+// and turns partial mode off. It sends no deep sleep and no full update. It
 // returns how many 1 ms samples BUSY read low after the auto sequence
 // started; a refresh that never pulls BUSY low is ErrBusy.
 func (d *SSD1683) Window() (refreshLowMs int, err error) {
+	if err := d.waitHigh(resetTimeoutMs); err != nil {
+		return 0, err
+	}
 	WindowImage()
-	return d.FullFrame(windowRow)
+	d.setup(vcomIntervalPartial)
+	d.writeRAM(cmdDataOld, whiteRow)
+	d.writeRAM(cmdDataNew, windowRow)
+	d.command(cmdPartialIn)
+	d.command(cmdPartialWindow)
+	d.data(windowPTL[:])
+	d.writeTables(&duTables)
+	d.command(cmdAutoSequence, checkA5)
+	refreshLowMs, err = d.waitPulse(refreshTimeoutMs)
+	d.command(cmdPartialOut)
+	return refreshLowMs, err
 }
 
 // Window runs one `pattern window` call: the panel powers up from off as for
-// the other updates, then Window's full update runs. It is a full update, so
-// an ok window sets the partial count to 0; a failed one leaves it.
+// the other updates, then the fast window runs. It is a partial update, so an
+// ok window adds one to the partial count; a failed one leaves it.
 func (c *PartialCounter) Window(b Boot, d *SSD1683) PartialResult {
-	WindowImage()
-	lowMs, err := c.Full(b, d, windowRow)
+	b.powerUp(false)
+	b.Restore()
+	lowMs, err := d.Window()
+	if err == nil {
+		c.count++
+	}
 	return PartialResult{LowMs: lowMs, Count: c.count, Err: err}
 }
 

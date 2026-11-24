@@ -38,26 +38,60 @@ func refWindowFrame() []byte {
 	return frame
 }
 
-// TestWindowIsOneCleanFullUpdate: the last (and only) update `pattern window`
-// sends is one full update with both planes written: an all-white old plane
-// and the white page with the window as the new plane, the GC tables, 17 A5
-// and deep sleep. No white base followed by a DU window.
-func TestWindowIsOneCleanFullUpdate(t *testing.T) {
+// fastWindow is the byte stream `pattern window` must send after the reset:
+// the partial setup (50 D7), an all-white old plane and the white page with
+// the window as the new plane, both over the whole glass, then partial mode
+// with the window x 160–239, y 80–119, the five DU tables, 17 A5 and partial
+// mode off. No GC tables, no 0x12, no deep sleep, and no full update before it.
+var fastWindow = []struct {
+	cmd  byte
+	data []byte
+}{
+	{0x00, []byte{0x3F, 0x4D}},
+	{0x01, []byte{0x03, 0x10, 0x3F, 0x3F, 0x03}},
+	{0x06, []byte{0x96, 0x96, 0x29}},
+	{0x30, []byte{0x09}},
+	{0x61, []byte{0x01, 0x90, 0x01, 0x2C}},
+	{0x82, []byte{0x05}},
+	{0x50, []byte{0xD7}},
+	{0x60, []byte{0x22}},
+	{0xE3, []byte{0x88}},
+	{0x10, bytes.Repeat([]byte{0xFF}, RowBytes*Height)},
+	{0x13, refWindowFrame()},
+	{0x91, nil},
+	{0x90, []byte{0x00, 0xA0, 0x00, 0xEF, 0x00, 0x50, 0x00, 0x77, 0x01}},
+	{0x20, duTable(0x14)},
+	{0x21, duTable(0x14)},
+	{0x22, duTable(0x94)},
+	{0x23, duTable(0x54)},
+	{0x24, duTable(0x14)},
+	{0x17, []byte{0xA5}},
+	{0x92, nil},
+}
+
+// TestWindowEndsWithTheFastPartial: the last update is the fast window, a
+// partial refresh with the DU tables over both fully written planes, and
+// low_ms is its time.
+func TestWindowEndsWithTheFastPartial(t *testing.T) {
 	d, w := newDisplay(t, 0)
-	w.lowAfter = activeLow
+	w.lowAfter = map[byte]int{0x17: 558}
 	lowMs, err := d.Window()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if lowMs != 3000 {
-		t.Fatalf("refresh low for %d ms, want 3000", lowMs)
+	if lowMs != 558 {
+		t.Fatalf("answered low %d ms, want the fast window's 558", lowMs)
 	}
-	if !bytes.Equal(w.cmds, fullUpdateCmds()) {
-		t.Fatalf("commands % X, want one full update % X", w.cmds, fullUpdateCmds())
+	if len(w.cmds) != len(fastWindow) {
+		t.Fatalf("commands % X, want the fast window (%d commands)", w.cmds, len(fastWindow))
 	}
-	checkWhiteFrame(t, w.data[9])
-	if !bytes.Equal(w.data[10], refWindowFrame()) {
-		t.Fatal("new plane is not the white page with the window")
+	for i, c := range fastWindow {
+		if w.cmds[i] != c.cmd {
+			t.Fatalf("command %d = %#02x, want %#02x (all: % X)", i, w.cmds[i], c.cmd, w.cmds)
+		}
+		if !bytes.Equal(w.data[i], c.data) {
+			t.Fatalf("command %d %#02x data differs (%d bytes, want %d)", i, c.cmd, len(w.data[i]), len(c.data))
+		}
 	}
 }
 
@@ -72,9 +106,9 @@ func windowCall(c *PartialCounter, boot Boot, d *SSD1683, w *wire, ok bool) stri
 	return string(AppendWindow(buf[:0], c.Window(boot, d)))
 }
 
-// TestPatternWindowCount: an ok window is a full update, so the count goes
-// to 0; err busy leaves the count; partial updates count on from there, and
-// the full update still comes once the count has reached 4.
+// TestPatternWindowCount: an ok fast window is a partial update and adds one
+// to the count; err busy leaves it; the full update still comes once the
+// count has reached 4, and a window after it counts from 0 again.
 func TestPatternWindowCount(t *testing.T) {
 	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
 	var c PartialCounter
@@ -84,13 +118,11 @@ func TestPatternWindowCount(t *testing.T) {
 	}{
 		{false, true, "ok partial low_ms=3000 count=1\n"},
 		{false, true, "ok partial low_ms=3000 count=2\n"},
-		{true, true, "ok window low_ms=3000 count=0\n"},
-		{false, true, "ok partial low_ms=3000 count=1\n"},
-		{true, false, "err busy low_ms=0 count=1\n"},
-		{false, true, "ok partial low_ms=3000 count=2\n"},
-		{false, true, "ok partial low_ms=3000 count=3\n"},
+		{true, true, "ok window low_ms=3000 count=3\n"},
+		{true, false, "err busy low_ms=0 count=3\n"},
 		{false, true, "ok partial low_ms=3000 count=4\n"},
 		{false, true, "ok full low_ms=3000 count=0\n"},
+		{true, true, "ok window low_ms=3000 count=1\n"},
 	}
 	for i, s := range steps {
 		w.cmds, w.data = nil, nil
