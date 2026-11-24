@@ -18,6 +18,7 @@ UART0 through the on-board CH340 (USB 1A86:7523), 115200 8N1. CR or LF ends a li
 | `long` | the same power-up as `edge`, then samples BUSY at 10, 20, …, 30000 ms after RES goes high; restores the lines; no SPI | `long idle_at=<ms\|-1> edges=<n> last=<0\|1> off_ms=1000 step_ms=10 window_ms=30000` |
 | `soft` | the same power-up as `edge`; samples BUSY at RES high (t=0); restores the lines (SPI routing back); at 1 ms sends the single byte 0x12 (D/C low); samples BUSY at 1, 2, …, 2000 ms | `soft low_at=<ms\|-1> high_at=<ms\|-1> edges=<n> last=<0\|1> cmd_ms=1 off_ms=1000 step_ms=1 window_ms=2000` |
 | `soft0` | `soft` without the byte: the same power-up, the same restore at t=0, the same sampling | `soft0 low_at=<ms\|-1> high_at=<ms\|-1> edges=<n> last=<0\|1> cmd_ms=-1 off_ms=1000 step_ms=1 window_ms=2000` |
+| `pon` | `soft` with the byte 0x04 instead of 0x12 | `pon low1=<ms\|-1> high1=<ms\|-1> low2=<ms\|-1> high2=<ms\|-1> last=<0\|1> cmd_ms=1 off_ms=1000 step_ms=1 window_ms=2000` |
 | anything else | ignored | none |
 
 A partial line waits for its terminator. Lines over 64 bytes are dropped.
@@ -51,6 +52,7 @@ The firmware answers on the serial link. On the first board runs (2026-11-24):
 - `edge` answered `edge low_at=0 high_at=1 edges=1 last=1 off_ms=1000 step_ms=1 window_ms=2000`;
 - `long` answered `long idle_at=-1 edges=0 last=1 off_ms=1000 step_ms=10 window_ms=30000`;
 - `soft` answered `soft low_at=0 high_at=5 edges=1 last=1 cmd_ms=1 off_ms=1000 step_ms=1 window_ms=2000`, three more times identically;
-- `soft0` answered `soft0 low_at=0 high_at=1 edges=1 last=1 cmd_ms=-1 off_ms=1000 step_ms=1 window_ms=2000`, three times identically.
+- `soft0` answered `soft0 low_at=0 high_at=1 edges=1 last=1 cmd_ms=-1 off_ms=1000 step_ms=1 window_ms=2000`, three times identically;
+- `pon` answered `pon low1=0 high1=325 low2=-1 high2=-1 last=1 …`, then `high1=307`, then `high1=306`.
 
-Until `boot`, BUSY read high throughout: with the pull-down on, and with GPIO7 low, including while the panel lines were released. The GPIO7 pad follows its drive, and GPIO48 is set up as a GPIO input (MCU_SEL 1, FUN_IE on). After the power-up from off with RES held low, BUSY reads low at the instant RES goes high, then high from 1 ms on, and stays high for at least 30 s. The byte 0x12 at 1 ms keeps BUSY low until 5 ms every time; without it BUSY rises at 1 ms every time. The picture has not been seen.
+Until `boot`, BUSY read high throughout: with the pull-down on, and with GPIO7 low, including while the panel lines were released. The GPIO7 pad follows its drive, and GPIO48 is set up as a GPIO input (MCU_SEL 1, FUN_IE on). After the power-up from off with RES held low, BUSY reads low at the instant RES goes high, then high from 1 ms on, and stays high for at least 30 s. The byte 0x12 at 1 ms keeps BUSY low until 5 ms every time; without it BUSY rises at 1 ms every time. The byte 0x04 keeps BUSY low for about 300 ms. That matches a controller whose BUSY is low while busy and whose 0x04 is power-on (UC81xx class), not the SSD1683 the full update assumes. The picture has not been seen.

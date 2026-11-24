@@ -2,7 +2,7 @@ package panel
 
 import "time"
 
-// softCmdAt is when Soft sends 0x12, after RES goes high.
+// softCmdAt is when Soft and Pon send their byte, after RES goes high.
 const softCmdAt = time.Millisecond
 
 // SoftResult is one Soft run. Times are sample times after RES goes high.
@@ -30,19 +30,37 @@ func (b Boot) Soft0(d *SSD1683) SoftResult {
 
 func (b Boot) soft(d *SSD1683, send bool) SoftResult {
 	r := SoftResult{LowAt: -1, HighAt: -1}
+	b.commandRun(d, cmdSoftReset, send, &r)
+	return r
+}
+
+// sample folds one BUSY sample into the result.
+func (r *SoftResult) sample(at time.Duration, level bool) {
+	if at > 0 && level != r.Last {
+		r.Edges++
+	}
+	r.Last = level
+	switch {
+	case !level && r.LowAt < 0:
+		r.LowAt = at
+	case level && r.LowAt >= 0 && r.HighAt < 0:
+		r.HighAt = at
+	}
+}
+
+// busySampler takes BUSY samples in time order.
+type busySampler interface {
+	sample(at time.Duration, high bool)
+}
+
+// commandRun runs the boot power-up, samples BUSY at t=0 (RES high),
+// restores the SPI routing, sends the single command byte cmd through d at
+// 1 ms when send is set, without waiting for BUSY, and samples BUSY at 1, 2,
+// …, 2000 ms. It ends with power on, RES and CS high.
+func (b Boot) commandRun(d *SSD1683, cmd byte, send bool, s busySampler) {
 	b.powerUp(false)
 	for at := time.Duration(0); ; at += edgeStep {
-		level := b.Busy.Get()
-		if at > 0 && level != r.Last {
-			r.Edges++
-		}
-		r.Last = level
-		switch {
-		case !level && r.LowAt < 0:
-			r.LowAt = at
-		case level && r.LowAt >= 0 && r.HighAt < 0:
-			r.HighAt = at
-		}
+		s.sample(at, b.Busy.Get())
 		if at >= bootWindow {
 			break
 		}
@@ -51,10 +69,9 @@ func (b Boot) soft(d *SSD1683, send bool) SoftResult {
 		}
 		b.Delay(edgeStep)
 		if send && at+edgeStep == softCmdAt {
-			d.command(cmdSoftReset)
+			d.command(cmd)
 		}
 	}
-	return r
 }
 
 // AppendSoft appends the soft answer line, newline included:
