@@ -3,8 +3,10 @@
 // Command crowpanel is the firmware of the Elecrow CrowPanel 4.2" e-paper
 // board. It reads lines on UART0 (115200 8N1, the on-board CH340) and answers
 // "pattern full" by drawing the left half black and the right half white with
-// a full update, then writing "ok full". Other lines are ignored. If the
-// controller's BUSY line never releases it writes "err busy".
+// a full update, then writing "ok full". If the controller's BUSY line never
+// releases it writes "err busy". "probe" pulses RES (and sends 0x12 if BUSY
+// released) without a refresh and answers one line with the BUSY levels.
+// Other lines are ignored.
 //
 // Build: tinygo build -target=drivers/panel/target/crowpanel42.json ./drivers/panel/cmd/crowpanel
 package main
@@ -64,6 +66,7 @@ func main() {
 		Delay: time.Sleep,
 	}
 	var lines panel.LineReader
+	var probeLine [96]byte
 	for {
 		b, ok := readByte()
 		if !ok {
@@ -71,14 +74,19 @@ func main() {
 			continue
 		}
 		line, done := lines.Feed(b)
-		if !done || panel.Parse(line) != panel.CommandFull {
+		if !done {
 			continue
 		}
-		if err := display.FullFrame(panel.HalfBlackRow); err != nil {
-			machine.Serial.Write(answerBusy)
-			continue
+		switch panel.Parse(line) {
+		case panel.CommandFull:
+			if err := display.FullFrame(panel.HalfBlackRow); err != nil {
+				machine.Serial.Write(answerBusy)
+				continue
+			}
+			machine.Serial.Write(answerFull)
+		case panel.CommandProbe:
+			machine.Serial.Write(panel.AppendProbe(probeLine[:0], display.Probe()))
 		}
-		machine.Serial.Write(answerFull)
 	}
 }
 

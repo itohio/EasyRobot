@@ -9,6 +9,7 @@ UART0 through the on-board CH340 (USB 1A86:7523), 115200 8N1. CR or LF ends a li
 | Line | Effect | Answer |
 |---|---|---|
 | `pattern full` | left 200 columns black, right 200 white, all 300 rows, full update; the controller then sleeps and the picture stays | `ok full`, or `err busy` if the controller's BUSY line never released |
+| `probe` | samples BUSY, pulses RES, waits up to 1 s; only if BUSY released, sends 0x12 and waits up to 1 s; no RAM write, no refresh | `probe before=<0\|1> after_res=<0\|1> res_wait=<ok\|timeout> after_swreset=<0\|1\|skipped> swreset_wait=<ok\|timeout\|skipped>` |
 | anything else | ignored | none |
 
 A partial line waits for its terminator. Lines over 64 bytes are dropped.
@@ -31,4 +32,4 @@ TinyGo's ESP32-S3 UART has no receive path, so `cmd/crowpanel` polls the UART0 r
 
 ## Status
 
-The firmware answers on the serial link. On the first board run (2026-11-24) every `pattern full` answered `err busy` after 1.1 s: BUSY did not release within 1 s of the reset. The picture has not been seen.
+The firmware answers on the serial link. On the first board runs (2026-11-24) every `pattern full` answered `err busy` after 1.1 s, and `probe` answered `probe before=1 after_res=1 res_wait=timeout after_swreset=skipped swreset_wait=skipped`: BUSY reads high before the reset and stays high through it. The picture has not been seen.

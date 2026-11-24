@@ -93,13 +93,7 @@ func (d *SSD1683) FullFrame(row func(y int, dst []byte)) error {
 
 // init resets the controller and sets the whole-glass RAM window.
 func (d *SSD1683) init() error {
-	d.CS.High()
-	d.Reset.High()
-	d.Delay(10 * time.Millisecond)
-	d.Reset.Low()
-	d.Delay(10 * time.Millisecond)
-	d.Reset.High()
-	d.Delay(10 * time.Millisecond)
+	d.pulseReset()
 	if err := d.waitIdle(resetTimeoutMs); err != nil {
 		return err
 	}
@@ -115,6 +109,17 @@ func (d *SSD1683) init() error {
 	d.command(cmdRAMXCounter, 0x00)
 	d.command(cmdRAMYCounter, 0x00, 0x00)
 	return d.waitIdle(resetTimeoutMs)
+}
+
+// pulseReset raises CS and pulses RES high, low, high, 10 ms each.
+func (d *SSD1683) pulseReset() {
+	d.CS.High()
+	d.Reset.High()
+	d.Delay(10 * time.Millisecond)
+	d.Reset.Low()
+	d.Delay(10 * time.Millisecond)
+	d.Reset.High()
+	d.Delay(10 * time.Millisecond)
 }
 
 // writeRAM sends every row of the frame into one RAM after cmd.

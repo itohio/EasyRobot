@@ -42,12 +42,17 @@ const (
 	CommandNone Command = iota
 	// CommandFull draws the half-black test frame with a full update.
 	CommandFull
+	// CommandProbe reports the BUSY line through a reset, without a refresh.
+	CommandProbe
 )
 
 // Parse maps a complete line to its command.
 func Parse(line []byte) Command {
-	if string(line) == "pattern full" {
+	switch string(line) {
+	case "pattern full":
 		return CommandFull
+	case "probe":
+		return CommandProbe
 	}
 	return CommandNone
 }

@@ -15,7 +15,8 @@ type wire struct {
 	cmds     []byte
 	data     [][]byte
 	resetLow bool
-	busyFor  int // BUSY reads high this many more times; -1 = forever
+	busyFor  int         // BUSY reads high this many more times; -1 = forever
+	busyFn   func() bool // when set, decides BUSY instead of busyFor
 }
 
 type pin struct {
@@ -28,6 +29,9 @@ func (p pin) Low()  { p.set(false) }
 type busyPin struct{ w *wire }
 
 func (b busyPin) Get() bool {
+	if b.w.busyFn != nil {
+		return b.w.busyFn()
+	}
 	if b.w.busyFor < 0 {
 		return true
 	}
