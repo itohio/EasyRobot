@@ -17,7 +17,8 @@
 // when it came back high and how many edges it saw. "long" runs the same
 // power-up and watches BUSY every 10 ms for 30 s. "soft" runs the same
 // power-up, sends the single byte 0x12 at 1 ms without waiting for BUSY and
-// times BUSY every 1 ms for 2 s. Other lines are ignored.
+// times BUSY every 1 ms for 2 s. "soft0" does the same without the byte.
+// Other lines are ignored.
 //
 // Build: tinygo build -target=drivers/panel/target/crowpanel42.json ./drivers/panel/cmd/crowpanel
 package main
@@ -129,6 +130,8 @@ func main() {
 			machine.Serial.Write(panel.AppendLong(answer[:0], boot.Long()))
 		case panel.CommandSoft:
 			machine.Serial.Write(panel.AppendSoft(answer[:0], boot.Soft(&display)))
+		case panel.CommandSoft0:
+			machine.Serial.Write(panel.AppendSoft0(answer[:0], boot.Soft0(&display)))
 		}
 	}
 }

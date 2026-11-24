@@ -58,6 +58,8 @@ const (
 	CommandLong
 	// CommandSoft runs the boot power-up, sends 0x12 at 1 ms and times BUSY.
 	CommandSoft
+	// CommandSoft0 is CommandSoft without the byte.
+	CommandSoft0
 )
 
 // Parse maps a complete line to its command.
@@ -81,6 +83,8 @@ func Parse(line []byte) Command {
 		return CommandLong
 	case "soft":
 		return CommandSoft
+	case "soft0":
+		return CommandSoft0
 	}
 	return CommandNone
 }

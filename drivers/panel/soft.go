@@ -18,6 +18,17 @@ type SoftResult struct {
 // 1 ms without waiting for BUSY, and samples BUSY at 1, 2, …, 2000 ms.
 // It ends with power on, RES and CS high.
 func (b Boot) Soft(d *SSD1683) SoftResult {
+	return b.soft(d, true)
+}
+
+// Soft0 is Soft without the byte: the same power-up, the same SPI routing
+// restore at t=0 and the same sampling. d is the driver Soft would use;
+// Soft0 sends nothing through it.
+func (b Boot) Soft0(d *SSD1683) SoftResult {
+	return b.soft(d, false)
+}
+
+func (b Boot) soft(d *SSD1683, send bool) SoftResult {
 	r := SoftResult{LowAt: -1, HighAt: -1}
 	b.powerUp(false)
 	for at := time.Duration(0); ; at += edgeStep {
@@ -39,7 +50,7 @@ func (b Boot) Soft(d *SSD1683) SoftResult {
 			b.Restore()
 		}
 		b.Delay(edgeStep)
-		if at+edgeStep == softCmdAt {
+		if send && at+edgeStep == softCmdAt {
 			d.command(cmdSoftReset)
 		}
 	}
@@ -49,7 +60,18 @@ func (b Boot) Soft(d *SSD1683) SoftResult {
 // AppendSoft appends the soft answer line, newline included:
 // soft low_at=<ms|-1> high_at=<ms|-1> edges=<n> last=<0|1> cmd_ms=1 off_ms=1000 step_ms=1 window_ms=2000
 func AppendSoft(dst []byte, r SoftResult) []byte {
-	dst = append(dst, "soft low_at="...)
+	return appendSoftLine(dst, "soft", r, softCmdAt)
+}
+
+// AppendSoft0 appends the soft0 answer line, newline included:
+// soft0 low_at=<ms|-1> high_at=<ms|-1> edges=<n> last=<0|1> cmd_ms=-1 off_ms=1000 step_ms=1 window_ms=2000
+func AppendSoft0(dst []byte, r SoftResult) []byte {
+	return appendSoftLine(dst, "soft0", r, -1)
+}
+
+func appendSoftLine(dst []byte, name string, r SoftResult, cmdAt time.Duration) []byte {
+	dst = append(dst, name...)
+	dst = append(dst, " low_at="...)
 	dst = appendMs(dst, r.LowAt)
 	dst = append(dst, " high_at="...)
 	dst = appendMs(dst, r.HighAt)
@@ -58,7 +80,7 @@ func AppendSoft(dst []byte, r SoftResult) []byte {
 	dst = append(dst, " last="...)
 	dst = appendLevel(dst, r.Last)
 	dst = append(dst, " cmd_ms="...)
-	dst = appendUint(dst, uint(softCmdAt/time.Millisecond))
+	dst = appendMs(dst, cmdAt)
 	dst = append(dst, " off_ms="...)
 	dst = appendUint(dst, uint(bootOff/time.Millisecond))
 	dst = append(dst, " step_ms="...)

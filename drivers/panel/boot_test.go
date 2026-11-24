@@ -15,6 +15,7 @@ type bootBoard struct {
 	resPulsed bool // RES went low then high
 	linesSet  bool
 	restored  bool
+	restores  []time.Duration // when Restore ran, since RES went high
 	busyAfter func(sinceRes time.Duration, pulsed bool) bool
 }
 
@@ -65,8 +66,12 @@ func newBootBoard(busy func(since time.Duration, pulsed bool) bool) (*bootBoard,
 		Busy: getter(func() bool {
 			return b.busyAfter(b.now-b.resHighAt, b.resPulsed && !b.resLow)
 		}),
-		Restore: func() { b.restored = true; b.resLow = false },
-		Delay:   func(d time.Duration) { b.now += d },
+		Restore: func() {
+			b.restored = true
+			b.restores = append(b.restores, b.now-b.resHighAt)
+			b.resLow = false
+		},
+		Delay: func(d time.Duration) { b.now += d },
 	}
 }
 

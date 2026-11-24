@@ -71,6 +71,9 @@ func TestSoftLine(t *testing.T) {
 			if !spi.cs {
 				t.Fatal("CS left low")
 			}
+			if len(b.restores) != 1 || b.restores[0] != 0 {
+				t.Fatalf("SPI pins set up at %v, want once at 0", b.restores)
+			}
 			b.checkEnd(t, 3040*ms)
 		})
 	}
