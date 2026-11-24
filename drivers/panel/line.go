@@ -73,6 +73,9 @@ const (
 	// CommandMarch steps the bar through x 40, 160 and 280 at y 200 with the
 	// fast partial update, one cycle before the answer, then on.
 	CommandMarch
+	// CommandPath paints one 40×24 mark at (40, 40) and moves it 16 across and
+	// 12 down per fast partial update, four steps before the answer, then on.
+	CommandPath
 )
 
 // Parse maps a complete line to its command.
@@ -88,6 +91,8 @@ func Parse(line []byte) Command {
 		return CommandWindow
 	case "pattern march":
 		return CommandMarch
+	case "pattern path":
+		return CommandPath
 	case "probe":
 		return CommandProbe
 	case "rail":

@@ -144,53 +144,102 @@ func (d *SSD1683) fastMove(oldRow, newRow func(y int, dst []byte), ptl *[9]byte)
 	return refreshLowMs, err
 }
 
-// marchXs are the bar positions `pattern march` steps through, in order, all
-// FillRectangle(x, 200, 80, 8); after the last it returns to the first. They
-// do not overlap.
-var marchXs = [...]int16{40, 160, 280}
+// maxBandH is the tallest band a fast update redraws: the 24-row path mark.
+const maxBandH = 24
 
-// The packed bar band rows (y 200–207, 50 bytes each) of the bar a step
-// clears and the bar it draws, and the step's partial window.
+// band is h packed glass rows from y (50 bytes each, MSB the leftmost pixel,
+// bit 1 white), drawn with tinygui's framebuffer: white with black
+// rectangles. Every other row of its plane is white.
+type band struct {
+	y, h int16
+	img  [maxBandH * RowBytes]byte
+}
+
+// The old and new planes of the next fast update, and its partial window.
 var (
-	marchOld [windowBarH * RowBytes]byte
-	marchNew [windowBarH * RowBytes]byte
-	marchPTL [9]byte
+	oldBand, newBand band
+	fastPTL          [9]byte
 )
 
-// drawMarchBar draws the band y 200–207 with tinygui's framebuffer, white with
-// the black bar FillRectangle(x, 200, 80, 8), and packs it into dst: 50 bytes
-// per row, MSB the leftmost pixel, bit 1 white.
-func drawMarchBar(x int16, dst *[windowBarH * RowBytes]byte) {
-	windowBand.SetY0(windowBarY)
-	_ = windowBand.FillRectangle(0, windowBarY, Width, windowBarH, white)
-	_ = windowBand.FillRectangle(x, windowBarY, windowW, windowBarH, black)
+// begin starts the band at rows y..y+h-1, all white.
+func (b *band) begin(y, h int16) {
+	b.y, b.h = y, h
+	windowBand.SetY0(y)
+	_ = windowBand.FillRectangle(0, y, Width, h, white)
+}
+
+// rect draws a black w-wide rectangle over the band's rows at x.
+func (b *band) rect(x, w int16) {
+	_ = windowBand.FillRectangle(x, b.y, w, b.h, black)
+}
+
+// pack packs the band's rows into img.
+func (b *band) pack() {
 	whitePix := framebuffer.To565(white)
-	for row := range windowBarH {
+	for row := range int(b.h) {
 		line := windowPix[row*Width : (row+1)*Width]
 		for i := range RowBytes {
-			var b byte
+			var v byte
 			for bit, p := range line[i*8 : i*8+8] {
 				if p == whitePix {
-					b |= 0x80 >> bit
+					v |= 0x80 >> bit
 				}
 			}
-			dst[row*RowBytes+i] = b
+			b.img[row*RowBytes+i] = v
 		}
 	}
 }
 
-// marchOldRow and marchNewRow fill row y of the glass before and after a step:
-// a white page with the packed bar band at rows 200–207.
-func marchOldRow(y int, dst []byte) { marchRow(y, dst, &marchOld) }
-func marchNewRow(y int, dst []byte) { marchRow(y, dst, &marchNew) }
-
-func marchRow(y int, dst []byte, band *[windowBarH * RowBytes]byte) {
-	if r := y - windowBarY; r >= 0 && r < windowBarH {
-		copy(dst, band[r*RowBytes:(r+1)*RowBytes])
+// row fills glass row y: the band's row, or white outside it.
+func (b *band) row(y int, dst []byte) {
+	if r := y - int(b.y); r >= 0 && r < int(b.h) {
+		copy(dst, b.img[r*RowBytes:(r+1)*RowBytes])
 		return
 	}
 	whiteRow(y, dst)
 }
+
+func oldBandRow(y int, dst []byte) { oldBand.row(y, dst) }
+func newBandRow(y int, dst []byte) { newBand.row(y, dst) }
+
+// setPTL sets fastPTL to the window x0–x1, y0–y1 (the start's low 3 bits
+// zero, the end's set), scanning inside and outside it.
+func setPTL(x0, x1, y0, y1 int16) {
+	fastPTL = [9]byte{
+		byte(x0 >> 8), byte(x0) & 0xF8,
+		byte(x1 >> 8), byte(x1) | 0x07,
+		byte(y0 >> 8), byte(y0),
+		byte(y1 >> 8), byte(y1),
+		0x01,
+	}
+}
+
+// fastBands runs one fast update from oldBand to newBand over fastPTL: the
+// panel powers up from off as for the other updates, then fastMove. An ok
+// update adds one to the partial count; a failed one leaves it.
+func fastBands(c *PartialCounter, b Boot, d *SSD1683) PartialResult {
+	b.powerUp(false)
+	b.Restore()
+	lowMs, err := d.fastMove(oldBandRow, newBandRow, &fastPTL)
+	if err == nil {
+		c.count++
+	}
+	return PartialResult{LowMs: lowMs, Count: c.count, Err: err}
+}
+
+// slower keeps the slower of two ok results, with the later count.
+func slower(s, r PartialResult) PartialResult {
+	if r.LowMs >= s.LowMs {
+		s = r
+	}
+	s.Count = r.Count
+	return s
+}
+
+// marchXs are the bar positions `pattern march` steps through, in order, all
+// FillRectangle(x, 200, 80, 8); after the last it returns to the first. They
+// do not overlap.
+var marchXs = [...]int16{40, 160, 280}
 
 // March is `pattern march`: it steps the bar through marchXs. The zero March
 // has the bar at x 40, where `pattern window` leaves it.
@@ -198,59 +247,152 @@ type March struct {
 	at int // index in marchXs of the bar on the glass
 }
 
-// Step runs one step: the panel powers up from off as for the other updates,
-// then one fast partial clears the bar at marchXs[at] and draws the next one,
-// with the partial window over the box that holds both bars (y 200–207). An
-// ok step adds one to the partial count and moves at on; a failed one leaves
-// both.
+// Step runs one step: one fast update clears the bar at marchXs[at] and draws
+// the next one, with the partial window over the box that holds both bars
+// (y 200–207). An ok step moves at on; a failed one leaves it.
 func (m *March) Step(c *PartialCounter, b Boot, d *SSD1683) PartialResult {
 	next := (m.at + 1) % len(marchXs)
 	from, to := marchXs[m.at], marchXs[next]
-	drawMarchBar(from, &marchOld)
-	drawMarchBar(to, &marchNew)
-	x0, x1 := min(from, to), max(from, to)+windowW-1
-	marchPTL = [9]byte{
-		byte(x0 >> 8), byte(x0) & 0xF8,
-		byte(x1 >> 8), byte(x1) | 0x07,
-		windowBarY >> 8, windowBarY & 0xFF,
-		(windowBarY + windowBarH - 1) >> 8, (windowBarY + windowBarH - 1) & 0xFF,
-		0x01,
-	}
-	b.powerUp(false)
-	b.Restore()
-	lowMs, err := d.fastMove(marchOldRow, marchNewRow, &marchPTL)
-	if err == nil {
-		c.count++
+	oldBand.begin(windowBarY, windowBarH)
+	oldBand.rect(from, windowW)
+	oldBand.pack()
+	newBand.begin(windowBarY, windowBarH)
+	newBand.rect(to, windowW)
+	newBand.pack()
+	setPTL(min(from, to), max(from, to)+windowW-1, windowBarY, windowBarY+windowBarH-1)
+	r := fastBands(c, b, d)
+	if r.Err == nil {
 		m.at = next
 	}
-	return PartialResult{LowMs: lowMs, Count: c.count, Err: err}
+	return r
 }
 
 // Cycle runs one cycle of steps, one per position, and returns the slowest
 // step's low time and the count after it. It stops at a failed step and
 // returns that step's result.
 func (m *March) Cycle(c *PartialCounter, b Boot, d *SSD1683) PartialResult {
-	var slowest PartialResult
+	var s PartialResult
 	for range marchXs {
 		r := m.Step(c, b, d)
 		if r.Err != nil {
 			return r
 		}
-		if r.LowMs >= slowest.LowMs {
-			slowest = r
-		}
-		slowest.Count = r.Count
+		s = slower(s, r)
 	}
-	return slowest
+	return s
 }
 
 // AppendMarch appends the `pattern march` answer line, newline included:
 // "ok march low_ms=<slowest> count=<k>" or "err busy low_ms=<n> count=<k>".
 func AppendMarch(dst []byte, r PartialResult) []byte {
+	return appendFastAnswer(dst, "ok march low_ms=", r)
+}
+
+// The `pattern path` mark is FillRectangle(x, y, 40, 24). Its position stays
+// in x 40–320 and y 40–240, starts at (40, 40) and moves 16 across and 12
+// down per step.
+const (
+	pathW, pathH   = 40, 24
+	pathX0, pathX1 = 40, 320
+	pathY0, pathY1 = 40, 240
+	pathDX, pathDY = 16, 12
+)
+
+// pathSteps is how many steps follow the opening paint before the answer.
+const pathSteps = 4
+
+// pathNext is the mark's next position and direction: an axis whose next
+// step would leave its range reverses first.
+func pathNext(x, y, dx, dy int16) (nx, ny, ndx, ndy int16) {
+	if x+dx < pathX0 || x+dx > pathX1 {
+		dx = -dx
+	}
+	if y+dy < pathY0 || y+dy > pathY1 {
+		dy = -dy
+	}
+	return x + dx, y + dy, dx, dy
+}
+
+// Path is `pattern path`: one mark that moves in small steps across and down.
+type Path struct {
+	painted      bool // the opening paint ran; the mark is at x, y
+	x, y, dx, dy int16
+}
+
+// Open is the opening paint: one fast update over the whole glass, from the
+// glass `pattern march` may have left (its three bars, or the mark if a path
+// was painted before) to the white page with the mark at (40, 40).
+func (p *Path) Open(c *PartialCounter, b Boot, d *SSD1683) PartialResult {
+	if p.painted {
+		oldBand.begin(p.y, pathH)
+		oldBand.rect(p.x, pathW)
+	} else {
+		oldBand.begin(windowBarY, windowBarH)
+		for _, x := range marchXs {
+			oldBand.rect(x, windowW)
+		}
+	}
+	oldBand.pack()
+	newBand.begin(pathY0, pathH)
+	newBand.rect(pathX0, pathW)
+	newBand.pack()
+	setPTL(0, Width-1, 0, Height-1)
+	r := fastBands(c, b, d)
+	if r.Err == nil {
+		*p = Path{painted: true, x: pathX0, y: pathY0, dx: pathDX, dy: pathDY}
+	}
+	return r
+}
+
+// Step is one fast update over only the two marks: it clears the mark at x, y
+// and draws it at pathNext. An ok step moves the mark; a failed one leaves it.
+func (p *Path) Step(c *PartialCounter, b Boot, d *SSD1683) PartialResult {
+	nx, ny, ndx, ndy := pathNext(p.x, p.y, p.dx, p.dy)
+	oldBand.begin(p.y, pathH)
+	oldBand.rect(p.x, pathW)
+	oldBand.pack()
+	newBand.begin(ny, pathH)
+	newBand.rect(nx, pathW)
+	newBand.pack()
+	setPTL(min(p.x, nx), max(p.x, nx)+pathW-1, min(p.y, ny), max(p.y, ny)+pathH-1)
+	r := fastBands(c, b, d)
+	if r.Err == nil {
+		p.x, p.y, p.dx, p.dy = nx, ny, ndx, ndy
+	}
+	return r
+}
+
+// Run is one `pattern path` call: the opening paint and pathSteps steps. It
+// returns the slowest update's low time and the count after the last; it
+// stops at a failed update and returns that update's result.
+func (p *Path) Run(c *PartialCounter, b Boot, d *SSD1683) PartialResult {
+	s := p.Open(c, b, d)
+	if s.Err != nil {
+		return s
+	}
+	for range pathSteps {
+		r := p.Step(c, b, d)
+		if r.Err != nil {
+			return r
+		}
+		s = slower(s, r)
+	}
+	return s
+}
+
+// AppendPath appends the `pattern path` answer line, newline included:
+// "ok path low_ms=<slowest> count=<k>" or "err busy low_ms=<n> count=<k>".
+func AppendPath(dst []byte, r PartialResult) []byte {
+	return appendFastAnswer(dst, "ok path low_ms=", r)
+}
+
+// appendFastAnswer appends ok (or "err busy low_ms=" on an error), the low
+// time, " count=" and the count, and a newline.
+func appendFastAnswer(dst []byte, ok string, r PartialResult) []byte {
 	if r.Err != nil {
 		dst = append(dst, "err busy low_ms="...)
 	} else {
-		dst = append(dst, "ok march low_ms="...)
+		dst = append(dst, ok...)
 	}
 	dst = appendUint(dst, uint(r.LowMs))
 	dst = append(dst, " count="...)

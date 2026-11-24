@@ -302,3 +302,159 @@ func TestPatternMarchStopsOnBusy(t *testing.T) {
 		t.Fatalf("next step clears the bar at %s, want x 160–239 y 200–207", got)
 	}
 }
+
+// TestPatternPathIsACommand: "pattern path" must reach the firmware as a
+// command; a line Parse does not know is ignored and moves nothing.
+func TestPatternPathIsACommand(t *testing.T) {
+	var r LineReader
+	if got := feed(&r, "pattern path\r\n"); len(got) != 1 || got[0] == CommandNone {
+		t.Fatalf("\"pattern path\" parsed as %v: it is ignored and does not move one mark by 16 across and 12 down", got)
+	}
+}
+
+// refMarkPage is a white page (bit 1) with the black 40×24 mark at x, y.
+func refMarkPage(x, y int) []byte {
+	frame := bytes.Repeat([]byte{0xFF}, RowBytes*Height)
+	for row := y; row < y+24; row++ {
+		for b := x / 8; b < (x+40)/8; b++ {
+			frame[row*RowBytes+b] = 0x00
+		}
+	}
+	return frame
+}
+
+// refThreeBars is the glass `pattern march` may have left: the white page
+// with its three bars at x 40, 160 and 280, y 200–207, all black.
+func refThreeBars() []byte {
+	frame := refBarPage(40, 200)
+	for _, x := range []int{160, 280} {
+		for i, b := range refBarPage(x, 200) {
+			frame[i] &= b
+		}
+	}
+	return frame
+}
+
+// ptl is the 0x90 window x0–x1, y0–y1 (start low 3 bits zero, end set), 01.
+func ptl(x0, x1, y0, y1 int) []byte {
+	return []byte{byte(x0 >> 8), byte(x0) & 0xF8, byte(x1 >> 8), byte(x1) | 0x07,
+		byte(y0 >> 8), byte(y0), byte(y1 >> 8), byte(y1), 0x01}
+}
+
+// fastUpdate is the byte stream of one fast partial after the reset: the
+// partial setup, the old and new planes over the whole glass, partial mode on
+// for the window, the DU tables, 17 A5 and partial mode off.
+func fastUpdate(old, new, window []byte) []struct {
+	cmd  byte
+	data []byte
+} {
+	s := marchStep(40, 40, window)
+	s[9].data, s[10].data = old, new
+	return s
+}
+
+// TestPatternPathMovesOneMark: the opening paint is one fast partial over the
+// whole glass that whitens the three march bars and draws the 40×24 mark at
+// (40, 40); then each step is one fast partial over only the two marks,
+// moving the mark 16 across and 12 down. The answer comes after the opening
+// and four steps with the slowest update and the count; the next step goes on.
+func TestPatternPathMovesOneMark(t *testing.T) {
+	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
+	lows := []int{558, 600, 731, 559, 560, 561}
+	step := 0
+	lines := boot.Lines
+	boot.Lines = func() {
+		w.lowAfter = map[byte]int{0x17: lows[step]}
+		step++
+		lines()
+	}
+	var c PartialCounter
+	var p Path
+	w.cmds, w.data = nil, nil
+	var buf [64]byte
+	if got := string(AppendPath(buf[:0], p.Run(&c, boot, d))); got != "ok path low_ms=731 count=5\n" {
+		t.Fatalf("answered %q, want \"ok path low_ms=731 count=5\\n\"", got)
+	}
+	if r := p.Step(&c, boot, d); r.Err != nil || r.LowMs != 561 || r.Count != 6 {
+		t.Fatalf("fifth step = %+v, want low 561 count 6", r)
+	}
+	want := [][]struct {
+		cmd  byte
+		data []byte
+	}{
+		fastUpdate(refThreeBars(), refMarkPage(40, 40), ptl(0, 399, 0, 299)),
+		fastUpdate(refMarkPage(40, 40), refMarkPage(56, 52), ptl(40, 95, 40, 75)),
+		fastUpdate(refMarkPage(56, 52), refMarkPage(72, 64), ptl(56, 111, 52, 87)),
+		fastUpdate(refMarkPage(72, 64), refMarkPage(88, 76), ptl(72, 127, 64, 99)),
+		fastUpdate(refMarkPage(88, 76), refMarkPage(104, 88), ptl(88, 143, 76, 111)),
+		fastUpdate(refMarkPage(104, 88), refMarkPage(120, 100), ptl(104, 159, 88, 123)),
+	}
+	if len(w.cmds) != len(want)*20 {
+		t.Fatalf("commands % X, want %d updates of 20", w.cmds, len(want))
+	}
+	for s, cmds := range want {
+		for i, c := range cmds {
+			k := s*20 + i
+			if w.cmds[k] != c.cmd {
+				t.Fatalf("update %d command %d = %#02x, want %#02x", s+1, i, w.cmds[k], c.cmd)
+			}
+			if !bytes.Equal(w.data[k], c.data) {
+				t.Fatalf("update %d command %#02x data % X, want % X (old marks %s, new marks %s)", s+1, c.cmd,
+					head(w.data[k]), head(c.data), blackBox(w.data[s*20+9]), blackBox(w.data[s*20+10]))
+			}
+		}
+	}
+}
+
+// TestPathReversesAtTheEdges: the mark's position stays in x 40–320 and
+// y 40–240; an axis whose next step would leave that range reverses, so x
+// runs 40, 56, … 312, 296, … and y 40, 52, … 232, 220, …
+func TestPathReversesAtTheEdges(t *testing.T) {
+	x, y, dx, dy := int16(40), int16(40), int16(16), int16(12)
+	var xs, ys []int16
+	for range 40 {
+		x, y, dx, dy = pathNext(x, y, dx, dy)
+		xs, ys = append(xs, x), append(ys, y)
+		if x < 40 || x > 320 || y < 40 || y > 240 {
+			t.Fatalf("mark at %d,%d, outside x 40–320, y 40–240", x, y)
+		}
+	}
+	if xs[16] != 312 || xs[17] != 296 || xs[33] != 40 || xs[34] != 56 {
+		t.Fatalf("x path %v, want 312 at step 17, 296 at 18, 40 at 34, 56 at 35", xs)
+	}
+	if ys[15] != 232 || ys[16] != 220 || ys[31] != 40 || ys[32] != 52 {
+		t.Fatalf("y path %v, want 232 at step 16, 220 at 17, 40 at 32, 52 at 33", ys)
+	}
+}
+
+// TestPatternPathStopsOnBusy: an update whose refresh never pulls BUSY low
+// ends the run with err busy and leaves the mark and the count.
+func TestPatternPathStopsOnBusy(t *testing.T) {
+	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
+	step := 0
+	lines := boot.Lines
+	boot.Lines = func() {
+		w.lowAfter = activeLow
+		if step == 2 {
+			w.lowAfter = noRefresh
+		}
+		step++
+		lines()
+	}
+	var c PartialCounter
+	var p Path
+	var buf [64]byte
+	if got := string(AppendPath(buf[:0], p.Run(&c, boot, d))); got != "err busy low_ms=0 count=2\n" {
+		t.Fatalf("answered %q, want \"err busy low_ms=0 count=2\\n\"", got)
+	}
+	if step != 3 {
+		t.Fatalf("ran %d updates, want 3 (stop at the failed one)", step)
+	}
+	w.cmds, w.data = nil, nil
+	w.lowAfter = activeLow
+	boot.Lines = lines
+	p.Step(&c, boot, d)
+	if got := blackBox(w.data[9]); got != "x 56–95 y 52–75" {
+		t.Fatalf("next step clears the mark at %s, want x 56–95 y 52–75", got)
+	}
+}
