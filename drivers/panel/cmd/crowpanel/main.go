@@ -3,9 +3,10 @@
 // Command crowpanel is the firmware of the Elecrow CrowPanel 4.2" e-paper
 // board. It reads lines on UART0 (115200 8N1, the on-board CH340) and answers
 // "pattern full" by powering the panel up from off (as "boot" does) and
-// drawing the left half black and the right half white with the full update
-// (power on, old and new frame, refresh, power off, deep sleep), then writing
-// "ok full low_ms=<n>", n being how long BUSY was low during the refresh.
+// drawing the left half black and the right half white with the vendor's full
+// update (panel setup, old and new frame, GC tables, auto sequence, deep
+// sleep), then writing "ok full low_ms=<n>", n being how long BUSY was low
+// during the refresh.
 // BUSY reads high when idle; if it stays low, or the refresh never pulls it
 // low, it writes "err busy low_ms=<n>". "probe" pulses RES (and sends 0x12 if BUSY
 // released) without a refresh and answers one line with the BUSY levels.

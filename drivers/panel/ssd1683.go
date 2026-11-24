@@ -12,25 +12,46 @@ const (
 	RowBytes = Width / 8
 )
 
-// Controller commands of the full update. They are the UC81xx-class command
-// set: on this board power-on holds BUSY low for about 300 ms, which the
-// SSD1683 commands never did.
+// Controller commands (UC81xx class; on this board BUSY is low while one
+// runs). The full update follows the vendor's global refresh: panel and power
+// setup, both frames, the five GC tables, then the auto sequence (power on,
+// refresh, power off).
 const (
-	cmdPowerOff  = 0x02
-	cmdPowerOn   = 0x04
-	cmdDeepSleep = 0x07
-	cmdDataOld   = 0x10
-	cmdRefresh   = 0x12
-	cmdDataNew   = 0x13
+	cmdPanelSetting = 0x00
+	cmdPowerSetting = 0x01
+	cmdPowerOn      = 0x04 // `pon` only
+	cmdBoosterStart = 0x06
+	cmdDeepSleep    = 0x07
+	cmdDataOld      = 0x10
+	cmdRefresh      = 0x12 // `probe` and `soft` only
+	cmdDataNew      = 0x13
+	cmdAutoSequence = 0x17
+	cmdLUTVCOM      = 0x20 // first of the five tables, 0x20–0x24
+	cmdPLL          = 0x30
+	cmdVCOMInterval = 0x50
+	cmdTCON         = 0x60
+	cmdResolution   = 0x61
+	cmdVCOMDC       = 0x82
+	cmdPowerSaving  = 0xE3
 )
 
-// deepSleepCheck is the parameter deep sleep requires.
-const deepSleepCheck = 0xA5
+// checkA5 is the parameter deep sleep and the auto sequence (power on,
+// refresh, power off) require.
+const checkA5 = 0xA5
+
+// gcTables are the vendor's GC full-update tables for 0x20–0x24 (VCOM, WW,
+// BW, WB, BB), 42 bytes each.
+var gcTables = [5][42]byte{
+	{0x01, 0x14, 0x0A, 0x14, 0x00, 0x01, 0x01},
+	{0x01, 0x54, 0x0A, 0x94, 0x00, 0x01, 0x01},
+	{0x01, 0x54, 0x0A, 0x94, 0x00, 0x01, 0x01},
+	{0x01, 0x94, 0x0A, 0x54, 0x00, 0x01, 0x01},
+	{0x01, 0x94, 0x0A, 0x54, 0x00, 0x01, 0x01},
+}
 
 // Busy timeouts in milliseconds. A full refresh takes a few seconds.
 const (
 	resetTimeoutMs   = 1000
-	powerTimeoutMs   = 1000
 	refreshTimeoutMs = 15000
 )
 
@@ -66,37 +87,42 @@ type SSD1683 struct {
 	Delay func(time.Duration)
 
 	one [1]byte
-	par [4]byte
+	par [5]byte
 	row [RowBytes]byte
 }
 
-// FullFrame draws a whole frame with the full update on a controller that
-// has just been reset: row(y, dst) fills the RowBytes of row y (bit 1 white,
-// 0 black). It waits up to 1 s for BUSY high (the reset busy over; a command
-// sent inside it is dropped), powers the controller on, sends an all-white
-// old frame and the new frame, refreshes, and waits up to 15 s for BUSY to go
-// low and back high. It returns how many 1 ms samples BUSY read low during the
-// refresh. A BUSY still low after the reset sends nothing and is ErrBusy, as
-// is a refresh that never pulls BUSY low. Power off and deep sleep follow the
-// refresh even when it failed; the picture stays on the glass.
+// FullFrame draws a whole frame with the vendor's full update on a controller
+// that has just been reset: row(y, dst) fills the RowBytes of row y (bit 1
+// white, 0 black). It waits up to 1 s for BUSY high (the reset busy over; a
+// command sent inside it is dropped), sends the panel and power setup, an
+// all-white old frame, the new frame and the five GC tables, starts the auto
+// sequence (power on, refresh, power off) and waits up to 15 s for BUSY to go
+// low and back high, then puts the controller in deep sleep. It returns how
+// many 1 ms samples BUSY read low after the auto sequence started. A BUSY
+// still low after the reset sends nothing and is ErrBusy, as is a refresh
+// that never pulls BUSY low; deep sleep follows a failed refresh too.
 func (d *SSD1683) FullFrame(row func(y int, dst []byte)) (refreshLowMs int, err error) {
 	if err := d.waitHigh(resetTimeoutMs); err != nil {
 		return 0, err
 	}
-	d.command(cmdPowerOn)
-	if err := d.waitHigh(powerTimeoutMs); err != nil {
-		return 0, err
-	}
+	d.command(cmdPanelSetting, 0x3F, 0x4D)
+	d.command(cmdPowerSetting, 0x03, 0x10, 0x3F, 0x3F, 0x03)
+	d.command(cmdBoosterStart, 0x96, 0x96, 0x29)
+	d.command(cmdPLL, 0x09)
+	d.command(cmdResolution, Width>>8, Width&0xFF, Height>>8, Height&0xFF)
+	d.command(cmdVCOMDC, 0x05)
+	d.command(cmdVCOMInterval, 0x97)
+	d.command(cmdTCON, 0x22)
+	d.command(cmdPowerSaving, 0x88)
 	d.writeRAM(cmdDataOld, whiteRow)
 	d.writeRAM(cmdDataNew, row)
-	d.command(cmdRefresh)
-	refreshLowMs, err = d.waitPulse(refreshTimeoutMs)
-	d.command(cmdPowerOff)
-	offErr := d.waitHigh(powerTimeoutMs)
-	d.command(cmdDeepSleep, deepSleepCheck)
-	if err == nil {
-		err = offErr
+	for i := range gcTables {
+		d.command(cmdLUTVCOM + byte(i))
+		d.data(gcTables[i][:])
 	}
+	d.command(cmdAutoSequence, checkA5)
+	refreshLowMs, err = d.waitPulse(refreshTimeoutMs)
+	d.command(cmdDeepSleep, checkA5)
 	return refreshLowMs, err
 }
 
@@ -139,7 +165,7 @@ func (d *SSD1683) writeRAM(cmd byte, row func(y int, dst []byte)) {
 	}
 }
 
-// command sends one command byte (D/C low) and up to four parameters (D/C
+// command sends one command byte (D/C low) and up to five parameters (D/C
 // high). Parameters are copied so the variadic slice stays on the stack.
 func (d *SSD1683) command(cmd byte, params ...byte) {
 	d.DC.Low()

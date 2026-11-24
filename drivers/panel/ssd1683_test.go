@@ -87,8 +87,51 @@ func newDisplay(t *testing.T, busyFor int) (*SSD1683, *wire) {
 }
 
 // activeLow is this board's BUSY: high when idle, low while a command runs.
-// Power-on (0x04) holds it low for 300 reads and the refresh (0x12) for 3000.
-var activeLow = map[byte]int{0x04: 300, 0x12: 3000}
+// The auto-sequence refresh (0x17) holds it low for 3000 reads.
+var activeLow = map[byte]int{0x17: 3000}
+
+// gcTable is one 42-byte GC full-update table as the vendor example writes
+// it: 01 a 0A b 00 01 01, then zeros.
+func gcTable(a, b byte) []byte {
+	t := make([]byte, 42)
+	copy(t, []byte{0x01, a, 0x0A, b, 0x00, 0x01, 0x01})
+	return t
+}
+
+// fullUpdate is the byte stream `pattern full` must send after the reset:
+// the vendor init, both frames (data checked separately), the five GC tables
+// and the auto-sequence refresh, then deep sleep.
+var fullUpdate = []struct {
+	cmd  byte
+	data []byte
+}{
+	{0x00, []byte{0x3F, 0x4D}},
+	{0x01, []byte{0x03, 0x10, 0x3F, 0x3F, 0x03}},
+	{0x06, []byte{0x96, 0x96, 0x29}},
+	{0x30, []byte{0x09}},
+	{0x61, []byte{0x01, 0x90, 0x01, 0x2C}},
+	{0x82, []byte{0x05}},
+	{0x50, []byte{0x97}},
+	{0x60, []byte{0x22}},
+	{0xE3, []byte{0x88}},
+	{0x10, nil}, // old frame, all white
+	{0x13, nil}, // new frame, half black
+	{0x20, gcTable(0x14, 0x14)},
+	{0x21, gcTable(0x54, 0x94)},
+	{0x22, gcTable(0x54, 0x94)},
+	{0x23, gcTable(0x94, 0x54)},
+	{0x24, gcTable(0x94, 0x54)},
+	{0x17, []byte{0xA5}},
+	{0x07, []byte{0xA5}},
+}
+
+func fullUpdateCmds() []byte {
+	cmds := make([]byte, len(fullUpdate))
+	for i, c := range fullUpdate {
+		cmds[i] = c.cmd
+	}
+	return cmds
+}
 
 func TestFullFrameSequence(t *testing.T) {
 	d, w := newDisplay(t, 0)
@@ -100,21 +143,10 @@ func TestFullFrameSequence(t *testing.T) {
 	if lowMs != 3000 {
 		t.Fatalf("refresh low for %d ms, want 3000", lowMs)
 	}
-	want := []struct {
-		cmd  byte
-		data []byte
-	}{
-		{0x04, nil},
-		{0x10, nil}, // old frame, checked below
-		{0x13, nil}, // new frame, checked below
-		{0x12, nil},
-		{0x02, nil},
-		{0x07, []byte{0xA5}},
+	if len(w.cmds) != len(fullUpdate) {
+		t.Fatalf("commands % X, want % X", w.cmds, fullUpdateCmds())
 	}
-	if len(w.cmds) != len(want) {
-		t.Fatalf("commands % X, want % X", w.cmds, []byte{0x04, 0x10, 0x13, 0x12, 0x02, 0x07})
-	}
-	for i, c := range want {
+	for i, c := range fullUpdate {
 		if w.cmds[i] != c.cmd {
 			t.Fatalf("command %d = %#02x, want %#02x (all: % X)", i, w.cmds[i], c.cmd, w.cmds)
 		}
@@ -180,9 +212,8 @@ func TestFullFrameFailsWhenRefreshNeverPullsBusy(t *testing.T) {
 	if !errors.Is(err, ErrBusy) || lowMs != 0 {
 		t.Fatalf("low %d ms, err = %v; want 0 and ErrBusy", lowMs, err)
 	}
-	want := []byte{cmdPowerOn, cmdDataOld, cmdDataNew, cmdRefresh, cmdPowerOff, cmdDeepSleep}
-	if !bytes.Equal(w.cmds, want) {
-		t.Fatalf("commands % X, want % X: power off and sleep follow a failed refresh", w.cmds, want)
+	if want := fullUpdateCmds(); !bytes.Equal(w.cmds, want) {
+		t.Fatalf("commands % X, want % X: deep sleep follows a failed refresh", w.cmds, want)
 	}
 }
 
@@ -249,8 +280,8 @@ func TestBootFullFrame(t *testing.T) {
 		t.Fatalf("first command at %v after RES, after a high read %v; want after the reset busy ends",
 			*firstCmdAt, *firstAfterHigh)
 	}
-	if w.cmds[0] != cmdPowerOn || w.cmds[len(w.cmds)-1] != cmdDeepSleep {
-		t.Fatalf("commands % X, want power-on first and deep sleep last", w.cmds)
+	if w.cmds[0] != cmdPanelSetting || w.cmds[len(w.cmds)-1] != cmdDeepSleep {
+		t.Fatalf("commands % X, want panel setting first and deep sleep last", w.cmds)
 	}
 	if !b.powered || b.resLow || !w.cs {
 		t.Fatalf("ended with power %v, RES low %v, CS high %v", b.powered, b.resLow, w.cs)
