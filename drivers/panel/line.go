@@ -52,6 +52,8 @@ const (
 	CommandPins
 	// CommandBoot powers the panel up from off, pulses RES and samples BUSY.
 	CommandBoot
+	// CommandEdge runs the boot power-up and times BUSY's edges at 1 ms.
+	CommandEdge
 )
 
 // Parse maps a complete line to its command.
@@ -69,6 +71,8 @@ func Parse(line []byte) Command {
 		return CommandPins
 	case "boot":
 		return CommandBoot
+	case "edge":
+		return CommandEdge
 	}
 	return CommandNone
 }

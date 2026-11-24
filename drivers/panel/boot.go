@@ -34,16 +34,7 @@ type BootResult struct {
 // goes high. It ends with power on, RES and CS high.
 func (b Boot) Measure() BootResult {
 	r := BootResult{LowAt: -1}
-	b.Lines()
-	b.Power.Low()
-	b.Delay(bootOff)
-	r.RailOff = b.Rail.Get()
-	b.Power.High()
-	b.Delay(bootSettle)
-	r.RailOn = b.Rail.Get()
-	b.Reset.Low()
-	b.Delay(bootReset)
-	b.Reset.High()
+	r.RailOff, r.RailOn = b.powerUp(true)
 	for at := time.Duration(0); ; at += bootStep {
 		r.Last = b.Busy.Get()
 		if !r.Last && r.LowAt < 0 {
@@ -58,6 +49,27 @@ func (b Boot) Measure() BootResult {
 	return r
 }
 
+// powerUp drives the lines, holds panel power off, powers on and pulses RES,
+// ending the moment RES goes high. With sampleRail it reads GPIO32 at the end
+// of the off and the settle time.
+func (b Boot) powerUp(sampleRail bool) (railOff, railOn bool) {
+	b.Lines()
+	b.Power.Low()
+	b.Delay(bootOff)
+	if sampleRail {
+		railOff = b.Rail.Get()
+	}
+	b.Power.High()
+	b.Delay(bootSettle)
+	if sampleRail {
+		railOn = b.Rail.Get()
+	}
+	b.Reset.Low()
+	b.Delay(bootReset)
+	b.Reset.High()
+	return railOff, railOn
+}
+
 // AppendBoot appends the boot answer line, newline included:
 // boot g32_off=<0|1> g32_on=<0|1> low_at=<ms|-1> last=<0|1> off_ms=1000 step_ms=10 window_ms=2000
 func AppendBoot(dst []byte, r BootResult) []byte {
@@ -66,11 +78,7 @@ func AppendBoot(dst []byte, r BootResult) []byte {
 	dst = append(dst, " g32_on="...)
 	dst = appendLevel(dst, r.RailOn)
 	dst = append(dst, " low_at="...)
-	if r.LowAt < 0 {
-		dst = append(dst, "-1"...)
-	} else {
-		dst = appendUint(dst, uint(r.LowAt/time.Millisecond))
-	}
+	dst = appendMs(dst, r.LowAt)
 	dst = append(dst, " last="...)
 	dst = appendLevel(dst, r.Last)
 	dst = append(dst, " off_ms="...)

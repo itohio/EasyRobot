@@ -37,39 +37,50 @@ func TestBootLine(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			b := &bootBoard{powered: true, busyAfter: tt.busy}
-			boot := Boot{
-				Lines: func() { b.linesSet = true; b.resLow = true },
-				Power: pin{func(v bool) { b.powered = v }},
-				Reset: pin{func(v bool) {
-					if v && b.resLow {
-						b.resPulsed = true
-						b.resHighAt = b.now
-					}
-					b.resLow = !v
-				}},
-				Rail: getter(func() bool { return b.powered }),
-				Busy: getter(func() bool {
-					return b.busyAfter(b.now-b.resHighAt, b.resPulsed && !b.resLow)
-				}),
-				Restore: func() { b.restored = true; b.resLow = false },
-				Delay:   func(d time.Duration) { b.now += d },
-			}
+			b, boot := newBootBoard(tt.busy)
 			var buf [96]byte
 			got := AppendBoot(buf[:0], boot.Measure())
 			if string(got) != tt.want {
 				t.Fatalf("got  %q\nwant %q", got, tt.want)
 			}
-			if !b.linesSet || !b.restored {
-				t.Fatalf("lines set %v, restored %v; want both", b.linesSet, b.restored)
-			}
-			if !b.powered || b.resLow {
-				t.Fatalf("ended with power %v, RES low %v; want power on, RES high", b.powered, b.resLow)
-			}
-			if want := 3040 * time.Millisecond; b.now != want {
-				t.Fatalf("waited %v, want %v", b.now, want)
-			}
+			b.checkEnd(t)
 		})
+	}
+}
+
+// newBootBoard returns a fake panel and a Boot wired to it.
+func newBootBoard(busy func(since time.Duration, pulsed bool) bool) (*bootBoard, Boot) {
+	b := &bootBoard{powered: true, busyAfter: busy}
+	return b, Boot{
+		Lines: func() { b.linesSet = true; b.resLow = true },
+		Power: pin{func(v bool) { b.powered = v }},
+		Reset: pin{func(v bool) {
+			if v && b.resLow {
+				b.resPulsed = true
+				b.resHighAt = b.now
+			}
+			b.resLow = !v
+		}},
+		Rail: getter(func() bool { return b.powered }),
+		Busy: getter(func() bool {
+			return b.busyAfter(b.now-b.resHighAt, b.resPulsed && !b.resLow)
+		}),
+		Restore: func() { b.restored = true; b.resLow = false },
+		Delay:   func(d time.Duration) { b.now += d },
+	}
+}
+
+// checkEnd checks the state every power-up line must leave behind.
+func (b *bootBoard) checkEnd(t *testing.T) {
+	t.Helper()
+	if !b.linesSet || !b.restored {
+		t.Fatalf("lines set %v, restored %v; want both", b.linesSet, b.restored)
+	}
+	if !b.powered || b.resLow {
+		t.Fatalf("ended with power %v, RES low %v; want power on, RES high", b.powered, b.resLow)
+	}
+	if want := 3040 * time.Millisecond; b.now != want {
+		t.Fatalf("waited %v, want %v", b.now, want)
 	}
 }
 

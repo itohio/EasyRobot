@@ -12,7 +12,9 @@
 // cannot back-power the controller. "pins" drives GPIO7 low and high and
 // answers the raw input words and the GPIO7/GPIO48 pad setup registers.
 // "boot" holds RES low, powers the panel off for 1 s and on again, pulses RES
-// and samples BUSY every 10 ms for 2 s, without SPI. Other lines are ignored.
+// and samples BUSY every 10 ms for 2 s, without SPI. "edge" runs the same
+// power-up and samples BUSY every 1 ms for 2 s, answering when it went low,
+// when it came back high and how many edges it saw. Other lines are ignored.
 //
 // Build: tinygo build -target=drivers/panel/target/crowpanel42.json ./drivers/panel/cmd/crowpanel
 package main
@@ -118,6 +120,8 @@ func main() {
 			machine.Serial.Write(panel.AppendPins(answer[:0], pins.Measure()))
 		case panel.CommandBoot:
 			machine.Serial.Write(panel.AppendBoot(answer[:0], boot.Measure()))
+		case panel.CommandEdge:
+			machine.Serial.Write(panel.AppendEdge(answer[:0], boot.Edges()))
 		}
 	}
 }
