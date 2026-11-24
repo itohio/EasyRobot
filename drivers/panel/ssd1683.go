@@ -105,25 +105,42 @@ func (d *SSD1683) FullFrame(row func(y int, dst []byte)) (refreshLowMs int, err 
 	if err := d.waitHigh(resetTimeoutMs); err != nil {
 		return 0, err
 	}
+	d.setup(vcomIntervalFull)
+	d.writeRAM(cmdDataOld, whiteRow)
+	d.writeRAM(cmdDataNew, row)
+	d.writeTables(&gcTables)
+	d.command(cmdAutoSequence, checkA5)
+	refreshLowMs, err = d.waitPulse(refreshTimeoutMs)
+	d.command(cmdDeepSleep, checkA5)
+	return refreshLowMs, err
+}
+
+// VCOM and data interval settings of the full and the partial update.
+const (
+	vcomIntervalFull    = 0x97
+	vcomIntervalPartial = 0xD7
+)
+
+// setup sends the vendor's panel, power, booster, clock, resolution, VCOM,
+// TCON and power-saving settings, with the given VCOM and data interval.
+func (d *SSD1683) setup(vcomInterval byte) {
 	d.command(cmdPanelSetting, 0x3F, 0x4D)
 	d.command(cmdPowerSetting, 0x03, 0x10, 0x3F, 0x3F, 0x03)
 	d.command(cmdBoosterStart, 0x96, 0x96, 0x29)
 	d.command(cmdPLL, 0x09)
 	d.command(cmdResolution, Width>>8, Width&0xFF, Height>>8, Height&0xFF)
 	d.command(cmdVCOMDC, 0x05)
-	d.command(cmdVCOMInterval, 0x97)
+	d.command(cmdVCOMInterval, vcomInterval)
 	d.command(cmdTCON, 0x22)
 	d.command(cmdPowerSaving, 0x88)
-	d.writeRAM(cmdDataOld, whiteRow)
-	d.writeRAM(cmdDataNew, row)
-	for i := range gcTables {
+}
+
+// writeTables sends the five 42-byte tables on 0x20–0x24.
+func (d *SSD1683) writeTables(tables *[5][42]byte) {
+	for i := range tables {
 		d.command(cmdLUTVCOM + byte(i))
-		d.data(gcTables[i][:])
+		d.data(tables[i][:])
 	}
-	d.command(cmdAutoSequence, checkA5)
-	refreshLowMs, err = d.waitPulse(refreshTimeoutMs)
-	d.command(cmdDeepSleep, checkA5)
-	return refreshLowMs, err
 }
 
 // whiteRow fills one all-white row.
@@ -158,8 +175,13 @@ func (d *SSD1683) pulseReset() {
 
 // writeRAM sends every row of the frame into one RAM after cmd.
 func (d *SSD1683) writeRAM(cmd byte, row func(y int, dst []byte)) {
+	d.writeRows(cmd, Height, row)
+}
+
+// writeRows sends the first n rows into one RAM after cmd.
+func (d *SSD1683) writeRows(cmd byte, n int, row func(y int, dst []byte)) {
 	d.command(cmd)
-	for y := range Height {
+	for y := range n {
 		row(y, d.row[:])
 		d.data(d.row[:])
 	}

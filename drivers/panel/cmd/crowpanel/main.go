@@ -23,7 +23,10 @@
 // power-up, sends the single byte 0x12 at 1 ms without waiting for BUSY and
 // times BUSY every 1 ms for 2 s. "soft0" does the same without the byte.
 // "pon" does the same with the byte 0x04 and reports two low intervals.
-// Other lines are ignored.
+// "pattern partial" updates the top 40 rows with the vendor's partial update
+// and answers "ok partial low_ms=<n> count=<k>"; every fifth call runs the
+// full update instead, answers "ok full low_ms=<n> count=0" and resets the
+// count. Other lines are ignored.
 //
 // Build: tinygo build -target=drivers/panel/target/crowpanel42.json ./drivers/panel/cmd/crowpanel
 package main
@@ -96,6 +99,7 @@ func main() {
 		Delay:   time.Sleep,
 	}
 	var lines panel.LineReader
+	var partials panel.PartialCounter
 	var answer [160]byte
 	for {
 		b, ok := readByte()
@@ -111,6 +115,9 @@ func main() {
 		case panel.CommandFull:
 			lowMs, err := boot.FullFrame(&display, panel.HalfBlackRow)
 			machine.Serial.Write(panel.AppendFull(answer[:0], lowMs, err))
+		case panel.CommandPartial:
+			r := partials.Pattern(boot, &display, panel.HalfBlackRow)
+			machine.Serial.Write(panel.AppendPartial(answer[:0], r))
 		case panel.CommandProbe:
 			machine.Serial.Write(panel.AppendProbe(answer[:0], display.Probe()))
 		case panel.CommandRail:

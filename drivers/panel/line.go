@@ -62,6 +62,9 @@ const (
 	CommandSoft0
 	// CommandPon runs the boot power-up, sends 0x04 at 1 ms and times BUSY.
 	CommandPon
+	// CommandPartial updates the top 40 rows; every fifth call is the full
+	// update instead.
+	CommandPartial
 )
 
 // Parse maps a complete line to its command.
@@ -69,6 +72,8 @@ func Parse(line []byte) Command {
 	switch string(line) {
 	case "pattern full":
 		return CommandFull
+	case "pattern partial":
+		return CommandPartial
 	case "probe":
 		return CommandProbe
 	case "rail":
