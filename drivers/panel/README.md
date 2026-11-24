@@ -11,6 +11,7 @@ UART0 through the on-board CH340 (USB 1A86:7523), 115200 8N1. CR or LF ends a li
 | `pattern full` | left 200 columns black, right 200 white, all 300 rows, full update; the controller then sleeps and the picture stays | `ok full`, or `err busy` if the controller's BUSY line never released |
 | `probe` | samples BUSY, pulses RES, waits up to 1 s; only if BUSY released, sends 0x12 and waits up to 1 s; no RAM write, no refresh | `probe before=<0\|1> after_res=<0\|1> res_wait=<ok\|timeout> after_swreset=<0\|1\|skipped> swreset_wait=<ok\|timeout\|skipped>` |
 | `rail` | samples BUSY as a plain input, 1 ms after its pull-down goes on, 200 ms after GPIO7 goes low, and 200 ms after GPIO7 goes high again; no RES, no SPI; leaves GPIO7 high | `rail before=<0\|1> pulldown=<0\|1> power_off=<0\|1> power_on=<0\|1> off_ms=200` |
+| `hiz` | samples BUSY; releases SCK, MOSI, CS, D/C and RES to inputs with no pull; samples 200 ms after GPIO7 goes low; restores the lines; samples 200 ms after GPIO7 goes high; no SPI, no RES pulse; leaves GPIO7 high | `hiz before=<0\|1> power_off=<0\|1> power_on=<0\|1> off_ms=200` |
 | anything else | ignored | none |
 
 A partial line waits for its terminator. Lines over 64 bytes are dropped.
@@ -37,6 +38,7 @@ The firmware answers on the serial link. On the first board runs (2026-11-24):
 
 - every `pattern full` answered `err busy` after 1.1 s;
 - `probe` answered `probe before=1 after_res=1 res_wait=timeout after_swreset=skipped swreset_wait=skipped`;
-- `rail` answered `rail before=1 pulldown=1 power_off=1 power_on=1 off_ms=200`.
+- `rail` answered `rail before=1 pulldown=1 power_off=1 power_on=1 off_ms=200`;
+- `hiz` answered `hiz before=1 power_off=1 power_on=1 off_ms=200`.
 
-BUSY reads high throughout: with the pull-down on, and with GPIO7 low. The picture has not been seen.
+BUSY reads high throughout: with the pull-down on, and with GPIO7 low, including while the panel lines are released. The picture has not been seen.

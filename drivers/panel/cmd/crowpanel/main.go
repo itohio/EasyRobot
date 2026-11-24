@@ -7,7 +7,9 @@
 // releases it writes "err busy". "probe" pulses RES (and sends 0x12 if BUSY
 // released) without a refresh and answers one line with the BUSY levels.
 // "rail" reads BUSY with its pull-down and with panel power off and on again,
-// without touching the controller, and leaves power on. Other lines are ignored.
+// without touching the controller, and leaves power on. "hiz" does the same
+// power cycle with SCK, MOSI, CS, D/C and RES released to inputs, so they
+// cannot back-power the controller. Other lines are ignored.
 //
 // Build: tinygo build -target=drivers/panel/target/crowpanel42.json ./drivers/panel/cmd/crowpanel
 package main
@@ -40,23 +42,10 @@ var (
 )
 
 func main() {
-	out := machine.PinConfig{Mode: machine.PinOutput}
-	pinPower.Configure(out)
+	pinPower.Configure(machine.PinConfig{Mode: machine.PinOutput})
 	pinPower.High()
-	pinCS.Configure(out)
-	pinCS.High()
-	pinDC.Configure(out)
-	pinRES.Configure(out)
-	pinRES.High()
 	pinBUSY.Configure(machine.PinConfig{Mode: machine.PinInput})
-	machine.SPI0.Configure(machine.SPIConfig{
-		Frequency: spiHz,
-		SCK:       pinSCK,
-		SDO:       pinMOSI,
-		SDI:       machine.NoPin,
-		CS:        machine.NoPin,
-		Mode:      0,
-	})
+	drivePanelLines()
 
 	display := panel.SSD1683{
 		SPI:   machine.SPI0,
@@ -71,6 +60,13 @@ func main() {
 		PullDown: busyPullDown,
 		Power:    pinPower,
 		Delay:    time.Sleep,
+	}
+	hiz := panel.Hiz{
+		Busy:    pinBUSY,
+		Release: releasePanelLines,
+		Restore: drivePanelLines,
+		Power:   pinPower,
+		Delay:   time.Sleep,
 	}
 	var lines panel.LineReader
 	var answer [96]byte
@@ -95,9 +91,46 @@ func main() {
 			machine.Serial.Write(panel.AppendProbe(answer[:0], display.Probe()))
 		case panel.CommandRail:
 			machine.Serial.Write(panel.AppendRail(answer[:0], rail.Measure()))
+		case panel.CommandHiz:
+			machine.Serial.Write(panel.AppendHiz(answer[:0], hiz.Measure()))
 		}
 	}
 }
+
+// drivePanelLines sets CS, D/C and RES as outputs (CS and RES high) and routes
+// SCK and MOSI to SPI2.
+func drivePanelLines() {
+	out := machine.PinConfig{Mode: machine.PinOutput}
+	pinCS.Configure(out)
+	pinCS.High()
+	pinDC.Configure(out)
+	pinRES.Configure(out)
+	pinRES.High()
+	machine.SPI0.Configure(machine.SPIConfig{
+		Frequency: spiHz,
+		SCK:       pinSCK,
+		SDO:       pinMOSI,
+		SDI:       machine.NoPin,
+		CS:        machine.NoPin,
+		Mode:      0,
+	})
+}
+
+// releasePanelLines makes SCK, MOSI, CS, D/C and RES inputs with no pull.
+// SCK and MOSI are also taken off the SPI output signals: a pin routed to a
+// peripheral takes its output enable from that peripheral, not GPIO_ENABLE.
+func releasePanelLines() {
+	in := machine.PinConfig{Mode: machine.PinInput}
+	for _, p := range [...]machine.Pin{pinSCK, pinMOSI, pinCS, pinDC, pinRES} {
+		p.Configure(in)
+	}
+	esp.GPIO.FUNC12_OUT_SEL_CFG.Set(gpioSimpleOut)
+	esp.GPIO.FUNC11_OUT_SEL_CFG.Set(gpioSimpleOut)
+}
+
+// gpioSimpleOut is the GPIO matrix output signal for plain GPIO use; its output
+// enable is GPIO_ENABLE, which the input mode has cleared.
+const gpioSimpleOut = 256
 
 // busyPullDown switches the internal pull-down of the BUSY input.
 func busyPullDown(on bool) {
