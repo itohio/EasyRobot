@@ -43,7 +43,7 @@ func TestEdgeLine(t *testing.T) {
 			if string(got) != tt.want {
 				t.Fatalf("got  %q\nwant %q", got, tt.want)
 			}
-			b.checkEnd(t)
+			b.checkEnd(t, 3040*time.Millisecond)
 		})
 	}
 }

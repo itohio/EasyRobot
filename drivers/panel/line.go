@@ -54,6 +54,8 @@ const (
 	CommandBoot
 	// CommandEdge runs the boot power-up and times BUSY's edges at 1 ms.
 	CommandEdge
+	// CommandLong runs the boot power-up and watches BUSY for 30 s.
+	CommandLong
 )
 
 // Parse maps a complete line to its command.
@@ -73,6 +75,8 @@ func Parse(line []byte) Command {
 		return CommandBoot
 	case "edge":
 		return CommandEdge
+	case "long":
+		return CommandLong
 	}
 	return CommandNone
 }

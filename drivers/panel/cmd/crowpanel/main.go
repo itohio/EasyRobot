@@ -14,7 +14,8 @@
 // "boot" holds RES low, powers the panel off for 1 s and on again, pulses RES
 // and samples BUSY every 10 ms for 2 s, without SPI. "edge" runs the same
 // power-up and samples BUSY every 1 ms for 2 s, answering when it went low,
-// when it came back high and how many edges it saw. Other lines are ignored.
+// when it came back high and how many edges it saw. "long" runs the same
+// power-up and watches BUSY every 10 ms for 30 s. Other lines are ignored.
 //
 // Build: tinygo build -target=drivers/panel/target/crowpanel42.json ./drivers/panel/cmd/crowpanel
 package main
@@ -122,6 +123,8 @@ func main() {
 			machine.Serial.Write(panel.AppendBoot(answer[:0], boot.Measure()))
 		case panel.CommandEdge:
 			machine.Serial.Write(panel.AppendEdge(answer[:0], boot.Edges()))
+		case panel.CommandLong:
+			machine.Serial.Write(panel.AppendLong(answer[:0], boot.Long()))
 		}
 	}
 }

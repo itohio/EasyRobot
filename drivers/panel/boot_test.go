@@ -43,7 +43,7 @@ func TestBootLine(t *testing.T) {
 			if string(got) != tt.want {
 				t.Fatalf("got  %q\nwant %q", got, tt.want)
 			}
-			b.checkEnd(t)
+			b.checkEnd(t, 3040*time.Millisecond)
 		})
 	}
 }
@@ -70,8 +70,9 @@ func newBootBoard(busy func(since time.Duration, pulsed bool) bool) (*bootBoard,
 	}
 }
 
-// checkEnd checks the state every power-up line must leave behind.
-func (b *bootBoard) checkEnd(t *testing.T) {
+// checkEnd checks the state every power-up line must leave behind, and the
+// total time waited.
+func (b *bootBoard) checkEnd(t *testing.T, wantWait time.Duration) {
 	t.Helper()
 	if !b.linesSet || !b.restored {
 		t.Fatalf("lines set %v, restored %v; want both", b.linesSet, b.restored)
@@ -79,8 +80,8 @@ func (b *bootBoard) checkEnd(t *testing.T) {
 	if !b.powered || b.resLow {
 		t.Fatalf("ended with power %v, RES low %v; want power on, RES high", b.powered, b.resLow)
 	}
-	if want := 3040 * time.Millisecond; b.now != want {
-		t.Fatalf("waited %v, want %v", b.now, want)
+	if b.now != wantWait {
+		t.Fatalf("waited %v, want %v", b.now, wantWait)
 	}
 }
 
