@@ -30,7 +30,7 @@ func (b Boot) Soft0(d *SSD1683) SoftResult {
 
 func (b Boot) soft(d *SSD1683, send bool) SoftResult {
 	r := SoftResult{LowAt: -1, HighAt: -1}
-	b.commandRun(d, cmdSoftReset, send, &r)
+	b.commandRun(d, cmdRefresh, send, &r)
 	return r
 }
 

@@ -22,13 +22,13 @@ func TestProbeLine(t *testing.T) {
 		{
 			name:     "released after RES, stuck after 0x12",
 			busy:     func(w *wire) bool { return len(w.cmds) > 0 },
-			wantCmds: []byte{cmdSoftReset},
+			wantCmds: []byte{cmdRefresh},
 			want:     "probe before=0 after_res=0 res_wait=ok after_swreset=1 swreset_wait=timeout\n",
 		},
 		{
 			name:     "high until RES, then idle",
 			busy:     func(w *wire) bool { return !w.resetLow },
-			wantCmds: []byte{cmdSoftReset},
+			wantCmds: []byte{cmdRefresh},
 			want:     "probe before=1 after_res=0 res_wait=ok after_swreset=0 swreset_wait=ok\n",
 		},
 	}

@@ -2,10 +2,6 @@ package panel
 
 import "time"
 
-// cmdPowerOn is the byte Pon sends. It is power-on (PON) on UC81xx-class
-// controllers; it is not an SSD1683 command without parameters.
-const cmdPowerOn = 0x04
-
 // PonResult is one Pon run: two low intervals of BUSY. Times are sample
 // times after RES goes high; a missing edge is -1.
 type PonResult struct {

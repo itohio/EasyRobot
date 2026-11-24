@@ -87,46 +87,58 @@ func newDisplay(t *testing.T, busyFor int) (*SSD1683, *wire) {
 }
 
 // activeLow is this board's BUSY: high when idle, low while a command runs.
-// 0x12 holds it low for 4 reads and the refresh for 300.
-var activeLow = map[byte]int{cmdSoftReset: 4, cmdActivate: 300}
+// Power-on (0x04) holds it low for 300 reads and the refresh (0x12) for 3000.
+var activeLow = map[byte]int{0x04: 300, 0x12: 3000}
 
 func TestFullFrameSequence(t *testing.T) {
 	d, w := newDisplay(t, 0)
 	w.lowAfter = activeLow
-	if err := d.FullFrame(HalfBlackRow); err != nil {
+	lowMs, err := d.FullFrame(HalfBlackRow)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if lowMs != 3000 {
+		t.Fatalf("refresh low for %d ms, want 3000", lowMs)
 	}
 	want := []struct {
 		cmd  byte
 		data []byte
 	}{
-		{cmdSoftReset, nil},
-		{cmdUpdateControl1, []byte{0x40, 0x00}},
-		{cmdBorder, []byte{0x05}},
-		{cmdDataEntry, []byte{0x03}},
-		{cmdRAMXRange, []byte{0x00, 49}},
-		{cmdRAMYRange, []byte{0x00, 0x00, 0x2B, 0x01}},
-		{cmdRAMXCounter, []byte{0x00}},
-		{cmdRAMYCounter, []byte{0x00, 0x00}},
-		{cmdWriteBW, nil}, // checked below
-		{cmdWriteOld, nil},
-		{cmdUpdateControl2, []byte{updateFull}},
-		{cmdActivate, nil},
-		{cmdDeepSleep, []byte{0x01}},
+		{0x04, nil},
+		{0x10, nil}, // old frame, checked below
+		{0x13, nil}, // new frame, checked below
+		{0x12, nil},
+		{0x02, nil},
+		{0x07, []byte{0xA5}},
 	}
 	if len(w.cmds) != len(want) {
-		t.Fatalf("commands % X, want %d commands", w.cmds, len(want))
+		t.Fatalf("commands % X, want % X", w.cmds, []byte{0x04, 0x10, 0x13, 0x12, 0x02, 0x07})
 	}
 	for i, c := range want {
 		if w.cmds[i] != c.cmd {
 			t.Fatalf("command %d = %#02x, want %#02x (all: % X)", i, w.cmds[i], c.cmd, w.cmds)
 		}
-		if c.cmd == cmdWriteBW || c.cmd == cmdWriteOld {
+		switch c.cmd {
+		case 0x10:
+			checkWhiteFrame(t, w.data[i])
+		case 0x13:
 			checkHalfFrame(t, c.cmd, w.data[i])
-			continue
+		default:
+			if !bytes.Equal(w.data[i], c.data) {
+				t.Fatalf("command %#02x data % X, want % X", c.cmd, w.data[i], c.data)
+			}
 		}
-		if !bytes.Equal(w.data[i], c.data) {
-			t.Fatalf("command %#02x data % X, want % X", c.cmd, w.data[i], c.data)
+	}
+}
+
+func checkWhiteFrame(t *testing.T, ram []byte) {
+	t.Helper()
+	if len(ram) != RowBytes*Height {
+		t.Fatalf("old frame got %d bytes, want %d", len(ram), RowBytes*Height)
+	}
+	for i, b := range ram {
+		if b != 0xFF {
+			t.Fatalf("old frame byte %d = %#02x, want 0xff (white)", i, b)
 		}
 	}
 }
@@ -153,25 +165,33 @@ func checkHalfFrame(t *testing.T, cmd byte, ram []byte) {
 func TestFullFrameFailsWhenBusyStaysLow(t *testing.T) {
 	d, w := newDisplay(t, 0)
 	w.busyFn = func() bool { return false }
-	err := d.FullFrame(HalfBlackRow)
+	_, err := d.FullFrame(HalfBlackRow)
 	if !errors.Is(err, ErrBusy) {
 		t.Fatalf("err = %v, want ErrBusy", err)
 	}
-	for _, c := range w.cmds {
-		if c == cmdActivate {
-			t.Fatal("refresh started although BUSY stayed low")
-		}
+	if !bytes.Equal(w.cmds, []byte{cmdPowerOn}) {
+		t.Fatalf("commands % X, want only power-on: no frame or refresh while BUSY is low", w.cmds)
 	}
 }
 
-func TestFullFrameSendsFrameWhenBusyNeverPulses(t *testing.T) {
-	d, w := newDisplay(t, -1) // BUSY high forever: idle, no low pulse
-	if err := d.FullFrame(HalfBlackRow); err != nil {
-		t.Fatalf("err = %v, want nil: the pixels were sent", err)
+func TestFullFrameFailsWhenRefreshNeverPullsBusy(t *testing.T) {
+	d, w := newDisplay(t, -1) // BUSY high forever: the refresh never runs
+	lowMs, err := d.FullFrame(HalfBlackRow)
+	if !errors.Is(err, ErrBusy) || lowMs != 0 {
+		t.Fatalf("low %d ms, err = %v; want 0 and ErrBusy", lowMs, err)
 	}
-	want := []byte{cmdWriteBW, cmdWriteOld, cmdUpdateControl2, cmdActivate, cmdDeepSleep}
-	if got := w.cmds[len(w.cmds)-len(want):]; !bytes.Equal(got, want) {
-		t.Fatalf("last commands % X, want % X", got, want)
+	want := []byte{cmdPowerOn, cmdDataOld, cmdDataNew, cmdRefresh, cmdPowerOff, cmdDeepSleep}
+	if !bytes.Equal(w.cmds, want) {
+		t.Fatalf("commands % X, want % X: power off and sleep follow a failed refresh", w.cmds, want)
+	}
+}
+
+func TestAppendFull(t *testing.T) {
+	if got := string(AppendFull(nil, 3150, nil)); got != "ok full low_ms=3150\n" {
+		t.Fatalf("ok answer %q", got)
+	}
+	if got := string(AppendFull(nil, 0, ErrBusy)); got != "err busy low_ms=0\n" {
+		t.Fatalf("busy answer %q", got)
 	}
 }
 
@@ -194,14 +214,14 @@ func TestBootFullFrame(t *testing.T) {
 		}
 	}}
 	boot.Busy = busyPin{w}
-	if err := boot.FullFrame(d, HalfBlackRow); err != nil {
+	if _, err := boot.FullFrame(d, HalfBlackRow); err != nil {
 		t.Fatal(err)
 	}
 	if firstCmdAt != 0 {
 		t.Fatalf("first command %v after RES, want 0 (no BUSY wait)", firstCmdAt)
 	}
-	if w.cmds[0] != cmdSoftReset || w.cmds[len(w.cmds)-1] != cmdDeepSleep {
-		t.Fatalf("commands % X, want 0x12 first and deep sleep last", w.cmds)
+	if w.cmds[0] != cmdPowerOn || w.cmds[len(w.cmds)-1] != cmdDeepSleep {
+		t.Fatalf("commands % X, want power-on first and deep sleep last", w.cmds)
 	}
 	if !b.powered || b.resLow || !w.cs {
 		t.Fatalf("ended with power %v, RES low %v, CS high %v", b.powered, b.resLow, w.cs)

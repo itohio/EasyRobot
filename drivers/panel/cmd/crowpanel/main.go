@@ -3,9 +3,11 @@
 // Command crowpanel is the firmware of the Elecrow CrowPanel 4.2" e-paper
 // board. It reads lines on UART0 (115200 8N1, the on-board CH340) and answers
 // "pattern full" by powering the panel up from off (as "boot" does) and
-// drawing the left half black and the right half white with a full update,
-// then writing "ok full". BUSY reads high when idle; if it stays low it
-// writes "err busy". "probe" pulses RES (and sends 0x12 if BUSY
+// drawing the left half black and the right half white with the full update
+// (power on, old and new frame, refresh, power off, deep sleep), then writing
+// "ok full low_ms=<n>", n being how long BUSY was low during the refresh.
+// BUSY reads high when idle; if it stays low, or the refresh never pulls it
+// low, it writes "err busy low_ms=<n>". "probe" pulses RES (and sends 0x12 if BUSY
 // released) without a refresh and answers one line with the BUSY levels.
 // "rail" reads BUSY with its pull-down and with panel power off and on again,
 // without touching the controller, and leaves power on. "hiz" does the same
@@ -47,13 +49,8 @@ const (
 	pinRail = machine.Pin(32)
 )
 
-// spiHz is well under the SSD1683's 20 MHz write clock.
+// spiHz is well under the controller's write clock limit.
 const spiHz = 4_000_000
-
-var (
-	answerFull = []byte("ok full\n")
-	answerBusy = []byte("err busy\n")
-)
 
 func main() {
 	pinPower.Configure(machine.PinConfig{Mode: machine.PinOutput})
@@ -111,11 +108,8 @@ func main() {
 		}
 		switch panel.Parse(line) {
 		case panel.CommandFull:
-			if err := boot.FullFrame(&display, panel.HalfBlackRow); err != nil {
-				machine.Serial.Write(answerBusy)
-				continue
-			}
-			machine.Serial.Write(answerFull)
+			lowMs, err := boot.FullFrame(&display, panel.HalfBlackRow)
+			machine.Serial.Write(panel.AppendFull(answer[:0], lowMs, err))
 		case panel.CommandProbe:
 			machine.Serial.Write(panel.AppendProbe(answer[:0], display.Probe()))
 		case panel.CommandRail:

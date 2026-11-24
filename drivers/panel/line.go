@@ -1,5 +1,5 @@
 // Package panel drives the Elecrow CrowPanel 4.2" e-paper board (ESP32-S3,
-// SSD1683, 400×300 black and white) from text lines sent over its UART.
+// 400×300 black and white) from text lines sent over its UART.
 package panel
 
 // maxLine is the longest line kept; a longer line is dropped whole.

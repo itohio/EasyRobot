@@ -12,30 +12,25 @@ const (
 	RowBytes = Width / 8
 )
 
-// SSD1683 commands used by the full update.
+// Controller commands of the full update. They are the UC81xx-class command
+// set: on this board power-on holds BUSY low for about 300 ms, which the
+// SSD1683 commands never did.
 const (
-	cmdDeepSleep      = 0x10
-	cmdDataEntry      = 0x11
-	cmdSoftReset      = 0x12
-	cmdActivate       = 0x20
-	cmdUpdateControl1 = 0x21
-	cmdUpdateControl2 = 0x22
-	cmdWriteBW        = 0x24
-	cmdWriteOld       = 0x26
-	cmdBorder         = 0x3C
-	cmdRAMXRange      = 0x44
-	cmdRAMYRange      = 0x45
-	cmdRAMXCounter    = 0x4E
-	cmdRAMYCounter    = 0x4F
+	cmdPowerOff  = 0x02
+	cmdPowerOn   = 0x04
+	cmdDeepSleep = 0x07
+	cmdDataOld   = 0x10
+	cmdRefresh   = 0x12
+	cmdDataNew   = 0x13
 )
 
-// updateFull loads the OTP waveform and runs a full refresh (clock, analog,
-// temperature, LUT, display, power off).
-const updateFull = 0xF7
+// deepSleepCheck is the parameter deep sleep requires.
+const deepSleepCheck = 0xA5
 
 // Busy timeouts in milliseconds. A full refresh takes a few seconds.
 const (
 	resetTimeoutMs   = 1000
+	powerTimeoutMs   = 1000
 	refreshTimeoutMs = 15000
 )
 
@@ -59,6 +54,7 @@ type SPI interface {
 }
 
 // SSD1683 drives the panel controller over 4-wire SPI with a software CS.
+// The name is historical: the controller answers like a UC81xx-class part.
 // On this board BUSY reads high when the controller is idle and low while a
 // command runs.
 type SSD1683 struct {
@@ -76,39 +72,46 @@ type SSD1683 struct {
 
 // FullFrame draws a whole frame with the full update on a controller that
 // has just been reset: row(y, dst) fills the RowBytes of row y (bit 1 white,
-// 0 black). The first command goes out without waiting for BUSY. After the
-// refresh it waits for BUSY to go low and back high, up to 15 s; a BUSY that
-// never goes low is not an error. The controller ends in deep sleep; the
-// picture stays on the glass. It fails only when BUSY stays low.
-func (d *SSD1683) FullFrame(row func(y int, dst []byte)) error {
-	if err := d.init(); err != nil {
-		return err
+// 0 black). It powers the controller on, sends an all-white old frame and the
+// new frame, refreshes, and waits up to 15 s for BUSY to go low and back high.
+// It returns how many 1 ms samples BUSY read low during the refresh. A refresh
+// that never pulls BUSY low is ErrBusy. Power off and deep sleep follow the
+// refresh even when it failed; the picture stays on the glass.
+func (d *SSD1683) FullFrame(row func(y int, dst []byte)) (refreshLowMs int, err error) {
+	d.command(cmdPowerOn)
+	if err := d.waitHigh(powerTimeoutMs); err != nil {
+		return 0, err
 	}
-	d.writeRAM(cmdWriteBW, row)
-	d.writeRAM(cmdWriteOld, row)
-	d.command(cmdUpdateControl2, updateFull)
-	d.command(cmdActivate)
-	if err := d.waitRefresh(refreshTimeoutMs); err != nil {
-		return err
+	d.writeRAM(cmdDataOld, whiteRow)
+	d.writeRAM(cmdDataNew, row)
+	d.command(cmdRefresh)
+	refreshLowMs, err = d.waitPulse(refreshTimeoutMs)
+	d.command(cmdPowerOff)
+	offErr := d.waitHigh(powerTimeoutMs)
+	d.command(cmdDeepSleep, deepSleepCheck)
+	if err == nil {
+		err = offErr
 	}
-	d.command(cmdDeepSleep, 0x01)
-	return nil
+	return refreshLowMs, err
 }
 
-// init sends the soft reset and sets the whole-glass RAM window.
-func (d *SSD1683) init() error {
-	d.command(cmdSoftReset)
-	if err := d.waitHigh(resetTimeoutMs); err != nil {
-		return err
+// whiteRow fills one all-white row.
+func whiteRow(_ int, dst []byte) {
+	for i := range dst {
+		dst[i] = 0xFF
 	}
-	d.command(cmdUpdateControl1, 0x40, 0x00) // red RAM bypassed as 0, normal BW RAM
-	d.command(cmdBorder, 0x05)
-	d.command(cmdDataEntry, 0x03) // X then Y increment
-	d.command(cmdRAMXRange, 0x00, RowBytes-1)
-	d.command(cmdRAMYRange, 0x00, 0x00, (Height-1)&0xFF, (Height-1)>>8)
-	d.command(cmdRAMXCounter, 0x00)
-	d.command(cmdRAMYCounter, 0x00, 0x00)
-	return d.waitHigh(resetTimeoutMs)
+}
+
+// AppendFull appends the pattern full answer line, newline included:
+// "ok full low_ms=<n>" or "err busy low_ms=<n>", n being the refresh's low time.
+func AppendFull(dst []byte, refreshLowMs int, err error) []byte {
+	if err != nil {
+		dst = append(dst, "err busy low_ms="...)
+	} else {
+		dst = append(dst, "ok full low_ms="...)
+	}
+	dst = appendUint(dst, uint(refreshLowMs))
+	return append(dst, '\n')
 }
 
 // pulseReset raises CS and pulses RES high, low, high, 10 ms each.
@@ -181,21 +184,17 @@ func (d *SSD1683) waitHigh(timeoutMs int) error {
 	return ErrBusy
 }
 
-// waitRefresh polls BUSY every millisecond for at most timeoutMs, returning
-// once it has read low and then high again. A BUSY that never reads low within
-// the time is not an error; one still low at the end is.
-func (d *SSD1683) waitRefresh(timeoutMs int) error {
-	seenLow := false
+// waitPulse polls BUSY every millisecond for at most timeoutMs, returning once
+// it has read low and then high again, with the number of low reads. A BUSY
+// that never reads low, or is still low at the end, is ErrBusy.
+func (d *SSD1683) waitPulse(timeoutMs int) (lowMs int, err error) {
 	for range timeoutMs {
 		if !d.Busy.Get() {
-			seenLow = true
-		} else if seenLow {
-			return nil
+			lowMs++
+		} else if lowMs > 0 {
+			return lowMs, nil
 		}
 		d.Delay(time.Millisecond)
 	}
-	if seenLow && !d.Busy.Get() {
-		return ErrBusy
-	}
-	return nil
+	return lowMs, ErrBusy
 }

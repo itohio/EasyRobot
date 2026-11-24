@@ -65,7 +65,7 @@ func TestSoftLine(t *testing.T) {
 			if len(spi.sent) != 1 {
 				t.Fatalf("SPI bytes %+v, want exactly one", spi.sent)
 			}
-			if s := spi.sent[0]; s.v != cmdSoftReset || s.dc || s.cs || s.at != ms {
+			if s := spi.sent[0]; s.v != cmdRefresh || s.dc || s.cs || s.at != ms {
 				t.Fatalf("SPI byte %+v, want 0x12 with D/C low, CS low, at 1ms", s)
 			}
 			if !spi.cs {

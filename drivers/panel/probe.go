@@ -23,7 +23,7 @@ func (d *SSD1683) Probe() ProbeResult {
 	if !r.ResOK {
 		return r
 	}
-	d.command(cmdSoftReset)
+	d.command(cmdRefresh)
 	r.SwReset = true
 	r.SwResetOK = d.waitLow(resetTimeoutMs) == nil
 	r.AfterSwReset = d.Busy.Get()
