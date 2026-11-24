@@ -169,8 +169,8 @@ func TestFullFrameFailsWhenBusyStaysLow(t *testing.T) {
 	if !errors.Is(err, ErrBusy) {
 		t.Fatalf("err = %v, want ErrBusy", err)
 	}
-	if !bytes.Equal(w.cmds, []byte{cmdPowerOn}) {
-		t.Fatalf("commands % X, want only power-on: no frame or refresh while BUSY is low", w.cmds)
+	if len(w.cmds) != 0 {
+		t.Fatalf("commands % X, want none while BUSY is low", w.cmds)
 	}
 }
 
@@ -195,36 +195,75 @@ func TestAppendFull(t *testing.T) {
 	}
 }
 
-// TestBootFullFrame checks the order of the whole `pattern full`: power-up
-// from off with RES held low, the RES pulse, the SPI routing restored, then
-// the first command with no BUSY wait before it.
-func TestBootFullFrame(t *testing.T) {
+// postResetLowReads is how many BUSY reads stay low after the RES release in
+// the fake: the controller's own reset busy (about 1 ms on the board).
+const postResetLowReads = 2
+
+// bootFullFrameBoard wires a fake panel whose BUSY is low for a moment after
+// the RES release and while a command runs. It records the BUSY level read
+// last before the first SPI byte and when that byte went out.
+func bootFullFrameBoard(t *testing.T, afterRes int) (*bootBoard, Boot, *SSD1683, *wire, *time.Duration, *bool) {
 	b, boot := newBootBoard(func(time.Duration, bool) bool { return true })
 	d, w := newDisplay(t, 0)
 	w.lowAfter = activeLow
 	d.Delay = boot.Delay
+	reset := boot.Reset
+	boot.Reset = pin{func(v bool) {
+		if v {
+			reset.High()
+			w.lowLeft = afterRes
+		} else {
+			reset.Low()
+		}
+	}}
+	lastRead := false
+	busy := getter(func() bool {
+		lastRead = busyPin{w}.Get()
+		return lastRead
+	})
+	boot.Busy, d.Busy = busy, busy
 	firstCmdAt := time.Duration(-1)
+	firstAfterHigh := false
 	spi := d.SPI
 	d.SPI = txHook{spi, func() {
 		if firstCmdAt < 0 {
 			firstCmdAt = b.now - b.resHighAt
+			firstAfterHigh = lastRead
 			if !b.resPulsed || len(b.restores) != 1 {
 				t.Fatalf("first SPI byte before the power-up: pulsed %v, restores %v", b.resPulsed, b.restores)
 			}
 		}
 	}}
-	boot.Busy = busyPin{w}
+	return b, boot, d, w, &firstCmdAt, &firstAfterHigh
+}
+
+// TestBootFullFrame checks the order of the whole `pattern full`: power-up
+// from off with RES held low, the RES pulse, the SPI routing restored, then
+// the first command only after BUSY has read high (idle).
+func TestBootFullFrame(t *testing.T) {
+	b, boot, d, w, firstCmdAt, firstAfterHigh := bootFullFrameBoard(t, postResetLowReads)
 	if _, err := boot.FullFrame(d, HalfBlackRow); err != nil {
 		t.Fatal(err)
 	}
-	if firstCmdAt != 0 {
-		t.Fatalf("first command %v after RES, want 0 (no BUSY wait)", firstCmdAt)
+	if !*firstAfterHigh || *firstCmdAt < postResetLowReads*time.Millisecond {
+		t.Fatalf("first command at %v after RES, after a high read %v; want after the reset busy ends",
+			*firstCmdAt, *firstAfterHigh)
 	}
 	if w.cmds[0] != cmdPowerOn || w.cmds[len(w.cmds)-1] != cmdDeepSleep {
 		t.Fatalf("commands % X, want power-on first and deep sleep last", w.cmds)
 	}
 	if !b.powered || b.resLow || !w.cs {
 		t.Fatalf("ended with power %v, RES low %v, CS high %v", b.powered, b.resLow, w.cs)
+	}
+}
+
+func TestBootFullFrameSendsNothingWhenResetBusyNeverEnds(t *testing.T) {
+	_, boot, d, w, _, _ := bootFullFrameBoard(t, 1_000_000)
+	if _, err := boot.FullFrame(d, HalfBlackRow); !errors.Is(err, ErrBusy) {
+		t.Fatalf("err = %v, want ErrBusy", err)
+	}
+	if len(w.cmds) != 0 {
+		t.Fatalf("commands % X, want none", w.cmds)
 	}
 }
 

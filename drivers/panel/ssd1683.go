@@ -72,12 +72,17 @@ type SSD1683 struct {
 
 // FullFrame draws a whole frame with the full update on a controller that
 // has just been reset: row(y, dst) fills the RowBytes of row y (bit 1 white,
-// 0 black). It powers the controller on, sends an all-white old frame and the
-// new frame, refreshes, and waits up to 15 s for BUSY to go low and back high.
-// It returns how many 1 ms samples BUSY read low during the refresh. A refresh
-// that never pulls BUSY low is ErrBusy. Power off and deep sleep follow the
+// 0 black). It waits up to 1 s for BUSY high (the reset busy over; a command
+// sent inside it is dropped), powers the controller on, sends an all-white
+// old frame and the new frame, refreshes, and waits up to 15 s for BUSY to go
+// low and back high. It returns how many 1 ms samples BUSY read low during the
+// refresh. A BUSY still low after the reset sends nothing and is ErrBusy, as
+// is a refresh that never pulls BUSY low. Power off and deep sleep follow the
 // refresh even when it failed; the picture stays on the glass.
 func (d *SSD1683) FullFrame(row func(y int, dst []byte)) (refreshLowMs int, err error) {
+	if err := d.waitHigh(resetTimeoutMs); err != nil {
+		return 0, err
+	}
 	d.command(cmdPowerOn)
 	if err := d.waitHigh(powerTimeoutMs); err != nil {
 		return 0, err

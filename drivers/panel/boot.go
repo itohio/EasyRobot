@@ -50,9 +50,9 @@ func (b Boot) Measure() BootResult {
 }
 
 // FullFrame powers the panel up from off as Measure does, restores the panel
-// lines (SPI routing back) and draws the frame through d without waiting for
-// BUSY before the first command. It returns the refresh's BUSY low time in
-// ms. It ends with power on, RES and CS high.
+// lines (SPI routing back) and draws the frame through d, whose first command
+// waits for BUSY high after the reset. It returns the refresh's BUSY low time
+// in ms. It ends with power on, RES and CS high.
 func (b Boot) FullFrame(d *SSD1683, row func(y int, dst []byte)) (refreshLowMs int, err error) {
 	b.powerUp(false)
 	b.Restore()
