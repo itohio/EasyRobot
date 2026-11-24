@@ -27,9 +27,12 @@
 // and answers "ok partial low_ms=<n> count=<k>"; every fifth call runs the
 // full update instead and answers "ok full low_ms=<n> count=0". "pattern page"
 // draws the example roster page (nine lines, font8x8, black on white) with the
-// full update and answers "ok page low_ms=<n>". An ok partial adds one to the
-// count, an ok full update (any of the three commands) sets it to 0, and
-// "err busy" leaves it. Other lines are ignored.
+// full update and answers "ok page low_ms=<n>". "pattern window" updates the
+// 80×40 window at 160,80 (drawn with tinygui's framebuffer) with the partial
+// update and answers "ok window low_ms=<n> count=<k>". An ok partial or window
+// adds one to the count, an ok full update (full, page, or a partial call
+// made once 4 or more have run) sets it to 0, and "err busy" leaves it. Other
+// lines are ignored.
 //
 // Build: tinygo build -target=drivers/panel/target/crowpanel42.json ./drivers/panel/cmd/crowpanel
 package main
@@ -124,6 +127,9 @@ func main() {
 		case panel.CommandPage:
 			lowMs, err := partials.Full(boot, &display, panel.PageRow)
 			machine.Serial.Write(panel.AppendPage(answer[:0], lowMs, err))
+		case panel.CommandWindow:
+			r := partials.Window(boot, &display)
+			machine.Serial.Write(panel.AppendWindow(answer[:0], r))
 		case panel.CommandProbe:
 			machine.Serial.Write(panel.AppendProbe(answer[:0], display.Probe()))
 		case panel.CommandRail:

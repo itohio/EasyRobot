@@ -8,6 +8,7 @@ require (
 	github.com/go-audio/audio v1.0.0
 	github.com/go-audio/wav v1.1.0
 	github.com/itohio/dndm v0.0.0
+	github.com/itohio/tinygui v0.0.0
 	github.com/mattn/go-tflite v1.0.5
 	github.com/mr-tron/base58 v1.2.0
 	github.com/spf13/cobra v1.10.1
@@ -22,6 +23,8 @@ require (
 )
 
 replace github.com/itohio/dndm => ../dndm
+
+replace github.com/itohio/tinygui => ../../tinygui
 
 require (
 	github.com/apache/arrow/go/arrow v0.0.0-20211112161151-bc219186db40 // indirect

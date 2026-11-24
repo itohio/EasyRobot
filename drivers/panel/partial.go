@@ -38,11 +38,24 @@ func (d *SSD1683) PartialTop() (refreshLowMs int, err error) {
 		return 0, err
 	}
 	d.setup(vcomIntervalPartial)
-	d.command(cmdRAMXRange, 0x00, RowBytes-1)
-	d.command(cmdRAMYRange, 0x00, 0x00, partialRows-1, 0x00)
-	d.command(cmdRAMXCounter, 0x00)
-	d.command(cmdRAMYCounter, 0x00, 0x00)
+	d.partialAddress(0, RowBytes-1, 0, partialRows-1)
 	d.writeRows(cmdDataNew, partialRows, whiteRow)
+	return d.partialRefresh()
+}
+
+// partialAddress sends the vendor's window for the partial update: frame
+// bytes xb0–xb1 (8 pixels each) and rows y0–y1, inclusive, with the RAM
+// counters at the window's top left.
+func (d *SSD1683) partialAddress(xb0, xb1 byte, y0, y1 int) {
+	d.command(cmdRAMXRange, xb0, xb1)
+	d.command(cmdRAMYRange, byte(y0), byte(y0>>8), byte(y1), byte(y1>>8))
+	d.command(cmdRAMXCounter, xb0)
+	d.command(cmdRAMYCounter, byte(y0), byte(y0>>8))
+}
+
+// partialRefresh sends the five DU tables, starts the auto sequence and waits
+// up to 15 s for BUSY to go low and back high. It sends no deep sleep.
+func (d *SSD1683) partialRefresh() (refreshLowMs int, err error) {
 	d.writeTables(&duTables)
 	d.command(cmdAutoSequence, checkA5)
 	return d.waitPulse(refreshTimeoutMs)
@@ -70,11 +83,12 @@ type PartialResult struct {
 }
 
 // Pattern runs one `pattern partial` call: calls 1 to 4 since the last full
-// update are the partial update of the top rows; the fifth is the full update
-// of row (the `pattern full` body). An ok partial adds one to the count and an
-// ok full update sets it to 0; a call that fails leaves it unchanged.
+// update are the partial update of the top rows; once 4 or more partial
+// updates (windows included) have run, the call is the full update of row
+// (the `pattern full` body). An ok partial adds one to the count and an ok
+// full update sets it to 0; a call that fails leaves it unchanged.
 func (c *PartialCounter) Pattern(b Boot, d *SSD1683, row func(y int, dst []byte)) PartialResult {
-	if c.count+1 == fullEvery {
+	if c.count+1 >= fullEvery {
 		lowMs, err := c.Full(b, d, row)
 		return PartialResult{Full: true, LowMs: lowMs, Count: c.count, Err: err}
 	}
