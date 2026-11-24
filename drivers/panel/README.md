@@ -13,6 +13,7 @@ UART0 through the on-board CH340 (USB 1A86:7523), 115200 8N1. CR or LF ends a li
 | `rail` | samples BUSY as a plain input, 1 ms after its pull-down goes on, 200 ms after GPIO7 goes low, and 200 ms after GPIO7 goes high again; no RES, no SPI; leaves GPIO7 high | `rail before=<0\|1> pulldown=<0\|1> power_off=<0\|1> power_on=<0\|1> off_ms=200` |
 | `hiz` | samples BUSY; releases SCK, MOSI, CS, D/C and RES to inputs with no pull; samples 200 ms after GPIO7 goes low; restores the lines; samples 200 ms after GPIO7 goes high; no SPI, no RES pulse; leaves GPIO7 high | `hiz before=<0\|1> power_off=<0\|1> power_on=<0\|1> off_ms=200` |
 | `pins` | drives GPIO7 low, then high (1 ms settle each), reading `GPIO.IN` and `GPIO.IN1` each time, then reads IO_MUX and FUNC_OUT_SEL of GPIO7 and GPIO48; leaves GPIO7 high; no other line touched | `pins 7=<low><high> inL=<hex> in1L=<hex> inH=<hex> in1H=<hex> mux7=<hex> sel7=<hex> mux48=<hex> sel48=<hex>` |
+| `boot` | drives CS high and D/C, SCK, MOSI and RES low; GPIO7 low for 1 s, then high; samples GPIO32 at the end of each; after 20 ms holds RES low 20 ms, then high; samples BUSY at 0, 10, …, 2000 ms; restores the lines; no SPI | `boot g32_off=<0\|1> g32_on=<0\|1> low_at=<ms\|-1> last=<0\|1> off_ms=1000 step_ms=10 window_ms=2000` |
 | anything else | ignored | none |
 
 A partial line waits for its terminator. Lines over 64 bytes are dropped.
@@ -41,6 +42,7 @@ The firmware answers on the serial link. On the first board runs (2026-11-24):
 - `probe` answered `probe before=1 after_res=1 res_wait=timeout after_swreset=skipped swreset_wait=skipped`;
 - `rail` answered `rail before=1 pulldown=1 power_off=1 power_on=1 off_ms=200`;
 - `hiz` answered `hiz before=1 power_off=1 power_on=1 off_ms=200`;
-- `pins` answered `pins 7=01 inL=bc002c07 in1L=0001b980 inH=bc002c87 in1H=0001b981 mux7=00001a00 sel7=00000100 mux48=00001a00 sel48=00000100`.
+- `pins` answered `pins 7=01 inL=bc002c07 in1L=0001b980 inH=bc002c87 in1H=0001b981 mux7=00001a00 sel7=00000100 mux48=00001a00 sel48=00000100`;
+- `boot` answered `boot g32_off=1 g32_on=1 low_at=0 last=1 off_ms=1000 step_ms=10 window_ms=2000`.
 
-BUSY reads high throughout: with the pull-down on, and with GPIO7 low, including while the panel lines are released. The GPIO7 pad follows its drive, and GPIO48 is set up as a GPIO input (MCU_SEL 1, FUN_IE on) that reads high in both states. The picture has not been seen.
+Until `boot`, BUSY read high throughout: with the pull-down on, and with GPIO7 low, including while the panel lines were released. The GPIO7 pad follows its drive, and GPIO48 is set up as a GPIO input (MCU_SEL 1, FUN_IE on). After `boot`'s power-up from off with RES held low, BUSY read low at the first sample after RES and high at the last. The picture has not been seen.

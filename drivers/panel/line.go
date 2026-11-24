@@ -50,6 +50,8 @@ const (
 	CommandHiz
 	// CommandPins reads the GPIO7 pad back and the GPIO7/GPIO48 pad setup.
 	CommandPins
+	// CommandBoot powers the panel up from off, pulses RES and samples BUSY.
+	CommandBoot
 )
 
 // Parse maps a complete line to its command.
@@ -65,6 +67,8 @@ func Parse(line []byte) Command {
 		return CommandHiz
 	case "pins":
 		return CommandPins
+	case "boot":
+		return CommandBoot
 	}
 	return CommandNone
 }

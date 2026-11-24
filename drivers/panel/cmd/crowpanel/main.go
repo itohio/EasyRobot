@@ -11,7 +11,8 @@
 // power cycle with SCK, MOSI, CS, D/C and RES released to inputs, so they
 // cannot back-power the controller. "pins" drives GPIO7 low and high and
 // answers the raw input words and the GPIO7/GPIO48 pad setup registers.
-// Other lines are ignored.
+// "boot" holds RES low, powers the panel off for 1 s and on again, pulses RES
+// and samples BUSY every 10 ms for 2 s, without SPI. Other lines are ignored.
 //
 // Build: tinygo build -target=drivers/panel/target/crowpanel42.json ./drivers/panel/cmd/crowpanel
 package main
@@ -33,6 +34,9 @@ const (
 	pinRES   = machine.GPIO47
 	pinBUSY  = machine.GPIO48
 	pinPower = machine.GPIO7 // panel 3.3 V enable, high = on
+	// pinRail is not a panel line: it reads high only while GPIO7 powers the
+	// panel (seen with "pins"), so it shows whether the rail switched.
+	pinRail = machine.Pin(32)
 )
 
 // spiHz is well under the SSD1683's 20 MHz write clock.
@@ -76,6 +80,15 @@ func main() {
 		Setup:  readPadSetup,
 		Delay:  time.Sleep,
 	}
+	boot := panel.Boot{
+		Lines:   bootPanelLines,
+		Power:   pinPower,
+		Reset:   pinRES,
+		Rail:    pinRail,
+		Busy:    pinBUSY,
+		Restore: drivePanelLines,
+		Delay:   time.Sleep,
+	}
 	var lines panel.LineReader
 	var answer [160]byte
 	for {
@@ -103,7 +116,22 @@ func main() {
 			machine.Serial.Write(panel.AppendHiz(answer[:0], hiz.Measure()))
 		case panel.CommandPins:
 			machine.Serial.Write(panel.AppendPins(answer[:0], pins.Measure()))
+		case panel.CommandBoot:
+			machine.Serial.Write(panel.AppendBoot(answer[:0], boot.Measure()))
 		}
+	}
+}
+
+// bootPanelLines drives the panel lines for a power-up from off: CS high,
+// D/C, SCK, MOSI and RES low. SCK and MOSI become plain GPIO outputs, off SPI2.
+// Each level is set before the pin is enabled, so no line glitches.
+func bootPanelLines() {
+	out := machine.PinConfig{Mode: machine.PinOutput}
+	pinCS.High()
+	pinCS.Configure(out)
+	for _, p := range [...]machine.Pin{pinDC, pinSCK, pinMOSI, pinRES} {
+		p.Low()
+		p.Configure(out)
 	}
 }
 
