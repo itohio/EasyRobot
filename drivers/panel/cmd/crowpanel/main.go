@@ -6,7 +6,8 @@
 // a full update, then writing "ok full". If the controller's BUSY line never
 // releases it writes "err busy". "probe" pulses RES (and sends 0x12 if BUSY
 // released) without a refresh and answers one line with the BUSY levels.
-// Other lines are ignored.
+// "rail" reads BUSY with its pull-down and with panel power off and on again,
+// without touching the controller, and leaves power on. Other lines are ignored.
 //
 // Build: tinygo build -target=drivers/panel/target/crowpanel42.json ./drivers/panel/cmd/crowpanel
 package main
@@ -65,8 +66,14 @@ func main() {
 		Busy:  pinBUSY,
 		Delay: time.Sleep,
 	}
+	rail := panel.Rail{
+		Busy:     pinBUSY,
+		PullDown: busyPullDown,
+		Power:    pinPower,
+		Delay:    time.Sleep,
+	}
 	var lines panel.LineReader
-	var probeLine [96]byte
+	var answer [96]byte
 	for {
 		b, ok := readByte()
 		if !ok {
@@ -85,9 +92,20 @@ func main() {
 			}
 			machine.Serial.Write(answerFull)
 		case panel.CommandProbe:
-			machine.Serial.Write(panel.AppendProbe(probeLine[:0], display.Probe()))
+			machine.Serial.Write(panel.AppendProbe(answer[:0], display.Probe()))
+		case panel.CommandRail:
+			machine.Serial.Write(panel.AppendRail(answer[:0], rail.Measure()))
 		}
 	}
+}
+
+// busyPullDown switches the internal pull-down of the BUSY input.
+func busyPullDown(on bool) {
+	mode := machine.PinInput
+	if on {
+		mode = machine.PinInputPulldown
+	}
+	pinBUSY.Configure(machine.PinConfig{Mode: mode})
 }
 
 // readByte takes one byte from the UART0 receive FIFO. TinyGo's ESP32-S3 UART

@@ -44,6 +44,8 @@ const (
 	CommandFull
 	// CommandProbe reports the BUSY line through a reset, without a refresh.
 	CommandProbe
+	// CommandRail reports BUSY against its pull-down and panel power.
+	CommandRail
 )
 
 // Parse maps a complete line to its command.
@@ -53,6 +55,8 @@ func Parse(line []byte) Command {
 		return CommandFull
 	case "probe":
 		return CommandProbe
+	case "rail":
+		return CommandRail
 	}
 	return CommandNone
 }
