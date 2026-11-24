@@ -102,6 +102,80 @@ func TestPartialCounter(t *testing.T) {
 	}
 }
 
+// noRefresh is a BUSY that no command pulls low: every refresh answers
+// `err busy`.
+var noRefresh = map[byte]int{}
+
+// partialCall runs one `pattern partial` call with a refresh that works (ok)
+// or never pulls BUSY low, and returns its answer.
+func partialCall(c *PartialCounter, boot Boot, d *SSD1683, w *wire, ok bool) string {
+	w.lowAfter = noRefresh
+	if ok {
+		w.lowAfter = activeLow
+	}
+	var buf [64]byte
+	return string(AppendPartial(buf[:0], c.Pattern(boot, d, HalfBlackRow)))
+}
+
+// TestPartialCounterErrBusyLeavesCount: a partial or a fifth-call full update
+// that answers `err busy` leaves the count where it was.
+func TestPartialCounterErrBusyLeavesCount(t *testing.T) {
+	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
+	var c PartialCounter
+	steps := []struct {
+		ok   bool
+		want string
+	}{
+		{false, "err busy low_ms=0 count=0\n"},
+		{true, "ok partial low_ms=3000 count=1\n"},
+		{false, "err busy low_ms=0 count=1\n"},
+		{true, "ok partial low_ms=3000 count=2\n"},
+		{true, "ok partial low_ms=3000 count=3\n"},
+		{true, "ok partial low_ms=3000 count=4\n"},
+		{false, "err busy low_ms=0 count=4\n"}, // the full update failed
+		{true, "ok full low_ms=3000 count=0\n"},
+		{true, "ok partial low_ms=3000 count=1\n"},
+	}
+	for i, s := range steps {
+		if got := partialCall(&c, boot, d, w, s.ok); got != s.want {
+			t.Fatalf("call %d answered %q, want %q", i+1, got, s.want)
+		}
+	}
+}
+
+// TestPatternFullResetsCount: `pattern full` that answers `ok full` sets the
+// count to 0 and sends the full body; one that answers `err busy` leaves it.
+func TestPatternFullResetsCount(t *testing.T) {
+	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
+	var c PartialCounter
+	full := func(ok bool) error {
+		w.lowAfter = noRefresh
+		if ok {
+			w.lowAfter = activeLow
+		}
+		w.cmds, w.data = nil, nil
+		_, err := c.Full(boot, d, HalfBlackRow)
+		if !bytes.Equal(w.cmds, fullUpdateCmds()) {
+			t.Fatalf("pattern full commands % X, want the full body % X", w.cmds, fullUpdateCmds())
+		}
+		return err
+	}
+	partialCall(&c, boot, d, w, true)
+	partialCall(&c, boot, d, w, true)
+	if err := full(false); err == nil {
+		t.Fatal("full update without a refresh pulse answered ok")
+	}
+	if got := partialCall(&c, boot, d, w, true); got != "ok partial low_ms=3000 count=3\n" {
+		t.Fatalf("after a failed full update the partial answered %q, want count=3", got)
+	}
+	if err := full(true); err != nil {
+		t.Fatal(err)
+	}
+	if got := partialCall(&c, boot, d, w, true); got != "ok partial low_ms=3000 count=1\n" {
+		t.Fatalf("after an ok full update the partial answered %q, want count=1", got)
+	}
+}
+
 func TestAppendPartialBusy(t *testing.T) {
 	r := PartialResult{LowMs: 0, Count: 2, Err: ErrBusy}
 	if got := string(AppendPartial(nil, r)); got != "err busy low_ms=0 count=2\n" {

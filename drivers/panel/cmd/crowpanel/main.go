@@ -25,8 +25,9 @@
 // "pon" does the same with the byte 0x04 and reports two low intervals.
 // "pattern partial" updates the top 40 rows with the vendor's partial update
 // and answers "ok partial low_ms=<n> count=<k>"; every fifth call runs the
-// full update instead, answers "ok full low_ms=<n> count=0" and resets the
-// count. Other lines are ignored.
+// full update instead and answers "ok full low_ms=<n> count=0". An ok partial
+// adds one to the count, an ok full update (either command) sets it to 0, and
+// "err busy" leaves it. Other lines are ignored.
 //
 // Build: tinygo build -target=drivers/panel/target/crowpanel42.json ./drivers/panel/cmd/crowpanel
 package main
@@ -113,7 +114,7 @@ func main() {
 		}
 		switch panel.Parse(line) {
 		case panel.CommandFull:
-			lowMs, err := boot.FullFrame(&display, panel.HalfBlackRow)
+			lowMs, err := partials.Full(boot, &display, panel.HalfBlackRow)
 			machine.Serial.Write(panel.AppendFull(answer[:0], lowMs, err))
 		case panel.CommandPartial:
 			r := partials.Pattern(boot, &display, panel.HalfBlackRow)

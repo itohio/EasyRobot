@@ -56,7 +56,7 @@ func (b Boot) PartialTop(d *SSD1683) (refreshLowMs int, err error) {
 	return d.PartialTop()
 }
 
-// PartialCounter counts the partial updates since the last full one.
+// PartialCounter counts the `ok` partial updates since the last `ok` full one.
 type PartialCounter struct {
 	count int
 }
@@ -71,17 +71,28 @@ type PartialResult struct {
 
 // Pattern runs one `pattern partial` call: calls 1 to 4 since the last full
 // update are the partial update of the top rows; the fifth is the full update
-// of row (the `pattern full` body) and sets the count back to 0. A failed
-// call counts like a successful one.
+// of row (the `pattern full` body). An ok partial adds one to the count and an
+// ok full update sets it to 0; a call that fails leaves it unchanged.
 func (c *PartialCounter) Pattern(b Boot, d *SSD1683, row func(y int, dst []byte)) PartialResult {
 	if c.count+1 == fullEvery {
-		c.count = 0
-		lowMs, err := b.FullFrame(d, row)
-		return PartialResult{Full: true, LowMs: lowMs, Err: err}
+		lowMs, err := c.Full(b, d, row)
+		return PartialResult{Full: true, LowMs: lowMs, Count: c.count, Err: err}
 	}
-	c.count++
 	lowMs, err := b.PartialTop(d)
+	if err == nil {
+		c.count++
+	}
 	return PartialResult{LowMs: lowMs, Count: c.count, Err: err}
+}
+
+// Full runs the full update of row (the `pattern full` body); when it succeeds
+// the count returns to 0, when it fails the count is unchanged.
+func (c *PartialCounter) Full(b Boot, d *SSD1683, row func(y int, dst []byte)) (refreshLowMs int, err error) {
+	refreshLowMs, err = b.FullFrame(d, row)
+	if err == nil {
+		c.count = 0
+	}
+	return refreshLowMs, err
 }
 
 // AppendPartial appends the `pattern partial` answer line, newline included:
