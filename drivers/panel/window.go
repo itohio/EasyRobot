@@ -6,15 +6,24 @@ import (
 	"github.com/itohio/tinygui/examples/framebuffer"
 )
 
-// The window `pattern window` updates: x 160–239 (frame bytes 20–29) and
-// y 80–119.
+// The window `pattern window` draws: x 40–119 (frame bytes 5–14) and
+// y 184–223, with the black bar at y 200–207.
 const (
-	windowX       = 160
-	windowY       = 80
+	windowX       = 40
+	windowY       = 184
 	windowW       = 80
 	windowH       = 40
+	windowBarY    = 200
+	windowBarH    = 8
 	windowBytes   = windowW / 8 * windowH
 	windowByteCol = windowX / 8
+)
+
+// The bar the window before this one left on the glass (at 048f8753):
+// x 160–239, y 96–103. The fast window whitens it.
+const (
+	lastBarX = 160
+	lastBarY = 96
 )
 
 var (
@@ -31,13 +40,13 @@ var (
 )
 
 // WindowImage draws the window with tinygui's framebuffer (white 80×40 at
-// 160,80 with a black 80×8 band at y 96) and packs it for the panel: 10 bytes
+// 40,184 with a black 80×8 bar at y 200) and packs it for the panel: 10 bytes
 // per row, MSB the leftmost pixel, bit 1 white, bit 0 black. A pixel is white
 // only when it holds tinygui's white.
 func WindowImage() *[windowBytes]byte {
 	windowBand.SetY0(windowY)
 	_ = windowBand.FillRectangle(windowX, windowY, windowW, windowH, white)
-	_ = windowBand.FillRectangle(windowX, 96, windowW, 8, black)
+	_ = windowBand.FillRectangle(windowX, windowBarY, windowW, windowBarH, black)
 	whitePix := framebuffer.To565(white)
 	for row := range windowH {
 		line := windowPix[row*Width+windowX : row*Width+windowX+windowW]
@@ -55,11 +64,20 @@ func WindowImage() *[windowBytes]byte {
 }
 
 // windowRow fills row y of the glass `pattern window` leaves: a white page
-// with the last WindowImage at frame bytes 20–29 of rows 80–119.
+// with the last WindowImage at frame bytes 5–14 of rows 184–223.
 func windowRow(y int, dst []byte) {
 	whiteRow(y, dst)
 	if r := y - windowY; r >= 0 && r < windowH {
 		copy(dst[windowByteCol:], windowImg[r*windowW/8:(r+1)*windowW/8])
+	}
+}
+
+// lastWindowRow fills row y of the glass the window before this one left: a
+// white page with the black bar at x 160–239, y 96–103.
+func lastWindowRow(y int, dst []byte) {
+	whiteRow(y, dst)
+	if y >= lastBarY && y < lastBarY+windowBarH {
+		clear(dst[lastBarX/8 : (lastBarX+windowW)/8])
 	}
 }
 
@@ -71,32 +89,42 @@ const (
 	cmdPartialOut    = 0x92
 )
 
-// windowPTL is the 0x90 window: x 160 to 239 (the start's low 3 bits zero,
-// the end's set), y 80 to 119, then 01 (scan inside and outside the window).
+// The partial window holds both bars: x 40–239, y 96–223.
+const (
+	ptlX0 = windowX
+	ptlX1 = lastBarX + windowW - 1
+	ptlY0 = lastBarY
+	ptlY1 = windowY + windowH - 1
+)
+
+// windowPTL is the 0x90 window (the start's low 3 bits zero, the end's set),
+// then 01 (scan inside and outside the window).
 var windowPTL = [9]byte{
-	windowX >> 8, windowX & 0xF8,
-	(windowX + windowW - 1) >> 8, (windowX+windowW-1)&0xFF | 0x07,
-	windowY >> 8, windowY & 0xFF,
-	(windowY + windowH - 1) >> 8, (windowY + windowH - 1) & 0xFF,
+	ptlX0 >> 8, ptlX0 & 0xF8,
+	ptlX1 >> 8, ptlX1&0xFF | 0x07,
+	ptlY0 >> 8, ptlY0 & 0xFF,
+	ptlY1 >> 8, ptlY1 & 0xFF,
 	0x01,
 }
 
 // Window runs the fast window update on a controller that has just been
-// reset. After a power-up both planes hold whatever the RAM came up with, so
-// it writes both over the whole glass first: an all-white old plane and the
-// white page with the window as the new plane. Then it turns partial mode on
-// for the window, sends the five DU tables, starts the auto sequence (power
-// on, refresh, power off), waits up to 15 s for BUSY to go low and back high,
-// and turns partial mode off. It sends no deep sleep and no full update. It
-// returns how many 1 ms samples BUSY read low after the auto sequence
-// started; a refresh that never pulls BUSY low is ErrBusy.
+// reset: it moves the bar from where the last window left it to the new
+// window. After a power-up both planes hold whatever the RAM came up with, so
+// it writes both over the whole glass first: the old plane as the glass the
+// last window left (white page, bar at x 160–239, y 96–103) and the new plane
+// as the white page with the new window. Then it turns partial mode on for
+// the box that holds both bars, sends the five DU tables, starts the auto
+// sequence (power on, refresh, power off), waits up to 15 s for BUSY to go
+// low and back high, and turns partial mode off. It sends no deep sleep and
+// no full update. It returns how many 1 ms samples BUSY read low after the
+// auto sequence started; a refresh that never pulls BUSY low is ErrBusy.
 func (d *SSD1683) Window() (refreshLowMs int, err error) {
 	if err := d.waitHigh(resetTimeoutMs); err != nil {
 		return 0, err
 	}
 	WindowImage()
 	d.setup(vcomIntervalPartial)
-	d.writeRAM(cmdDataOld, whiteRow)
+	d.writeRAM(cmdDataOld, lastWindowRow)
 	d.writeRAM(cmdDataNew, windowRow)
 	d.command(cmdPartialIn)
 	d.command(cmdPartialWindow)

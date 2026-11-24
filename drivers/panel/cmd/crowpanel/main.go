@@ -27,9 +27,10 @@
 // and answers "ok partial low_ms=<n> count=<k>"; every fifth call runs the
 // full update instead and answers "ok full low_ms=<n> count=0". "pattern page"
 // draws the example roster page (nine lines, font8x8, black on white) with the
-// full update and answers "ok page low_ms=<n>". "pattern window" updates the
-// 80×40 window at 160,80 (drawn with tinygui's framebuffer) with the partial
-// update and answers "ok window low_ms=<n> count=<k>". An ok partial or window
+// full update and answers "ok page low_ms=<n>". "pattern window" moves the bar
+// from x 160–239, y 96–103 into the 80×40 window at 40,184 (drawn with
+// tinygui's framebuffer, bar at y 200) with one fast partial-mode update and
+// answers "ok window low_ms=<n> count=<k>". An ok partial or window
 // adds one to the count, an ok full update (full, page, or a partial call
 // made once 4 or more have run) sets it to 0, and "err busy" leaves it. Other
 // lines are ignored.
