@@ -36,7 +36,7 @@ const updateFull = 0xF7
 // Busy timeouts in milliseconds. A full refresh takes a few seconds.
 const (
 	resetTimeoutMs   = 1000
-	refreshTimeoutMs = 10000
+	refreshTimeoutMs = 15000
 )
 
 // ErrBusy means the controller's BUSY line never released.
@@ -59,7 +59,8 @@ type SPI interface {
 }
 
 // SSD1683 drives the panel controller over 4-wire SPI with a software CS.
-// BUSY reads high while the controller works.
+// On this board BUSY reads high when the controller is idle and low while a
+// command runs.
 type SSD1683 struct {
 	SPI   SPI
 	CS    OutPin
@@ -73,9 +74,12 @@ type SSD1683 struct {
 	row [RowBytes]byte
 }
 
-// FullFrame draws a whole frame with the full update: row(y, dst) fills the
-// RowBytes of row y (bit 1 white, 0 black). The controller ends in deep sleep;
-// the picture stays on the glass.
+// FullFrame draws a whole frame with the full update on a controller that
+// has just been reset: row(y, dst) fills the RowBytes of row y (bit 1 white,
+// 0 black). The first command goes out without waiting for BUSY. After the
+// refresh it waits for BUSY to go low and back high, up to 15 s; a BUSY that
+// never goes low is not an error. The controller ends in deep sleep; the
+// picture stays on the glass. It fails only when BUSY stays low.
 func (d *SSD1683) FullFrame(row func(y int, dst []byte)) error {
 	if err := d.init(); err != nil {
 		return err
@@ -84,21 +88,17 @@ func (d *SSD1683) FullFrame(row func(y int, dst []byte)) error {
 	d.writeRAM(cmdWriteOld, row)
 	d.command(cmdUpdateControl2, updateFull)
 	d.command(cmdActivate)
-	if err := d.waitIdle(refreshTimeoutMs); err != nil {
+	if err := d.waitRefresh(refreshTimeoutMs); err != nil {
 		return err
 	}
 	d.command(cmdDeepSleep, 0x01)
 	return nil
 }
 
-// init resets the controller and sets the whole-glass RAM window.
+// init sends the soft reset and sets the whole-glass RAM window.
 func (d *SSD1683) init() error {
-	d.pulseReset()
-	if err := d.waitIdle(resetTimeoutMs); err != nil {
-		return err
-	}
 	d.command(cmdSoftReset)
-	if err := d.waitIdle(resetTimeoutMs); err != nil {
+	if err := d.waitHigh(resetTimeoutMs); err != nil {
 		return err
 	}
 	d.command(cmdUpdateControl1, 0x40, 0x00) // red RAM bypassed as 0, normal BW RAM
@@ -108,7 +108,7 @@ func (d *SSD1683) init() error {
 	d.command(cmdRAMYRange, 0x00, 0x00, (Height-1)&0xFF, (Height-1)>>8)
 	d.command(cmdRAMXCounter, 0x00)
 	d.command(cmdRAMYCounter, 0x00, 0x00)
-	return d.waitIdle(resetTimeoutMs)
+	return d.waitHigh(resetTimeoutMs)
 }
 
 // pulseReset raises CS and pulses RES high, low, high, 10 ms each.
@@ -151,8 +151,9 @@ func (d *SSD1683) data(p []byte) {
 	d.CS.High()
 }
 
-// waitIdle polls BUSY every millisecond for at most timeoutMs.
-func (d *SSD1683) waitIdle(timeoutMs int) error {
+// waitLow polls BUSY every millisecond for at most timeoutMs until it reads
+// low. Only `probe` uses it; it keeps the wait the first firmware used.
+func (d *SSD1683) waitLow(timeoutMs int) error {
 	for range timeoutMs {
 		if !d.Busy.Get() {
 			return nil
@@ -163,4 +164,38 @@ func (d *SSD1683) waitIdle(timeoutMs int) error {
 		return nil
 	}
 	return ErrBusy
+}
+
+// waitHigh polls BUSY every millisecond for at most timeoutMs until it reads
+// high (idle).
+func (d *SSD1683) waitHigh(timeoutMs int) error {
+	for range timeoutMs {
+		if d.Busy.Get() {
+			return nil
+		}
+		d.Delay(time.Millisecond)
+	}
+	if d.Busy.Get() {
+		return nil
+	}
+	return ErrBusy
+}
+
+// waitRefresh polls BUSY every millisecond for at most timeoutMs, returning
+// once it has read low and then high again. A BUSY that never reads low within
+// the time is not an error; one still low at the end is.
+func (d *SSD1683) waitRefresh(timeoutMs int) error {
+	seenLow := false
+	for range timeoutMs {
+		if !d.Busy.Get() {
+			seenLow = true
+		} else if seenLow {
+			return nil
+		}
+		d.Delay(time.Millisecond)
+	}
+	if seenLow && !d.Busy.Get() {
+		return ErrBusy
+	}
+	return nil
 }

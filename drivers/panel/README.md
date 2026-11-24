@@ -8,7 +8,7 @@ UART0 through the on-board CH340 (USB 1A86:7523), 115200 8N1. CR or LF ends a li
 
 | Line | Effect | Answer |
 |---|---|---|
-| `pattern full` | left 200 columns black, right 200 white, all 300 rows, full update; the controller then sleeps and the picture stays | `ok full`, or `err busy` if the controller's BUSY line never released |
+| `pattern full` | powers the panel up from off as `boot` does, then sends the SSD1683 init, the left 200 columns black and the right 200 white (all 300 rows) into both RAMs, and the full update (0x22 0xF7, 0x20); no BUSY wait before the first command; after the refresh waits up to 15 s for BUSY to go low and back high (no low pulse is not an error); then deep sleep | `ok full`, or `err busy` if BUSY stays low |
 | `probe` | samples BUSY, pulses RES, waits up to 1 s; only if BUSY released, sends 0x12 and waits up to 1 s; no RAM write, no refresh | `probe before=<0\|1> after_res=<0\|1> res_wait=<ok\|timeout> after_swreset=<0\|1\|skipped> swreset_wait=<ok\|timeout\|skipped>` |
 | `rail` | samples BUSY as a plain input, 1 ms after its pull-down goes on, 200 ms after GPIO7 goes low, and 200 ms after GPIO7 goes high again; no RES, no SPI; leaves GPIO7 high | `rail before=<0\|1> pulldown=<0\|1> power_off=<0\|1> power_on=<0\|1> off_ms=200` |
 | `hiz` | samples BUSY; releases SCK, MOSI, CS, D/C and RES to inputs with no pull; samples 200 ms after GPIO7 goes low; restores the lines; samples 200 ms after GPIO7 goes high; no SPI, no RES pulse; leaves GPIO7 high | `hiz before=<0\|1> power_off=<0\|1> power_on=<0\|1> off_ms=200` |
@@ -43,7 +43,7 @@ TinyGo's ESP32-S3 UART has no receive path, so `cmd/crowpanel` polls the UART0 r
 
 The firmware answers on the serial link. On the first board runs (2026-11-24):
 
-- every `pattern full` answered `err busy` after 1.1 s;
+- every `pattern full` answered `err busy` after 1.1 s while the full update waited for BUSY low; with the active-low waits it answered `ok full` after 16.25 s, which means BUSY showed no low pulse after the refresh command;
 - `probe` answered `probe before=1 after_res=1 res_wait=timeout after_swreset=skipped swreset_wait=skipped`;
 - `rail` answered `rail before=1 pulldown=1 power_off=1 power_on=1 off_ms=200`;
 - `hiz` answered `hiz before=1 power_off=1 power_on=1 off_ms=200`;

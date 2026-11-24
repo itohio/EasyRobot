@@ -15,8 +15,10 @@ type wire struct {
 	cmds     []byte
 	data     [][]byte
 	resetLow bool
-	busyFor  int         // BUSY reads high this many more times; -1 = forever
-	busyFn   func() bool // when set, decides BUSY instead of busyFor
+	busyFor  int          // BUSY reads high this many more times; -1 = forever
+	busyFn   func() bool  // when set, decides BUSY instead of busyFor
+	lowAfter map[byte]int // when set, BUSY is active low: a command holds it low this many reads
+	lowLeft  int          // reads BUSY stays low for the last command
 }
 
 type pin struct {
@@ -31,6 +33,13 @@ type busyPin struct{ w *wire }
 func (b busyPin) Get() bool {
 	if b.w.busyFn != nil {
 		return b.w.busyFn()
+	}
+	if b.w.lowAfter != nil {
+		if b.w.lowLeft > 0 {
+			b.w.lowLeft--
+			return false
+		}
+		return true
 	}
 	if b.w.busyFor < 0 {
 		return true
@@ -50,6 +59,9 @@ func (w *wire) Tx(p, _ []byte) error {
 		for _, c := range p {
 			w.cmds = append(w.cmds, c)
 			w.data = append(w.data, nil)
+			if n, ok := w.lowAfter[c]; ok {
+				w.lowLeft = n
+			}
 		}
 		return nil
 	}
@@ -74,13 +86,15 @@ func newDisplay(t *testing.T, busyFor int) (*SSD1683, *wire) {
 	return d, w
 }
 
+// activeLow is this board's BUSY: high when idle, low while a command runs.
+// 0x12 holds it low for 4 reads and the refresh for 300.
+var activeLow = map[byte]int{cmdSoftReset: 4, cmdActivate: 300}
+
 func TestFullFrameSequence(t *testing.T) {
-	d, w := newDisplay(t, 3)
+	d, w := newDisplay(t, 0)
+	w.lowAfter = activeLow
 	if err := d.FullFrame(HalfBlackRow); err != nil {
 		t.Fatal(err)
-	}
-	if !w.resetLow {
-		t.Fatal("RES never pulsed low")
 	}
 	want := []struct {
 		cmd  byte
@@ -136,15 +150,71 @@ func checkHalfFrame(t *testing.T, cmd byte, ram []byte) {
 	}
 }
 
-func TestFullFrameStopsWhenBusyNeverReleases(t *testing.T) {
-	d, w := newDisplay(t, -1)
+func TestFullFrameFailsWhenBusyStaysLow(t *testing.T) {
+	d, w := newDisplay(t, 0)
+	w.busyFn = func() bool { return false }
 	err := d.FullFrame(HalfBlackRow)
 	if !errors.Is(err, ErrBusy) {
 		t.Fatalf("err = %v, want ErrBusy", err)
 	}
 	for _, c := range w.cmds {
 		if c == cmdActivate {
-			t.Fatal("refresh started although BUSY never released")
+			t.Fatal("refresh started although BUSY stayed low")
 		}
 	}
+}
+
+func TestFullFrameSendsFrameWhenBusyNeverPulses(t *testing.T) {
+	d, w := newDisplay(t, -1) // BUSY high forever: idle, no low pulse
+	if err := d.FullFrame(HalfBlackRow); err != nil {
+		t.Fatalf("err = %v, want nil: the pixels were sent", err)
+	}
+	want := []byte{cmdWriteBW, cmdWriteOld, cmdUpdateControl2, cmdActivate, cmdDeepSleep}
+	if got := w.cmds[len(w.cmds)-len(want):]; !bytes.Equal(got, want) {
+		t.Fatalf("last commands % X, want % X", got, want)
+	}
+}
+
+// TestBootFullFrame checks the order of the whole `pattern full`: power-up
+// from off with RES held low, the RES pulse, the SPI routing restored, then
+// the first command with no BUSY wait before it.
+func TestBootFullFrame(t *testing.T) {
+	b, boot := newBootBoard(func(time.Duration, bool) bool { return true })
+	d, w := newDisplay(t, 0)
+	w.lowAfter = activeLow
+	d.Delay = boot.Delay
+	firstCmdAt := time.Duration(-1)
+	spi := d.SPI
+	d.SPI = txHook{spi, func() {
+		if firstCmdAt < 0 {
+			firstCmdAt = b.now - b.resHighAt
+			if !b.resPulsed || len(b.restores) != 1 {
+				t.Fatalf("first SPI byte before the power-up: pulsed %v, restores %v", b.resPulsed, b.restores)
+			}
+		}
+	}}
+	boot.Busy = busyPin{w}
+	if err := boot.FullFrame(d, HalfBlackRow); err != nil {
+		t.Fatal(err)
+	}
+	if firstCmdAt != 0 {
+		t.Fatalf("first command %v after RES, want 0 (no BUSY wait)", firstCmdAt)
+	}
+	if w.cmds[0] != cmdSoftReset || w.cmds[len(w.cmds)-1] != cmdDeepSleep {
+		t.Fatalf("commands % X, want 0x12 first and deep sleep last", w.cmds)
+	}
+	if !b.powered || b.resLow || !w.cs {
+		t.Fatalf("ended with power %v, RES low %v, CS high %v", b.powered, b.resLow, w.cs)
+	}
+}
+
+// txHook calls before ahead of every SPI write.
+type txHook struct {
+	spi    SPI
+	before func()
+}
+
+func (h txHook) Tx(w, r []byte) error {
+	h.before()
+	return h.spi.Tx(w, r)
 }

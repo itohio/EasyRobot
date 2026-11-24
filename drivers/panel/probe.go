@@ -18,14 +18,14 @@ func (d *SSD1683) Probe() ProbeResult {
 	var r ProbeResult
 	r.Before = d.Busy.Get()
 	d.pulseReset()
-	r.ResOK = d.waitIdle(resetTimeoutMs) == nil
+	r.ResOK = d.waitLow(resetTimeoutMs) == nil
 	r.AfterRes = d.Busy.Get()
 	if !r.ResOK {
 		return r
 	}
 	d.command(cmdSoftReset)
 	r.SwReset = true
-	r.SwResetOK = d.waitIdle(resetTimeoutMs) == nil
+	r.SwResetOK = d.waitLow(resetTimeoutMs) == nil
 	r.AfterSwReset = d.Busy.Get()
 	return r
 }

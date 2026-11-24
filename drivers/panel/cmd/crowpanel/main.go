@@ -2,9 +2,10 @@
 
 // Command crowpanel is the firmware of the Elecrow CrowPanel 4.2" e-paper
 // board. It reads lines on UART0 (115200 8N1, the on-board CH340) and answers
-// "pattern full" by drawing the left half black and the right half white with
-// a full update, then writing "ok full". If the controller's BUSY line never
-// releases it writes "err busy". "probe" pulses RES (and sends 0x12 if BUSY
+// "pattern full" by powering the panel up from off (as "boot" does) and
+// drawing the left half black and the right half white with a full update,
+// then writing "ok full". BUSY reads high when idle; if it stays low it
+// writes "err busy". "probe" pulses RES (and sends 0x12 if BUSY
 // released) without a refresh and answers one line with the BUSY levels.
 // "rail" reads BUSY with its pull-down and with panel power off and on again,
 // without touching the controller, and leaves power on. "hiz" does the same
@@ -110,7 +111,7 @@ func main() {
 		}
 		switch panel.Parse(line) {
 		case panel.CommandFull:
-			if err := display.FullFrame(panel.HalfBlackRow); err != nil {
+			if err := boot.FullFrame(&display, panel.HalfBlackRow); err != nil {
 				machine.Serial.Write(answerBusy)
 				continue
 			}

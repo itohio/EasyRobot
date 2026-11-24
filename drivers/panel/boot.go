@@ -49,6 +49,15 @@ func (b Boot) Measure() BootResult {
 	return r
 }
 
+// FullFrame powers the panel up from off as Measure does, restores the panel
+// lines (SPI routing back) and draws the frame through d without waiting for
+// BUSY before the first command. It ends with power on, RES and CS high.
+func (b Boot) FullFrame(d *SSD1683, row func(y int, dst []byte)) error {
+	b.powerUp(false)
+	b.Restore()
+	return d.FullFrame(row)
+}
+
 // powerUp drives the lines, holds panel power off, powers on and pulses RES,
 // ending the moment RES goes high. With sampleRail it reads GPIO32 at the end
 // of the off and the settle time.
