@@ -119,21 +119,143 @@ var windowPTL = [9]byte{
 // no full update. It returns how many 1 ms samples BUSY read low after the
 // auto sequence started; a refresh that never pulls BUSY low is ErrBusy.
 func (d *SSD1683) Window() (refreshLowMs int, err error) {
+	WindowImage()
+	return d.fastMove(lastWindowRow, windowRow, &windowPTL)
+}
+
+// fastMove is the fast partial update on a controller that has just been
+// reset: the partial setup, the old and new planes over the whole glass, then
+// partial mode on for the window ptl, the DU tables, the auto sequence, the
+// wait for the low pulse, and partial mode off. No deep sleep, no full update.
+func (d *SSD1683) fastMove(oldRow, newRow func(y int, dst []byte), ptl *[9]byte) (refreshLowMs int, err error) {
 	if err := d.waitHigh(resetTimeoutMs); err != nil {
 		return 0, err
 	}
-	WindowImage()
 	d.setup(vcomIntervalPartial)
-	d.writeRAM(cmdDataOld, lastWindowRow)
-	d.writeRAM(cmdDataNew, windowRow)
+	d.writeRAM(cmdDataOld, oldRow)
+	d.writeRAM(cmdDataNew, newRow)
 	d.command(cmdPartialIn)
 	d.command(cmdPartialWindow)
-	d.data(windowPTL[:])
+	d.data(ptl[:])
 	d.writeTables(&duTables)
 	d.command(cmdAutoSequence, checkA5)
 	refreshLowMs, err = d.waitPulse(refreshTimeoutMs)
 	d.command(cmdPartialOut)
 	return refreshLowMs, err
+}
+
+// marchXs are the bar positions `pattern march` steps through, in order, all
+// FillRectangle(x, 200, 80, 8); after the last it returns to the first. They
+// do not overlap.
+var marchXs = [...]int16{40, 160, 280}
+
+// The packed bar band rows (y 200–207, 50 bytes each) of the bar a step
+// clears and the bar it draws, and the step's partial window.
+var (
+	marchOld [windowBarH * RowBytes]byte
+	marchNew [windowBarH * RowBytes]byte
+	marchPTL [9]byte
+)
+
+// drawMarchBar draws the band y 200–207 with tinygui's framebuffer, white with
+// the black bar FillRectangle(x, 200, 80, 8), and packs it into dst: 50 bytes
+// per row, MSB the leftmost pixel, bit 1 white.
+func drawMarchBar(x int16, dst *[windowBarH * RowBytes]byte) {
+	windowBand.SetY0(windowBarY)
+	_ = windowBand.FillRectangle(0, windowBarY, Width, windowBarH, white)
+	_ = windowBand.FillRectangle(x, windowBarY, windowW, windowBarH, black)
+	whitePix := framebuffer.To565(white)
+	for row := range windowBarH {
+		line := windowPix[row*Width : (row+1)*Width]
+		for i := range RowBytes {
+			var b byte
+			for bit, p := range line[i*8 : i*8+8] {
+				if p == whitePix {
+					b |= 0x80 >> bit
+				}
+			}
+			dst[row*RowBytes+i] = b
+		}
+	}
+}
+
+// marchOldRow and marchNewRow fill row y of the glass before and after a step:
+// a white page with the packed bar band at rows 200–207.
+func marchOldRow(y int, dst []byte) { marchRow(y, dst, &marchOld) }
+func marchNewRow(y int, dst []byte) { marchRow(y, dst, &marchNew) }
+
+func marchRow(y int, dst []byte, band *[windowBarH * RowBytes]byte) {
+	if r := y - windowBarY; r >= 0 && r < windowBarH {
+		copy(dst, band[r*RowBytes:(r+1)*RowBytes])
+		return
+	}
+	whiteRow(y, dst)
+}
+
+// March is `pattern march`: it steps the bar through marchXs. The zero March
+// has the bar at x 40, where `pattern window` leaves it.
+type March struct {
+	at int // index in marchXs of the bar on the glass
+}
+
+// Step runs one step: the panel powers up from off as for the other updates,
+// then one fast partial clears the bar at marchXs[at] and draws the next one,
+// with the partial window over the box that holds both bars (y 200–207). An
+// ok step adds one to the partial count and moves at on; a failed one leaves
+// both.
+func (m *March) Step(c *PartialCounter, b Boot, d *SSD1683) PartialResult {
+	next := (m.at + 1) % len(marchXs)
+	from, to := marchXs[m.at], marchXs[next]
+	drawMarchBar(from, &marchOld)
+	drawMarchBar(to, &marchNew)
+	x0, x1 := min(from, to), max(from, to)+windowW-1
+	marchPTL = [9]byte{
+		byte(x0 >> 8), byte(x0) & 0xF8,
+		byte(x1 >> 8), byte(x1) | 0x07,
+		windowBarY >> 8, windowBarY & 0xFF,
+		(windowBarY + windowBarH - 1) >> 8, (windowBarY + windowBarH - 1) & 0xFF,
+		0x01,
+	}
+	b.powerUp(false)
+	b.Restore()
+	lowMs, err := d.fastMove(marchOldRow, marchNewRow, &marchPTL)
+	if err == nil {
+		c.count++
+		m.at = next
+	}
+	return PartialResult{LowMs: lowMs, Count: c.count, Err: err}
+}
+
+// Cycle runs one cycle of steps, one per position, and returns the slowest
+// step's low time and the count after it. It stops at a failed step and
+// returns that step's result.
+func (m *March) Cycle(c *PartialCounter, b Boot, d *SSD1683) PartialResult {
+	var slowest PartialResult
+	for range marchXs {
+		r := m.Step(c, b, d)
+		if r.Err != nil {
+			return r
+		}
+		if r.LowMs >= slowest.LowMs {
+			slowest = r
+		}
+		slowest.Count = r.Count
+	}
+	return slowest
+}
+
+// AppendMarch appends the `pattern march` answer line, newline included:
+// "ok march low_ms=<slowest> count=<k>" or "err busy low_ms=<n> count=<k>".
+func AppendMarch(dst []byte, r PartialResult) []byte {
+	if r.Err != nil {
+		dst = append(dst, "err busy low_ms="...)
+	} else {
+		dst = append(dst, "ok march low_ms="...)
+	}
+	dst = appendUint(dst, uint(r.LowMs))
+	dst = append(dst, " count="...)
+	dst = appendUint(dst, uint(r.Count))
+	return append(dst, '\n')
 }
 
 // Window runs one `pattern window` call: the panel powers up from off as for

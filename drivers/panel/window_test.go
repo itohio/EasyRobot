@@ -175,3 +175,130 @@ func TestParseWindow(t *testing.T) {
 		t.Fatalf("got %v, want [CommandWindow]", got)
 	}
 }
+
+// TestPatternMarchIsACommand: "pattern march" must reach the firmware as a
+// command; a line Parse does not know is ignored and steps nothing.
+func TestPatternMarchIsACommand(t *testing.T) {
+	var r LineReader
+	if got := feed(&r, "pattern march\r\n"); len(got) != 1 || got[0] == CommandNone {
+		t.Fatalf("\"pattern march\" parsed as %v: it is ignored and does not step the bar", got)
+	}
+}
+
+// marchStep is the byte stream of one `pattern march` step after the reset:
+// the partial setup, the old plane as the page with the bar it clears, the
+// new plane as the page with the bar it draws, both over the whole glass,
+// then partial mode on for the box x x0–x1, y 200–207, the DU tables, 17 A5
+// and partial mode off.
+func marchStep(from, to int, ptl []byte) []struct {
+	cmd  byte
+	data []byte
+} {
+	return []struct {
+		cmd  byte
+		data []byte
+	}{
+		{0x00, []byte{0x3F, 0x4D}},
+		{0x01, []byte{0x03, 0x10, 0x3F, 0x3F, 0x03}},
+		{0x06, []byte{0x96, 0x96, 0x29}},
+		{0x30, []byte{0x09}},
+		{0x61, []byte{0x01, 0x90, 0x01, 0x2C}},
+		{0x82, []byte{0x05}},
+		{0x50, []byte{0xD7}},
+		{0x60, []byte{0x22}},
+		{0xE3, []byte{0x88}},
+		{0x10, refBarPage(from, 200)},
+		{0x13, refBarPage(to, 200)},
+		{0x91, nil},
+		{0x90, ptl},
+		{0x20, duTable(0x14)},
+		{0x21, duTable(0x14)},
+		{0x22, duTable(0x94)},
+		{0x23, duTable(0x54)},
+		{0x24, duTable(0x14)},
+		{0x17, []byte{0xA5}},
+		{0x92, nil},
+	}
+}
+
+// TestPatternMarchStepsTheBar: the first cycle moves the bar from x 40 (on
+// the glass) to 160, 280 and back to 40, each step one fast partial over the
+// two bars; the answer carries the slowest step and the count; the next step
+// goes on to 160.
+func TestPatternMarchStepsTheBar(t *testing.T) {
+	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
+	lows := []int{558, 731, 602, 559}
+	step := 0
+	lines := boot.Lines
+	boot.Lines = func() {
+		w.lowAfter = map[byte]int{0x17: lows[step]}
+		step++
+		lines()
+	}
+	var c PartialCounter
+	var m March
+	w.cmds, w.data = nil, nil
+	var buf [64]byte
+	if got := string(AppendMarch(buf[:0], m.Cycle(&c, boot, d))); got != "ok march low_ms=731 count=3\n" {
+		t.Fatalf("first cycle answered %q, want \"ok march low_ms=731 count=3\\n\"", got)
+	}
+	if r := m.Step(&c, boot, d); r.Err != nil || r.LowMs != 559 || r.Count != 4 {
+		t.Fatalf("fourth step = %+v, want low 559 count 4", r)
+	}
+	want := [][]struct {
+		cmd  byte
+		data []byte
+	}{
+		marchStep(40, 160, []byte{0x00, 0x28, 0x00, 0xEF, 0x00, 0xC8, 0x00, 0xCF, 0x01}),
+		marchStep(160, 280, []byte{0x00, 0xA0, 0x01, 0x67, 0x00, 0xC8, 0x00, 0xCF, 0x01}),
+		marchStep(280, 40, []byte{0x00, 0x28, 0x01, 0x67, 0x00, 0xC8, 0x00, 0xCF, 0x01}),
+		marchStep(40, 160, []byte{0x00, 0x28, 0x00, 0xEF, 0x00, 0xC8, 0x00, 0xCF, 0x01}),
+	}
+	if len(w.cmds) != 4*20 {
+		t.Fatalf("commands % X, want four steps of 20", w.cmds)
+	}
+	for s, cmds := range want {
+		for i, c := range cmds {
+			k := s*20 + i
+			if w.cmds[k] != c.cmd {
+				t.Fatalf("step %d command %d = %#02x, want %#02x", s+1, i, w.cmds[k], c.cmd)
+			}
+			if !bytes.Equal(w.data[k], c.data) {
+				t.Fatalf("step %d command %#02x data % X, want % X (old bar %s, new bar %s)", s+1, c.cmd,
+					head(w.data[k]), head(c.data), blackBox(w.data[s*20+9]), blackBox(w.data[s*20+10]))
+			}
+		}
+	}
+}
+
+// TestPatternMarchStopsOnBusy: a step whose refresh never pulls BUSY low ends
+// the cycle with err busy, leaves the count, and leaves the bar where it was.
+func TestPatternMarchStopsOnBusy(t *testing.T) {
+	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
+	step := 0
+	lines := boot.Lines
+	boot.Lines = func() {
+		w.lowAfter = activeLow
+		if step == 1 {
+			w.lowAfter = noRefresh
+		}
+		step++
+		lines()
+	}
+	var c PartialCounter
+	var m March
+	var buf [64]byte
+	if got := string(AppendMarch(buf[:0], m.Cycle(&c, boot, d))); got != "err busy low_ms=0 count=1\n" {
+		t.Fatalf("answered %q, want \"err busy low_ms=0 count=1\\n\"", got)
+	}
+	if step != 2 {
+		t.Fatalf("ran %d steps, want 2 (stop at the failed one)", step)
+	}
+	w.cmds, w.data = nil, nil
+	w.lowAfter = activeLow
+	boot.Lines = lines
+	m.Step(&c, boot, d)
+	if got := blackBox(w.data[9]); got != "x 160–239 y 200–207" {
+		t.Fatalf("next step clears the bar at %s, want x 160–239 y 200–207", got)
+	}
+}

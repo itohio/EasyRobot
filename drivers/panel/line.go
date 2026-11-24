@@ -67,9 +67,12 @@ const (
 	CommandPartial
 	// CommandPage draws the example roster page with the full update.
 	CommandPage
-	// CommandWindow updates the 80×40 window at 160,80 with the partial
-	// update.
+	// CommandWindow moves the bar into the 80×40 window at 40,184 with the
+	// fast partial update.
 	CommandWindow
+	// CommandMarch steps the bar through x 40, 160 and 280 at y 200 with the
+	// fast partial update, one cycle before the answer, then on.
+	CommandMarch
 )
 
 // Parse maps a complete line to its command.
@@ -83,6 +86,8 @@ func Parse(line []byte) Command {
 		return CommandPage
 	case "pattern window":
 		return CommandWindow
+	case "pattern march":
+		return CommandMarch
 	case "probe":
 		return CommandProbe
 	case "rail":

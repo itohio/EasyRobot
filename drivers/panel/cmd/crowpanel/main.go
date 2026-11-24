@@ -30,10 +30,14 @@
 // full update and answers "ok page low_ms=<n>". "pattern window" moves the bar
 // from x 160–239, y 96–103 into the 80×40 window at 40,184 (drawn with
 // tinygui's framebuffer, bar at y 200) with one fast partial-mode update and
-// answers "ok window low_ms=<n> count=<k>". An ok partial or window
-// adds one to the count, an ok full update (full, page, or a partial call
-// made once 4 or more have run) sets it to 0, and "err busy" leaves it. Other
-// lines are ignored.
+// answers "ok window low_ms=<n> count=<k>". "pattern march" steps the bar
+// FillRectangle(x, 200, 80, 8) from x 40 to 160, 280 and back to 40, one fast
+// partial-mode update per step, answers "ok march low_ms=<slowest>
+// count=<k>" after that first cycle, and then keeps stepping until the next
+// command line arrives (or a step fails: then it writes "err busy low_ms=<n>
+// count=<k>" and stops). An ok partial, window or march step adds one to the
+// count, an ok full update (full, page, or a partial call made once 4 or more
+// have run) sets it to 0, and "err busy" leaves it. Other lines are ignored.
 //
 // Build: tinygo build -target=drivers/panel/target/crowpanel42.json ./drivers/panel/cmd/crowpanel
 package main
@@ -107,10 +111,19 @@ func main() {
 	}
 	var lines panel.LineReader
 	var partials panel.PartialCounter
+	var march panel.March
+	marching := false
 	var answer [160]byte
 	for {
 		b, ok := readByte()
 		if !ok {
+			if marching {
+				if r := march.Step(&partials, boot, &display); r.Err != nil {
+					marching = false
+					machine.Serial.Write(panel.AppendMarch(answer[:0], r))
+				}
+				continue
+			}
 			time.Sleep(time.Millisecond)
 			continue
 		}
@@ -118,7 +131,15 @@ func main() {
 		if !done {
 			continue
 		}
-		switch panel.Parse(line) {
+		cmd := panel.Parse(line)
+		if cmd != panel.CommandNone {
+			marching = false
+		}
+		switch cmd {
+		case panel.CommandMarch:
+			r := march.Cycle(&partials, boot, &display)
+			machine.Serial.Write(panel.AppendMarch(answer[:0], r))
+			marching = r.Err == nil
 		case panel.CommandFull:
 			lowMs, err := partials.Full(boot, &display, panel.HalfBlackRow)
 			machine.Serial.Write(panel.AppendFull(answer[:0], lowMs, err))
