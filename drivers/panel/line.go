@@ -48,6 +48,8 @@ const (
 	CommandRail
 	// CommandHiz reports BUSY with panel power off and the panel lines released.
 	CommandHiz
+	// CommandPins reads the GPIO7 pad back and the GPIO7/GPIO48 pad setup.
+	CommandPins
 )
 
 // Parse maps a complete line to its command.
@@ -61,6 +63,8 @@ func Parse(line []byte) Command {
 		return CommandRail
 	case "hiz":
 		return CommandHiz
+	case "pins":
+		return CommandPins
 	}
 	return CommandNone
 }

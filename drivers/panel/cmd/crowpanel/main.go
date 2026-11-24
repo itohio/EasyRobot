@@ -9,7 +9,9 @@
 // "rail" reads BUSY with its pull-down and with panel power off and on again,
 // without touching the controller, and leaves power on. "hiz" does the same
 // power cycle with SCK, MOSI, CS, D/C and RES released to inputs, so they
-// cannot back-power the controller. Other lines are ignored.
+// cannot back-power the controller. "pins" drives GPIO7 low and high and
+// answers the raw input words and the GPIO7/GPIO48 pad setup registers.
+// Other lines are ignored.
 //
 // Build: tinygo build -target=drivers/panel/target/crowpanel42.json ./drivers/panel/cmd/crowpanel
 package main
@@ -68,8 +70,14 @@ func main() {
 		Power:   pinPower,
 		Delay:   time.Sleep,
 	}
+	pins := panel.Pins{
+		Power:  pinPower,
+		Inputs: readInputs,
+		Setup:  readPadSetup,
+		Delay:  time.Sleep,
+	}
 	var lines panel.LineReader
-	var answer [96]byte
+	var answer [160]byte
 	for {
 		b, ok := readByte()
 		if !ok {
@@ -93,8 +101,21 @@ func main() {
 			machine.Serial.Write(panel.AppendRail(answer[:0], rail.Measure()))
 		case panel.CommandHiz:
 			machine.Serial.Write(panel.AppendHiz(answer[:0], hiz.Measure()))
+		case panel.CommandPins:
+			machine.Serial.Write(panel.AppendPins(answer[:0], pins.Measure()))
 		}
 	}
+}
+
+// readInputs returns the raw GPIO input words for GPIO0–31 and GPIO32–48.
+func readInputs() (in, in1 uint32) {
+	return esp.GPIO.IN.Get(), esp.GPIO.IN1.Get()
+}
+
+// readPadSetup returns the IO_MUX and FUNC_OUT_SEL registers of GPIO7 and GPIO48.
+func readPadSetup() (mux7, sel7, mux48, sel48 uint32) {
+	return esp.IO_MUX.GPIO7.Get(), esp.GPIO.FUNC7_OUT_SEL_CFG.Get(),
+		esp.IO_MUX.GPIO48.Get(), esp.GPIO.FUNC48_OUT_SEL_CFG.Get()
 }
 
 // drivePanelLines sets CS, D/C and RES as outputs (CS and RES high) and routes
