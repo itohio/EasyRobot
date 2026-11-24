@@ -25,8 +25,10 @@
 // "pon" does the same with the byte 0x04 and reports two low intervals.
 // "pattern partial" updates the top 40 rows with the vendor's partial update
 // and answers "ok partial low_ms=<n> count=<k>"; every fifth call runs the
-// full update instead and answers "ok full low_ms=<n> count=0". An ok partial
-// adds one to the count, an ok full update (either command) sets it to 0, and
+// full update instead and answers "ok full low_ms=<n> count=0". "pattern page"
+// draws the example roster page (nine lines, font8x8, black on white) with the
+// full update and answers "ok page low_ms=<n>". An ok partial adds one to the
+// count, an ok full update (any of the three commands) sets it to 0, and
 // "err busy" leaves it. Other lines are ignored.
 //
 // Build: tinygo build -target=drivers/panel/target/crowpanel42.json ./drivers/panel/cmd/crowpanel
@@ -119,6 +121,9 @@ func main() {
 		case panel.CommandPartial:
 			r := partials.Pattern(boot, &display, panel.HalfBlackRow)
 			machine.Serial.Write(panel.AppendPartial(answer[:0], r))
+		case panel.CommandPage:
+			lowMs, err := partials.Full(boot, &display, panel.PageRow)
+			machine.Serial.Write(panel.AppendPage(answer[:0], lowMs, err))
 		case panel.CommandProbe:
 			machine.Serial.Write(panel.AppendProbe(answer[:0], display.Probe()))
 		case panel.CommandRail:

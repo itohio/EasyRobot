@@ -65,6 +65,8 @@ const (
 	// CommandPartial updates the top 40 rows; every fifth call is the full
 	// update instead.
 	CommandPartial
+	// CommandPage draws the example roster page with the full update.
+	CommandPage
 )
 
 // Parse maps a complete line to its command.
@@ -74,6 +76,8 @@ func Parse(line []byte) Command {
 		return CommandFull
 	case "pattern partial":
 		return CommandPartial
+	case "pattern page":
+		return CommandPage
 	case "probe":
 		return CommandProbe
 	case "rail":
