@@ -1,0 +1,53 @@
+// Package panel drives the Elecrow CrowPanel 4.2" e-paper board (ESP32-S3,
+// SSD1683, 400×300 black and white) from text lines sent over its UART.
+package panel
+
+// maxLine is the longest line kept; a longer line is dropped whole.
+const maxLine = 64
+
+// LineReader collects serial bytes into complete lines without allocating.
+// CR and LF both end a line; empty lines are skipped, so CRLF yields one line.
+type LineReader struct {
+	buf      [maxLine]byte
+	n        int
+	overflow bool
+}
+
+// Feed adds one byte. When b ends a non-empty line that fit in the buffer,
+// Feed returns that line without its terminator and true. The returned slice
+// is valid until the next call.
+func (r *LineReader) Feed(b byte) ([]byte, bool) {
+	if b == '\n' || b == '\r' {
+		n, overflow := r.n, r.overflow
+		r.n, r.overflow = 0, false
+		if overflow || n == 0 {
+			return nil, false
+		}
+		return r.buf[:n], true
+	}
+	if r.n == len(r.buf) {
+		r.overflow = true
+		return nil, false
+	}
+	r.buf[r.n] = b
+	r.n++
+	return nil, false
+}
+
+// Command is what a complete line asks for.
+type Command uint8
+
+const (
+	// CommandNone is any line that is not a known command; it is ignored.
+	CommandNone Command = iota
+	// CommandFull draws the half-black test frame with a full update.
+	CommandFull
+)
+
+// Parse maps a complete line to its command.
+func Parse(line []byte) Command {
+	if string(line) == "pattern full" {
+		return CommandFull
+	}
+	return CommandNone
+}

@@ -1,0 +1,92 @@
+//go:build esp32s3
+
+// Command crowpanel is the firmware of the Elecrow CrowPanel 4.2" e-paper
+// board. It reads lines on UART0 (115200 8N1, the on-board CH340) and answers
+// "pattern full" by drawing the left half black and the right half white with
+// a full update, then writing "ok full". Other lines are ignored. If the
+// controller's BUSY line never releases it writes "err busy".
+//
+// Build: tinygo build -target=drivers/panel/target/crowpanel42.json ./drivers/panel/cmd/crowpanel
+package main
+
+import (
+	"device/esp"
+	"machine"
+	"time"
+
+	"github.com/itohio/EasyRobot/drivers/panel"
+)
+
+// Factory pins of the CrowPanel 4.2" (schematic net names).
+const (
+	pinSCK   = machine.GPIO12
+	pinMOSI  = machine.GPIO11
+	pinCS    = machine.GPIO45
+	pinDC    = machine.GPIO46
+	pinRES   = machine.GPIO47
+	pinBUSY  = machine.GPIO48
+	pinPower = machine.GPIO7 // panel 3.3 V enable, high = on
+)
+
+// spiHz is well under the SSD1683's 20 MHz write clock.
+const spiHz = 4_000_000
+
+var (
+	answerFull = []byte("ok full\n")
+	answerBusy = []byte("err busy\n")
+)
+
+func main() {
+	out := machine.PinConfig{Mode: machine.PinOutput}
+	pinPower.Configure(out)
+	pinPower.High()
+	pinCS.Configure(out)
+	pinCS.High()
+	pinDC.Configure(out)
+	pinRES.Configure(out)
+	pinRES.High()
+	pinBUSY.Configure(machine.PinConfig{Mode: machine.PinInput})
+	machine.SPI0.Configure(machine.SPIConfig{
+		Frequency: spiHz,
+		SCK:       pinSCK,
+		SDO:       pinMOSI,
+		SDI:       machine.NoPin,
+		CS:        machine.NoPin,
+		Mode:      0,
+	})
+
+	display := panel.SSD1683{
+		SPI:   machine.SPI0,
+		CS:    pinCS,
+		DC:    pinDC,
+		Reset: pinRES,
+		Busy:  pinBUSY,
+		Delay: time.Sleep,
+	}
+	var lines panel.LineReader
+	for {
+		b, ok := readByte()
+		if !ok {
+			time.Sleep(time.Millisecond)
+			continue
+		}
+		line, done := lines.Feed(b)
+		if !done || panel.Parse(line) != panel.CommandFull {
+			continue
+		}
+		if err := display.FullFrame(panel.HalfBlackRow); err != nil {
+			machine.Serial.Write(answerBusy)
+			continue
+		}
+		machine.Serial.Write(answerFull)
+	}
+}
+
+// readByte takes one byte from the UART0 receive FIFO. TinyGo's ESP32-S3 UART
+// has no receive path, so the FIFO is polled directly.
+func readByte() (byte, bool) {
+	if esp.UART0.GetSTATUS_RXFIFO_CNT() == 0 {
+		return 0, false
+	}
+	return byte(esp.UART0.GetFIFO_RXFIFO_RD_BYTE()), true
+}
