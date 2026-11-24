@@ -35,15 +35,17 @@
 // partial-mode update per step, answers "ok march low_ms=<slowest>
 // count=<k>" after that first cycle, and then keeps stepping until the next
 // command line arrives (or a step fails: then it writes "err busy low_ms=<n>
-// count=<k>" and stops). "pattern path" paints a white page with the 40×24
-// mark FillRectangle(40, 40, 40, 24) in one fast update over the whole glass,
-// then moves the mark 16 across and 12 down per fast update over only the two
-// marks (each axis reversing at the edge of x 40–320, y 40–240), answers "ok
-// path low_ms=<slowest> count=<k>" after the opening paint and four steps,
-// and keeps stepping like the march. An ok partial, window, march or path
-// update adds one to the count, an ok full update (full, page, or a partial
-// call made once 4 or more have run) sets it to 0, and "err busy" leaves it.
-// Other lines are ignored.
+// count=<k>" and stops). "pattern path" clears the whole glass to a white page
+// with the 40×24 mark FillRectangle(40, 40, 40, 24) in one DU refresh and
+// leaves the controller powered; then each step moves the mark 4 across and
+// 3 down with one short DU refresh over only the two marks (each axis
+// reversing at the edge of x 40–320, y 40–240), with no power cycle. It
+// answers "ok path low_ms=<slowest step> count=<k>" after four steps and
+// keeps stepping like the march; any command line or a failed step turns the
+// supplies off (02) first. An ok partial, window, march or path step adds
+// one to the count; the path's opening clear and an ok full update (full,
+// page, or a partial call made once 4 or more have run) set it to 0; "err
+// busy" leaves it. Other lines are ignored.
 //
 // Build: tinygo build -target=drivers/panel/target/crowpanel42.json ./drivers/panel/cmd/crowpanel
 package main
@@ -131,7 +133,8 @@ func main() {
 					machine.Serial.Write(panel.AppendMarch(answer[:0], r))
 				}
 			case panel.CommandPath:
-				if r = path.Step(&partials, boot, &display); r.Err != nil {
+				if r = path.Step(&partials, &display); r.Err != nil {
+					path.Stop(&display)
 					machine.Serial.Write(panel.AppendPath(answer[:0], r))
 				}
 			default:
@@ -150,6 +153,7 @@ func main() {
 		cmd := panel.Parse(line)
 		if cmd != panel.CommandNone {
 			running = panel.CommandNone
+			path.Stop(&display)
 		}
 		switch cmd {
 		case panel.CommandMarch:
@@ -163,6 +167,8 @@ func main() {
 			machine.Serial.Write(panel.AppendPath(answer[:0], r))
 			if r.Err == nil {
 				running = cmd
+			} else {
+				path.Stop(&display)
 			}
 		case panel.CommandFull:
 			lowMs, err := partials.Full(boot, &display, panel.HalfBlackRow)

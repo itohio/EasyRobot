@@ -289,17 +289,38 @@ func AppendMarch(dst []byte, r PartialResult) []byte {
 }
 
 // The `pattern path` mark is FillRectangle(x, y, 40, 24). Its position stays
-// in x 40–320 and y 40–240, starts at (40, 40) and moves 16 across and 12
-// down per step.
+// in x 40–320 and y 40–240, starts at (40, 40) and moves 4 across and 3 down
+// per step.
 const (
 	pathW, pathH   = 40, 24
 	pathX0, pathX1 = 40, 320
 	pathY0, pathY1 = 40, 240
-	pathDX, pathDY = 16, 12
+	pathDX, pathDY = 4, 3
 )
 
-// pathSteps is how many steps follow the opening paint before the answer.
+// pathSteps is how many steps follow the opening clear before the answer.
 const pathSteps = 4
+
+// cmdPowerOff turns the controller's panel supplies off (the auto sequence's
+// last part); the path sends it when it stops.
+const cmdPowerOff = 0x02
+
+// pathStepFrames is how many frames a step's drive lasts. Each table holds
+// one phase byte, the level in bits 7–6 (00 GND, 01 VDH, 10 VDL) and the
+// frame count in bits 5–0; the vendor DU tables drive 20 frames (0x14, 0x54,
+// 0x94). A step drives 9: at the measured ~20 ms a frame (the GC tables'
+// 30 extra frames cost 592 ms) that is about 180 ms.
+const pathStepFrames = 9
+
+// pathDUTables are the step tables: the vendor DU tables (VCOM GND, WW GND,
+// BW VDL, WB VDH, BB GND) with the phase cut to pathStepFrames frames.
+var pathDUTables = [5][42]byte{
+	{0x01, 0x00 | pathStepFrames, 0x00, 0x00, 0x00, 0x01},
+	{0x01, 0x00 | pathStepFrames, 0x00, 0x00, 0x00, 0x01},
+	{0x01, 0x80 | pathStepFrames, 0x00, 0x00, 0x00, 0x01},
+	{0x01, 0x40 | pathStepFrames, 0x00, 0x00, 0x00, 0x01},
+	{0x01, 0x00 | pathStepFrames, 0x00, 0x00, 0x00, 0x01},
+}
 
 // pathNext is the mark's next position and direction: an axis whose next
 // step would leave its range reverses first.
@@ -313,40 +334,72 @@ func pathNext(x, y, dx, dy int16) (nx, ny, ndx, ndy int16) {
 	return x + dx, y + dy, dx, dy
 }
 
-// Path is `pattern path`: one mark that moves in small steps across and down.
+// Path is `pattern path`: one mark that slides in small steps across and
+// down, with the controller kept powered between steps.
 type Path struct {
-	painted      bool // the opening paint ran; the mark is at x, y
+	powered      bool // the opening clear ran and the supplies are on; the mark is at x, y
 	x, y, dx, dy int16
 }
 
-// Open is the opening paint: one fast update over the whole glass, from the
-// glass `pattern march` may have left (its three bars, or the mark if a path
-// was painted before) to the white page with the mark at (40, 40).
-func (p *Path) Open(c *PartialCounter, b Boot, d *SSD1683) PartialResult {
-	if p.painted {
-		oldBand.begin(p.y, pathH)
-		oldBand.rect(p.x, pathW)
-	} else {
-		oldBand.begin(windowBarY, windowBarH)
-		for _, x := range marchXs {
-			oldBand.rect(x, windowW)
-		}
+// invertedNewRow is newBandRow with every pixel flipped.
+func invertedNewRow(y int, dst []byte) {
+	newBand.row(y, dst)
+	for i := range dst {
+		dst[i] = ^dst[i]
 	}
-	oldBand.pack()
+}
+
+// Open is the opening clear. What the glass shows is unknown, so the panel
+// powers up from off as for the other updates, and one DU refresh over the
+// whole glass drives every pixel to the white page with the mark at (40, 40):
+// the old plane is that page inverted. It uses the vendor DU tables, turns
+// the supplies on (04), refreshes (12) and leaves them on for the steps. An
+// ok clear sets the partial count to 0.
+func (p *Path) Open(c *PartialCounter, b Boot, d *SSD1683) PartialResult {
+	p.powered = false
 	newBand.begin(pathY0, pathH)
 	newBand.rect(pathX0, pathW)
 	newBand.pack()
 	setPTL(0, Width-1, 0, Height-1)
-	r := fastBands(c, b, d)
-	if r.Err == nil {
-		*p = Path{painted: true, x: pathX0, y: pathY0, dx: pathDX, dy: pathDY}
+	b.powerUp(false)
+	b.Restore()
+	lowMs, err := d.openSlide()
+	if err == nil {
+		c.count = 0
+		*p = Path{powered: true, x: pathX0, y: pathY0, dx: pathDX, dy: pathDY}
 	}
-	return r
+	return PartialResult{LowMs: lowMs, Count: c.count, Err: err}
 }
 
-// Step is one fast update over only the two marks: it clears the mark at x, y
-// and draws it at pathNext. An ok step moves the mark; a failed one leaves it.
-func (p *Path) Step(c *PartialCounter, b Boot, d *SSD1683) PartialResult {
+// openSlide sends the opening clear on a controller that has just been reset.
+func (d *SSD1683) openSlide() (refreshLowMs int, err error) {
+	if err := d.waitHigh(resetTimeoutMs); err != nil {
+		return 0, err
+	}
+	d.setup(vcomIntervalPartial)
+	d.writeRAM(cmdDataOld, invertedNewRow)
+	d.writeRAM(cmdDataNew, newBandRow)
+	d.command(cmdPartialIn)
+	d.command(cmdPartialWindow)
+	d.data(fastPTL[:])
+	d.writeTables(&duTables)
+	d.command(cmdPowerOn)
+	if _, err := d.waitPulse(resetTimeoutMs); err != nil {
+		return 0, err
+	}
+	d.command(cmdRefresh)
+	refreshLowMs, err = d.waitPulse(refreshTimeoutMs)
+	d.command(cmdPartialOut)
+	return refreshLowMs, err
+}
+
+// Step is one step on the powered controller: no reset, no setup, no power
+// on or off. It writes the old plane with the mark it clears and the new
+// plane with the mark at pathNext, turns partial mode on over the two marks,
+// sends the pathStepFrames DU tables, refreshes (12) and turns partial mode
+// off. An ok step adds one to the count and moves the mark; a failed one
+// leaves both.
+func (p *Path) Step(c *PartialCounter, d *SSD1683) PartialResult {
 	nx, ny, ndx, ndy := pathNext(p.x, p.y, p.dx, p.dy)
 	oldBand.begin(p.y, pathH)
 	oldBand.rect(p.x, pathW)
@@ -355,23 +408,52 @@ func (p *Path) Step(c *PartialCounter, b Boot, d *SSD1683) PartialResult {
 	newBand.rect(nx, pathW)
 	newBand.pack()
 	setPTL(min(p.x, nx), max(p.x, nx)+pathW-1, min(p.y, ny), max(p.y, ny)+pathH-1)
-	r := fastBands(c, b, d)
-	if r.Err == nil {
+	lowMs, err := d.slideStep()
+	if err == nil {
+		c.count++
 		p.x, p.y, p.dx, p.dy = nx, ny, ndx, ndy
 	}
-	return r
+	return PartialResult{LowMs: lowMs, Count: c.count, Err: err}
 }
 
-// Run is one `pattern path` call: the opening paint and pathSteps steps. It
-// returns the slowest update's low time and the count after the last; it
-// stops at a failed update and returns that update's result.
-func (p *Path) Run(c *PartialCounter, b Boot, d *SSD1683) PartialResult {
-	s := p.Open(c, b, d)
-	if s.Err != nil {
-		return s
+// slideStep sends one step on the powered controller.
+func (d *SSD1683) slideStep() (refreshLowMs int, err error) {
+	if err := d.waitHigh(resetTimeoutMs); err != nil {
+		return 0, err
 	}
+	d.writeRAM(cmdDataOld, oldBandRow)
+	d.writeRAM(cmdDataNew, newBandRow)
+	d.command(cmdPartialIn)
+	d.command(cmdPartialWindow)
+	d.data(fastPTL[:])
+	d.writeTables(&pathDUTables)
+	d.command(cmdRefresh)
+	refreshLowMs, err = d.waitPulse(refreshTimeoutMs)
+	d.command(cmdPartialOut)
+	return refreshLowMs, err
+}
+
+// Stop turns the supplies off (02) if the path left them on, and waits for
+// it. Call it before anything else drives the panel.
+func (p *Path) Stop(d *SSD1683) {
+	if !p.powered {
+		return
+	}
+	p.powered = false
+	d.command(cmdPowerOff)
+	_, _ = d.waitPulse(resetTimeoutMs)
+}
+
+// Run is one `pattern path` call: the opening clear and pathSteps steps. It
+// returns the slowest step's low time (not the opening's) and the count after
+// the last; it stops at a failed update and returns that update's result.
+func (p *Path) Run(c *PartialCounter, b Boot, d *SSD1683) PartialResult {
+	if r := p.Open(c, b, d); r.Err != nil {
+		return r
+	}
+	var s PartialResult
 	for range pathSteps {
-		r := p.Step(c, b, d)
+		r := p.Step(c, d)
 		if r.Err != nil {
 			return r
 		}

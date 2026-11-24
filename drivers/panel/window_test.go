@@ -312,27 +312,125 @@ func TestPatternPathIsACommand(t *testing.T) {
 	}
 }
 
-// refMarkPage is a white page (bit 1) with the black 40×24 mark at x, y.
+// refMarkPage is a white page (bit 1) with the black 40×24 mark at x, y,
+// set pixel by pixel (x need not be a multiple of 8).
 func refMarkPage(x, y int) []byte {
 	frame := bytes.Repeat([]byte{0xFF}, RowBytes*Height)
 	for row := y; row < y+24; row++ {
-		for b := x / 8; b < (x+40)/8; b++ {
-			frame[row*RowBytes+b] = 0x00
+		for px := x; px < x+40; px++ {
+			frame[row*RowBytes+px/8] &^= 0x80 >> (px % 8)
 		}
 	}
 	return frame
 }
 
-// refThreeBars is the glass `pattern march` may have left: the white page
-// with its three bars at x 40, 160 and 280, y 200–207, all black.
-func refThreeBars() []byte {
-	frame := refBarPage(40, 200)
-	for _, x := range []int{160, 280} {
-		for i, b := range refBarPage(x, 200) {
-			frame[i] &= b
+// inverted is the frame with every pixel flipped.
+func inverted(frame []byte) []byte {
+	out := make([]byte, len(frame))
+	for i, b := range frame {
+		out[i] = ^b
+	}
+	return out
+}
+
+// shortDU is one step table: the vendor DU table with its phase cut to 9
+// frames, same level (00 GND, 01 VDH, 10 VDL).
+func shortDU(level byte) []byte {
+	return duTable(level<<6 | 9)
+}
+
+type cmdData = struct {
+	cmd  byte
+	data []byte
+}
+
+// slideOpening is the byte stream of the `pattern path` opening clear after
+// the reset: the partial setup, an old plane that is the new page inverted
+// (so every pixel is driven to its target whatever the glass shows), the new
+// plane as the white page with the mark at (40, 40), partial mode on over the
+// whole glass, the vendor DU tables, power on (04), refresh (12) and partial
+// mode off. No power off: the controller stays powered for the steps.
+func slideOpening() []cmdData {
+	s := fastUpdate(inverted(refMarkPage(40, 40)), refMarkPage(40, 40), ptl(0, 399, 0, 299))
+	return append(s[:18:18], cmdData{0x04, nil}, cmdData{0x12, nil}, cmdData{0x92, nil})
+}
+
+// slideStep is the byte stream of one step on the powered controller: no
+// reset, no setup, no power on or off; the old plane with the mark it clears,
+// the new plane with the mark it draws, partial mode on over the two marks,
+// the 9-frame DU tables, refresh (12) and partial mode off.
+func slideStep(fx, fy, tx, ty int) []cmdData {
+	return []cmdData{
+		{0x10, refMarkPage(fx, fy)},
+		{0x13, refMarkPage(tx, ty)},
+		{0x91, nil},
+		{0x90, ptl(min(fx, tx), max(fx, tx)+39, min(fy, ty), max(fy, ty)+23)},
+		{0x20, shortDU(0)},
+		{0x21, shortDU(0)},
+		{0x22, shortDU(2)},
+		{0x23, shortDU(1)},
+		{0x24, shortDU(0)},
+		{0x12, nil},
+		{0x92, nil},
+	}
+}
+
+// TestPathKeepsPowerAndSlides: `pattern path` powers the controller up once,
+// clears the whole glass to the mark at (40, 40), and then steps the mark 4
+// across and 3 down with the controller kept powered: no power-up, no power
+// off and no auto sequence on a step, only a 9-frame DU refresh over the two
+// marks. The answer carries the slowest of the four steps (not the opening)
+// and count 4.
+func TestPathKeepsPowerAndSlides(t *testing.T) {
+	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
+	powerUps := 0
+	lines := boot.Lines
+	boot.Lines = func() { powerUps++; lines() }
+	refreshLows := []int{395, 150, 181, 160, 170, 175}
+	spi := d.SPI
+	d.SPI = txHook{spi, func() {
+		n := bytes.Count(w.cmds, []byte{0x12})
+		w.lowAfter = map[byte]int{0x04: 300, 0x17: 559, 0x12: refreshLows[min(n, len(refreshLows)-1)]}
+	}}
+	var c PartialCounter
+	var p Path
+	w.cmds, w.data = nil, nil
+	var buf [64]byte
+	answer := string(AppendPath(buf[:0], p.Run(&c, boot, d)))
+	firstMove := "none"
+	if news := cmdIndexes(w.cmds, 0x13); len(news) > 1 {
+		firstMove = blackBox(w.data[news[1]])
+	}
+	if powerUps != 1 || firstMove != "x 44–83 y 43–66" {
+		t.Fatalf("%d power-ups for the opening and four steps (want 1: a step keeps the controller powered); "+
+			"step 1 draws the mark at %s (want x 44–83 y 43–66: 4 across, 3 down)", powerUps, firstMove)
+	}
+	if answer != "ok path low_ms=181 count=4\n" {
+		t.Fatalf("answered %q, want \"ok path low_ms=181 count=4\\n\"", answer)
+	}
+	if r := p.Step(&c, d); r.Err != nil || r.LowMs != 175 || r.Count != 5 || powerUps != 1 {
+		t.Fatalf("fifth step = %+v after %d power-ups, want low 175 count 5 and still 1 power-up", r, powerUps)
+	}
+	want := slideOpening()
+	for _, m := range [][4]int{{40, 40, 44, 43}, {44, 43, 48, 46}, {48, 46, 52, 49}, {52, 49, 56, 52}, {56, 52, 60, 55}} {
+		want = append(want, slideStep(m[0], m[1], m[2], m[3])...)
+	}
+	if len(w.cmds) != len(want) {
+		t.Fatalf("commands % X, want % X", w.cmds, func() (c []byte) {
+			for _, x := range want {
+				c = append(c, x.cmd)
+			}
+			return
+		}())
+	}
+	for i, c := range want {
+		if w.cmds[i] != c.cmd {
+			t.Fatalf("command %d = %#02x, want %#02x (all: % X)", i, w.cmds[i], c.cmd, w.cmds)
+		}
+		if !bytes.Equal(w.data[i], c.data) {
+			t.Fatalf("command %d %#02x data % X, want % X", i, c.cmd, head(w.data[i]), head(c.data))
 		}
 	}
-	return frame
 }
 
 // ptl is the 0x90 window x0–x1, y0–y1 (start low 3 bits zero, end set), 01.
@@ -353,108 +451,65 @@ func fastUpdate(old, new, window []byte) []struct {
 	return s
 }
 
-// TestPatternPathMovesOneMark: the opening paint is one fast partial over the
-// whole glass that whitens the three march bars and draws the 40×24 mark at
-// (40, 40); then each step is one fast partial over only the two marks,
-// moving the mark 16 across and 12 down. The answer comes after the opening
-// and four steps with the slowest update and the count; the next step goes on.
-func TestPatternPathMovesOneMark(t *testing.T) {
-	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
-	lows := []int{558, 600, 731, 559, 560, 561}
-	step := 0
-	lines := boot.Lines
-	boot.Lines = func() {
-		w.lowAfter = map[byte]int{0x17: lows[step]}
-		step++
-		lines()
-	}
-	var c PartialCounter
-	var p Path
-	w.cmds, w.data = nil, nil
-	var buf [64]byte
-	if got := string(AppendPath(buf[:0], p.Run(&c, boot, d))); got != "ok path low_ms=731 count=5\n" {
-		t.Fatalf("answered %q, want \"ok path low_ms=731 count=5\\n\"", got)
-	}
-	if r := p.Step(&c, boot, d); r.Err != nil || r.LowMs != 561 || r.Count != 6 {
-		t.Fatalf("fifth step = %+v, want low 561 count 6", r)
-	}
-	want := [][]struct {
-		cmd  byte
-		data []byte
-	}{
-		fastUpdate(refThreeBars(), refMarkPage(40, 40), ptl(0, 399, 0, 299)),
-		fastUpdate(refMarkPage(40, 40), refMarkPage(56, 52), ptl(40, 95, 40, 75)),
-		fastUpdate(refMarkPage(56, 52), refMarkPage(72, 64), ptl(56, 111, 52, 87)),
-		fastUpdate(refMarkPage(72, 64), refMarkPage(88, 76), ptl(72, 127, 64, 99)),
-		fastUpdate(refMarkPage(88, 76), refMarkPage(104, 88), ptl(88, 143, 76, 111)),
-		fastUpdate(refMarkPage(104, 88), refMarkPage(120, 100), ptl(104, 159, 88, 123)),
-	}
-	if len(w.cmds) != len(want)*20 {
-		t.Fatalf("commands % X, want %d updates of 20", w.cmds, len(want))
-	}
-	for s, cmds := range want {
-		for i, c := range cmds {
-			k := s*20 + i
-			if w.cmds[k] != c.cmd {
-				t.Fatalf("update %d command %d = %#02x, want %#02x", s+1, i, w.cmds[k], c.cmd)
-			}
-			if !bytes.Equal(w.data[k], c.data) {
-				t.Fatalf("update %d command %#02x data % X, want % X (old marks %s, new marks %s)", s+1, c.cmd,
-					head(w.data[k]), head(c.data), blackBox(w.data[s*20+9]), blackBox(w.data[s*20+10]))
-			}
+// cmdIndexes are the positions of cmd in cmds.
+func cmdIndexes(cmds []byte, cmd byte) []int {
+	var at []int
+	for i, c := range cmds {
+		if c == cmd {
+			at = append(at, i)
 		}
 	}
+	return at
 }
 
 // TestPathReversesAtTheEdges: the mark's position stays in x 40–320 and
 // y 40–240; an axis whose next step would leave that range reverses, so x
-// runs 40, 56, … 312, 296, … and y 40, 52, … 232, 220, …
+// runs 40, 44, … 320, 316, … 40, 44 and y 40, 43, … 238, 235, … 40, 43.
 func TestPathReversesAtTheEdges(t *testing.T) {
-	x, y, dx, dy := int16(40), int16(40), int16(16), int16(12)
+	x, y, dx, dy := int16(40), int16(40), int16(4), int16(3)
 	var xs, ys []int16
-	for range 40 {
+	for range 150 {
 		x, y, dx, dy = pathNext(x, y, dx, dy)
 		xs, ys = append(xs, x), append(ys, y)
 		if x < 40 || x > 320 || y < 40 || y > 240 {
 			t.Fatalf("mark at %d,%d, outside x 40–320, y 40–240", x, y)
 		}
 	}
-	if xs[16] != 312 || xs[17] != 296 || xs[33] != 40 || xs[34] != 56 {
-		t.Fatalf("x path %v, want 312 at step 17, 296 at 18, 40 at 34, 56 at 35", xs)
+	if xs[0] != 44 || xs[69] != 320 || xs[70] != 316 || xs[139] != 40 || xs[140] != 44 {
+		t.Fatalf("x path %v, want 44 at step 1, 320 at 70, 316 at 71, 40 at 140, 44 at 141", xs)
 	}
-	if ys[15] != 232 || ys[16] != 220 || ys[31] != 40 || ys[32] != 52 {
-		t.Fatalf("y path %v, want 232 at step 16, 220 at 17, 40 at 32, 52 at 33", ys)
+	if ys[0] != 43 || ys[65] != 238 || ys[66] != 235 || ys[131] != 40 || ys[132] != 43 {
+		t.Fatalf("y path %v, want 43 at step 1, 238 at 66, 235 at 67, 40 at 132, 43 at 133", ys)
 	}
 }
 
-// TestPatternPathStopsOnBusy: an update whose refresh never pulls BUSY low
-// ends the run with err busy and leaves the mark and the count.
-func TestPatternPathStopsOnBusy(t *testing.T) {
+// TestPathStopsOnBusyAndPowersOff: a step whose refresh never pulls BUSY low
+// ends the run with err busy and leaves the mark and the count; Stop then
+// turns the supplies off (02) once, and a second Stop sends nothing.
+func TestPathStopsOnBusyAndPowersOff(t *testing.T) {
 	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
-	step := 0
-	lines := boot.Lines
-	boot.Lines = func() {
-		w.lowAfter = activeLow
-		if step == 2 {
-			w.lowAfter = noRefresh
+	spi := d.SPI
+	d.SPI = txHook{spi, func() {
+		w.lowAfter = map[byte]int{0x04: 300, 0x12: 180, 0x02: 50}
+		if bytes.Count(w.cmds, []byte{0x12}) == 2 {
+			delete(w.lowAfter, 0x12)
 		}
-		step++
-		lines()
-	}
+	}}
 	var c PartialCounter
 	var p Path
 	var buf [64]byte
-	if got := string(AppendPath(buf[:0], p.Run(&c, boot, d))); got != "err busy low_ms=0 count=2\n" {
-		t.Fatalf("answered %q, want \"err busy low_ms=0 count=2\\n\"", got)
-	}
-	if step != 3 {
-		t.Fatalf("ran %d updates, want 3 (stop at the failed one)", step)
+	if got := string(AppendPath(buf[:0], p.Run(&c, boot, d))); got != "err busy low_ms=0 count=1\n" {
+		t.Fatalf("answered %q, want \"err busy low_ms=0 count=1\\n\"", got)
 	}
 	w.cmds, w.data = nil, nil
-	w.lowAfter = activeLow
-	boot.Lines = lines
-	p.Step(&c, boot, d)
-	if got := blackBox(w.data[9]); got != "x 56–95 y 52–75" {
-		t.Fatalf("next step clears the mark at %s, want x 56–95 y 52–75", got)
+	p.Step(&c, d)
+	if got := blackBox(w.data[0]); got != "x 44–83 y 43–66" {
+		t.Fatalf("next step clears the mark at %s, want x 44–83 y 43–66", got)
+	}
+	w.cmds, w.data = nil, nil
+	p.Stop(d)
+	p.Stop(d)
+	if !bytes.Equal(w.cmds, []byte{0x02}) {
+		t.Fatalf("two stops sent % X, want one 02", w.cmds)
 	}
 }
