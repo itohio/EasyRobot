@@ -11,12 +11,39 @@ type FastUpdater struct {
 	powered bool
 	// Grey holds the times of the last GreyRefresh.
 	Grey GreyTimes
+	// ramKnown is set when the controller's two planes agree everywhere but
+	// in last, the box the previous update changed: only then may a later
+	// update write less than the whole glass.
+	ramKnown bool
+	last     box
+	a, b     [RowBytes]byte // two rows, to find what changed
+}
+
+// box is a byte-column and row rectangle of the glass, inclusive; empty when
+// c1 < c0.
+type box struct{ c0, c1, y0, y1 int }
+
+var (
+	wholeBox = box{0, RowBytes - 1, 0, Height - 1}
+	noBox    = box{RowBytes, -1, Height, -1}
+)
+
+func (b box) empty() bool { return b.c1 < b.c0 }
+
+func (b box) join(o box) box {
+	switch {
+	case b.empty():
+		return o
+	case o.empty():
+		return b
+	}
+	return box{min(b.c0, o.c0), max(b.c1, o.c1), min(b.y0, o.y0), max(b.y1, o.y1)}
 }
 
 // Reset says that the controller is no longer powered and set up: call it
 // after anything that cuts the panel's power, a full refresh included (it
 // powers up from off and ends in deep sleep). The next Update powers up.
-func (u *FastUpdater) Reset() { u.powered = false }
+func (u *FastUpdater) Reset() { u.powered, u.ramKnown = false, false }
 
 // GreyTimes are the BUSY low times, in ms, of the two refreshes of the last
 // GreyRefresh: the white clear and the four-grey drive.
@@ -69,25 +96,94 @@ func (u *FastUpdater) UpdateUI(b Boot, d *SSD1683, old, new func(y int, dst []by
 }
 
 func (u *FastUpdater) update(b Boot, d *SSD1683, old, new func(y int, dst []byte), tables *[5][42]byte) (refreshLowMs int, err error) {
-	if !u.powered {
-		b.powerUp(false)
-		b.Restore()
-		if err := d.waitHigh(resetTimeoutMs); err != nil {
-			return 0, err
-		}
-		d.setup(vcomIntervalPartial)
-		d.command(cmdPowerOn)
-		if _, err := d.waitPulse(resetTimeoutMs); err != nil {
-			return 0, err
-		}
-		u.powered = true
+	if err := u.powerUp(b, d); err != nil {
+		return 0, err
 	}
 	setPTL(0, Width-1, 0, Height-1)
 	refreshLowMs, err = d.fastStep(old, new, tables)
+	u.ramKnown, u.last = err == nil, wholeBox // both planes written whole: what differs is anywhere
 	if err != nil {
 		u.powered = false
 	}
 	return refreshLowMs, err
+}
+
+// powerUp powers the controller up from off, sends the partial setup and
+// turns the supplies on, unless it already is. The RAM is unknown after it.
+func (u *FastUpdater) powerUp(b Boot, d *SSD1683) error {
+	if u.powered {
+		return nil
+	}
+	u.ramKnown = false
+	b.powerUp(false)
+	b.Restore()
+	if err := d.waitHigh(resetTimeoutMs); err != nil {
+		return err
+	}
+	d.setup(vcomIntervalPartial)
+	d.command(cmdPowerOn)
+	if _, err := d.waitPulse(resetTimeoutMs); err != nil {
+		return err
+	}
+	u.powered = true
+	return nil
+}
+
+// UpdateChanged is Update that writes only what changed: it compares the
+// rows of old and new, and sends the byte columns and rows of the box that
+// differs (the window 0x90 is that box) instead of both whole planes, so a
+// 40×24 mark costs 240 bytes on the bus, not 30,000. The controller keeps the
+// planes of the last update, which would drive those pixels again, so the
+// window also covers the box the last update changed, where old and new are
+// equal by now. The first update after a power-up, or after a failure or
+// Update, writes the whole glass (the RAM is unknown) in the order Update
+// sends it, as does one whose window comes out as the whole glass. Frames
+// that do not differ send nothing and return 0. The rows of old and new are
+// asked for twice inside the box, once outside it, and the call allocates
+// nothing. Not tried on the glass: the window-only order (partial mode on, the
+// window, then the two planes' window bytes) follows the datasheet and is
+// checked here against a fake bus only.
+func (u *FastUpdater) UpdateChanged(b Boot, d *SSD1683, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
+	if err := u.powerUp(b, d); err != nil {
+		return 0, err
+	}
+	changed := u.diff(old, new)
+	if changed.empty() {
+		return 0, nil
+	}
+	win := changed
+	if u.ramKnown {
+		win = changed.join(u.last)
+	} else {
+		win = wholeBox
+	}
+	if win == wholeBox {
+		setPTL(0, Width-1, 0, Height-1)
+		refreshLowMs, err = d.fastStep(old, new, &pathDUTables)
+	} else {
+		setPTL(int16(win.c0*8), int16(win.c1*8+7), int16(win.y0), int16(win.y1))
+		refreshLowMs, err = d.windowStep(old, new, win)
+	}
+	u.ramKnown, u.last = err == nil, changed
+	if err != nil {
+		u.powered = false
+	}
+	return refreshLowMs, err
+}
+
+// diff is the box that holds every byte in which old and new differ.
+func (u *FastUpdater) diff(old, new func(y int, dst []byte)) box {
+	c := noBox
+	for y := range Height {
+		old(y, u.a[:])
+		new(y, u.b[:])
+		for i := range RowBytes {
+			if u.a[i] != u.b[i] {
+				c = c.join(box{i, i, y, y})
+			}
+		}
+	}
+	return c
 }
 
 // fastStep is one fast update on a powered controller: no reset, setup or
@@ -108,4 +204,33 @@ func (d *SSD1683) fastStep(old, new func(y int, dst []byte), tables *[5][42]byte
 	refreshLowMs, err = d.waitPulse(refreshTimeoutMs)
 	d.command(cmdPartialOut)
 	return refreshLowMs, err
+}
+
+// windowStep is one fast update on a powered controller that writes only the
+// window w: partial mode on, the window (fastPTL, set by the caller), the old
+// plane's and the new plane's bytes of w, the step tables, refresh and
+// partial mode off.
+func (d *SSD1683) windowStep(old, new func(y int, dst []byte), w box) (refreshLowMs int, err error) {
+	if err := d.waitHigh(resetTimeoutMs); err != nil {
+		return 0, err
+	}
+	d.command(cmdPartialIn)
+	d.command(cmdPartialWindow)
+	d.data(fastPTL[:])
+	d.writeWindow(cmdDataOld, old, w)
+	d.writeWindow(cmdDataNew, new, w)
+	d.writeTables(&pathDUTables)
+	d.command(cmdRefresh)
+	refreshLowMs, err = d.waitPulse(refreshTimeoutMs)
+	d.command(cmdPartialOut)
+	return refreshLowMs, err
+}
+
+// writeWindow sends the bytes of window w, row by row, into one RAM after cmd.
+func (d *SSD1683) writeWindow(cmd byte, row func(y int, dst []byte), w box) {
+	d.command(cmd)
+	for y := w.y0; y <= w.y1; y++ {
+		row(y, d.row[:])
+		d.data(d.row[w.c0 : w.c1+1])
+	}
 }

@@ -23,6 +23,7 @@ type timeModel struct {
 	cmd    byte
 	frames int // the longest phase of the tables sent
 	tables [5][]byte
+	stuck  bool // BUSY never pulls low on a refresh
 }
 
 // frameMs and fixedMs are the model's constants.
@@ -45,6 +46,9 @@ func (m *timeModel) Tx(p, r []byte) error {
 			m.cmd = c
 			if c == 0x12 {
 				m.w.lowAfter[0x12] = m.refreshMs()
+				if m.stuck {
+					m.w.lowAfter[0x12] = 0
+				}
 			}
 		}
 	} else if m.cmd >= 0x20 && m.cmd <= 0x24 {
@@ -147,4 +151,28 @@ func TestSPIClockSetsThePlaneTransferTime(t *testing.T) {
 			t.Fatalf("%d bytes sent, want 30,002", m.bytes)
 		}
 	}
+}
+
+// nullSPI counts nothing and records nothing, for the allocation tests.
+type nullSPI struct{}
+
+func (nullSPI) Tx(w, r []byte) error { return nil }
+
+type nullPin struct{}
+
+func (nullPin) High() {}
+func (nullPin) Low()  {}
+
+// nullBoard is a board whose BUSY reads low once after every command and high
+// otherwise, with a bus that records nothing.
+type pulseBusy struct{ n int }
+
+func (b *pulseBusy) Get() bool { b.n++; return b.n%3 != 0 }
+
+func nullBoard() (*SSD1683, Boot, *pulseBusy) {
+	busy := &pulseBusy{}
+	d := &SSD1683{SPI: nullSPI{}, CS: nullPin{}, DC: nullPin{}, Reset: nullPin{}, Busy: busy, Delay: func(time.Duration) {}}
+	boot := Boot{Lines: func() {}, Power: nullPin{}, Reset: nullPin{}, Rail: getter(func() bool { return true }),
+		Busy: busy, Restore: func() {}, Delay: func(time.Duration) {}}
+	return d, boot, busy
 }
