@@ -32,6 +32,8 @@ A partial line waits for its terminator. Lines over 64 bytes are dropped.
 
 SCK GPIO12, MOSI GPIO11, CS GPIO45, D/C GPIO46, RES GPIO47, BUSY GPIO48 (high = busy), panel 3.3 V enable GPIO7 (high = on).
 
+Buttons (`buttons.go`, host-tested, not yet wired into the firmware): menu GPIO2, exit GPIO1, rotary down GPIO4, confirm GPIO5, rotary up GPIO6, input with pull-up, pressed reads low. `Buttons.Poll(nowMs)` returns at most one debounced `Press` or `Release` per call (a level must hold 20 ms; a held key gives one `Press`); it does not allocate.
+
 ## Build and flash
 
 ```sh
