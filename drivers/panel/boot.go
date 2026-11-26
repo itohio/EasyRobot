@@ -114,3 +114,11 @@ func appendUint(dst []byte, v uint) []byte {
 	}
 	return append(dst, digits[i:]...)
 }
+
+// appendLevel appends '1' for high and '0' for low.
+func appendLevel(dst []byte, high bool) []byte {
+	if high {
+		return append(dst, '1')
+	}
+	return append(dst, '0')
+}

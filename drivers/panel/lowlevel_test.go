@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"testing"
+	"time"
 )
 
 // The exported seam is the unexported primitives, unchanged: SendCommand is a
@@ -165,5 +166,23 @@ func TestExportedCommandNamesAreTheUnexportedConstants(t *testing.T) {
 	WhiteRow(0, row)
 	if !bytes.Equal(row, bytes.Repeat([]byte{0xFF}, RowBytes)) {
 		t.Fatalf("WhiteRow = % X", row)
+	}
+}
+
+// PulseReset is pulseReset: CS high, RES high, low, high, 10 ms each, the same
+// delays on the same fake.
+func TestPulseResetIsThePulseTheDriverUses(t *testing.T) {
+	var da, db []time.Duration
+	a, wa := newDisplay(t, 0)
+	b, wb := newDisplay(t, 0)
+	a.Delay = func(d time.Duration) { da = append(da, d) }
+	b.Delay = func(d time.Duration) { db = append(db, d) }
+	a.pulseReset()
+	b.PulseReset()
+	if !wa.resetLow || !wb.resetLow || !wb.cs {
+		t.Fatalf("RES low %v/%v, CS high %v: the pulse did not run", wa.resetLow, wb.resetLow, wb.cs)
+	}
+	if len(da) != 3 || len(db) != 3 || da[0] != db[0] || da[1] != db[1] || da[2] != db[2] || db[0] != 10*time.Millisecond {
+		t.Fatalf("delays %v against %v, want three of 10 ms", db, da)
 	}
 }

@@ -86,3 +86,7 @@ func (d *SSD1683) FastStep(old, new func(y int, dst []byte), tables *[5][42]byte
 // reset pulse, restore), sampling the rail's level before and after power when
 // sampleRail is set.
 func (b Boot) PowerUp(sampleRail bool) (railOff, railOn bool) { return b.powerUp(sampleRail) }
+
+// PulseReset raises CS and pulses RES high, low, high, 10 ms each, through the
+// device's Delay.
+func (d *SSD1683) PulseReset() { d.pulseReset() }

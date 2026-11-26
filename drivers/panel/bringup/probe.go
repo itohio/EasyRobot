@@ -1,4 +1,6 @@
-package panel
+package bringup
+
+import "github.com/itohio/EasyRobot/drivers/panel"
 
 // ProbeResult is what the BUSY line did during a reset without a refresh.
 // Levels are true when BUSY reads high.
@@ -14,18 +16,18 @@ type ProbeResult struct {
 // Probe samples BUSY, pulses RES and waits for the release as FullFrame
 // does, then sends 0x12 and waits again only if the first wait released.
 // It writes no RAM and starts no refresh.
-func (d *SSD1683) Probe() ProbeResult {
+func Probe(d *panel.SSD1683) ProbeResult {
 	var r ProbeResult
 	r.Before = d.Busy.Get()
-	d.pulseReset()
-	r.ResOK = d.waitLow(resetTimeoutMs) == nil
+	d.PulseReset()
+	r.ResOK = d.WaitLow(panel.ResetTimeoutMs) == nil
 	r.AfterRes = d.Busy.Get()
 	if !r.ResOK {
 		return r
 	}
-	d.command(cmdRefresh)
+	d.SendCommand(panel.CmdRefresh)
 	r.SwReset = true
-	r.SwResetOK = d.waitLow(resetTimeoutMs) == nil
+	r.SwResetOK = d.WaitLow(panel.ResetTimeoutMs) == nil
 	r.AfterSwReset = d.Busy.Get()
 	return r
 }
@@ -53,13 +55,6 @@ func AppendProbe(dst []byte, r ProbeResult) []byte {
 		dst = append(dst, "skipped"...)
 	}
 	return append(dst, '\n')
-}
-
-func appendLevel(dst []byte, high bool) []byte {
-	if high {
-		return append(dst, '1')
-	}
-	return append(dst, '0')
 }
 
 func appendWait(dst []byte, ok bool) []byte {

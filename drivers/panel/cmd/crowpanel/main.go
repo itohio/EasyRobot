@@ -184,7 +184,7 @@ func main() {
 			r := partials.Window(boot, &display)
 			machine.Serial.Write(bringup.AppendWindow(answer[:0], r))
 		case panel.CommandProbe:
-			machine.Serial.Write(panel.AppendProbe(answer[:0], display.Probe()))
+			machine.Serial.Write(bringup.AppendProbe(answer[:0], bringup.Probe(&display)))
 		case panel.CommandRail:
 			machine.Serial.Write(bringup.AppendRail(answer[:0], rail.Measure()))
 		case panel.CommandHiz:
