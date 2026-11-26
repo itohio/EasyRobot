@@ -8,7 +8,9 @@ import "errors"
 // 10 VDL) and a frame count in bits 5-0 (a count of 0 ends the phases); byte 5
 // is the number of times the group repeats. A group header of 0 ends the table (the
 // rest of the 42 bytes is zero). The refresh plays 163 + 19.8 x (the frames of the phases, as
-// often as they repeat) milliseconds; the header and the repeat are not frames.
+// often as they repeat) milliseconds, and a partial-mode refresh (the fast updates)
+// 43 + 19.8 x, which is the 103 ms of a 3-frame drive; the header and the repeat
+// are not frames.
 //
 // Two ways of writing one wrong have both cost a refresh. A repeat of 0 in a
 // group that has frames leaves a table that stops early, and a pixel whose
