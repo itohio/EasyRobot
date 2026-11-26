@@ -129,18 +129,6 @@ func AppendPartial(dst []byte, r PartialResult) []byte {
 	return append(dst, '\n')
 }
 
-// appendUint appends v in decimal (a copy of the driver package's: the answer
-// lines of the probes use it, and the two packages share no unexported names).
-func appendUint(dst []byte, v uint) []byte {
-	var digits [20]byte
-	i := len(digits)
-	for {
-		i--
-		digits[i] = byte('0' + v%10)
-		v /= 10
-		if v == 0 {
-			break
-		}
-	}
-	return append(dst, digits[i:]...)
-}
+// appendUint is the driver's AppendUint: the answer lines of the experiments use
+// the driver's formats.
+func appendUint(dst []byte, v uint) []byte { return panel.AppendUint(dst, v) }

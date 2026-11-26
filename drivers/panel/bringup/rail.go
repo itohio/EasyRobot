@@ -1,6 +1,10 @@
 package bringup
 
-import "time"
+import (
+	"time"
+
+	"github.com/itohio/EasyRobot/drivers/panel"
+)
 
 // railOff is how long panel power stays off, and how long it settles on again.
 const railOff = 200 * time.Millisecond
@@ -56,12 +60,5 @@ func AppendRail(dst []byte, r RailResult) []byte {
 	return append(dst, '\n')
 }
 
-// appendLevel appends '1' for high and '0' for low (a copy of the driver
-// package's, which probe.go and the other answer lines there still use until
-// they move too).
-func appendLevel(dst []byte, high bool) []byte {
-	if high {
-		return append(dst, '1')
-	}
-	return append(dst, '0')
-}
+// appendLevel is the driver's AppendLevel.
+func appendLevel(dst []byte, high bool) []byte { return panel.AppendLevel(dst, high) }
