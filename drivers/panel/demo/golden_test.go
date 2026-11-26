@@ -22,11 +22,14 @@ import (
 // To remake a golden after a reviewed change, run with DEMO_UPDATE_GOLDEN=1
 // and look at the PNGs before committing them.
 var goldens = []struct {
-	name  string
-	scene int
+	name string
+	view View
 }{
-	{"scene1.png", SceneTitle},
-	{"scene2.png", SceneType},
+	{"scene1.png", View{Scene: SceneTitle}},
+	{"scene2.png", View{Scene: SceneType}},
+	{"menu-row1.png", View{Scene: SceneMenu, Row: 0}},
+	{"menu-row2.png", View{Scene: SceneMenu, Row: 1}},
+	{"scene1-paused.png", View{Scene: SceneTitle, Paused: true}},
 }
 
 // framePNG is the packed frame as a 400×300 grayscale PNG.
@@ -73,7 +76,7 @@ func TestScenesMatchTheGoldenRenders(t *testing.T) {
 	update := os.Getenv("DEMO_UPDATE_GOLDEN") != ""
 	for _, g := range goldens {
 		path := filepath.Join("testdata", g.name)
-		got := renderScene(t, g.scene)
+		got := renderView(t, g.view)
 		if update {
 			if err := os.MkdirAll("testdata", 0o755); err != nil {
 				t.Fatal(err)

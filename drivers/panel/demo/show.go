@@ -16,6 +16,16 @@ type Show struct {
 	refresh func(row func(y int, dst []byte)) error
 	keys    *panel.Buttons
 
+	// Partial does one whole-window partial update from the frame the old rows
+	// draw to the frame the new rows draw (the panel driver's PartialFrame). It
+	// is optional: without it the pause mark and the menu's row moves draw
+	// nothing.
+	Partial        func(old, new func(y int, dst []byte)) error
+	oldRow, newRow func(y int, dst []byte) // r.Row under oldView / newView, made once
+	oldView        View
+	newView        View
+	shown          View // what the glass shows
+
 	armed  [panel.ButtonCount]bool // false for a key down at boot, until it is let go once
 	queue  [panel.ButtonCount]panel.Button
 	queued [panel.ButtonCount]bool // a press of the key is in queue: one per key
@@ -33,6 +43,11 @@ type Show struct {
 	lastKeys uint32
 	keysOut  bool
 
+	menu      bool   // the menu page is up
+	menuSel   int    // its selected row
+	menuFrom  int    // the scene he was on when he opened it
+	menuSince uint32 // clock at the menu's last key
+
 	scene   int
 	since   uint32 // clock after the current scene's refresh, or the resume time less the dwell run so far
 	elapsed uint32 // dwell already run when the show was paused
@@ -48,6 +63,8 @@ type Show struct {
 // been let go once.
 func NewShow(r *Renderer, now func() uint32, pins [panel.ButtonCount]panel.InPin, refresh func(row func(y int, dst []byte)) error) *Show {
 	s := &Show{r: r, rowFn: r.Row, now: now, refresh: refresh, keys: panel.NewButtons(pins), pins: pins}
+	s.oldRow = func(y int, dst []byte) { s.r.SetView(s.oldView); s.r.Row(y, dst) }
+	s.newRow = func(y int, dst []byte) { s.r.SetView(s.newView); s.r.Row(y, dst) }
 	for b := range pins {
 		s.raw[b] = pins[b].Get()
 		s.armed[b] = s.raw[b]
@@ -153,21 +170,29 @@ func (s *Show) Step() bool {
 			refreshed = true
 		}
 	}
-	if !s.paused && s.now()-s.since >= dwellMs[s.scene] {
+	if s.menu && s.now()-s.menuSince >= menuIdleMs {
+		s.logAct("menu-close", s.menuFrom)
+		s.closeMenu()
+		refreshed = true
+	}
+	if !s.paused && !s.menu && s.now()-s.since >= dwellMs[s.scene] {
 		s.enter((s.scene + 1) % Scenes)
 		refreshed = true
 	}
 	return refreshed
 }
 
-// act applies one press and reports whether it refreshed the panel.
+// act applies one press and reports whether it updated the panel.
 //
-//	down  next scene, at once, with its full refresh; paused, one frame on
-//	up    previous scene, the same way; paused, one frame back
-//	confirm pause or resume: paused, the dwell clock stops and the scene stays
-//	exit  scene 1, running, with its refresh, from any state
-//	menu  nothing yet (the menu page is a later slice)
+//	down    next scene, at once, with its full refresh; paused, one frame on
+//	up      previous scene, the same way; paused, one frame back
+//	confirm pause or resume: one partial update puts the pause mark on or off
+//	exit    scene 1, running, with its refresh, from any state
+//	menu    the menu page (see actMenu)
 func (s *Show) act(b panel.Button) bool {
+	if s.menu {
+		return s.actMenu(b)
+	}
 	switch b {
 	case panel.Down:
 		if s.paused {
@@ -189,26 +214,71 @@ func (s *Show) act(b panel.Button) bool {
 		if s.paused {
 			s.logAct("resume", s.scene)
 			s.paused = false
+			s.partial("resume", View{Scene: s.scene})
 			s.since = s.now() - s.elapsed
 		} else {
 			s.logAct("pause", s.scene)
 			s.paused = true
 			s.elapsed = s.now() - s.since
+			s.partial("pause", View{Scene: s.scene, Paused: true})
 		}
+		return true
 	case panel.Exit:
 		s.logAct("exit", SceneTitle)
 		s.paused = false
 		s.enter(SceneTitle)
 		return true
-	default:
-		s.logAct("menu-ignored", s.scene)
+	case panel.Menu:
+		s.logAct("menu-open", s.scene)
+		s.menu, s.menuFrom, s.menuSel = true, s.scene, s.scene
+		s.show(View{Scene: SceneMenu, Row: s.menuSel})
+		s.menuSince = s.now()
+		return true
 	}
 	return false
 }
 
-func (s *Show) logAct(act string, scene int) {
-	if s.Log != nil {
-		s.emit(AppendAct(s.buf[:0], act, scene))
+// menuIdleMs is how long the menu page stays up with no key.
+const menuIdleMs = 10000
+
+// actMenu applies one press while the menu page is up: down and up move the
+// selection (one partial update each), confirm opens the selected scene with
+// its full refresh, a second menu press closes the page and returns to where
+// he was (paused or running, with the mark), and exit goes to scene 1.
+func (s *Show) actMenu(b panel.Button) bool {
+	switch b {
+	case panel.Down, panel.Up:
+		if b == panel.Down {
+			s.menuSel = (s.menuSel + 1) % Scenes
+		} else {
+			s.menuSel = (s.menuSel + Scenes - 1) % Scenes
+		}
+		s.logMove(s.menuSel)
+		s.partial("menu", View{Scene: SceneMenu, Row: s.menuSel})
+		s.menuSince = s.now()
+	case panel.Confirm:
+		s.logAct("menu-pick", s.menuSel)
+		s.menu, s.paused = false, false
+		s.enter(s.menuSel)
+	case panel.Menu:
+		s.logAct("menu-close", s.menuFrom)
+		s.closeMenu()
+	case panel.Exit:
+		s.logAct("exit", SceneTitle)
+		s.menu, s.paused = false, false
+		s.enter(SceneTitle)
+	}
+	return true
+}
+
+// closeMenu returns to the scene he opened the menu from, in the state he left
+// it, with a full refresh.
+func (s *Show) closeMenu() {
+	s.menu = false
+	s.scene = s.menuFrom
+	s.show(View{Scene: s.menuFrom, Paused: s.paused})
+	if !s.paused { // paused, the dwell clock stays stopped
+		s.since = s.now()
 	}
 }
 
@@ -217,14 +287,47 @@ func (s *Show) logAct(act string, scene int) {
 // to step and nothing happens; the animated scenes will fill this in.
 func (s *Show) stepFrame(dir int) bool { return false }
 
-// enter makes scene the scene on the glass: one full refresh of it, and the
-// dwell clock starts when the refresh ends.
+// enter makes scene the scene on the glass, running: one full refresh of it,
+// and the dwell clock starts when the refresh ends.
 func (s *Show) enter(scene int) {
 	s.scene = scene
-	s.r.SetScene(scene)
+	s.show(View{Scene: scene})
+	s.since = s.now()
+}
+
+// show does one full refresh of the view v.
+func (s *Show) show(v View) {
+	s.r.SetView(v)
 	if s.Log != nil {
-		s.emit(AppendRefresh(s.buf[:0], scene, s.now()))
+		s.emit(AppendRefresh(s.buf[:0], v.Scene, s.now()))
 	}
 	s.Err = s.refresh(s.rowFn)
-	s.since = s.now()
+	s.shown = v
+}
+
+// partial does one whole-window partial update from what the glass shows to
+// v, and logs it as what ("pause", "resume", "menu"). Without a Partial
+// function the glass is left as it is.
+func (s *Show) partial(what string, v View) {
+	if s.Partial == nil {
+		return
+	}
+	if s.Log != nil {
+		s.emit(AppendPartial(s.buf[:0], what, s.now()))
+	}
+	s.oldView, s.newView = s.shown, v
+	s.Err = s.Partial(s.oldRow, s.newRow)
+	s.shown = v
+}
+
+func (s *Show) logAct(act string, scene int) {
+	if s.Log != nil {
+		s.emit(AppendAct(s.buf[:0], act, scene))
+	}
+}
+
+func (s *Show) logMove(row int) {
+	if s.Log != nil {
+		s.emit(AppendMove(s.buf[:0], row))
+	}
 }

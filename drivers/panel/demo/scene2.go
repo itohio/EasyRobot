@@ -15,7 +15,7 @@ const (
 )
 
 // specimens are the four lines, top is the y of the cap line (ux's y), so the
-// baseline is top plus the face's cap height.
+// baseline is top plus the face's cap rise (see capRise).
 var specimens = [...]struct {
 	face  *Face
 	top   int
@@ -40,12 +40,19 @@ func (f *Face) capHeight() int {
 	return int(f.Font.GetGlyph('H').Info().Height) * f.Scale
 }
 
+// capRise is how far the glyph H's top row stands above the baseline: its
+// YOffset, not its height (the two differ by 1 px in most faces), so a line's
+// baseline set at top + capRise puts the cap tops on y = top.
+func (f *Face) capRise() int {
+	return -int(f.Font.GetGlyph('H').Info().YOffset) * f.Scale
+}
+
 // drawType draws scene 2.
 func (r *Renderer) drawType() {
-	r.drawFurniture("Type", SceneType)
+	r.drawFurniture("Type", SceneType, footerWord)
 	for i := range specimens {
 		s := &specimens[i]
-		base := s.top + s.face.capHeight()
+		base := s.top + s.face.capRise()
 		r.drawText(s.face, typeX, base, s.text, black)
 		r.drawText(&Small, Small.rightX(s.label, typeRight), base, s.label, black)
 	}

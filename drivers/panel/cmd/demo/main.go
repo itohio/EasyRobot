@@ -4,8 +4,8 @@
 // 6 s) and scene 2 (Type, 10 s) in a loop; each scene enters with one full
 // refresh (the panel powered up from off) and nothing redraws until its dwell
 // ends. The keys steer it: rotary down GPIO4 next scene, rotary up GPIO6
-// previous, confirm GPIO5 pause or resume, exit GPIO1 scene 1; menu GPIO2 does
-// nothing yet. The serial line logs the keys (raw levels, presses, actions). Build id: link with -ldflags "-X main.buildID=<id>".
+// previous, confirm GPIO5 pause or resume (with a mark on the glass), exit GPIO1
+// scene 1; menu GPIO2 opens the scene list. The serial line logs the keys (raw levels, presses, actions). Build id: link with -ldflags "-X main.buildID=<id>".
 package main
 
 import (
@@ -107,6 +107,12 @@ func main() {
 			_, err := boot.FullFrame(&display, row)
 			return err
 		})
+	// The pause mark and the menu's row moves are one whole-window partial
+	// update each, on the controller the full refresh just drew.
+	show.Partial = func(old, new func(y int, dst []byte)) error {
+		_, err := boot.PartialFrame(&display, old, new)
+		return err
+	}
 	// The serial line (UART0 through the CH340, 115200) carries the keys log.
 	show.ID = buildID
 	show.Log = func(line []byte) { machine.Serial.Write(line) }

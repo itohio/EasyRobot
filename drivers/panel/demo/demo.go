@@ -46,6 +46,10 @@ const (
 	subBase             = 196 // e-paper demo, Size16
 	idBase              = 210 // build id line, Small
 	tickCount           = 6
+
+	// The pause mark: two bars left of the paused hint.
+	pauseBar1X, pauseBar2X          = 160, 168
+	pauseBarY, pauseBarW, pauseBarH = 288, 4, 10
 )
 
 // Strings, made once.
@@ -53,6 +57,8 @@ const (
 	wordmark   = "EasyRobot"
 	subtitle   = "e-paper demo"
 	footerWord = "rotary: scene · confirm: pause"
+	pausedWord = "paused · confirm: resume"
+	menuWord   = "rotary: move · confirm: open"
 	spec       = " · 400×300 · 1 bit"
 )
 
@@ -61,9 +67,17 @@ type Renderer struct {
 	pix    [Width * bandRows]uint16
 	band   *framebuffer.RGB565
 	blocks blockDisplay
-	y0     int // first row the band holds; -1 before the first draw
-	scene  int // SceneTitle or SceneType: the scene Row draws
+	y0     int  // first row the band holds; -1 before the first draw
+	view   View // what Row draws
 	idLine string
+}
+
+// View is what a frame shows: a scene (or the menu page), whether the pause
+// mark is on, and, on the menu page, which row is selected.
+type View struct {
+	Scene  int
+	Paused bool
+	Row    int
 }
 
 // Init sets the renderer up: the band over its buffer and the build-id line.
@@ -102,20 +116,30 @@ const (
 	Scenes
 )
 
-// SetScene selects the scene Row draws next; the band is redrawn on the next
-// Row.
-func (r *Renderer) SetScene(scene int) {
-	r.scene = scene
-	r.y0 = -1
+// SceneMenu is the menu page, a scene that is not in the run.
+const SceneMenu = Scenes
+
+// SetView selects what Row draws next; the band is redrawn on the next Row
+// when the view changed.
+func (r *Renderer) SetView(v View) {
+	if v != r.view || r.y0 < 0 {
+		r.view = v
+		r.y0 = -1
+	}
 }
+
+// SetScene shows scene, running.
+func (r *Renderer) SetScene(scene int) { r.SetView(View{Scene: scene}) }
 
 // draw draws the selected scene with its furniture into the band (the
 // framebuffer clips to the rows it holds).
 func (r *Renderer) draw() {
 	r.band.FillScreen(white)
-	switch r.scene {
+	switch r.view.Scene {
 	case SceneType:
 		r.drawType()
+	case SceneMenu:
+		r.drawMenu()
 	default:
 		r.drawTitle()
 	}
@@ -124,7 +148,7 @@ func (r *Renderer) draw() {
 // drawTitle draws scene 1.
 func (r *Renderer) drawTitle() {
 	f := r.band
-	r.drawFurniture("Title", SceneTitle)
+	r.drawFurniture("Title", SceneTitle, footerWord)
 	_ = f.FillRectangle(frameX0, frameY0, frameX1-frameX0+1, frameT, black)
 	_ = f.FillRectangle(frameX0, frameY1-frameT+1, frameX1-frameX0+1, frameT, black)
 	_ = f.FillRectangle(frameX0, frameY0, frameT, frameY1-frameY0+1, black)
@@ -136,8 +160,9 @@ func (r *Renderer) drawTitle() {
 
 // drawFurniture draws what every scene shares: the scene's name in the title
 // band, the 2 px rule, and the footer with tickCount ticks (the one at index
-// on is filled) and the buttons' word at the right.
-func (r *Renderer) drawFurniture(name string, on int) {
+// on is filled) and the hint at the right. When the view is paused, the hint
+// is the paused hint and two bars stand left of it.
+func (r *Renderer) drawFurniture(name string, on int, hint string) {
 	f := r.band
 	r.drawText(&Title, titleX, titleBase, name, black)
 	_ = f.FillRectangle(0, ruleY, Width, ruleH, black)
@@ -152,5 +177,44 @@ func (r *Renderer) drawFurniture(name string, on int) {
 		_ = f.FillRectangle(int16(x), tickY, 1, tickH, black)
 		_ = f.FillRectangle(int16(x+tickW-1), tickY, 1, tickH, black)
 	}
-	r.drawText(&Small, Small.rightX(footerWord, footerRight), footerBase, footerWord, black)
+	if r.view.Paused {
+		hint = pausedWord
+		_ = f.FillRectangle(pauseBar1X, pauseBarY, pauseBarW, pauseBarH, black)
+		_ = f.FillRectangle(pauseBar2X, pauseBarY, pauseBarW, pauseBarH, black)
+	}
+	r.drawText(&Small, Small.rightX(hint, footerRight), footerBase, hint, black)
+}
+
+// The menu page: one row a scene, the selected one inverted.
+const (
+	menuRowX, menuRowW = 16, 368
+	menuRowTop         = 44 // y of the first row
+	menuRowPitch       = 40
+	menuRowH           = 32
+	menuTextX          = 32
+	menuTextDy         = 25 // baseline below the row's top: the 18 px caps centred in 32
+)
+
+// menuRows are the rows' texts, one per scene in run order.
+var menuRows = [Scenes]string{"1  Title", "2  Type"}
+
+// drawMenu draws the menu page: title band Scenes, a row a scene with the
+// selected one inverted (white on black) and the others outlined, and the
+// menu's footer hint. The selected row's tick is filled.
+func (r *Renderer) drawMenu() {
+	f := r.band
+	r.drawFurniture("Scenes", r.view.Row, menuWord)
+	for i, text := range menuRows {
+		y := menuRowTop + menuRowPitch*i
+		if i == r.view.Row {
+			_ = f.FillRectangle(menuRowX, int16(y), menuRowW, menuRowH, black)
+			r.drawText(&Size16, menuTextX, y+menuTextDy, text, white)
+			continue
+		}
+		_ = f.FillRectangle(menuRowX, int16(y), menuRowW, 1, black)
+		_ = f.FillRectangle(menuRowX, int16(y+menuRowH-1), menuRowW, 1, black)
+		_ = f.FillRectangle(menuRowX, int16(y), 1, menuRowH, black)
+		_ = f.FillRectangle(menuRowX+menuRowW-1, int16(y), 1, menuRowH, black)
+		r.drawText(&Size16, menuTextX, y+menuTextDy, text, black)
+	}
 }

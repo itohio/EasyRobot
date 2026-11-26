@@ -25,7 +25,10 @@ type fakeShow struct {
 	t         uint32
 	keys      [panel.ButtonCount]bool // true = released
 	refreshes int
-	scenes    []int // the scene on each refresh
+	scenes    []int  // the scene on each refresh
+	views     []View // the view on each full refresh
+	partials  int    // whole-window partial updates
+	partialAt [][2]View
 	fail      error
 	refreshMs uint32
 	during    func(elapsed uint32) // called every 10 ms inside a refresh, before its Poll
@@ -52,6 +55,8 @@ func newFakeShowWith(down []panel.Button) *fakeShow {
 	for b := range pins {
 		pins[b] = keyPin{&f.keys, panel.Button(b)}
 	}
+	f.views = make([]View, 0, 4096)
+	f.partialAt = make([][2]View, 0, 4096)
 	f.Show = NewShow(&r, func() uint32 { return f.t }, pins, func(rows func(y int, dst []byte)) error {
 		if f.inRefresh {
 			f.nested++
@@ -70,8 +75,20 @@ func newFakeShowWith(down []panel.Button) *fakeShow {
 		f.inRefresh = false
 		f.refreshes++
 		f.scenes = append(f.scenes, f.Show.Scene())
+		f.views = append(f.views, r.view)
 		return f.fail
 	})
+	f.Show.Partial = func(old, new func(y int, dst []byte)) error {
+		for y := range Height {
+			old(y, row[:])
+		}
+		for y := range Height {
+			new(y, row[:])
+		}
+		f.partials++
+		f.partialAt = append(f.partialAt, [2]View{f.Show.oldView, f.Show.newView})
+		return nil
+	}
 	return f
 }
 
@@ -281,17 +298,144 @@ func TestExitFromSceneTwoWhilePausedGivesSceneOneRunning(t *testing.T) {
 	}
 }
 
-func TestMenuIsIgnored(t *testing.T) {
+// The menu page: menu opens it with a full refresh, down and up move the
+// selection (one partial update each), confirm opens the selected scene with a
+// full refresh, a second menu press closes it back to where he was, and so
+// does 10 s with no key.
+
+func TestMenuOpensMovesAndPicks(t *testing.T) {
 	f := newFakeShow()
 	f.run(1000)
-	f.press(panel.Menu, 200)
-	f.press(panel.Menu, 200)
-	if f.Scene() != SceneTitle || f.refreshes != 1 {
-		t.Fatalf("menu: scene %d after %d refreshes, want no action (scene 1 after 1)", f.Scene(), f.refreshes)
+	f.press(panel.Menu, 100)
+	if f.refreshes != 2 || f.views[1] != (View{Scene: SceneMenu, Row: SceneTitle}) {
+		t.Fatalf("menu: %d refreshes, last view %+v, want 2 and the menu page with row 1 selected", f.refreshes, f.views[len(f.views)-1])
 	}
-	f.run(6500) // and the dwell still runs
-	if f.Scene() != SceneType || f.refreshes != 2 {
-		t.Fatalf("after menu presses the dwell did not run out: scene %d after %d refreshes", f.Scene(), f.refreshes)
+	f.press(panel.Down, 100)
+	if f.partials != 1 || f.refreshes != 2 || f.partialAt[0] != [2]View{{Scene: SceneMenu, Row: 0}, {Scene: SceneMenu, Row: 1}} {
+		t.Fatalf("down in the menu: %d partials, %d refreshes, views %+v, want one partial from row 1 to row 2", f.partials, f.refreshes, f.partialAt)
+	}
+	f.press(panel.Up, 100)
+	f.press(panel.Up, 100) // wraps to the last row
+	if f.partials != 3 || f.partialAt[2][1] != (View{Scene: SceneMenu, Row: 1}) {
+		t.Fatalf("up twice: %d partials, last view %+v, want 3 and row 2", f.partials, f.partialAt[len(f.partialAt)-1])
+	}
+	f.press(panel.Confirm, 100) // pick row 2: scene 2
+	if f.refreshes != 3 || f.Scene() != SceneType || f.views[2] != (View{Scene: SceneType}) {
+		t.Fatalf("confirm: %d refreshes, scene %d, view %+v, want 3, scene 2 and its full refresh", f.refreshes, f.Scene(), f.views[len(f.views)-1])
+	}
+	f.run(f.t + 6000) // the menu is closed: the dwell runs again, 10 s in scene 2
+	if f.refreshes != 3 {
+		t.Fatalf("scene 2 left %d ms after it was picked (%d refreshes)", 6000, f.refreshes)
+	}
+	f.run(f.t + 4500)
+	if f.refreshes != 4 || f.Scene() != SceneTitle {
+		t.Fatalf("scene 2's dwell: %d refreshes, scene %d, want its 10 s over: 4 and scene 1", f.refreshes, f.Scene())
+	}
+}
+
+func TestSecondMenuPressClosesBackToWhereHeWas(t *testing.T) {
+	f := newFakeShow()
+	f.run(1000)
+	f.press(panel.Down, 100) // scene 2
+	f.press(panel.Menu, 100)
+	f.press(panel.Down, 100) // moved to row 1; nothing picked
+	f.press(panel.Menu, 100)
+	last := len(f.views) - 1
+	if f.refreshes != 4 || f.Scene() != SceneType || f.views[last] != (View{Scene: SceneType}) {
+		t.Fatalf("menu closed: %d refreshes, scene %d, view %+v, want 4, scene 2 and its refresh", f.refreshes, f.Scene(), f.views[last])
+	}
+	f.press(panel.Exit, 100)
+	if f.Scene() != SceneTitle {
+		t.Fatalf("exit after the menu: scene %d", f.Scene())
+	}
+}
+
+func TestMenuClosesAfterTenSecondsWithNoKey(t *testing.T) {
+	f := newFakeShow()
+	f.run(1000)
+	f.press(panel.Menu, 100)
+	opened := f.t
+	f.run(opened + 9000)
+	if f.refreshes != 2 {
+		t.Fatalf("menu closed after 9 s: %d refreshes", f.refreshes)
+	}
+	f.press(panel.Down, 100) // a key: the idle clock starts again
+	moved := f.t
+	f.run(moved + 9000)
+	if f.refreshes != 2 || f.Scene() != SceneTitle {
+		t.Fatalf("menu closed 9 s after its last key: %d refreshes, scene %d", f.refreshes, f.Scene())
+	}
+	f.run(moved + 10500)
+	last := len(f.views) - 1
+	if f.refreshes != 3 || f.views[last] != (View{Scene: SceneTitle}) {
+		t.Fatalf("10 s with no key: %d refreshes, view %+v, want the scene he was on, refreshed", f.refreshes, f.views[last])
+	}
+	// The dwell did not run while the menu was up, so scene 1 shows 6 s from now.
+	closed := f.t
+	f.run(closed + 5000)
+	if f.refreshes != 3 {
+		t.Fatalf("scene 1 left too soon after the menu closed: %d refreshes", f.refreshes)
+	}
+}
+
+func TestExitInTheMenuGoesToSceneOne(t *testing.T) {
+	f := newFakeShow()
+	f.run(1000)
+	f.press(panel.Down, 100)
+	f.press(panel.Menu, 100)
+	f.press(panel.Exit, 100)
+	if f.Scene() != SceneTitle || f.refreshes != 4 || f.views[3] != (View{Scene: SceneTitle}) {
+		t.Fatalf("exit in the menu: scene %d, %d refreshes, view %+v", f.Scene(), f.refreshes, f.views[len(f.views)-1])
+	}
+	f.press(panel.Down, 100) // the menu is closed: down is a scene change again
+	if f.Scene() != SceneType {
+		t.Fatalf("down after the menu closed: scene %d", f.Scene())
+	}
+}
+
+// The menu opened while paused returns to the paused page, mark and all, with
+// the dwell clock still stopped; picking a scene runs it.
+func TestMenuWhilePausedReturnsPaused(t *testing.T) {
+	f := newFakeShow()
+	f.run(1000)
+	f.press(panel.Confirm, 100) // pause: one partial
+	f.press(panel.Menu, 100)
+	f.press(panel.Menu, 100)
+	last := len(f.views) - 1
+	if f.refreshes != 3 || f.views[last] != (View{Scene: SceneTitle, Paused: true}) || !f.Paused() {
+		t.Fatalf("menu closed while paused: %d refreshes, view %+v, paused %v, want the paused page", f.refreshes, f.views[last], f.Paused())
+	}
+	f.run(f.t + 30000)
+	if f.refreshes != 3 {
+		t.Fatalf("the paused scene moved on: %d refreshes", f.refreshes)
+	}
+}
+
+// Pause draws the mark with exactly one whole-window partial update, resume
+// takes it off with one, and neither is a full refresh; stepping while paused
+// leaves both marks and updates nothing.
+func TestPauseAndResumeAreOnePartialUpdateEach(t *testing.T) {
+	f := newFakeShow()
+	f.run(1000)
+	f.press(panel.Confirm, 100)
+	if f.partials != 1 || f.refreshes != 1 || f.partialAt[0] != [2]View{{Scene: SceneTitle}, {Scene: SceneTitle, Paused: true}} {
+		t.Fatalf("pause: %d partials, %d refreshes, views %+v, want one partial from running to paused and no refresh", f.partials, f.refreshes, f.partialAt)
+	}
+	f.press(panel.Down, 100)
+	f.press(panel.Up, 100)
+	f.run(f.t + 500)
+	if f.partials != 1 || f.refreshes != 1 {
+		t.Fatalf("stepping while paused: %d partials, %d refreshes, want the marks kept and nothing drawn", f.partials, f.refreshes)
+	}
+	f.press(panel.Confirm, 100)
+	if f.partials != 2 || f.refreshes != 1 || f.partialAt[1] != [2]View{{Scene: SceneTitle, Paused: true}, {Scene: SceneTitle}} {
+		t.Fatalf("resume: %d partials, %d refreshes, views %+v, want a second partial from paused to running", f.partials, f.refreshes, f.partialAt)
+	}
+	// Scene 2 as well: the old plane is whatever is on the glass.
+	f.press(panel.Down, 100)
+	f.press(panel.Confirm, 100)
+	if f.partialAt[2] != [2]View{{Scene: SceneType}, {Scene: SceneType, Paused: true}} {
+		t.Fatalf("pause in scene 2: views %+v", f.partialAt[2])
 	}
 }
 
@@ -364,7 +508,9 @@ func TestButtonsAllocateNothing(t *testing.T) {
 		f.run(f.t + 60)
 		f.press(panel.Confirm, 60)
 		f.press(panel.Confirm, 60)
-		f.press(panel.Menu, 60)
+		f.press(panel.Menu, 60) // open the menu page
+		f.press(panel.Down, 60) // a partial update
+		f.press(panel.Menu, 60) // close it
 		f.run(f.t + 100)
 	}); n != 0 {
 		t.Fatalf("a loop with presses allocates %v times, want 0", n)

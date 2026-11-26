@@ -9,7 +9,9 @@ import "github.com/itohio/EasyRobot/drivers/panel"
 //	pin <gpio> <0|1> t=<ms>          a raw level change of a key pin
 //	btn <name> press|release         a debounced event
 //	ignored <name> boot-held         a press of a key that was down at boot
-//	act <next|prev|pause|resume|step|exit|menu-ignored> scene=<n>   an action, n counting from 1
+//	act <next|prev|pause|resume|step|exit|menu-open|menu-pick|menu-close> scene=<n>   an action, n counting from 1
+//	act menu-move row=<n>            the menu selection moved
+//	partial pause|resume|menu t=<ms> a whole-window partial update begins
 //	refresh scene=<n> t=<ms>         a full refresh begins
 
 // ButtonGPIO is each key's GPIO number (Elecrow's wiki, "3.7-inch Display Port"
@@ -92,8 +94,30 @@ func AppendAct(dst []byte, act string, scene int) []byte {
 
 // AppendRefresh appends the start of a full refresh of scene.
 func AppendRefresh(dst []byte, scene int, t uint32) []byte {
-	dst = append(dst, "refresh scene="...)
-	dst = appendUint(dst, uint32(scene+1))
+	if scene == SceneMenu {
+		dst = append(dst, "refresh menu"...)
+	} else {
+		dst = append(dst, "refresh scene="...)
+		dst = appendUint(dst, uint32(scene+1))
+	}
+	dst = append(dst, " t="...)
+	dst = appendUint(dst, t)
+	return append(dst, '\n')
+}
+
+// AppendMove appends a menu selection move to row (counted from 0, printed
+// from 1).
+func AppendMove(dst []byte, row int) []byte {
+	dst = append(dst, "act menu-move row="...)
+	dst = appendUint(dst, uint32(row+1))
+	return append(dst, '\n')
+}
+
+// AppendPartial appends the start of a whole-window partial update; what is
+// pause, resume or menu.
+func AppendPartial(dst []byte, what string, t uint32) []byte {
+	dst = append(dst, "partial "...)
+	dst = append(dst, what...)
 	dst = append(dst, " t="...)
 	dst = appendUint(dst, t)
 	return append(dst, '\n')

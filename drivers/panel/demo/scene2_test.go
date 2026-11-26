@@ -10,11 +10,14 @@ import (
 )
 
 // renderScene draws one scene through Row, rows in order.
-func renderScene(t testing.TB, scene int) []byte {
+func renderScene(t testing.TB, scene int) []byte { return renderView(t, View{Scene: scene}) }
+
+// renderView draws one view through Row, rows in order.
+func renderView(t testing.TB, v View) []byte {
 	t.Helper()
 	var r Renderer
 	r.Init(testBuildID)
-	r.SetScene(scene)
+	r.SetView(v)
 	buf := make([]byte, RowBytes*Height)
 	for y := range Height {
 		r.Row(y, buf[y*RowBytes:(y+1)*RowBytes])
@@ -45,7 +48,7 @@ func TestScene2TypeSpecimens(t *testing.T) {
 		name   string
 		y0, y1 int
 	}{
-		{"32 px", 44, 89}, {"16 px", 96, 121}, {"10 px", 134, 153}, {"5 px", 164, 174},
+		{"32 px", 44, 89}, {"16 px", 96, 121}, {"10 px", 134, 153}, {"5 px", 163, 174},
 	}
 	for _, l := range lines {
 		box, n := inkBox(buf, 0, l.y0, Width-1, l.y1)
@@ -56,7 +59,7 @@ func TestScene2TypeSpecimens(t *testing.T) {
 			t.Fatalf("%s line's ink spans x %d–%d, want inside x 16–384", l.name, box.x0, box.x1)
 		}
 	}
-	for _, gap := range [][2]int{{29, 43}, {90, 95}, {122, 133}, {154, 163}, {175, 185}, {187, 192}} {
+	for _, gap := range [][2]int{{29, 43}, {90, 95}, {122, 133}, {154, 162}, {175, 185}, {187, 192}} {
 		if box, n := inkBox(buf, 0, gap[0], Width-1, gap[1]); n != 0 {
 			t.Fatalf("rows %d–%d should be white between lines, ink at x %d–%d y %d–%d (%d px)", gap[0], gap[1], box.x0, box.x1, box.y0, box.y1, n)
 		}
@@ -79,6 +82,20 @@ func TestScene2TypeSpecimens(t *testing.T) {
 // line is "Judge my vow", the 16 px line "Sphinx of black quartz", and the 10 px
 // and 5 px lines keep the whole pangram. No line ends on a cut word, a comma
 // or an ellipsis, and each line's ink ends before its size label.
+// verify's 1 px: each line's cap tops land on ux's y (44, 96, 134, 166). The
+// faces' H sits one row below the top of the glyph box, so the baseline is set
+// from the H's YOffset (capRise), not from its height.
+func TestScene2CapTopsLandOnUxY(t *testing.T) {
+	buf := renderScene(t, SceneType)
+	for i, top := range []int{44, 96, 134, 166} {
+		rows := [][2]int{{40, 92}, {92, 124}, {128, 156}, {160, 178}}[i]
+		// The text only: the labels are in the Small face and sit right of x 340.
+		if box, _ := inkBox(buf, 16, rows[0], 340, rows[1]); box.y0 != top {
+			t.Fatalf("line %d: the tallest ink starts at y %d, want the cap top at y %d", i+1, box.y0, top)
+		}
+	}
+}
+
 func TestScene2LinesAreWholePhrases(t *testing.T) {
 	const pangram = "Sphinx of black quartz, judge my vow"
 	want := []struct{ text, label string }{

@@ -41,7 +41,12 @@ func TestEventLines(t *testing.T) {
 		{string(AppendAct(nil, "resume", SceneType)), "act resume scene=2\n"},
 		{string(AppendAct(nil, "step", SceneType)), "act step scene=2\n"},
 		{string(AppendAct(nil, "exit", SceneTitle)), "act exit scene=1\n"},
-		{string(AppendAct(nil, "menu-ignored", SceneType)), "act menu-ignored scene=2\n"},
+		{string(AppendAct(nil, "menu-open", SceneType)), "act menu-open scene=2\n"},
+		{string(AppendAct(nil, "menu-pick", SceneTitle)), "act menu-pick scene=1\n"},
+		{string(AppendAct(nil, "menu-close", SceneType)), "act menu-close scene=2\n"},
+		{string(AppendMove(nil, 1)), "act menu-move row=2\n"},
+		{string(AppendPartial(nil, "pause", 4321)), "partial pause t=4321\n"},
+		{string(AppendRefresh(nil, SceneMenu, 7)), "refresh menu t=7\n"},
 		{string(AppendIgnored(nil, panel.Down, "boot-held")), "ignored down boot-held\n"},
 		{string(AppendRefresh(nil, SceneType, 98765)), "refresh scene=2 t=98765\n"},
 	} {
@@ -96,15 +101,19 @@ func TestLogFollowsAPressOfDown(t *testing.T) {
 	}
 }
 
-func TestLogNamesIgnoredPressesAndEveryAction(t *testing.T) {
+func TestLogNamesEveryAction(t *testing.T) {
 	f, rec := newLoggedShow()
 	f.run(100)
 	rec.buf = rec.buf[:0]
-	f.press(panel.Menu, 100)
 	f.press(panel.Confirm, 100)
 	f.press(panel.Down, 100) // paused: a step
 	f.press(panel.Confirm, 100)
-	f.press(panel.Up, 100)
+	f.press(panel.Up, 100)      // prev: scene 2
+	f.press(panel.Menu, 100)    // open, from scene 2
+	f.press(panel.Down, 100)    // row 1
+	f.press(panel.Confirm, 100) // pick scene 1
+	f.press(panel.Menu, 100)    // open, from scene 1
+	f.press(panel.Menu, 100)    // close
 	f.press(panel.Exit, 100)
 	var acts []string
 	for _, l := range rec.lines() {
@@ -112,13 +121,20 @@ func TestLogNamesIgnoredPressesAndEveryAction(t *testing.T) {
 			acts = append(acts, l)
 		}
 	}
-	want := []string{"act menu-ignored scene=1", "act pause scene=1", "act step scene=1", "act resume scene=1", "act prev scene=2", "act exit scene=1"}
+	want := []string{"act pause scene=1", "act step scene=1", "act resume scene=1", "act prev scene=2",
+		"act menu-open scene=2", "act menu-move row=1", "act menu-pick scene=1",
+		"act menu-open scene=1", "act menu-close scene=1", "act exit scene=1"}
 	if len(acts) != len(want) {
 		t.Fatalf("acts %q, want %q", acts, want)
 	}
 	for i := range want {
 		if acts[i] != want[i] {
 			t.Fatalf("act %d = %q, want %q", i+1, acts[i], want[i])
+		}
+	}
+	for _, l := range []string{"partial pause t=", "partial resume t=", "partial menu t=", "refresh menu t="} {
+		if !strings.Contains(string(rec.buf), l) {
+			t.Fatalf("log has no %q line: %q", l, rec.lines())
 		}
 	}
 }
