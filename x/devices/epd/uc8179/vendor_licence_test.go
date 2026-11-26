@@ -1,4 +1,4 @@
-package panel
+package uc8179_test
 
 import (
 	"bytes"
@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179/ladder"
 )
 
 // The reference run of cmd/ladder needs the vendor's four-grey tables (GxEPD2_4G,
@@ -399,14 +401,14 @@ func TestDetectorFindsAnOriginalGroupInAnyEncoding(t *testing.T) {
 // The windows of a stream are the ones that are not ours: a table that is only
 // our own shapes gives none, one with another level byte gives some.
 func TestOwnWindowsAreTheOnlyExceptions(t *testing.T) {
-	tb, _ := LadderTables(30, 10, 20, 30)
+	tb, _ := ladder.LadderTables(30, 10, 20, 30)
 	for i := range tb {
 		if ws := streamWindows(tb[i][:]); len(ws) != 0 {
 			t.Fatalf("our table %#x has %d windows that are not ours: % X", 0x20+i, len(ws), ws[0])
 		}
 	}
-	for i := range RateTables {
-		if ws := streamWindows(RateTables[i][:]); len(ws) != 0 {
+	for i := range ladder.RateTables {
+		if ws := streamWindows(ladder.RateTables[i][:]); len(ws) != 0 {
 			t.Fatalf("our rate table %#x has windows that are not ours: % X", 0x20+i, ws[0])
 		}
 	}
@@ -461,9 +463,9 @@ func TestDetectorFindsThePlantedVendorGroups(t *testing.T) {
 // zeros can be somebody else's bytes: the frame header dump of the camera
 // package's documentation is the only one in the tree today.
 var knownHits = map[string]struct{ run, why string }{
-	"drivers/camera/frame/doc.go":          {"000001001400", "ERIM frame header bytes `00 00 01 00 14 00` in a hex dump (height and width fields)"},
-	"drivers/camera/frame/golden_test.go":  {"000001001400", "the same ERIM frame header bytes in its golden header"},
-	"drivers/panel/vendor_licence_test.go": {"000001001400", "this file's fixtures spell our own table rows (00 .. 00 00 00 01) next to each other; the run is a coincidence of adjacent literals"},
+	"drivers/camera/frame/doc.go":                 {"000001001400", "ERIM frame header bytes `00 00 01 00 14 00` in a hex dump (height and width fields)"},
+	"drivers/camera/frame/golden_test.go":         {"000001001400", "the same ERIM frame header bytes in its golden header"},
+	"x/devices/epd/uc8179/vendor_licence_test.go": {"000001001400", "this file's fixtures spell our own table rows (00 .. 00 00 00 01) next to each other; the run is a coincidence of adjacent literals"},
 }
 
 // without drops from ws the windows whose hex is run.
@@ -491,7 +493,7 @@ func TestNoSourceHasTheVendorTables(t *testing.T) {
 	for _, s := range v.original {
 		streamW = append(streamW, streamWindows(s))
 	}
-	root := filepath.Join("..", "..")
+	root := filepath.Join("..", "..", "..", "..")
 	checked := 0
 	err := filepath.WalkDir(root, func(path string, e fs.DirEntry, err error) error {
 		if err != nil {
@@ -518,7 +520,7 @@ func TestNoSourceHasTheVendorTables(t *testing.T) {
 				t.Errorf("%s holds a run of the retracted vendor tables (%s)", path, got)
 			}
 		}
-		known, isKnown := knownHits[strings.TrimPrefix(filepath.ToSlash(path), "../../")]
+		known, isKnown := knownHits[strings.TrimPrefix(filepath.ToSlash(path), "../../../../")]
 		for i, ws := range streamW {
 			if isKnown {
 				ws = without(ws, known.run)
@@ -609,4 +611,17 @@ func TestVendorTablesPathComesFromTheEnvironment(t *testing.T) {
 	if p, ok := vendorTablesPath(); !ok || p != "/some/where.hex" {
 		t.Fatalf("vendorTablesPath = %q, %v", p, ok)
 	}
+}
+
+// hexDigit is the value of one hex digit, or -1 (the ladder's own is private).
+func hexDigit(c byte) int {
+	switch {
+	case c >= '0' && c <= '9':
+		return int(c - '0')
+	case c >= 'a' && c <= 'f':
+		return int(c-'a') + 10
+	case c >= 'A' && c <= 'F':
+		return int(c-'A') + 10
+	}
+	return -1
 }
