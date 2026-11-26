@@ -1,4 +1,10 @@
+// Package panel is the Elecrow CrowPanel 4.2" board's support code (ESP32-S3,
+// 400×300 black and white): the five keys, and the names the abu plugin's board
+// image imports from the e-paper driver (x/devices/epd/uc8179). The firmware
+// lives in cmd, the demo in demo and the bring-up experiments in bringup.
 package panel
+
+import "github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 
 // Button is one of the five panel keys. The CrowPanel wires each to ground
 // with the pin's pull-up on, so a pressed key reads low: menu GPIO2, exit
@@ -39,7 +45,7 @@ const buttonDebounceMs = 20
 // The pins are configured by the caller (input with pull-up). All state is
 // in the value: no goroutine, no interrupt, no allocation.
 type Buttons struct {
-	pins     [ButtonCount]InPin
+	pins     [ButtonCount]uc8179.InPin
 	raw      [ButtonCount]bool   // last level read, true = pressed
 	since    [ButtonCount]uint32 // ms when raw last changed
 	stable   [ButtonCount]bool   // level held for buttonDebounceMs
@@ -47,7 +53,7 @@ type Buttons struct {
 }
 
 // NewButtons returns a reader that starts with every button released.
-func NewButtons(pins [ButtonCount]InPin) *Buttons {
+func NewButtons(pins [ButtonCount]uc8179.InPin) *Buttons {
 	return &Buttons{pins: pins}
 }
 

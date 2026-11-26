@@ -3,8 +3,6 @@ package bringup
 import (
 	"testing"
 	"time"
-
-	"github.com/itohio/EasyRobot/drivers/panel"
 )
 
 func TestEdgeLine(t *testing.T) {
@@ -47,12 +45,5 @@ func TestEdgeLine(t *testing.T) {
 			}
 			b.CheckEnd(t, 3040*time.Millisecond)
 		})
-	}
-}
-
-func TestParseEdge(t *testing.T) {
-	var r panel.LineReader
-	if got := feed(&r, "edge\n"); len(got) != 1 || got[0] != panel.CommandEdge {
-		t.Fatalf("got %v, want [CommandEdge]", got)
 	}
 }

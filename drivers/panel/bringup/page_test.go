@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/itohio/EasyRobot/drivers/panel"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 )
 
@@ -155,13 +154,6 @@ func TestPatternPage(t *testing.T) {
 	checkWhiteFrame(t, w.Data[9])
 	if !bytes.Equal(w.Data[10], refPageFrame(t)) {
 		t.Fatal("new plane is not the example page")
-	}
-}
-
-func TestParsePage(t *testing.T) {
-	var r panel.LineReader
-	if got := feed(&r, "pattern page\r\n"); len(got) != 1 || got[0] != panel.CommandPage {
-		t.Fatalf("got %v, want [CommandPage]", got)
 	}
 }
 

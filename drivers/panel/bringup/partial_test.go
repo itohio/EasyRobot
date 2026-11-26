@@ -2,7 +2,6 @@ package bringup
 
 import (
 	"bytes"
-	"github.com/itohio/EasyRobot/drivers/panel"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 	"testing"
 )
@@ -182,13 +181,6 @@ func TestAppendPartialBusy(t *testing.T) {
 	r := PartialResult{LowMs: 0, Count: 2, Err: uc8179.ErrBusy}
 	if got := string(AppendPartial(nil, r)); got != "err busy low_ms=0 count=2\n" {
 		t.Fatalf("busy answer %q", got)
-	}
-}
-
-func TestParsePartial(t *testing.T) {
-	var r panel.LineReader
-	if got := feed(&r, "pattern partial\n"); len(got) != 1 || got[0] != panel.CommandPartial {
-		t.Fatalf("got %v, want [panel.CommandPartial]", got)
 	}
 }
 

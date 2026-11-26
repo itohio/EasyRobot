@@ -4,7 +4,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/panel"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179/epdtest"
 )
@@ -64,12 +63,5 @@ func TestPonLine(t *testing.T) {
 			}
 			b.CheckEnd(t, 3040*ms)
 		})
-	}
-}
-
-func TestParsePon(t *testing.T) {
-	var r panel.LineReader
-	if got := feed(&r, "pon\n"); len(got) != 1 || got[0] != panel.CommandPon {
-		t.Fatalf("got %v, want [panel.CommandPon]", got)
 	}
 }

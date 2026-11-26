@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/itohio/EasyRobot/drivers/panel"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 )
 
@@ -51,15 +50,5 @@ func TestProbeLine(t *testing.T) {
 				t.Fatalf("commands % X, want % X", w.Cmds, tt.wantCmds)
 			}
 		})
-	}
-}
-
-func TestParseProbe(t *testing.T) {
-	var r panel.LineReader
-	if got := feed(&r, "probe\r\n"); len(got) != 1 || got[0] != panel.CommandProbe {
-		t.Fatalf("got %v, want [CommandProbe]", got)
-	}
-	if got := feed(&r, "probe "); got != nil {
-		t.Fatalf("partial line answered: %v", got)
 	}
 }

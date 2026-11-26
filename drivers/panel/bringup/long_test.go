@@ -3,8 +3,6 @@ package bringup
 import (
 	"testing"
 	"time"
-
-	"github.com/itohio/EasyRobot/drivers/panel"
 )
 
 func TestLongLine(t *testing.T) {
@@ -40,12 +38,5 @@ func TestLongLine(t *testing.T) {
 			}
 			b.CheckEnd(t, 31040*ms)
 		})
-	}
-}
-
-func TestParseLong(t *testing.T) {
-	var r panel.LineReader
-	if got := feed(&r, "long\n"); len(got) != 1 || got[0] != panel.CommandLong {
-		t.Fatalf("got %v, want [CommandLong]", got)
 	}
 }

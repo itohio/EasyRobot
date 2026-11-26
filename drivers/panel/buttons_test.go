@@ -1,6 +1,10 @@
 package panel
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
+)
 
 // fakeKeys holds the level of each button pin; true is the pull-up's high
 // (released), false is pressed.
@@ -15,7 +19,7 @@ func (k fakeKey) Get() bool { return k.keys[k.b] }
 
 func newFakeButtons() (*Buttons, *fakeKeys) {
 	var keys fakeKeys
-	var pins [ButtonCount]InPin
+	var pins [ButtonCount]uc8179.InPin
 	for b := range pins {
 		keys[b] = true
 		pins[b] = fakeKey{&keys, Button(b)}

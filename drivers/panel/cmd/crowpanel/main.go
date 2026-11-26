@@ -55,8 +55,8 @@ import (
 	"machine"
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/panel"
 	"github.com/itohio/EasyRobot/drivers/panel/bringup"
+	cmdline "github.com/itohio/EasyRobot/drivers/panel/cmd/crowpanel/internal/line"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 )
 
@@ -119,22 +119,22 @@ func main() {
 		Restore: drivePanelLines,
 		Delay:   time.Sleep,
 	}
-	var lines panel.LineReader
+	var lines cmdline.LineReader
 	var partials bringup.PartialCounter
 	var march bringup.March
 	var path bringup.Path
-	running := panel.CommandNone // the march or path that keeps stepping
+	running := cmdline.CommandNone // the march or path that keeps stepping
 	var answer [160]byte
 	for {
 		b, ok := readByte()
 		if !ok {
 			var r bringup.PartialResult
 			switch running {
-			case panel.CommandMarch:
+			case cmdline.CommandMarch:
 				if r = march.Step(&partials, boot, &display); r.Err != nil {
 					machine.Serial.Write(bringup.AppendMarch(answer[:0], r))
 				}
-			case panel.CommandPath:
+			case cmdline.CommandPath:
 				if r = path.Step(&partials, &display); r.Err != nil {
 					path.Stop(&display)
 					machine.Serial.Write(bringup.AppendPath(answer[:0], r))
@@ -144,7 +144,7 @@ func main() {
 				continue
 			}
 			if r.Err != nil {
-				running = panel.CommandNone
+				running = cmdline.CommandNone
 			}
 			continue
 		}
@@ -152,19 +152,19 @@ func main() {
 		if !done {
 			continue
 		}
-		cmd := panel.Parse(line)
-		if cmd != panel.CommandNone {
-			running = panel.CommandNone
+		cmd := cmdline.Parse(line)
+		if cmd != cmdline.CommandNone {
+			running = cmdline.CommandNone
 			path.Stop(&display)
 		}
 		switch cmd {
-		case panel.CommandMarch:
+		case cmdline.CommandMarch:
 			r := march.Cycle(&partials, boot, &display)
 			machine.Serial.Write(bringup.AppendMarch(answer[:0], r))
 			if r.Err == nil {
 				running = cmd
 			}
-		case panel.CommandPath:
+		case cmdline.CommandPath:
 			r := path.Run(&partials, boot, &display)
 			machine.Serial.Write(bringup.AppendPath(answer[:0], r))
 			if r.Err == nil {
@@ -172,37 +172,37 @@ func main() {
 			} else {
 				path.Stop(&display)
 			}
-		case panel.CommandFull:
+		case cmdline.CommandFull:
 			lowMs, err := partials.Full(boot, &display, bringup.HalfBlackRow)
 			machine.Serial.Write(uc8179.AppendFull(answer[:0], lowMs, err))
-		case panel.CommandPartial:
+		case cmdline.CommandPartial:
 			r := partials.Pattern(boot, &display, bringup.HalfBlackRow)
 			machine.Serial.Write(bringup.AppendPartial(answer[:0], r))
-		case panel.CommandPage:
+		case cmdline.CommandPage:
 			lowMs, err := partials.Full(boot, &display, bringup.PageRow)
 			machine.Serial.Write(bringup.AppendPage(answer[:0], lowMs, err))
-		case panel.CommandWindow:
+		case cmdline.CommandWindow:
 			r := partials.Window(boot, &display)
 			machine.Serial.Write(bringup.AppendWindow(answer[:0], r))
-		case panel.CommandProbe:
+		case cmdline.CommandProbe:
 			machine.Serial.Write(bringup.AppendProbe(answer[:0], bringup.Probe(&display)))
-		case panel.CommandRail:
+		case cmdline.CommandRail:
 			machine.Serial.Write(bringup.AppendRail(answer[:0], rail.Measure()))
-		case panel.CommandHiz:
+		case cmdline.CommandHiz:
 			machine.Serial.Write(bringup.AppendHiz(answer[:0], hiz.Measure()))
-		case panel.CommandPins:
+		case cmdline.CommandPins:
 			machine.Serial.Write(bringup.AppendPins(answer[:0], pins.Measure()))
-		case panel.CommandBoot:
+		case cmdline.CommandBoot:
 			machine.Serial.Write(bringup.AppendBoot(answer[:0], bringup.Measure(boot)))
-		case panel.CommandEdge:
+		case cmdline.CommandEdge:
 			machine.Serial.Write(bringup.AppendEdge(answer[:0], bringup.Edges(boot)))
-		case panel.CommandLong:
+		case cmdline.CommandLong:
 			machine.Serial.Write(bringup.AppendLong(answer[:0], bringup.Long(boot)))
-		case panel.CommandSoft:
+		case cmdline.CommandSoft:
 			machine.Serial.Write(bringup.AppendSoft(answer[:0], bringup.Soft(boot, &display)))
-		case panel.CommandSoft0:
+		case cmdline.CommandSoft0:
 			machine.Serial.Write(bringup.AppendSoft0(answer[:0], bringup.Soft0(boot, &display)))
-		case panel.CommandPon:
+		case cmdline.CommandPon:
 			machine.Serial.Write(bringup.AppendPon(answer[:0], bringup.Pon(boot, &display)))
 		}
 	}

@@ -1,6 +1,7 @@
-// Package panel drives the Elecrow CrowPanel 4.2" e-paper board (ESP32-S3,
-// 400×300 black and white) from text lines sent over its UART.
-package panel
+// Package line is the crowpanel firmware's serial line reader and command list:
+// text lines sent over the board's UART, split into lines without allocating and
+// parsed into the commands the firmware runs.
+package line
 
 // maxLine is the longest line kept; a longer line is dropped whole.
 const maxLine = 64

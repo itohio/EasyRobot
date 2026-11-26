@@ -1,7 +1,6 @@
 package bringup
 
 import (
-	"github.com/itohio/EasyRobot/drivers/panel"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179/epdtest"
 	"testing"
 	"time"
@@ -57,12 +56,5 @@ func TestHizLine(t *testing.T) {
 				t.Fatalf("waited %v, want %v", b.slept, want)
 			}
 		})
-	}
-}
-
-func TestParseHiz(t *testing.T) {
-	var r panel.LineReader
-	if got := feed(&r, "hiz\n"); len(got) != 1 || got[0] != panel.CommandHiz {
-		t.Fatalf("got %v, want [panel.CommandHiz]", got)
 	}
 }

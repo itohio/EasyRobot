@@ -4,7 +4,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/panel"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179/epdtest"
 )
@@ -73,15 +72,4 @@ func bootFullFrameBoard(t *testing.T, afterRes int) (*epdtest.BootBoard, uc8179.
 		}
 	}}
 	return b, boot, d, w, &firstCmdAt, &firstAfterHigh
-}
-
-// feed pushes s byte by byte and returns the commands of the lines it completes.
-func feed(r *panel.LineReader, s string) []panel.Command {
-	var got []panel.Command
-	for i := range len(s) {
-		if line, ok := r.Feed(s[i]); ok {
-			got = append(got, panel.Parse(line))
-		}
-	}
-	return got
 }

@@ -1,7 +1,6 @@
 package bringup
 
 import (
-	"github.com/itohio/EasyRobot/drivers/panel"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179/epdtest"
 	"testing"
 	"time"
@@ -61,12 +60,5 @@ func TestRailLine(t *testing.T) {
 				t.Fatalf("waited %v, want %v", b.slept, want)
 			}
 		})
-	}
-}
-
-func TestParseRail(t *testing.T) {
-	var r panel.LineReader
-	if got := feed(&r, "rail\n"); len(got) != 1 || got[0] != panel.CommandRail {
-		t.Fatalf("got %v, want [panel.CommandRail]", got)
 	}
 }

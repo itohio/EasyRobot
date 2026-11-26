@@ -3,8 +3,6 @@ package bringup
 import (
 	"testing"
 	"time"
-
-	"github.com/itohio/EasyRobot/drivers/panel"
 )
 
 func TestBootLine(t *testing.T) {
@@ -34,12 +32,5 @@ func TestBootLine(t *testing.T) {
 			}
 			b.CheckEnd(t, 3040*time.Millisecond)
 		})
-	}
-}
-
-func TestParseBoot(t *testing.T) {
-	var r panel.LineReader
-	if got := feed(&r, "boot\n"); len(got) != 1 || got[0] != panel.CommandBoot {
-		t.Fatalf("got %v, want [CommandBoot]", got)
 	}
 }

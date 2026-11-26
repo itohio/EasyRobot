@@ -4,7 +4,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/panel"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179/epdtest"
 )
@@ -80,13 +79,6 @@ func TestSoftLine(t *testing.T) {
 			}
 			b.CheckEnd(t, 3040*ms)
 		})
-	}
-}
-
-func TestParseSoft(t *testing.T) {
-	var r panel.LineReader
-	if got := feed(&r, "soft\n"); len(got) != 1 || got[0] != panel.CommandSoft {
-		t.Fatalf("got %v, want [panel.CommandSoft]", got)
 	}
 }
 

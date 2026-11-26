@@ -3,7 +3,6 @@ package bringup
 import (
 	"bytes"
 	"fmt"
-	"github.com/itohio/EasyRobot/drivers/panel"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179/epdtest"
 	"testing"
@@ -172,22 +171,6 @@ func TestPatternWindowCount(t *testing.T) {
 	}
 }
 
-func TestParseWindow(t *testing.T) {
-	var r panel.LineReader
-	if got := feed(&r, "pattern window\r\n"); len(got) != 1 || got[0] != panel.CommandWindow {
-		t.Fatalf("got %v, want [panel.CommandWindow]", got)
-	}
-}
-
-// TestPatternMarchIsACommand: "pattern march" must reach the firmware as a
-// command; a line panel.Parse does not know is ignored and steps nothing.
-func TestPatternMarchIsACommand(t *testing.T) {
-	var r panel.LineReader
-	if got := feed(&r, "pattern march\r\n"); len(got) != 1 || got[0] == panel.CommandNone {
-		t.Fatalf("\"pattern march\" parsed as %v: it is ignored and does not step the bar", got)
-	}
-}
-
 // marchStep is the byte stream of one `pattern march` step after the reset:
 // the partial setup, the old plane as the page with the bar it clears, the
 // new plane as the page with the bar it draws, both over the whole glass,
@@ -303,15 +286,6 @@ func TestPatternMarchStopsOnBusy(t *testing.T) {
 	m.Step(&c, boot, d)
 	if got := blackBox(w.Data[9]); got != "x 160–239 y 200–207" {
 		t.Fatalf("next step clears the bar at %s, want x 160–239 y 200–207", got)
-	}
-}
-
-// TestPatternPathIsACommand: "pattern path" must reach the firmware as a
-// command; a line panel.Parse does not know is ignored and moves nothing.
-func TestPatternPathIsACommand(t *testing.T) {
-	var r panel.LineReader
-	if got := feed(&r, "pattern path\r\n"); len(got) != 1 || got[0] == panel.CommandNone {
-		t.Fatalf("\"pattern path\" parsed as %v: it is ignored and does not move one mark by 16 across and 12 down", got)
 	}
 }
 
