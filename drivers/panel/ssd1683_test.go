@@ -136,7 +136,7 @@ func fullUpdateCmds() []byte {
 func TestFullFrameSequence(t *testing.T) {
 	d, w := newDisplay(t, 0)
 	w.lowAfter = activeLow
-	lowMs, err := d.FullFrame(HalfBlackRow)
+	lowMs, err := d.FullFrame(halfBlackRow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func checkHalfFrame(t *testing.T, cmd byte, ram []byte) {
 func TestFullFrameFailsWhenBusyStaysLow(t *testing.T) {
 	d, w := newDisplay(t, 0)
 	w.busyFn = func() bool { return false }
-	_, err := d.FullFrame(HalfBlackRow)
+	_, err := d.FullFrame(halfBlackRow)
 	if !errors.Is(err, ErrBusy) {
 		t.Fatalf("err = %v, want ErrBusy", err)
 	}
@@ -208,7 +208,7 @@ func TestFullFrameFailsWhenBusyStaysLow(t *testing.T) {
 
 func TestFullFrameFailsWhenRefreshNeverPullsBusy(t *testing.T) {
 	d, w := newDisplay(t, -1) // BUSY high forever: the refresh never runs
-	lowMs, err := d.FullFrame(HalfBlackRow)
+	lowMs, err := d.FullFrame(halfBlackRow)
 	if !errors.Is(err, ErrBusy) || lowMs != 0 {
 		t.Fatalf("low %d ms, err = %v; want 0 and ErrBusy", lowMs, err)
 	}
@@ -273,7 +273,7 @@ func bootFullFrameBoard(t *testing.T, afterRes int) (*bootBoard, Boot, *SSD1683,
 // the first command only after BUSY has read high (idle).
 func TestBootFullFrame(t *testing.T) {
 	b, boot, d, w, firstCmdAt, firstAfterHigh := bootFullFrameBoard(t, postResetLowReads)
-	if _, err := boot.FullFrame(d, HalfBlackRow); err != nil {
+	if _, err := boot.FullFrame(d, halfBlackRow); err != nil {
 		t.Fatal(err)
 	}
 	if !*firstAfterHigh || *firstCmdAt < postResetLowReads*time.Millisecond {
@@ -290,7 +290,7 @@ func TestBootFullFrame(t *testing.T) {
 
 func TestBootFullFrameSendsNothingWhenResetBusyNeverEnds(t *testing.T) {
 	_, boot, d, w, _, _ := bootFullFrameBoard(t, 1_000_000)
-	if _, err := boot.FullFrame(d, HalfBlackRow); !errors.Is(err, ErrBusy) {
+	if _, err := boot.FullFrame(d, halfBlackRow); !errors.Is(err, ErrBusy) {
 		t.Fatalf("err = %v, want ErrBusy", err)
 	}
 	if len(w.cmds) != 0 {
@@ -313,3 +313,15 @@ func (h txHook) Tx(w, r []byte) error {
 type getter func() bool
 
 func (g getter) Get() bool { return g() }
+
+// halfBlackRow fills one row of the test frame: the left 200 columns black, the
+// right 200 white.
+func halfBlackRow(_ int, dst []byte) {
+	half := RowBytes / 2
+	for i := range dst[:half] {
+		dst[i] = 0x00
+	}
+	for i := range dst[half:] {
+		dst[half+i] = 0xFF
+	}
+}
