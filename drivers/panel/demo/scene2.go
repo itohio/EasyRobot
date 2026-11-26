@@ -1,11 +1,11 @@
 package demo
 
-// Scene 2, Type (ux/PANEL-DEMO.md): four specimens of one sentence at 32, 16,
-// 10 and 5 px letters, each with its size in the Small face at the right
-// margin, a 1 px rule, and a 5 px paragraph of three lines. The 32 px and 16
-// px lines are cut at a word boundary: the whole sentence does not fit in
-// 332 px (x 16 to the size label) in those faces, and the faces are not
-// shrunk.
+// Scene 2, Type (ux/PANEL-DEMO.md): four specimens at 32, 16, 10 and 5 px
+// letters, each with its size in the Small face at the right margin, a 1 px
+// rule, and a 5 px paragraph of three lines. The 32 px and 16 px faces cannot
+// carry the whole pangram in the 330 px before the label, so those two lines
+// carry a whole phrase of it ("Judge my vow", "Sphinx of black quartz"); no
+// line is ever cut mid-phrase and the faces are not shrunk.
 const (
 	typeX      = 16  // left margin of every line
 	typeRight  = 384 // right margin: the size labels end here
@@ -22,8 +22,8 @@ var specimens = [...]struct {
 	text  string
 	label string
 }{
-	{&Size32, 44, "Sphinx of black", "32 px"},
-	{&Size16, 96, "Sphinx of black quartz, judge", "16 px"},
+	{&Size32, 44, "Judge my vow", "32 px"},
+	{&Size16, 96, "Sphinx of black quartz", "16 px"},
 	{&Size10, 134, "Sphinx of black quartz, judge my vow", "10 px"},
 	{&Tiny, 166, "Sphinx of black quartz, judge my vow", "5 px"},
 }
@@ -32,7 +32,7 @@ var specimens = [...]struct {
 var paragraph = [...]string{
 	"Text on e-paper is ink on paper: it keeps its sharp edge at every size, and it needs no power to stay lit.",
 	"This paragraph is 5 px type in Picopixel: three lines across the content area, from x 16 to x 384, set",
-	"to show a real block of small text. Every line above is the same sentence, in a larger face each time.",
+	"to show a real block of small text. Every line above is the same pangram, or a phrase of it, in a larger face.",
 }
 
 // capHeight is the face's cap height in px: the glyph H at the face's scale.

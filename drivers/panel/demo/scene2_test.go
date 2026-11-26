@@ -61,14 +61,6 @@ func TestScene2TypeSpecimens(t *testing.T) {
 			t.Fatalf("rows %d–%d should be white between lines, ink at x %d–%d y %d–%d (%d px)", gap[0], gap[1], box.x0, box.x1, box.y0, box.y1, n)
 		}
 	}
-	// The 32 px line is cut at a word boundary ("Sphinx of black"), the 16 px
-	// line at "judge": their ink ends before the size label (x 354–384).
-	if box, _ := inkBox(buf, 0, 44, 340, 89); box.x1 > 340 {
-		t.Fatalf("32 px text reaches x %d", box.x1)
-	}
-	if box, _ := inkBox(buf, 0, 96, 340, 121); box.x1 > 340 {
-		t.Fatalf("16 px text reaches x %d", box.x1)
-	}
 	// Each size label sits at the right margin, inside x 384.
 	for _, l := range lines {
 		box, n := inkBox(buf, 350, l.y0, Width-1, l.y1)
@@ -76,10 +68,52 @@ func TestScene2TypeSpecimens(t *testing.T) {
 			t.Fatalf("%s label: %d black pixels, last ink x %d, want a label ending by x 384", l.name, n, box.x1)
 		}
 	}
-	// The cap line of the 32 px text is where ux put it, y 44, and its
-	// baseline 34 px below.
-	if box, _ := inkBox(buf, 16, 40, 60, 80); box.y0 != 44 {
-		t.Fatalf("the 32 px S starts at y %d, want 44", box.y0)
+	// The 32 px line's tallest ink starts at ux's y 44 (within 1 px: the round
+	// letters overshoot the cap line).
+	if box, _ := inkBox(buf, 16, 40, 340, 80); box.y0 < 44 || box.y0 > 45 {
+		t.Fatalf("the 32 px line's ink starts at y %d, want 44–45", box.y0)
+	}
+}
+
+// The words of scene 2: ux's decision is whole phrases, no cuts. The 32 px
+// line is "Judge my vow", the 16 px line "Sphinx of black quartz", and the 10 px
+// and 5 px lines keep the whole pangram. No line ends on a cut word, a comma
+// or an ellipsis, and each line's ink ends before its size label.
+func TestScene2LinesAreWholePhrases(t *testing.T) {
+	const pangram = "Sphinx of black quartz, judge my vow"
+	want := []struct{ text, label string }{
+		{"Judge my vow", "32 px"},
+		{"Sphinx of black quartz", "16 px"},
+		{pangram, "10 px"},
+		{pangram, "5 px"},
+	}
+	if len(specimens) != len(want) {
+		t.Fatalf("%d specimens, want %d", len(specimens), len(want))
+	}
+	buf := renderScene(t, SceneType)
+	rows := [][2]int{{44, 89}, {96, 121}, {134, 153}, {164, 174}}
+	for i, w := range want {
+		sp := specimens[i]
+		if sp.text != w.text || sp.label != w.label {
+			t.Fatalf("line %d reads %q labelled %q, want %q labelled %q", i+1, sp.text, sp.label, w.text, w.label)
+		}
+		if last := sp.text[len(sp.text)-1]; last == ',' || last == '.' || last == ' ' {
+			t.Fatalf("line %d %q ends on %q, want a whole word", i+1, sp.text, last)
+		}
+		// The label's ink starts at labelLeft; the text's advance plus a
+		// margin of 8 px must end before it, and the 7 columns before the
+		// label are blank in the rendered line.
+		left, _ := Small.textInk(sp.label)
+		labelLeft := typeRight - Small.advance(sp.label) + left
+		if end := typeX + sp.face.advance(sp.text); end > labelLeft-8 {
+			t.Fatalf("line %d %q ends at x %d, its label starts at x %d: need 8 px between", i+1, sp.text, end, labelLeft)
+		}
+		if box, n := inkBox(buf, labelLeft-7, rows[i][0], labelLeft-1, rows[i][1]); n != 0 {
+			t.Fatalf("line %d: ink at x %d–%d just before its label (x %d)", i+1, box.x0, box.x1, labelLeft)
+		}
+		if _, n := inkBox(buf, labelLeft, rows[i][0], typeRight, rows[i][1]); n == 0 {
+			t.Fatalf("line %d: no label ink from x %d", i+1, labelLeft)
+		}
 	}
 }
 
