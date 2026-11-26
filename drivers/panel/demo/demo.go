@@ -2,9 +2,8 @@
 // with tinygui's framebuffer, a band of rows at a time, and hands the panel
 // driver the packed rows it asks for.
 //
-// The face is font8x8 (public domain), scaled by an integer factor: tinygui
-// ships no font data of its own, and tinyfont, which it uses, is not in this
-// module's go.mod.
+// The faces are tinyfont's (see Face): FreeSans from 24 pt down, then the
+// proggy and Picopixel small faces; the wordmark is a 24 pt face at ×2.
 package demo
 
 import (
@@ -31,21 +30,21 @@ var (
 // white565 is a white pixel as the framebuffer stores it.
 var white565 = framebuffer.To565(white)
 
-// Layout of scene 1 and the common furniture (ux/PANEL-DEMO.md).
+// Layout of scene 1 and the common furniture (ux/PANEL-DEMO.md). Baselines
+// are the y of the bottom of a letter with no descender.
 const (
-	titleX, titleTop    = 8, 4  // scene name, 16 px letters (scale 2)
+	titleX, titleBase   = 8, 18 // scene name, Title; the descenders stay above the rule
 	ruleY, ruleH        = 26, 2 // the rule under the title band
 	tickX0, tickPitch   = 8, 14 // footer ticks
 	tickY, tickW, tickH = 288, 10, 6
-	footerTop           = 288 // footer word, 8 px letters
+	footerBase          = 296 // footer word, Small
 	footerRight         = 392 // footer word ends here
 	frameX0, frameY0    = 4, 32
 	frameX1, frameY1    = 395, 282 // inclusive
 	frameT              = 2
-	markScale           = 6   // abugaga: 8×8 face × 6 = 48 px letters
-	markBaseline        = 150 // bottom of the letters' baseline row
-	subScale, subTop    = 2, 180
-	idTop               = 200
+	markBase            = 150 // abugaga, Wordmark
+	subBase             = 196 // e-paper demo, Size16
+	idBase              = 210 // build id line, Small
 	sceneCount          = 6
 )
 
@@ -62,6 +61,7 @@ const (
 type Renderer struct {
 	pix    [Width * bandRows]uint16
 	band   *framebuffer.RGB565
+	blocks blockDisplay
 	y0     int // first row the band holds; -1 before the first draw
 	idLine string
 }
@@ -81,7 +81,7 @@ func (r *Renderer) Row(y int, dst []byte) {
 	if y < r.y0 || y >= r.y0+bandRows || r.y0 < 0 {
 		r.y0 = y / bandRows * bandRows
 		r.band.SetY0(int16(r.y0))
-		r.draw(r.band)
+		r.draw()
 	}
 	line := r.pix[(y-r.y0)*Width : (y-r.y0+1)*Width]
 	for i := range dst {
@@ -97,26 +97,25 @@ func (r *Renderer) Row(y int, dst []byte) {
 
 // draw draws scene 1 with its furniture into the band (the framebuffer clips
 // to the rows it holds).
-func (r *Renderer) draw(f *framebuffer.RGB565) {
+func (r *Renderer) draw() {
+	f := r.band
 	f.FillScreen(white)
-	drawFurniture(f, sceneName, 0)
+	r.drawFurniture(sceneName, 0)
 	_ = f.FillRectangle(frameX0, frameY0, frameX1-frameX0+1, frameT, black)
 	_ = f.FillRectangle(frameX0, frameY1-frameT+1, frameX1-frameX0+1, frameT, black)
 	_ = f.FillRectangle(frameX0, frameY0, frameT, frameY1-frameY0+1, black)
 	_ = f.FillRectangle(frameX1-frameT+1, frameY0, frameT, frameY1-frameY0+1, black)
-	drawText(f, centred(wordmark, markScale), markBaseline-7*markScale, wordmark, markScale, black)
-	drawText(f, centred(subtitle, subScale), subTop, subtitle, subScale, black)
-	drawText(f, centred(r.idLine, 1), idTop, r.idLine, 1, black)
+	r.drawText(&Wordmark, Wordmark.centreX(wordmark), markBase, wordmark, black)
+	r.drawText(&Size16, Size16.centreX(subtitle), subBase, subtitle, black)
+	r.drawText(&Small, Small.centreX(r.idLine), idBase, r.idLine, black)
 }
-
-// centred is the x that centres s on x 200.
-func centred(s string, scale int) int { return Width/2 - textWidth(s, scale)/2 }
 
 // drawFurniture draws what every scene shares: the scene's name in the title
 // band, the 2 px rule, and the footer with sceneCount ticks (the one at index
 // on is filled) and the buttons' word at the right.
-func drawFurniture(f *framebuffer.RGB565, name string, on int) {
-	drawText(f, titleX, titleTop, name, 2, black)
+func (r *Renderer) drawFurniture(name string, on int) {
+	f := r.band
+	r.drawText(&Title, titleX, titleBase, name, black)
 	_ = f.FillRectangle(0, ruleY, Width, ruleH, black)
 	for i := range sceneCount {
 		x := tickX0 + tickPitch*i
@@ -129,5 +128,5 @@ func drawFurniture(f *framebuffer.RGB565, name string, on int) {
 		_ = f.FillRectangle(int16(x), tickY, 1, tickH, black)
 		_ = f.FillRectangle(int16(x+tickW-1), tickY, 1, tickH, black)
 	}
-	drawText(f, footerRight-textWidth(footerWord, 1), footerTop, footerWord, 1, black)
+	r.drawText(&Small, Small.rightX(footerWord, footerRight), footerBase, footerWord, black)
 }

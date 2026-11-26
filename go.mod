@@ -20,6 +20,7 @@ require (
 	gopkg.in/yaml.v3 v3.0.1
 	gorgonia.org/gorgonia v0.9.18
 	gorgonia.org/tensor v0.9.24
+	tinygo.org/x/tinyfont v0.6.0
 )
 
 replace github.com/itohio/dndm => ../dndm
@@ -55,4 +56,5 @@ require (
 	gorgonia.org/dawson v1.2.0 // indirect
 	gorgonia.org/vecf32 v0.9.0 // indirect
 	gorgonia.org/vecf64 v0.9.0 // indirect
+	tinygo.org/x/drivers v0.31.0 // indirect
 )

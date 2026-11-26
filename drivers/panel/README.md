@@ -36,7 +36,21 @@ Buttons (`buttons.go`, host-tested, not yet wired into the firmware): menu GPIO2
 
 ## Demo firmware
 
-`cmd/demo` is the demo firmware (own binary; `cmd/crowpanel` is unchanged). Scene 1, the title plate with the common furniture (title band, 2 px rule, footer ticks and word, 2 px frame), is drawn by `drivers/panel/demo` through tinygui's `examples/framebuffer` in 30-row bands, in the 8×8 face (font8x8, public domain) scaled by an integer factor: 6 for `abugaga`, 2 for the title and `e-paper demo`, 1 elsewhere. On power-up it does one full refresh (`Boot.FullFrame`, the `pattern full` path) and idles; no serial, no buttons yet. Build: `tinygo build -target=drivers/panel/target/crowpanel42.json -ldflags "-X main.buildID=<id>" ./drivers/panel/cmd/demo`; flash it with the same flags as `crowpanel`.
+`cmd/demo` is the demo firmware (own binary; `cmd/crowpanel` is unchanged). Scene 1, the title plate with the common furniture (title band, 2 px rule, footer ticks and word, 2 px frame), is drawn by `drivers/panel/demo` through tinygui's `examples/framebuffer` in 30-row bands. On power-up it does one full refresh (`Boot.FullFrame`, the `pattern full` path) and idles; no serial, no buttons yet. Build: `tinygo build -target=drivers/panel/target/crowpanel42.json -ldflags "-X main.buildID=<id>" ./drivers/panel/cmd/demo`; flash it with the same flags as `crowpanel`.
+
+Faces: tinyfont v0.6.0 (`go.mod`; its `tinygo.org/x/drivers v0.31.0` is listed as indirect). The FreeSans family wherever it has a size, tinyfont's own small faces below it, which have no FreeSans size. Cap height is the glyph `H` at scale 1, measured from the font tables; ux's sizes map to the nearest face.
+
+| Role | ux size | Face | Cap px |
+|---|---|---|---|
+| Wordmark | about 64 | FreeSans Regular 24 pt, scale ×2 | 68 (ascenders 66) |
+| Size32 | 32 | FreeSans Regular 24 pt | 34 |
+| Size16, subtitle | 16 | FreeSans Regular 12 pt | 18 |
+| Title band | 16 | FreeSans Bold 12 pt | 18 |
+| Size10 | 10 | FreeSans Regular 9 pt | 13 |
+| Small (footer, id line) | 8 | proggy TinySZ 8 pt | 7 |
+| Tiny | 5 | Picopixel | 5 |
+
+The faces hold ASCII only; `·` and `×` are two extra 8 px glyphs for Small. The wordmark at ×2 is `abugaga` 358 px wide (ink x 21–378) and 88 px tall (ink y 84–171, baseline y 150); Bold at ×2 was 394 px, wider than the 392 px frame.
 
 ## Build and flash
 

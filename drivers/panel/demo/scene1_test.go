@@ -85,9 +85,9 @@ func TestScene1DrawsNothingOutsideItsBoxes(t *testing.T) {
 		{4, 281, 395, 282},   // frame, bottom
 		{4, 32, 5, 282},      // frame, left
 		{394, 32, 395, 282},  // frame, right
-		{32, 108, 367, 155},  // abugaga, 7 glyphs × 48 px, centred on x 200
-		{104, 180, 295, 195}, // e-paper demo, 12 glyphs × 16 px
-		{100, 200, 299, 207}, // build id and 400×300 · 1 bit, 25 glyphs × 8 px
+		{21, 84, 378, 171},   // abugaga: FreeSans Regular 24 pt at ×2, ink box
+		{129, 179, 271, 200}, // e-paper demo: FreeSans Regular 12 pt
+		{128, 203, 272, 210}, // build id and 400×300 · 1 bit: proggy 8 pt
 	}
 	ink := make([]int, len(allowed))
 	for y := range Height {
@@ -112,10 +112,10 @@ func TestScene1DrawsNothingOutsideItsBoxes(t *testing.T) {
 			t.Fatalf("%s box holds %d black pixels, want text", name, ink[i])
 		}
 	}
-	// The title band holds the scene name at the left, x 8–87, y 4–19.
+	// The title band holds the scene name at the left, x 8–60, y 0–24.
 	titleInk := 0
-	for y := 4; y <= 19; y++ {
-		for x := 8; x < 88; x++ {
+	for y := 0; y <= 24; y++ {
+		for x := 8; x < 60; x++ {
 			if isBlack(buf, x, y) {
 				titleInk++
 			}
@@ -138,20 +138,25 @@ func TestScene1DrawsNothingOutsideItsBoxes(t *testing.T) {
 	}
 }
 
-// The wordmark is centred on x 200: its ink is symmetric to within a glyph's
-// side bearing.
-func TestScene1WordmarkIsCentred(t *testing.T) {
+// The wordmark's ink box is centred on x 200 within 2 px, and its height is
+// 88 px: FreeSans Regular 24 pt at ×2 has its ascenders 66 px above the
+// baseline (y 150, so the top row is 84) and the g's descender 21 px below it
+// (the last row is 171).
+func TestScene1WordmarkIsCentredAndTall(t *testing.T) {
 	buf := render(t)
-	left, right := Width, -1
-	for y := 108; y <= 155; y++ {
-		for x := range Width {
+	left, right, top, bottom := Width, -1, Height, -1
+	for y := 40; y <= 175; y++ { // above the subtitle, inside the frame
+		for x := 8; x < 392; x++ {
 			if isBlack(buf, x, y) {
-				left, right = min(left, x), max(right, x)
+				left, right, top, bottom = min(left, x), max(right, x), min(top, y), max(bottom, y)
 			}
 		}
 	}
-	if mid := (left + right) / 2; mid < 192 || mid > 208 {
-		t.Fatalf("the wordmark spans x %d–%d, its middle %d is not near 200", left, right, mid)
+	if mid := float64(left+right) / 2; mid < 198 || mid > 202 {
+		t.Fatalf("the wordmark's ink spans x %d–%d, its middle %.1f is not within 2 px of 200", left, right, mid)
+	}
+	if top != 84 || bottom != 171 || bottom-top+1 != 88 {
+		t.Fatalf("the wordmark's ink spans y %d–%d (%d px), want y 84–171 (88 px)", top, bottom, bottom-top+1)
 	}
 }
 
