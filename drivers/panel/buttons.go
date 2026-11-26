@@ -22,10 +22,14 @@ const (
 	Release
 )
 
-// Event is one debounced change of one button.
+// Event is one debounced change of one button. AtMs is the ms at which the
+// raw level changed, the poll's clock when it first read the new level, not the
+// ms of the poll that returned the event (that is 20 ms or more later, and
+// later still when polls come late).
 type Event struct {
 	Button Button
 	Kind   EventKind
+	AtMs   uint32
 }
 
 // buttonDebounceMs is how long a level must hold before it counts.
@@ -48,7 +52,7 @@ func NewButtons(pins [ButtonCount]InPin) *Buttons {
 }
 
 // Poll samples the pins at nowMs, a millisecond clock that may wrap, and
-// returns at most one event. A level counts once it has held for 20 ms; a held
+// returns at most one event, stamped with the ms its level changed. A level counts once it has held for 20 ms; a held
 // button gives one Press, then one Release when let go. A button that is down
 // at the first Poll counts as pressed after 20 ms. When several buttons change
 // on the same call, one event comes per call, the lowest-numbered button
@@ -70,7 +74,7 @@ func (b *Buttons) Poll(nowMs uint32) (Event, bool) {
 			if !b.stable[i] {
 				kind = Release
 			}
-			return Event{Button(i), kind}, true
+			return Event{Button(i), kind, b.since[i]}, true
 		}
 	}
 	return Event{}, false

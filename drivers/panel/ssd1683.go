@@ -123,11 +123,25 @@ const (
 
 // setup sends the vendor's panel, power, booster, clock, resolution, VCOM,
 // TCON and power-saving settings, with the given VCOM and data interval.
-func (d *SSD1683) setup(vcomInterval byte) {
-	d.command(cmdPanelSetting, 0x3F, 0x4D)
+func (d *SSD1683) setup(vcomInterval byte) { d.setupWith(vcomInterval, DefaultSetup) }
+
+// Setup is the part of the setup stream the frame-rate probe varies: the
+// parameters of the panel setting (R00H) and of the PLL control (R30H).
+type Setup struct {
+	Panel []byte // 1 or 2 bytes
+	FRS   byte   // the PLL control's frame-rate setting
+}
+
+// DefaultSetup is the setup every update sends: the two panel-setting bytes
+// 3F 4D and the PLL byte 09.
+var DefaultSetup = Setup{Panel: []byte{0x3F, 0x4D}, FRS: 0x09}
+
+// setupWith is setup with the panel-setting and PLL parameters of s.
+func (d *SSD1683) setupWith(vcomInterval byte, s Setup) {
+	d.command(cmdPanelSetting, s.Panel...)
 	d.command(cmdPowerSetting, 0x03, 0x10, 0x3F, 0x3F, 0x03)
 	d.command(cmdBoosterStart, 0x96, 0x96, 0x29)
-	d.command(cmdPLL, 0x09)
+	d.command(cmdPLL, s.FRS)
 	d.command(cmdResolution, Width>>8, Width&0xFF, Height>>8, Height&0xFF)
 	d.command(cmdVCOMDC, 0x05)
 	d.command(cmdVCOMInterval, vcomInterval)

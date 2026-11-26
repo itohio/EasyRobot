@@ -246,7 +246,7 @@ func TestRowAllocatesNothing(t *testing.T) {
 		// One run is a whole frame (300 rows, ten bands), so one allocation
 		// anywhere in it shows as a count above 0 (AllocsPerRun rounds the
 		// average down).
-		if n := testing.AllocsPerRun(3, func() {
+		if n := allocsPerRun(3, func() {
 			r.SetScene(scene)
 			for y := range Height {
 				r.Row(y, row[:])

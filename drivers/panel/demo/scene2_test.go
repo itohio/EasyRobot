@@ -238,3 +238,26 @@ func TestWriteScene2PNG(t *testing.T) {
 		f.Close()
 	}
 }
+
+// sceneTick maps every scene to ux's run number minus 1 (Title 1, Type 2,
+// Picture 3, Widgets 4, Life 5, Boids 6). The Picture has no footer today, but
+// an unset entry would read as 0, Title's tick, the day it gets one.
+func TestSceneTickHasAnEntryForEveryScene(t *testing.T) {
+	want := map[int]int{SceneTitle: 0, SceneType: 1, ScenePicture: 2, SceneWidgets: 3, SceneLife: 4, SceneBoids: 5}
+	if len(want) != Scenes {
+		t.Fatalf("%d scenes, the test knows %d", Scenes, len(want))
+	}
+	seen := map[int]int{}
+	for scene, tick := range want {
+		if sceneTick[scene] != tick {
+			t.Fatalf("sceneTick[%d] = %d, want %d (ux's run number %d)", scene, sceneTick[scene], tick, tick+1)
+		}
+		if other, dup := seen[sceneTick[scene]]; dup {
+			t.Fatalf("scenes %d and %d share footer tick %d", other, scene, sceneTick[scene])
+		}
+		seen[sceneTick[scene]] = scene
+	}
+	if sceneTick[ScenePicture] == sceneTick[SceneTitle] {
+		t.Fatalf("the Picture would show Title's tick")
+	}
+}

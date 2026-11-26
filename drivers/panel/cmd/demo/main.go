@@ -1,7 +1,9 @@
 //go:build esp32s3
 
 // Command demo is the CrowPanel 4.2" demo firmware. It runs scene 1 (Title,
-// 6 s) and scene 2 (Type, 10 s) in a loop; each scene enters with one full
+// 6 s), scene 2 (Type, 10 s), scene 3 (Picture, the Earthrise in four greys, 16 s),
+// scene 4 (Widgets, 12 s, the bar fills in three partial updates), scene 5 (Life,
+// 30 s) and scene 6 (Boids, 30 s) in a loop; each scene enters with one full
 // refresh (the panel powered up from off) and nothing redraws until its dwell
 // ends. The keys steer it: rotary down GPIO4 next scene, rotary up GPIO6
 // previous, confirm GPIO5 pause or resume (with a mark on the glass), exit GPIO1
@@ -117,6 +119,16 @@ func main() {
 	// the path experiments, about 297 ms after the first).
 	show.Partial = func(oldRow, newRow func(y int, dst []byte)) error {
 		_, err := fast.Update(boot, &display, oldRow, newRow)
+		return err
+	}
+	// The Picture's four greys are a four-grey full refresh; it powers the
+	// panel off, so the fast updater is reset first.
+	show.Grey = fast.GreyRefresh(boot, &display)
+	show.GreyTimes = func() (int, int) { return fast.Grey.ClearMs, fast.Grey.GreyMs }
+	// The interface's updates (the pause mark, the menu's row moves) use the
+	// longer black drive.
+	show.PartialUI = func(oldRow, newRow func(y int, dst []byte)) error {
+		_, err := fast.UpdateUI(boot, &display, oldRow, newRow)
 		return err
 	}
 	// The serial line (UART0 through the CH340, 115200) carries the keys log.

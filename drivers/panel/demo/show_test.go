@@ -2,6 +2,9 @@ package demo
 
 import (
 	"errors"
+	"runtime"
+	"runtime/debug"
+	"sync"
 	"testing"
 
 	"github.com/itohio/EasyRobot/drivers/panel"
@@ -37,6 +40,24 @@ type fakeShow struct {
 }
 
 func newFakeShow() *fakeShow { return newFakeShowWith(nil) }
+
+// withPartial gives the show a Partial that draws both planes of every update
+// and records the views it was asked to move between.
+func (f *fakeShow) withPartial() *fakeShow {
+	var row [RowBytes]byte
+	f.Show.Partial = func(old, new func(y int, dst []byte)) error {
+		for y := range Height {
+			old(y, row[:])
+		}
+		for y := range Height {
+			new(y, row[:])
+		}
+		f.partials++
+		f.partialAt = append(f.partialAt, [2]View{f.Show.oldView, f.Show.newView})
+		return nil
+	}
+	return f
+}
 
 // newFakeShowWith makes a show with the keys in down already pressed at
 // boot.
@@ -78,17 +99,6 @@ func newFakeShowWith(down []panel.Button) *fakeShow {
 		f.views = append(f.views, r.view)
 		return f.fail
 	})
-	f.Show.Partial = func(old, new func(y int, dst []byte)) error {
-		for y := range Height {
-			old(y, row[:])
-		}
-		for y := range Height {
-			new(y, row[:])
-		}
-		f.partials++
-		f.partialAt = append(f.partialAt, [2]View{f.Show.oldView, f.Show.newView})
-		return nil
-	}
 	return f
 }
 
@@ -109,10 +119,10 @@ func (f *fakeShow) press(b panel.Button, ms uint32) {
 	f.keys[b] = false
 	f.run(f.t + ms)
 	f.keys[b] = true
-	f.run(f.t + 40) // the release is debounced, and the press acts at this boundary
+	f.run(f.t + 40) // the release is debounced, and the short press acts at this boundary
 }
 
-func TestShowLoopsTitleThenTypeWithOneRefreshEach(t *testing.T) {
+func TestShowLoopsTheSixScenesWithOneRefreshEach(t *testing.T) {
 	f := newFakeShow()
 	step := func(at uint32) bool { f.t = at; return f.Step() }
 	for _, c := range []struct {
@@ -126,15 +136,23 @@ func TestShowLoopsTitleThenTypeWithOneRefreshEach(t *testing.T) {
 		{6000, true, SceneType},
 		{6001, false, SceneType},
 		{15999, false, SceneType},
-		{16000, true, SceneTitle},
-		{21999, false, SceneTitle},
-		{22000, true, SceneType},
+		{16000, true, ScenePicture},
+		{27999, false, ScenePicture},
+		{28000, true, SceneWidgets},
+		{39999, false, SceneWidgets},
+		{40000, true, SceneLife},
+		{69999, false, SceneLife},
+		{70000, true, SceneBoids},
+		{99999, false, SceneBoids},
+		{100000, true, SceneTitle},
+		{105999, false, SceneTitle},
+		{106000, true, SceneType},
 	} {
 		if got := step(c.at); got != c.refreshed || f.Scene() != c.scene {
 			t.Fatalf("t=%d: refreshed=%v scene=%d, want refreshed=%v scene=%d", c.at, got, f.Scene(), c.refreshed, c.scene)
 		}
 	}
-	if want := []int{SceneTitle, SceneType, SceneTitle, SceneType}; f.refreshes != 4 || len(f.scenes) != 4 || f.scenes[0] != want[0] || f.scenes[1] != want[1] || f.scenes[2] != want[2] || f.scenes[3] != want[3] {
+	if want := []int{SceneTitle, SceneType, ScenePicture, SceneWidgets, SceneLife, SceneBoids, SceneTitle, SceneType}; f.refreshes != 8 || len(f.scenes) != 8 || f.scenes[0] != want[0] || f.scenes[1] != want[1] || f.scenes[2] != want[2] || f.scenes[3] != want[3] || f.scenes[4] != want[4] || f.scenes[5] != want[5] || f.scenes[6] != want[6] || f.scenes[7] != want[7] {
 		t.Fatalf("%d refreshes, scenes %v, want one per entry: %v", f.refreshes, f.scenes, want)
 	}
 }
@@ -178,7 +196,7 @@ func TestShowStepAllocatesNothing(t *testing.T) {
 	f.t = 0
 	f.Step() // setup
 	// Each run steps past a dwell, so it refreshes: all 300 rows of a scene.
-	if n := testing.AllocsPerRun(6, func() {
+	if n := allocsPerRun(6, func() {
 		f.t += 10000
 		f.Step()
 	}); n != 0 {
@@ -190,21 +208,25 @@ func TestShowStepAllocatesNothing(t *testing.T) {
 // confirm pause or resume, exit scene 1, menu ignored. Presses act at the next
 // step boundary, never during a refresh.
 
-func TestDownShowsTheNextSceneAtOnce(t *testing.T) {
+func TestDownShowsTheNextSceneAtItsRelease(t *testing.T) {
 	f := newFakeShow()
 	f.run(1000)
 	if f.Scene() != SceneTitle || f.refreshes != 1 {
 		t.Fatalf("scene %d after %d refreshes at t=1000, want scene 1 after 1", f.Scene(), f.refreshes)
 	}
 	f.keys[panel.Down] = false
-	f.run(f.t + 50) // 20 ms debounce, then the next pass acts
-	if f.Scene() != SceneType || f.refreshes != 2 {
-		t.Fatalf("down: scene %d after %d refreshes, want scene 2 after 2, within 50 ms of the press", f.Scene(), f.refreshes)
+	f.run(f.t + 100) // held: a short press is not a gesture until it is let go
+	if f.refreshes != 1 {
+		t.Fatalf("down acted while held: %d refreshes", f.refreshes)
 	}
 	f.keys[panel.Down] = true
-	f.run(f.t + 100)
+	f.run(f.t + 50) // 20 ms debounce, then the next pass acts: no double window to wait out
+	if f.Scene() != SceneType || f.refreshes != 2 {
+		t.Fatalf("down: scene %d after %d refreshes, want scene 2 after 2, within 50 ms of the release", f.Scene(), f.refreshes)
+	}
+	f.run(f.t + 500)
 	if f.refreshes != 2 {
-		t.Fatalf("releasing down refreshed again (%d refreshes), want a press to act once", f.refreshes)
+		t.Fatalf("one press acted twice (%d refreshes)", f.refreshes)
 	}
 }
 
@@ -216,8 +238,8 @@ func TestUpFromSceneOneWrapsToTheLastScene(t *testing.T) {
 		t.Fatalf("up from scene 1: scene %d after %d refreshes, want the last scene (%d) after 2", f.Scene(), f.refreshes, Scenes-1)
 	}
 	f.press(panel.Up, 100)
-	if f.Scene() != SceneTitle || f.refreshes != 3 {
-		t.Fatalf("up from the last scene: scene %d after %d refreshes, want scene 1 after 3", f.Scene(), f.refreshes)
+	if f.Scene() != SceneLife || f.refreshes != 3 {
+		t.Fatalf("up from the last scene: scene %d after %d refreshes, want Life after 3", f.Scene(), f.refreshes)
 	}
 	f.press(panel.Down, 100)
 	f.press(panel.Down, 100)
@@ -304,7 +326,7 @@ func TestExitFromSceneTwoWhilePausedGivesSceneOneRunning(t *testing.T) {
 // does 10 s with no key.
 
 func TestMenuOpensMovesAndPicks(t *testing.T) {
-	f := newFakeShow()
+	f := newFakeShow().withPartial()
 	f.run(1000)
 	f.press(panel.Menu, 100)
 	if f.refreshes != 2 || f.views[1] != (View{Scene: SceneMenu, Row: SceneTitle}) {
@@ -315,26 +337,26 @@ func TestMenuOpensMovesAndPicks(t *testing.T) {
 		t.Fatalf("down in the menu: %d partials, %d refreshes, views %+v, want one partial from row 1 to row 2", f.partials, f.refreshes, f.partialAt)
 	}
 	f.press(panel.Up, 100)
-	f.press(panel.Up, 100) // wraps to the last row
-	if f.partials != 3 || f.partialAt[2][1] != (View{Scene: SceneMenu, Row: 1}) {
-		t.Fatalf("up twice: %d partials, last view %+v, want 3 and row 2", f.partials, f.partialAt[len(f.partialAt)-1])
+	f.press(panel.Up, 100) // wraps to the last row, Boids
+	if f.partials != 3 || f.partialAt[2][1] != (View{Scene: SceneMenu, Row: Scenes - 1}) {
+		t.Fatalf("up twice: %d partials, last view %+v, want 3 and the last row", f.partials, f.partialAt[len(f.partialAt)-1])
 	}
-	f.press(panel.Confirm, 100) // pick row 2: scene 2
-	if f.refreshes != 3 || f.Scene() != SceneType || f.views[2] != (View{Scene: SceneType}) {
-		t.Fatalf("confirm: %d refreshes, scene %d, view %+v, want 3, scene 2 and its full refresh", f.refreshes, f.Scene(), f.views[len(f.views)-1])
+	f.press(panel.Confirm, 100) // pick the last row: Boids
+	if f.refreshes != 3 || f.Scene() != SceneBoids || f.views[2] != (View{Scene: SceneBoids}) {
+		t.Fatalf("confirm: %d refreshes, scene %d, view %+v, want 3, Boids and its full refresh", f.refreshes, f.Scene(), f.views[len(f.views)-1])
 	}
-	f.run(f.t + 6000) // the menu is closed: the dwell runs again, 10 s in scene 2
+	f.run(f.t + 25000) // the menu is closed: Boids runs its 30 s dwell
 	if f.refreshes != 3 {
-		t.Fatalf("scene 2 left %d ms after it was picked (%d refreshes)", 6000, f.refreshes)
+		t.Fatalf("Boids left %d ms after it was picked (%d refreshes)", 25000, f.refreshes)
 	}
-	f.run(f.t + 4500)
+	f.run(f.t + 6000)
 	if f.refreshes != 4 || f.Scene() != SceneTitle {
-		t.Fatalf("scene 2's dwell: %d refreshes, scene %d, want its 10 s over: 4 and scene 1", f.refreshes, f.Scene())
+		t.Fatalf("Boids' dwell: %d refreshes, scene %d, want its 30 s over: 4 and scene 1", f.refreshes, f.Scene())
 	}
 }
 
 func TestSecondMenuPressClosesBackToWhereHeWas(t *testing.T) {
-	f := newFakeShow()
+	f := newFakeShow().withPartial()
 	f.run(1000)
 	f.press(panel.Down, 100) // scene 2
 	f.press(panel.Menu, 100)
@@ -351,7 +373,7 @@ func TestSecondMenuPressClosesBackToWhereHeWas(t *testing.T) {
 }
 
 func TestMenuClosesAfterTenSecondsWithNoKey(t *testing.T) {
-	f := newFakeShow()
+	f := newFakeShow().withPartial()
 	f.run(1000)
 	f.press(panel.Menu, 100)
 	opened := f.t
@@ -379,7 +401,7 @@ func TestMenuClosesAfterTenSecondsWithNoKey(t *testing.T) {
 }
 
 func TestExitInTheMenuGoesToSceneOne(t *testing.T) {
-	f := newFakeShow()
+	f := newFakeShow().withPartial()
 	f.run(1000)
 	f.press(panel.Down, 100)
 	f.press(panel.Menu, 100)
@@ -396,7 +418,7 @@ func TestExitInTheMenuGoesToSceneOne(t *testing.T) {
 // The menu opened while paused returns to the paused page, mark and all, with
 // the dwell clock still stopped; picking a scene runs it.
 func TestMenuWhilePausedReturnsPaused(t *testing.T) {
-	f := newFakeShow()
+	f := newFakeShow().withPartial()
 	f.run(1000)
 	f.press(panel.Confirm, 100) // pause: one partial
 	f.press(panel.Menu, 100)
@@ -415,7 +437,7 @@ func TestMenuWhilePausedReturnsPaused(t *testing.T) {
 // takes it off with one, and neither is a full refresh; stepping while paused
 // leaves both marks and updates nothing.
 func TestPauseAndResumeAreOnePartialUpdateEach(t *testing.T) {
-	f := newFakeShow()
+	f := newFakeShow().withPartial()
 	f.run(1000)
 	f.press(panel.Confirm, 100)
 	if f.partials != 1 || f.refreshes != 1 || f.partialAt[0] != [2]View{{Scene: SceneTitle}, {Scene: SceneTitle, Paused: true}} {
@@ -497,9 +519,9 @@ func TestPressDuringARefreshIsAppliedAfterIt(t *testing.T) {
 }
 
 func TestButtonsAllocateNothing(t *testing.T) {
-	f := newFakeShow()
+	f := newFakeShow().withPartial()
 	f.run(100)
-	if n := testing.AllocsPerRun(6, func() {
+	if n := allocsPerRun(6, func() {
 		// A press of down (a refresh, all 300 rows), its release, a confirm
 		// pair, a menu press, and some idle passes.
 		f.keys[panel.Down] = false
@@ -514,5 +536,102 @@ func TestButtonsAllocateNothing(t *testing.T) {
 		f.run(f.t + 100)
 	}); n != 0 {
 		t.Fatalf("a loop with presses allocates %v times, want 0", n)
+	}
+}
+
+// The Picture has no furniture, so pausing it has no mark to draw: no partial
+// update, but the pause itself still stops the dwell.
+func TestPausingThePictureDrawsNothing(t *testing.T) {
+	f := newFakeShow().withPartial()
+	f.run(1000)
+	f.press(panel.Down, 100)
+	f.press(panel.Down, 100)
+	if f.Scene() != ScenePicture {
+		t.Fatalf("scene %d, want the Picture", f.Scene())
+	}
+	refreshes := f.refreshes
+	f.press(panel.Confirm, 100)
+	f.run(f.t + 20000)
+	if f.partials != 0 || f.refreshes != refreshes || !f.Paused() || f.Scene() != ScenePicture {
+		t.Fatalf("paused Picture: %d partials, %d refreshes (was %d), paused %v, scene %d, want no update and the scene held", f.partials, f.refreshes, refreshes, f.Paused(), f.Scene())
+	}
+}
+
+// allocsPerRun is testing.AllocsPerRun with the garbage collector off and the
+// interface type-assertion caches warm. The count is process-wide and the Go
+// runtime allocates for itself in two places that are not our code: a
+// collection that starts inside a measured loop (a new thread's stack), and the
+// per-call-site cache of an interface type assertion, which it fills one time in
+// about a thousand misses with a small allocation. The tinygui Navigator and
+// container make a dozen such assertions per move, so a loop that used them
+// failed one run in four until the caches were warm. TinyGo has neither.
+// What it cannot hide: a GC-off run still counts every Mallocs delta, so a real
+// allocation in the measured code fails; and warming hides only first-call costs,
+// measured cold as one allocation, once: the runtime's type-assertion cache.
+func allocsPerRun(runs int, f func()) float64 {
+	warmOnce.Do(warmAssertions)
+	runtime.GC()
+	old := debug.SetGCPercent(-1)
+	defer debug.SetGCPercent(old)
+	return testing.AllocsPerRun(runs, f)
+}
+
+var warmOnce sync.Once
+
+// warmAssertions runs the menu's tinygui paths far more often than the
+// 1-in-1024 cache update needs, on a renderer of its own.
+func warmAssertions() {
+	var r Renderer
+	r.Init(testBuildID)
+	r.SetView(View{Scene: SceneMenu})
+	for i := range 40000 {
+		r.menu.Move(1)
+		r.menu.Move(-1)
+		r.menu.Focus(i % Scenes)
+		r.menu.draw(r.band, i%Scenes)
+		r.menu.Pick()
+	}
+}
+
+// The menu's row moves and the pause mark are interface updates and go to
+// PartialUI (the longer black drive); a step of Life or Boids goes to Partial
+// (today's drive). Without a PartialUI the interface uses Partial.
+func TestInterfaceUpdatesGoToPartialUIAndSceneStepsToPartial(t *testing.T) {
+	f := newFakeShow().withPartial()
+	ui := 0
+	f.Show.PartialUI = func(old, new func(y int, dst []byte)) error {
+		var row [RowBytes]byte
+		for y := range Height {
+			old(y, row[:])
+			new(y, row[:])
+		}
+		ui++
+		return nil
+	}
+	f.run(1000)
+	f.press(panel.Confirm, 100) // pause
+	f.press(panel.Confirm, 100) // resume
+	f.press(panel.Menu, 100)    // opens the menu: a full refresh
+	f.press(panel.Down, 100)    // a row move
+	if ui != 3 || f.partials != 0 {
+		t.Fatalf("pause, resume and a menu row move: %d UI updates, %d scene partials, want 3 and 0", ui, f.partials)
+	}
+	f.press(panel.Menu, 100) // closes the menu
+	for f.Scene() != SceneLife {
+		f.press(panel.Down, 100)
+	}
+	ui, f.partials = 0, 0
+	f.run(f.t + 3000) // Life steps on its own
+	if f.partials == 0 || ui != 0 {
+		t.Fatalf("Life ran %d scene partials and %d UI updates, want steps through Partial only", f.partials, ui)
+	}
+}
+
+func TestInterfaceUpdatesFallBackToPartial(t *testing.T) {
+	f := newFakeShow().withPartial()
+	f.run(1000)
+	f.press(panel.Confirm, 100)
+	if f.partials != 1 {
+		t.Fatalf("pause without a PartialUI: %d partials, want 1", f.partials)
 	}
 }

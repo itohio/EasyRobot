@@ -45,7 +45,8 @@ func TestEventLines(t *testing.T) {
 		{string(AppendAct(nil, "menu-pick", SceneTitle)), "act menu-pick scene=1\n"},
 		{string(AppendAct(nil, "menu-close", SceneType)), "act menu-close scene=2\n"},
 		{string(AppendMove(nil, 1)), "act menu-move row=2\n"},
-		{string(AppendPartial(nil, "pause", 4321)), "partial pause t=4321\n"},
+		{string(AppendPartial(nil, "pause", 4321, 297)), "partial pause t=4321 ms=297\n"},
+		{string(AppendPartial(nil, "boids", 10, 5)), "partial boids t=10 ms=5\n"},
 		{string(AppendRefresh(nil, SceneMenu, 7)), "refresh menu t=7\n"},
 		{string(AppendIgnored(nil, panel.Down, "boot-held")), "ignored down boot-held\n"},
 		{string(AppendRefresh(nil, SceneType, 98765)), "refresh scene=2 t=98765\n"},
@@ -66,14 +67,15 @@ func (l *logRecorder) lines() []string {
 }
 
 func newLoggedShow() (*fakeShow, *logRecorder) {
-	f := newFakeShow()
+	f := newFakeShow().withPartial()
 	rec := &logRecorder{buf: make([]byte, 0, 1<<20)}
 	f.Show.Log = rec.log
 	return f, rec
 }
 
 // A press of down gives, in order: the raw level change, the debounced press,
-// the action, the refresh, then the raw release and the debounced release.
+// the raw release and the debounced release, and at once the gesture, the
+// action and the refresh (doubles are off: no window to wait out).
 func TestLogFollowsAPressOfDown(t *testing.T) {
 	f, rec := newLoggedShow()
 	f.run(100) // scene 1 entered at t=10
@@ -81,14 +83,15 @@ func TestLogFollowsAPressOfDown(t *testing.T) {
 	f.keys[panel.Down] = false
 	f.run(f.t + 50)
 	f.keys[panel.Down] = true
-	f.run(f.t + 50)
+	f.run(f.t + 100)
 	want := []string{
 		"pin 4 0 t=110", // the pass at t=110 reads the key low
 		"btn down press",
-		"act next scene=2",
-		"refresh scene=2 t=130",
 		"pin 4 1 t=160", // released at t=150, read on the next pass
 		"btn down release",
+		"act gesture down short", // at the debounced release, t=180
+		"act next scene=2",
+		"refresh scene=2 t=180",
 	}
 	got := rec.lines()
 	if len(got) != len(want) {
@@ -121,9 +124,16 @@ func TestLogNamesEveryAction(t *testing.T) {
 			acts = append(acts, l)
 		}
 	}
-	want := []string{"act pause scene=1", "act step scene=1", "act resume scene=1", "act prev scene=2",
-		"act menu-open scene=2", "act menu-move row=1", "act menu-pick scene=1",
-		"act menu-open scene=1", "act menu-close scene=1", "act exit scene=1"}
+	pairs := []struct{ gesture, act string }{
+		{"confirm", "act pause scene=1"}, {"down", "act step scene=1"}, {"confirm", "act resume scene=1"},
+		{"up", "act prev scene=6"}, {"menu", "act menu-open scene=6"}, {"down", "act menu-move row=1"},
+		{"confirm", "act menu-pick scene=1"}, {"menu", "act menu-open scene=1"}, {"menu", "act menu-close scene=1"},
+		{"exit", "act exit scene=1"},
+	}
+	var want []string // every action line is preceded by its gesture line
+	for _, p := range pairs {
+		want = append(want, "act gesture "+p.gesture+" short", p.act)
+	}
 	if len(acts) != len(want) {
 		t.Fatalf("acts %q, want %q", acts, want)
 	}
@@ -170,7 +180,7 @@ func TestLoggingAllocatesNothing(t *testing.T) {
 	f, rec := newLoggedShow()
 	f.Show.Report = func() KeyReport { return KeyReport{In: 0x76} }
 	f.run(100)
-	if n := testing.AllocsPerRun(6, func() {
+	if n := allocsPerRun(6, func() {
 		rec.buf = rec.buf[:0]
 		f.keys[panel.Down] = false
 		f.run(f.t + 60)
@@ -182,5 +192,123 @@ func TestLoggingAllocatesNothing(t *testing.T) {
 		f.run(f.t + 5100) // a keys line
 	}); n != 0 {
 		t.Fatalf("a loop with logging on allocates %v times, want 0", n)
+	}
+}
+
+// The serial lines carry the run numbers (Title 1, Type 2, Picture 3, Widgets 4,
+// Life 5, Boids 6).
+func TestLogCarriesRunNumbers(t *testing.T) {
+	f, rec := newLoggedShow()
+	f.run(100)
+	rec.buf = rec.buf[:0]
+	for i := 0; i < 5; i++ {
+		f.press(panel.Down, 100)
+	}
+	var got []string
+	for _, l := range rec.lines() {
+		if strings.HasPrefix(l, "refresh scene=") {
+			got = append(got, l[:len("refresh scene=1")])
+		}
+	}
+	want := []string{"refresh scene=2", "refresh scene=3", "refresh scene=4", "refresh scene=5", "refresh scene=6"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("refresh lines %q, want %q", got, want)
+	}
+}
+
+// Life and Boids log every step as a `partial` line with its start and how
+// long the update took, so a capture shows the step time.
+func TestLogHasAPartialLinePerAnimationStep(t *testing.T) {
+	f, rec := newLoggedShow()
+	f.run(100)
+	for i := 0; i < 4; i++ {
+		f.press(panel.Down, 100) // Type, Picture, Widgets, Life
+	}
+	rec.buf = rec.buf[:0]
+	f.run(f.t + 1000)
+	n := strings.Count(string(rec.buf), "partial life t=")
+	if n < 2 || n > 4 || !strings.Contains(string(rec.buf), " ms=0\n") {
+		t.Fatalf("%d partial life lines in 1 s (want 3 at 330 ms), log %q", n, rec.lines())
+	}
+	for i := 0; i < 1; i++ {
+		f.press(panel.Down, 100) // Boids
+	}
+	rec.buf = rec.buf[:0]
+	f.run(f.t + 1000)
+	if n := strings.Count(string(rec.buf), "partial boids t="); n < 2 || n > 4 {
+		t.Fatalf("%d partial boids lines in 1 s, want about 3", n)
+	}
+}
+
+// A press that finds its key's one queue slot taken (the key was already
+// pressed during the same refresh) is dropped and logged `ignored <name>
+// queued`. Three presses of down inside one refresh give one `act next`: the
+// first is queued, the second and the third are dropped, so two `ignored down
+// queued` lines, each right after its `btn down press`.
+func TestLogNamesAPressDroppedFromAFullQueueSlot(t *testing.T) {
+	f, rec := newLoggedShow()
+	f.refreshMs = 2300
+	f.during = func(ms uint32) {
+		if f.refreshes != 0 {
+			return
+		}
+		switch ms {
+		case 300, 700, 1100: // three presses, 100 ms each, inside the first refresh
+			f.keys[panel.Down] = false
+		case 400, 900, 1400:
+			f.keys[panel.Down] = true
+		}
+	}
+	f.run(10) // the first pass: scene 1 enters, then the queued gesture is applied
+	var lines []string
+	for _, l := range rec.lines() {
+		if l == "btn down press" || l == "ignored down queued" || strings.HasPrefix(l, "act ") {
+			lines = append(lines, l)
+		}
+	}
+	want := []string{"btn down press", "btn down press", "ignored down queued", "btn down press", "ignored down queued", "act gesture down short", "act next scene=2"}
+	if strings.Join(lines, "|") != strings.Join(want, "|") {
+		t.Fatalf("lines %q, want %q", lines, want)
+	}
+	if n := strings.Count(string(rec.buf), "act next"); n != 1 {
+		t.Fatalf("%d `act next` for three presses in one refresh, want 1", n)
+	}
+}
+
+func TestLogLineForADroppedPress(t *testing.T) {
+	if got, want := string(AppendIgnored(nil, panel.Confirm, "queued")), "ignored confirm queued\n"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+// The dropped-press line is built into the fixed buffer like the others: a
+// whole refresh with three presses inside it, repeated, allocates nothing.
+func TestDroppedPressLogAllocatesNothing(t *testing.T) {
+	f, rec := newLoggedShow()
+	f.refreshMs = 2300
+	f.run(20)
+	start := f.refreshes
+	f.during = func(ms uint32) {
+		if f.refreshes != start { // only the refresh the dwell starts, not the ones the presses cause
+			return
+		}
+		switch ms {
+		case 100, 600, 1100: // three presses 500 ms apart: three shorts
+			f.keys[panel.Up] = false
+		case 200, 700, 1200:
+			f.keys[panel.Up] = true
+		}
+	}
+	if n := allocsPerRun(4, func() {
+		rec.buf = rec.buf[:0]
+		start = f.refreshes
+		f.t += 10000 // the dwell has run out: this Step refreshes, and the presses land inside it
+		f.Step()
+		f.run(f.t + 500)
+	}); n != 0 {
+		t.Fatalf("a refresh with a dropped press allocates %v times, want 0", n)
+	}
+	if !strings.Contains(string(rec.buf), "ignored up queued") {
+		t.Fatalf("the last run logged no dropped press: %q", rec.lines())
 	}
 }

@@ -9,6 +9,7 @@ package demo
 import (
 	"image/color"
 
+	ui "github.com/itohio/tinygui"
 	"github.com/itohio/tinygui/examples/framebuffer"
 )
 
@@ -69,6 +70,13 @@ type Renderer struct {
 	blocks blockDisplay
 	y0     int  // first row the band holds; -1 before the first draw
 	view   View // what Row draws
+	life   Life
+	ramp   bool // the four-grey Picture's planes carry the ramp strip
+	boids  Boids
+	plate  plate
+	ctx    ui.ContextImpl // the widgets' drawing context, reused
+	old    bool           // Life only: the band holds the generation before the last step
+	menu   *menuPage
 	idLine string
 }
 
@@ -86,12 +94,39 @@ func (r *Renderer) Init(buildID string) {
 	r.band = framebuffer.NewBand(Width, Height, bandRows, r.pix[:], nil)
 	r.y0 = -1
 	r.idLine = buildID + spec
+	r.menu = newMenuPage()
+	r.plate.init()
 }
 
 // Row fills row y of the frame (bit 7 the leftmost pixel, bit 1 white, 0
 // black), as the panel driver's row callback wants it. Rows may come in any
 // order; the band is redrawn when y leaves it. It allocates nothing.
 func (r *Renderer) Row(y int, dst []byte) {
+	r.setGeneration(false)
+	r.row(y, dst)
+}
+
+// OldRow is Row for the generation before the last Life step: the old plane
+// of a partial update. Other scenes have no earlier generation, so it is the
+// same as Row.
+func (r *Renderer) OldRow(y int, dst []byte) {
+	r.setGeneration(true)
+	r.row(y, dst)
+}
+
+// setGeneration selects the Life generation the band shows; a change redraws it.
+func (r *Renderer) setGeneration(old bool) {
+	if r.old != old {
+		r.old = old
+		r.y0 = -1
+	}
+}
+
+func (r *Renderer) row(y int, dst []byte) {
+	if r.view.Scene == ScenePicture {
+		pictureRow(y, dst)
+		return
+	}
 	if y < r.y0 || y >= r.y0+bandRows || r.y0 < 0 {
 		r.y0 = y / bandRows * bandRows
 		r.band.SetY0(int16(r.y0))
@@ -113,6 +148,10 @@ func (r *Renderer) Row(y int, dst []byte) {
 const (
 	SceneTitle = iota
 	SceneType
+	ScenePicture
+	SceneWidgets
+	SceneLife
+	SceneBoids
 	Scenes
 )
 
@@ -120,7 +159,7 @@ const (
 const SceneMenu = Scenes
 
 // SetView selects what Row draws next; the band is redrawn on the next Row
-// when the view changed.
+// when the view changed. It does not start a visit: see SetScene.
 func (r *Renderer) SetView(v View) {
 	if v != r.view || r.y0 < 0 {
 		r.view = v
@@ -128,8 +167,45 @@ func (r *Renderer) SetView(v View) {
 	}
 }
 
-// SetScene shows scene, running.
-func (r *Renderer) SetScene(scene int) { r.SetView(View{Scene: scene}) }
+// SetScene starts a visit of scene, running: the band is redrawn, entering Life
+// puts the next seed on the field, in turn, and entering Boids restarts the
+// flock.
+func (r *Renderer) SetScene(scene int) {
+	r.old = false
+	r.ramp = false
+	switch scene {
+	case SceneLife:
+		r.life.Load(r.life.visit % Seeds)
+		r.life.visit++
+	case SceneBoids:
+		r.boids.Reset()
+	case SceneWidgets:
+		r.plate.reset()
+	}
+	r.view = View{Scene: scene}
+	r.y0 = -1
+}
+
+// SelectSeed puts seed s on the Life field as generation 0 without counting a
+// visit.
+func (r *Renderer) SelectSeed(s int) {
+	r.life.Load(s)
+	r.y0 = -1
+}
+
+// StepBoids runs one flock step; Row then draws it and OldRow the one before.
+// It allocates nothing.
+func (r *Renderer) StepBoids() {
+	r.boids.Step()
+	r.y0 = -1
+}
+
+// StepLife runs one Life generation; Row then draws it and OldRow the one
+// before. It allocates nothing.
+func (r *Renderer) StepLife() {
+	r.life.Step()
+	r.y0 = -1
+}
 
 // draw draws the selected scene with its furniture into the band (the
 // framebuffer clips to the rows it holds).
@@ -140,6 +216,12 @@ func (r *Renderer) draw() {
 		r.drawType()
 	case SceneMenu:
 		r.drawMenu()
+	case SceneLife:
+		r.drawLife()
+	case SceneBoids:
+		r.drawBoids()
+	case SceneWidgets:
+		r.drawWidgets()
 	default:
 		r.drawTitle()
 	}
@@ -158,11 +240,18 @@ func (r *Renderer) drawTitle() {
 	r.drawText(&Small, Small.centreX(r.idLine), idBase, r.idLine, black)
 }
 
+// sceneTick is the footer tick each scene fills, counted from 0: ux's run
+// numbers (Title 1, Type 2, Picture 3, Widgets 4, Life 5, Boids 6), not the
+// list position. The Picture has no footer; its entry (tick 2) serves the menu
+// page and a footer it may get later, and a test pins every entry.
+var sceneTick = [Scenes]int{SceneTitle: 0, SceneType: 1, ScenePicture: 2, SceneWidgets: 3, SceneLife: 4, SceneBoids: 5}
+
 // drawFurniture draws what every scene shares: the scene's name in the title
-// band, the 2 px rule, and the footer with tickCount ticks (the one at index
-// on is filled) and the hint at the right. When the view is paused, the hint
-// is the paused hint and two bars stand left of it.
-func (r *Renderer) drawFurniture(name string, on int, hint string) {
+// band, the 2 px rule, and the footer with tickCount ticks (the one of scene
+// is filled) and the hint at the right. When the view is paused, the hint is
+// the paused hint and two bars stand left of it.
+func (r *Renderer) drawFurniture(name string, scene int, hint string) {
+	on := sceneTick[scene]
 	f := r.band
 	r.drawText(&Title, titleX, titleBase, name, black)
 	_ = f.FillRectangle(0, ruleY, Width, ruleH, black)
@@ -185,36 +274,10 @@ func (r *Renderer) drawFurniture(name string, on int, hint string) {
 	r.drawText(&Small, Small.rightX(hint, footerRight), footerBase, hint, black)
 }
 
-// The menu page: one row a scene, the selected one inverted.
-const (
-	menuRowX, menuRowW = 16, 368
-	menuRowTop         = 44 // y of the first row
-	menuRowPitch       = 40
-	menuRowH           = 32
-	menuTextX          = 32
-	menuTextDy         = 25 // baseline below the row's top: the 18 px caps centred in 32
-)
-
-// menuRows are the rows' texts, one per scene in run order.
-var menuRows = [Scenes]string{"1  Title", "2  Type"}
-
-// drawMenu draws the menu page: title band Scenes, a row a scene with the
-// selected one inverted (white on black) and the others outlined, and the
-// menu's footer hint. The selected row's tick is filled.
+// drawMenu draws the menu page: title band Scenes, the page built on tinygui's
+// Navigator and widgets (menu.go) with the view's row selected, and the menu's
+// footer hint. The selected row's tick is filled.
 func (r *Renderer) drawMenu() {
-	f := r.band
 	r.drawFurniture("Scenes", r.view.Row, menuWord)
-	for i, text := range menuRows {
-		y := menuRowTop + menuRowPitch*i
-		if i == r.view.Row {
-			_ = f.FillRectangle(menuRowX, int16(y), menuRowW, menuRowH, black)
-			r.drawText(&Size16, menuTextX, y+menuTextDy, text, white)
-			continue
-		}
-		_ = f.FillRectangle(menuRowX, int16(y), menuRowW, 1, black)
-		_ = f.FillRectangle(menuRowX, int16(y+menuRowH-1), menuRowW, 1, black)
-		_ = f.FillRectangle(menuRowX, int16(y), 1, menuRowH, black)
-		_ = f.FillRectangle(menuRowX+menuRowW-1, int16(y), 1, menuRowH, black)
-		r.drawText(&Size16, menuTextX, y+menuTextDy, text, black)
-	}
+	r.menu.draw(r.band, r.view.Row)
 }

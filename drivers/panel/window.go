@@ -332,6 +332,20 @@ var pathDUTables = [5][42]byte{
 	{0x01, 0x00 | pathStepFrames, 0x00, 0x00, 0x00, 0x01},
 }
 
+// uiBlackFrames is the black drive of the interface's partial updates (the
+// menu's row moves, the pause mark): the W2K table's VDH phase, twice the path
+// step's, 6 frames, so that the pixels going white to black land black. The
+// photograph of the menu says whether it is enough (PANEL-MENU-TG2).
+const uiBlackFrames = 6
+
+// uiDUTables are pathDUTables with the black drive (WB, 0x23) of
+// uiBlackFrames frames; the 12-frame clear (BW) and the rest are the same.
+var uiDUTables = func() (t [5][42]byte) {
+	t = pathDUTables
+	t[3][1] = 0x40 | uiBlackFrames
+	return
+}()
+
 // pathNext is the mark's next position and direction: an axis whose next
 // step would leave its range reverses first.
 func pathNext(x, y, dx, dy int16) (nx, ny, ndx, ndy int16) {
@@ -428,7 +442,7 @@ func (p *Path) Step(c *PartialCounter, d *SSD1683) PartialResult {
 
 // slideStep sends one step on the powered controller.
 func (d *SSD1683) slideStep() (refreshLowMs int, err error) {
-	return d.fastStep(oldBandRow, newBandRow)
+	return d.fastStep(oldBandRow, newBandRow, &pathDUTables)
 }
 
 // Stop turns the supplies off (02) if the path left them on, and waits for

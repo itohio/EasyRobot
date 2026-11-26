@@ -62,7 +62,7 @@ func TestButtonsHeldPressIsOnePressThenOneRelease(t *testing.T) {
 	run(b, 0, 9)
 	keys[Menu] = false
 	evs, at := run(b, 10, 2000) // held for two seconds
-	if len(evs) != 1 || evs[0] != (Event{Menu, Press}) {
+	if len(evs) != 1 || evs[0] != (Event{Menu, Press, 10}) {
 		t.Fatalf("held press gave %v, want exactly one {Menu Press}", evs)
 	}
 	if at[0] != 30 {
@@ -70,7 +70,7 @@ func TestButtonsHeldPressIsOnePressThenOneRelease(t *testing.T) {
 	}
 	keys[Menu] = true
 	evs, at = run(b, 2001, 2100)
-	if len(evs) != 1 || evs[0] != (Event{Menu, Release}) || at[0] != 2021 {
+	if len(evs) != 1 || evs[0] != (Event{Menu, Release, 2001}) || at[0] != 2021 {
 		t.Fatalf("release gave %v at %v, want one {Menu Release} at 2021", evs, at)
 	}
 }
@@ -87,7 +87,7 @@ func TestButtonsTwoButtonsInTurnGiveTwoEventsInOrder(t *testing.T) {
 	keys[Exit] = true
 	more3, _ := run(b, 251, 300)
 	got := append(append(append(evs, more...), more2...), more3...)
-	want := []Event{{Down, Press}, {Down, Release}, {Exit, Press}, {Exit, Release}}
+	want := []Event{{Down, Press, 10}, {Down, Release, 101}, {Exit, Press, 151}, {Exit, Release, 251}}
 	if len(got) != len(want) {
 		t.Fatalf("events %v, want %v", got, want)
 	}
@@ -105,7 +105,7 @@ func TestButtonsSimultaneousPressesGiveOneEventPerPoll(t *testing.T) {
 	run(b, 0, 9)
 	keys[Up], keys[Menu] = false, false
 	evs, at := run(b, 10, 100)
-	want := []Event{{Menu, Press}, {Up, Press}}
+	want := []Event{{Menu, Press, 10}, {Up, Press, 10}}
 	if len(evs) != 2 || evs[0] != want[0] || evs[1] != want[1] || at[1] != at[0]+1 {
 		t.Fatalf("events %v at %v, want %v on consecutive polls", evs, at, want)
 	}
@@ -117,7 +117,7 @@ func TestButtonsEveryButtonIsItsOwnPin(t *testing.T) {
 		run(bs, 0, 9)
 		keys[b] = false
 		evs, _ := run(bs, 10, 60)
-		if len(evs) != 1 || evs[0] != (Event{b, Press}) {
+		if len(evs) != 1 || evs[0] != (Event{b, Press, 10}) {
 			t.Fatalf("button %d pressed gave %v, want {%d Press}", b, evs, b)
 		}
 	}
@@ -136,7 +136,7 @@ func TestButtonsClockWrapDoesNotFakeAPress(t *testing.T) {
 			evs = append(evs, e)
 		}
 	}
-	if len(evs) != 1 || evs[0] != (Event{Confirm, Press}) {
+	if len(evs) != 1 || evs[0] != (Event{Confirm, Press, start + 10}) {
 		t.Fatalf("press across the wrap gave %v, want one {Confirm Press}", evs)
 	}
 }
@@ -150,5 +150,25 @@ func TestButtonsPollAllocatesNothing(t *testing.T) {
 		now++
 	}); n != 0 {
 		t.Fatalf("Poll allocates %v times per call, want 0", n)
+	}
+}
+
+// An event carries the ms at which its level changed, not the ms of the poll
+// that returned it: a poll that comes late (a refresh's SPI streaming does not
+// poll) must not make the press or the release later than it was seen.
+func TestButtonsEventsCarryTheEdgeTime(t *testing.T) {
+	b, keys := newFakeButtons()
+	run(b, 0, 9)
+	keys[Menu] = false
+	b.Poll(10)           // the level change is seen at 10
+	e, ok := b.Poll(300) // the next poll comes 290 ms late
+	if !ok || e != (Event{Menu, Press, 10}) {
+		t.Fatalf("late poll gave %v, %v, want {Menu Press 10}", e, ok)
+	}
+	keys[Menu] = true
+	b.Poll(400) // the release is seen at 400
+	e, ok = b.Poll(650)
+	if !ok || e != (Event{Menu, Release, 400}) {
+		t.Fatalf("late poll gave %v, %v, want {Menu Release 400}", e, ok)
 	}
 }
