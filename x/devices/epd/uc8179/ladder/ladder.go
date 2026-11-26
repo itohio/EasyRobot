@@ -8,7 +8,6 @@ package ladder
 import (
 	"errors"
 
-	"github.com/itohio/EasyRobot/drivers/panel"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 )
 
@@ -21,8 +20,8 @@ import (
 // RateRun is one frame-rate probe run: a refresh whose five tables are the
 // same one phase of VDH for 12 frames (RateTables) with the PLL byte frs and the
 // panel setting of one byte (psr 1) or two (psr 2, as every update sends).
-func RateRun(b panel.Boot, d *panel.SSD1683, psr int, frs byte, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
-	s := panel.Setup{Panel: panel.DefaultSetup.Panel[:psr], FRS: frs}
+func RateRun(b uc8179.Boot, d *uc8179.Device, psr int, frs byte, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
+	s := uc8179.Setup{Panel: uc8179.DefaultSetup.Panel[:psr], FRS: frs}
 	return b.TableRefresh(d, s, &RateTables, old, new)
 }
 
@@ -119,8 +118,8 @@ const (
 // dark (0,1), D x 280–359 black (0,0). The two reference strips, x 0–39 and
 // x 360–399, are in band A's pair (1,1): its table drives nothing, so the strips
 // stay as the page before drew them (white, black) whatever the pair says.
-func LadderPlanes() (old, new [panel.RowBytes]byte) {
-	for col := range panel.RowBytes {
+func LadderPlanes() (old, new [uc8179.RowBytes]byte) {
+	for col := range uc8179.RowBytes {
 		bandB, bandC, bandD := col >= ladderB && col < ladderC, col >= ladderC && col < ladderD, col >= ladderD && col < ladderE
 		if !bandC && !bandD { // white and light: the old bit is 1
 			old[col] = 0xFF
@@ -222,10 +221,10 @@ func hexDigit(c byte) int {
 // AppendLadderStart appends the line printed before a run's ladder update.
 func AppendLadderStart(dst []byte, r LadderRun, t uint32) []byte {
 	dst = append(dst, "ladder n="...)
-	dst = panel.AppendUint(dst, uint(r.N))
+	dst = uc8179.AppendUint(dst, uint(r.N))
 	dst = appendD(append(dst, " d="...), r)
 	dst = append(dst, " start t="...)
-	dst = panel.AppendUint(dst, uint(t))
+	dst = uc8179.AppendUint(dst, uint(t))
 	return append(dst, '\n')
 }
 
@@ -235,9 +234,9 @@ func AppendLadderOK(dst []byte, r LadderRun, lowMs int, err error) []byte {
 		return appendBusy(dst, lowMs)
 	}
 	dst = append(dst, "ok ladder low_ms="...)
-	dst = panel.AppendUint(dst, uint(lowMs))
+	dst = uc8179.AppendUint(dst, uint(lowMs))
 	dst = append(dst, " frames="...)
-	dst = panel.AppendUint(dst, uint(r.N))
+	dst = uc8179.AppendUint(dst, uint(r.N))
 	dst = appendD(append(dst, " d="...), r)
 	return append(dst, '\n')
 }
@@ -249,18 +248,18 @@ func AppendRateOK(dst []byte, lowMs int, frs byte, psr int, err error) []byte {
 	}
 	const hex = "0123456789ABCDEF"
 	dst = append(dst, "ok rate low_ms="...)
-	dst = panel.AppendUint(dst, uint(lowMs))
+	dst = uc8179.AppendUint(dst, uint(lowMs))
 	dst = append(dst, " frs=0x"...)
 	dst = append(dst, hex[frs>>4], hex[frs&15])
 	dst = append(dst, " psr="...)
-	dst = panel.AppendUint(dst, uint(psr))
+	dst = uc8179.AppendUint(dst, uint(psr))
 	return append(dst, '\n')
 }
 
 // AppendAbort appends the line printed when the drive guard stops the run.
 func AppendAbort(dst []byte, lowMs int) []byte {
 	dst = append(dst, "ladder abort low_ms="...)
-	dst = panel.AppendUint(dst, uint(lowMs))
+	dst = uc8179.AppendUint(dst, uint(lowMs))
 	return append(dst, '\n')
 }
 
@@ -270,7 +269,7 @@ func AppendRetention(dst []byte, what string, t uint32) []byte {
 	dst = append(dst, "ladder retention "...)
 	dst = append(dst, what...)
 	dst = append(dst, " t="...)
-	dst = panel.AppendUint(dst, uint(t))
+	dst = uc8179.AppendUint(dst, uint(t))
 	return append(dst, '\n')
 }
 
@@ -279,10 +278,10 @@ func AppendP3Start(dst []byte, byte0 byte, r LadderRun, t uint32) []byte {
 	dst = append(dst, "ladder p3 byte0=0x"...)
 	dst = appendHexByte(dst, byte0)
 	dst = append(dst, " n="...)
-	dst = panel.AppendUint(dst, uint(r.N))
+	dst = uc8179.AppendUint(dst, uint(r.N))
 	dst = appendD(append(dst, " d="...), r)
 	dst = append(dst, " start t="...)
-	dst = panel.AppendUint(dst, uint(t))
+	dst = uc8179.AppendUint(dst, uint(t))
 	return append(dst, '\n')
 }
 
@@ -292,11 +291,11 @@ func AppendP3OK(dst []byte, lowMs int, byte0 byte, n int, err error) []byte {
 		return appendBusy(dst, lowMs)
 	}
 	dst = append(dst, "ok p3 low_ms="...)
-	dst = panel.AppendUint(dst, uint(lowMs))
+	dst = uc8179.AppendUint(dst, uint(lowMs))
 	dst = append(dst, " byte0=0x"...)
 	dst = appendHexByte(dst, byte0)
 	dst = append(dst, " n="...)
-	dst = panel.AppendUint(dst, uint(n))
+	dst = uc8179.AppendUint(dst, uint(n))
 	return append(dst, '\n')
 }
 
@@ -307,7 +306,7 @@ func appendHexByte(dst []byte, b byte) []byte {
 
 func appendBusy(dst []byte, lowMs int) []byte {
 	dst = append(dst, "err busy low_ms="...)
-	dst = panel.AppendUint(dst, uint(lowMs))
+	dst = uc8179.AppendUint(dst, uint(lowMs))
 	return append(dst, '\n')
 }
 
@@ -316,7 +315,7 @@ func appendD(dst []byte, r LadderRun) []byte {
 		if i > 0 {
 			dst = append(dst, ',')
 		}
-		dst = panel.AppendUint(dst, uint(d))
+		dst = uc8179.AppendUint(dst, uint(d))
 	}
 	return dst
 }

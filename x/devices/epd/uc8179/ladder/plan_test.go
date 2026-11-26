@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 )
 
 // The order of the firmware (PANEL-LADDER-3 item 2): a retention block, the
@@ -69,7 +69,7 @@ func TestDriveGuardStopsTheDriveAndGoesToTheFinalRetentionBlock(t *testing.T) {
 	// The gate hits the 15 s timeout.
 	ran, aborts := fakeRun(func(s Step) (int, error) {
 		if s.Kind == StepLadder {
-			return 15000, panel.ErrBusy
+			return 15000, uc8179.ErrBusy
 		}
 		return 0, nil
 	})
@@ -114,7 +114,7 @@ func TestDriveGuardStopsTheDriveAndGoesToTheFinalRetentionBlock(t *testing.T) {
 	}
 	ran, aborts = fakeRun(func(s Step) (int, error) {
 		if s.Kind == StepRate && s.FRS == 0x07 {
-			return 15000, panel.ErrBusy
+			return 15000, uc8179.ErrBusy
 		}
 		return 300, nil
 	})
@@ -170,10 +170,10 @@ func TestDriveAbortsTable(t *testing.T) {
 		{2000, nil, false, "exactly the limit"},
 		{2001, nil, true, "one over the limit"},
 		{15000, nil, true, "a long refresh"},
-		{15000, panel.ErrBusy, true, "the 15 s timeout"},
-		{500, panel.ErrBusy, true, "an error with a short low_ms must abort"},
-		{0, panel.ErrBusy, true, "an error before any refresh (low_ms 0)"},
-		{0, ErrGreyTest, true, "any error, not only panel.ErrBusy"},
+		{15000, uc8179.ErrBusy, true, "the 15 s timeout"},
+		{500, uc8179.ErrBusy, true, "an error with a short low_ms must abort"},
+		{0, uc8179.ErrBusy, true, "an error before any refresh (low_ms 0)"},
+		{0, ErrGreyTest, true, "any error, not only uc8179.ErrBusy"},
 	} {
 		if got := DriveAborts(c.low, c.err); got != c.abort {
 			t.Errorf("DriveAborts(%d, %v) = %v, want %v (%s)", c.low, c.err, got, c.abort, c.why)
@@ -187,7 +187,7 @@ var ErrGreyTest = errors.New("a table error")
 func TestRunPlanAbortsOnAShortFailedRun(t *testing.T) {
 	ran, aborts := fakeRun(func(s Step) (int, error) {
 		if s.Kind == StepLadder && s.Run.N == 6 {
-			return 400, panel.ErrBusy
+			return 400, uc8179.ErrBusy
 		}
 		return 300, nil
 	})

@@ -1,6 +1,6 @@
 package bringup
 
-import "github.com/itohio/EasyRobot/drivers/panel"
+import "github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 
 // glyph is one font8x8 character: one byte per row, top row first, the least
 // significant bit the leftmost pixel. A set bit is ink.
@@ -89,7 +89,7 @@ var examplePage = [...]struct {
 // PageRow fills row y of the example page (bit 1 white, 0 black, bit 7 the
 // leftmost pixel). It allocates nothing.
 func PageRow(y int, dst []byte) {
-	panel.WhiteRow(y, dst)
+	uc8179.WhiteRow(y, dst)
 	for _, l := range examplePage {
 		r := y - l.top
 		if r < 0 || r >= len(glyph{}) {

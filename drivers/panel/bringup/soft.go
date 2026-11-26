@@ -3,7 +3,7 @@ package bringup
 import (
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 )
 
 // The sampling of the boot probes, as the driver package has it (edge.go and
@@ -31,20 +31,20 @@ type SoftResult struct {
 // restores the SPI routing, sends the single command byte 0x12 through d at
 // 1 ms without waiting for BUSY, and samples BUSY at 1, 2, …, 2000 ms.
 // It ends with power on, RES and CS high.
-func Soft(b panel.Boot, d *panel.SSD1683) SoftResult {
+func Soft(b uc8179.Boot, d *uc8179.Device) SoftResult {
 	return soft(b, d, true)
 }
 
 // Soft0 is Soft without the byte: the same power-up, the same SPI routing
 // restore at t=0 and the same sampling. d is the driver Soft would use;
 // Soft0 sends nothing through it.
-func Soft0(b panel.Boot, d *panel.SSD1683) SoftResult {
+func Soft0(b uc8179.Boot, d *uc8179.Device) SoftResult {
 	return soft(b, d, false)
 }
 
-func soft(b panel.Boot, d *panel.SSD1683, send bool) SoftResult {
+func soft(b uc8179.Boot, d *uc8179.Device, send bool) SoftResult {
 	r := SoftResult{LowAt: -1, HighAt: -1}
-	commandRun(b, d, panel.CmdRefresh, send, &r)
+	commandRun(b, d, uc8179.CmdRefresh, send, &r)
 	return r
 }
 
@@ -71,7 +71,7 @@ type busySampler interface {
 // restores the SPI routing, sends the single command byte cmd through d at
 // 1 ms when send is set, without waiting for BUSY, and samples BUSY at 1, 2,
 // …, 2000 ms. It ends with power on, RES and CS high.
-func commandRun(b panel.Boot, d *panel.SSD1683, cmd byte, send bool, s busySampler) {
+func commandRun(b uc8179.Boot, d *uc8179.Device, cmd byte, send bool, s busySampler) {
 	b.PowerUp(false)
 	for at := time.Duration(0); ; at += edgeStep {
 		s.sample(at, b.Busy.Get())
@@ -103,15 +103,15 @@ func AppendSoft0(dst []byte, r SoftResult) []byte {
 func appendSoftLine(dst []byte, name string, r SoftResult, cmdAt time.Duration) []byte {
 	dst = append(dst, name...)
 	dst = append(dst, " low_at="...)
-	dst = panel.AppendMs(dst, r.LowAt)
+	dst = uc8179.AppendMs(dst, r.LowAt)
 	dst = append(dst, " high_at="...)
-	dst = panel.AppendMs(dst, r.HighAt)
+	dst = uc8179.AppendMs(dst, r.HighAt)
 	dst = append(dst, " edges="...)
 	dst = appendUint(dst, uint(r.Edges))
 	dst = append(dst, " last="...)
 	dst = appendLevel(dst, r.Last)
 	dst = append(dst, " cmd_ms="...)
-	dst = panel.AppendMs(dst, cmdAt)
+	dst = uc8179.AppendMs(dst, cmdAt)
 	dst = append(dst, " off_ms="...)
 	dst = appendUint(dst, uint(bootOff/time.Millisecond))
 	dst = append(dst, " step_ms="...)

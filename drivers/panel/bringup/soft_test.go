@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179/epdtest"
 )
 
@@ -55,7 +56,7 @@ func TestSoftLine(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			b, boot := newBootBoard(tt.busy)
 			spi := &spiLog{b: b, cs: true}
-			d := &panel.SSD1683{
+			d := &uc8179.Device{
 				SPI: spi,
 				CS:  epdtest.Pin{Set: func(v bool) { spi.cs = v }},
 				DC:  epdtest.Pin{Set: func(v bool) { spi.dc = v }},
@@ -68,7 +69,7 @@ func TestSoftLine(t *testing.T) {
 			if len(spi.sent) != 1 {
 				t.Fatalf("SPI bytes %+v, want exactly one", spi.sent)
 			}
-			if s := spi.sent[0]; s.v != panel.CmdRefresh || s.dc || s.cs || s.at != ms {
+			if s := spi.sent[0]; s.v != uc8179.CmdRefresh || s.dc || s.cs || s.at != ms {
 				t.Fatalf("SPI byte %+v, want 0x12 with D/C low, CS low, at 1ms", s)
 			}
 			if !spi.cs {
@@ -90,7 +91,7 @@ func TestParseSoft(t *testing.T) {
 }
 
 // newBootBoard returns a fake panel and a Boot wired to it.
-func newBootBoard(busy func(since time.Duration, pulsed bool) bool) (*epdtest.BootBoard, panel.Boot) {
+func newBootBoard(busy func(since time.Duration, pulsed bool) bool) (*epdtest.BootBoard, uc8179.Boot) {
 	b, h := epdtest.NewBootBoard(busy)
-	return b, panel.Boot{Lines: h.Lines, Power: h.Power, Reset: h.Reset, Rail: h.Rail, Busy: h.Busy, Restore: h.Restore, Delay: h.Delay}
+	return b, uc8179.Boot{Lines: h.Lines, Power: h.Power, Reset: h.Reset, Rail: h.Rail, Busy: h.Busy, Restore: h.Restore, Delay: h.Delay}
 }

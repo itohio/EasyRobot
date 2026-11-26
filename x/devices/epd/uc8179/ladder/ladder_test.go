@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 )
 
 // The tables of one ladder run in the shipped form (PANEL-GRAY-6, section 3): a
@@ -240,7 +240,7 @@ func boolInt(b bool) int {
 // The page before each ladder run: white, with the black reference strip at
 // x 360–399 (bit 1 white), so the ladder's (0,0) strips keep what it drew.
 func TestLadderBasePage(t *testing.T) {
-	var row [panel.RowBytes]byte
+	var row [uc8179.RowBytes]byte
 	LadderBaseRow(7, row[:])
 	for col, b := range row {
 		want := byte(0xFF)
@@ -257,15 +257,15 @@ func TestLadderLines(t *testing.T) {
 	for _, c := range []struct{ got, want string }{
 		{string(AppendLadderStart(nil, LadderRun{30, [3]int{10, 20, 30}}, 123456)), "ladder n=30 d=10,20,30 start t=123456\n"},
 		{string(AppendLadderOK(nil, LadderRun{6, [3]int{2, 4, 6}}, 165, nil)), "ok ladder low_ms=165 frames=6 d=2,4,6\n"},
-		{string(AppendLadderOK(nil, LadderRun{6, [3]int{2, 4, 6}}, 3, panel.ErrBusy)), "err busy low_ms=3\n"},
+		{string(AppendLadderOK(nil, LadderRun{6, [3]int{2, 4, 6}}, 3, uc8179.ErrBusy)), "err busy low_ms=3\n"},
 		{string(AppendRateOK(nil, 283, 0x06, 2, nil)), "ok rate low_ms=283 frs=0x06 psr=2\n"},
 		{string(AppendRateOK(nil, 103, 0x0F, 1, nil)), "ok rate low_ms=103 frs=0x0F psr=1\n"},
-		{string(AppendRateOK(nil, 0, 0x09, 2, panel.ErrBusy)), "err busy low_ms=0\n"},
+		{string(AppendRateOK(nil, 0, 0x09, 2, uc8179.ErrBusy)), "err busy low_ms=0\n"},
 		{string(AppendRetention(nil, "white", 4242)), "ladder retention white t=4242\n"},
 		{string(AppendRetention(nil, "black", 99)), "ladder retention black t=99\n"},
 		{string(AppendP3Start(nil, 0x41, LadderRun{6, [3]int{2, 4, 6}}, 777)), "ladder p3 byte0=0x41 n=6 d=2,4,6 start t=777\n"},
 		{string(AppendP3OK(nil, 7741, 0x41, 6, nil)), "ok p3 low_ms=7741 byte0=0x41 n=6\n"},
-		{string(AppendP3OK(nil, 15000, 0x41, 6, panel.ErrBusy)), "err busy low_ms=15000\n"},
+		{string(AppendP3OK(nil, 15000, 0x41, 6, uc8179.ErrBusy)), "err busy low_ms=15000\n"},
 	} {
 		if c.got != c.want {
 			t.Fatalf("got %q, want %q", c.got, c.want)
@@ -297,7 +297,7 @@ func TestRateRunSetup(t *testing.T) {
 	}{{2, 0x0B, []byte{0x3F, 0x4D}}, {1, 0x0F, []byte{0x3F}}} {
 		_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
 		w.LowAfter = map[byte]int{0x17: 163}
-		white := func(y int, dst []byte) { panel.WhiteRow(y, dst) }
+		white := func(y int, dst []byte) { uc8179.WhiteRow(y, dst) }
 		w.Cmds, w.Data = nil, nil
 		low, err := RateRun(boot, d, c.psr, c.frs, white, white)
 		if err != nil || low != 163 {

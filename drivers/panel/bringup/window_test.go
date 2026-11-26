@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179/epdtest"
 	"testing"
 )
@@ -33,10 +34,10 @@ func TestWindowImageIsTheRectangle(t *testing.T) {
 
 // refBarPage is a white page (bit 1) with one black 80×8 bar at x, y.
 func refBarPage(x, y int) []byte {
-	frame := bytes.Repeat([]byte{0xFF}, panel.RowBytes*panel.Height)
+	frame := bytes.Repeat([]byte{0xFF}, uc8179.RowBytes*uc8179.Height)
 	for row := y; row < y+8; row++ {
 		for b := x / 8; b < (x+80)/8; b++ {
-			frame[row*panel.RowBytes+b] = 0x00
+			frame[row*uc8179.RowBytes+b] = 0x00
 		}
 	}
 	return frame
@@ -45,10 +46,10 @@ func refBarPage(x, y int) []byte {
 // blackBox is the bounding box of the black pixels in a frame, as
 // "x x0–x1 y y0–y1", or "none".
 func blackBox(frame []byte) string {
-	x0, y0, x1, y1 := panel.Width, panel.Height, -1, -1
-	for y := range panel.Height {
-		for x := range panel.Width {
-			if frame[y*panel.RowBytes+x/8]&(0x80>>(x%8)) == 0 {
+	x0, y0, x1, y1 := uc8179.Width, uc8179.Height, -1, -1
+	for y := range uc8179.Height {
+		for x := range uc8179.Width {
+			if frame[y*uc8179.RowBytes+x/8]&(0x80>>(x%8)) == 0 {
 				x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
 			}
 		}
@@ -130,7 +131,7 @@ func head(b []byte) []byte { return b[:min(len(b), 16)] }
 
 // windowCall runs one `pattern window` call with a refresh that works (ok)
 // or never pulls BUSY low, and returns its answer.
-func windowCall(c *PartialCounter, boot panel.Boot, d *panel.SSD1683, w *wire, ok bool) string {
+func windowCall(c *PartialCounter, boot uc8179.Boot, d *uc8179.Device, w *wire, ok bool) string {
 	w.LowAfter = noRefresh
 	if ok {
 		w.LowAfter = activeLow
@@ -317,10 +318,10 @@ func TestPatternPathIsACommand(t *testing.T) {
 // refMarkPage is a white page (bit 1) with the black 40×24 mark at x, y,
 // set pixel by pixel (x need not be a multiple of 8).
 func refMarkPage(x, y int) []byte {
-	frame := bytes.Repeat([]byte{0xFF}, panel.RowBytes*panel.Height)
+	frame := bytes.Repeat([]byte{0xFF}, uc8179.RowBytes*uc8179.Height)
 	for row := y; row < y+24; row++ {
 		for px := x; px < x+40; px++ {
-			frame[row*panel.RowBytes+px/8] &^= 0x80 >> (px % 8)
+			frame[row*uc8179.RowBytes+px/8] &^= 0x80 >> (px % 8)
 		}
 	}
 	return frame

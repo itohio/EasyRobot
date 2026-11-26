@@ -34,7 +34,7 @@ import (
 	"machine"
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179/ladder"
 )
 
@@ -59,8 +59,8 @@ var buildID = "dev"
 
 var (
 	start   = time.Now()
-	display panel.SSD1683
-	boot    panel.Boot
+	display uc8179.Device
+	boot    uc8179.Boot
 	line    [160]byte
 )
 
@@ -94,8 +94,8 @@ func main() {
 	pinPower.High()
 	pinBUSY.Configure(machine.PinConfig{Mode: machine.PinInput})
 	drivePanelLines()
-	display = panel.SSD1683{SPI: machine.SPI0, CS: pinCS, DC: pinDC, Reset: pinRES, Busy: pinBUSY, Delay: time.Sleep}
-	boot = panel.Boot{
+	display = uc8179.Device{SPI: machine.SPI0, CS: pinCS, DC: pinDC, Reset: pinRES, Busy: pinBUSY, Delay: time.Sleep}
+	boot = uc8179.Boot{
 		Lines: bootPanelLines, Power: pinPower, Reset: pinRES, Rail: pinRail, Busy: pinBUSY,
 		Restore: drivePanelLines, Delay: time.Sleep,
 	}
@@ -172,7 +172,7 @@ func p3(oldRow, newRow func(y int, dst []byte)) {
 	say(ladder.AppendP3Start(line[:0], ladder.P3Byte0, run, ms()))
 	// TableRefresh, not FourGrey: a byte 0 of 0x41 is not the shipped form, and
 	// FourGrey refuses it.
-	low, err := boot.TableRefresh(&display, panel.DefaultSetup, &t, oldRow, newRow)
+	low, err := boot.TableRefresh(&display, uc8179.DefaultSetup, &t, oldRow, newRow)
 	say(ladder.AppendP3OK(line[:0], low, ladder.P3Byte0, run.N, err))
 }
 

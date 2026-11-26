@@ -3,7 +3,7 @@ package bringup
 import (
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 )
 
 // Sampling of Long: every 10 ms from 10 ms to 30 s after RES goes high.
@@ -21,7 +21,7 @@ type LongResult struct {
 
 // Long runs the same power-up as Edges, then samples BUSY at 10, 20, …,
 // 30000 ms after RES goes high. It ends with power on, RES and CS high.
-func Long(b panel.Boot) LongResult {
+func Long(b uc8179.Boot) LongResult {
 	r := LongResult{IdleAt: -1}
 	b.PowerUp(false)
 	for at := longStep; at <= longWindow; at += longStep {
@@ -43,7 +43,7 @@ func Long(b panel.Boot) LongResult {
 // long idle_at=<ms|-1> edges=<n> last=<0|1> off_ms=1000 step_ms=10 window_ms=30000
 func AppendLong(dst []byte, r LongResult) []byte {
 	dst = append(dst, "long idle_at="...)
-	dst = panel.AppendMs(dst, r.IdleAt)
+	dst = uc8179.AppendMs(dst, r.IdleAt)
 	dst = append(dst, " edges="...)
 	dst = appendUint(dst, uint(r.Edges))
 	dst = append(dst, " last="...)

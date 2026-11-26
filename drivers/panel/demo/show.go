@@ -64,7 +64,7 @@ type Show struct {
 	Log      func(line []byte)
 	Report   func() KeyReport
 	ID       string
-	pins     [panel.ButtonCount]panel.InPin
+	pins     [panel.ButtonCount]uc8179.InPin
 	raw      [panel.ButtonCount]bool // last level read, true = high
 	buf      [256]byte
 	lastKeys uint32
@@ -88,7 +88,7 @@ type Show struct {
 // pins are the five keys, configured as inputs with pull-up (low is pressed).
 // A key that is low now was held through the boot and is ignored until it has
 // been let go once.
-func NewShow(r *Renderer, now func() uint32, pins [panel.ButtonCount]panel.InPin, refresh func(row func(y int, dst []byte)) error) *Show {
+func NewShow(r *Renderer, now func() uint32, pins [panel.ButtonCount]uc8179.InPin, refresh func(row func(y int, dst []byte)) error) *Show {
 	s := &Show{r: r, rowFn: r.Row, oldFn: r.OldRow, now: now, refresh: refresh, keys: panel.NewButtons(pins), pins: pins, det: gesture.New(gesture.WithLongMs(600), gesture.WithoutDouble())}
 	s.greyA = func(y int, dst []byte) { s.r.GreyRow(0, y, dst) }
 	s.greyB = func(y int, dst []byte) { s.r.GreyRow(1, y, dst) }

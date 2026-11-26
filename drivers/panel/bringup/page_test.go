@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 )
 
 // refFont is the font8x8 table of the brief, typed separately from page.go:
@@ -74,7 +75,7 @@ var refPage = []struct {
 // leftmost pixel.
 func refPageFrame(t *testing.T) []byte {
 	t.Helper()
-	frame := bytes.Repeat([]byte{0xFF}, panel.RowBytes*panel.Height)
+	frame := bytes.Repeat([]byte{0xFF}, uc8179.RowBytes*uc8179.Height)
 	for _, l := range refPage {
 		x0 := 8
 		for _, r := range l.text {
@@ -88,7 +89,7 @@ func refPageFrame(t *testing.T) []byte {
 						continue
 					}
 					x, y := x0+col, l.top+row
-					frame[y*panel.RowBytes+x/8] &^= 0x80 >> (x % 8)
+					frame[y*uc8179.RowBytes+x/8] &^= 0x80 >> (x % 8)
 				}
 			}
 			x0 += 8
@@ -99,9 +100,9 @@ func refPageFrame(t *testing.T) []byte {
 
 func TestPageRowDrawsTheExample(t *testing.T) {
 	want := refPageFrame(t)
-	got := make([]byte, 0, panel.RowBytes*panel.Height)
-	var row [panel.RowBytes]byte
-	for y := range panel.Height {
+	got := make([]byte, 0, uc8179.RowBytes*uc8179.Height)
+	var row [uc8179.RowBytes]byte
+	for y := range uc8179.Height {
 		for i := range row {
 			row[i] = 0x5A // PageRow must write every byte
 		}
@@ -110,7 +111,7 @@ func TestPageRowDrawsTheExample(t *testing.T) {
 	}
 	for i := range want {
 		if got[i] != want[i] {
-			t.Fatalf("row %d byte %d = %#02x, want %#02x", i/panel.RowBytes, i%panel.RowBytes, got[i], want[i])
+			t.Fatalf("row %d byte %d = %#02x, want %#02x", i/uc8179.RowBytes, i%uc8179.RowBytes, got[i], want[i])
 		}
 	}
 	if bytes.Equal(want, bytes.Repeat([]byte{0xFF}, len(want))) {
@@ -119,9 +120,9 @@ func TestPageRowDrawsTheExample(t *testing.T) {
 }
 
 func TestPageRowAllocatesNothing(t *testing.T) {
-	var row [panel.RowBytes]byte
+	var row [uc8179.RowBytes]byte
 	allocs := testing.AllocsPerRun(10, func() {
-		for y := range panel.Height {
+		for y := range uc8179.Height {
 			PageRow(y, row[:])
 		}
 	})
@@ -166,8 +167,8 @@ func TestParsePage(t *testing.T) {
 
 func checkWhiteFrame(t *testing.T, ram []byte) {
 	t.Helper()
-	if len(ram) != panel.RowBytes*panel.Height {
-		t.Fatalf("old frame got %d bytes, want %d", len(ram), panel.RowBytes*panel.Height)
+	if len(ram) != uc8179.RowBytes*uc8179.Height {
+		t.Fatalf("old frame got %d bytes, want %d", len(ram), uc8179.RowBytes*uc8179.Height)
 	}
 	for i, b := range ram {
 		if b != 0xFF {

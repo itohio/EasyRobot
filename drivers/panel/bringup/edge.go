@@ -3,7 +3,7 @@ package bringup
 import (
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 )
 
 // EdgeResult is one Edges run. Times are sample times after RES goes high.
@@ -16,7 +16,7 @@ type EdgeResult struct {
 
 // Edges runs the same power-up as Measure, then samples BUSY at 0, 1, …,
 // 2000 ms after RES goes high. It ends with power on, RES and CS high.
-func Edges(b panel.Boot) EdgeResult {
+func Edges(b uc8179.Boot) EdgeResult {
 	r := EdgeResult{LowAt: -1, HighAt: -1}
 	b.PowerUp(false)
 	for at := time.Duration(0); ; at += edgeStep {
@@ -44,9 +44,9 @@ func Edges(b panel.Boot) EdgeResult {
 // edge low_at=<ms|-1> high_at=<ms|-1> edges=<n> last=<0|1> off_ms=1000 step_ms=1 window_ms=2000
 func AppendEdge(dst []byte, r EdgeResult) []byte {
 	dst = append(dst, "edge low_at="...)
-	dst = panel.AppendMs(dst, r.LowAt)
+	dst = uc8179.AppendMs(dst, r.LowAt)
 	dst = append(dst, " high_at="...)
-	dst = panel.AppendMs(dst, r.HighAt)
+	dst = uc8179.AppendMs(dst, r.HighAt)
 	dst = append(dst, " edges="...)
 	dst = appendUint(dst, uint(r.Edges))
 	dst = append(dst, " last="...)

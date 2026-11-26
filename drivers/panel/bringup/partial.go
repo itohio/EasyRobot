@@ -1,6 +1,6 @@
 package bringup
 
-import "github.com/itohio/EasyRobot/drivers/panel"
+import "github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 
 // Window commands the vendor's partial refresh sends before the data.
 const (
@@ -34,21 +34,21 @@ var duTables = [5][42]byte{
 // on 0x13 and the five DU tables, starts the auto sequence and waits up to
 // 15 s for BUSY to go low and back high. It sends no deep sleep. It returns
 // how many 1 ms samples BUSY read low after the auto sequence started; a
-// refresh that never pulls BUSY low is panel.ErrBusy.
-func PartialTopD(d *panel.SSD1683) (refreshLowMs int, err error) {
-	if err := d.WaitHigh(panel.ResetTimeoutMs); err != nil {
+// refresh that never pulls BUSY low is uc8179.ErrBusy.
+func PartialTopD(d *uc8179.Device) (refreshLowMs int, err error) {
+	if err := d.WaitHigh(uc8179.ResetTimeoutMs); err != nil {
 		return 0, err
 	}
-	d.SendSetup(panel.VCOMIntervalPartial)
-	partialAddress(d, 0, panel.RowBytes-1, 0, partialRows-1)
-	d.WriteRows(panel.CmdDataNew, partialRows, panel.WhiteRow)
+	d.SendSetup(uc8179.VCOMIntervalPartial)
+	partialAddress(d, 0, uc8179.RowBytes-1, 0, partialRows-1)
+	d.WriteRows(uc8179.CmdDataNew, partialRows, uc8179.WhiteRow)
 	return partialRefresh(d)
 }
 
 // partialAddress sends the vendor's window for the partial update: frame
 // bytes xb0–xb1 (8 pixels each) and rows y0–y1, inclusive, with the RAM
 // counters at the window's top left.
-func partialAddress(d *panel.SSD1683, xb0, xb1 byte, y0, y1 int) {
+func partialAddress(d *uc8179.Device, xb0, xb1 byte, y0, y1 int) {
 	d.SendCommand(cmdRAMXRange, xb0, xb1)
 	d.SendCommand(cmdRAMYRange, byte(y0), byte(y0>>8), byte(y1), byte(y1>>8))
 	d.SendCommand(cmdRAMXCounter, xb0)
@@ -57,15 +57,15 @@ func partialAddress(d *panel.SSD1683, xb0, xb1 byte, y0, y1 int) {
 
 // partialRefresh sends the five DU tables, starts the auto sequence and waits
 // up to 15 s for BUSY to go low and back high. It sends no deep sleep.
-func partialRefresh(d *panel.SSD1683) (refreshLowMs int, err error) {
+func partialRefresh(d *uc8179.Device) (refreshLowMs int, err error) {
 	d.WriteTables(&duTables)
-	d.SendCommand(panel.CmdAutoSequence, panel.CheckA5)
-	return d.WaitPulse(panel.RefreshTimeoutMs)
+	d.SendCommand(uc8179.CmdAutoSequence, uc8179.CheckA5)
+	return d.WaitPulse(uc8179.RefreshTimeoutMs)
 }
 
 // PartialTop powers the panel up from off as FullFrame does and runs the
 // partial update of the top 40 rows through d.
-func PartialTop(b panel.Boot, d *panel.SSD1683) (refreshLowMs int, err error) {
+func PartialTop(b uc8179.Boot, d *uc8179.Device) (refreshLowMs int, err error) {
 	b.PowerUp(false)
 	b.Restore()
 	return PartialTopD(d)
@@ -89,7 +89,7 @@ type PartialResult struct {
 // updates (windows included) have run, the call is the full update of row
 // (the `pattern full` body). An ok partial adds one to the count and an ok
 // full update sets it to 0; a call that fails leaves it unchanged.
-func (c *PartialCounter) Pattern(b panel.Boot, d *panel.SSD1683, row func(y int, dst []byte)) PartialResult {
+func (c *PartialCounter) Pattern(b uc8179.Boot, d *uc8179.Device, row func(y int, dst []byte)) PartialResult {
 	if c.count+1 >= fullEvery {
 		lowMs, err := c.Full(b, d, row)
 		return PartialResult{Full: true, LowMs: lowMs, Count: c.count, Err: err}
@@ -103,7 +103,7 @@ func (c *PartialCounter) Pattern(b panel.Boot, d *panel.SSD1683, row func(y int,
 
 // Full runs the full update of row (the `pattern full` body); when it succeeds
 // the count returns to 0, when it fails the count is unchanged.
-func (c *PartialCounter) Full(b panel.Boot, d *panel.SSD1683, row func(y int, dst []byte)) (refreshLowMs int, err error) {
+func (c *PartialCounter) Full(b uc8179.Boot, d *uc8179.Device, row func(y int, dst []byte)) (refreshLowMs int, err error) {
 	refreshLowMs, err = b.FullFrame(d, row)
 	if err == nil {
 		c.count = 0
@@ -131,4 +131,4 @@ func AppendPartial(dst []byte, r PartialResult) []byte {
 
 // appendUint is the driver's AppendUint: the answer lines of the experiments use
 // the driver's formats.
-func appendUint(dst []byte, v uint) []byte { return panel.AppendUint(dst, v) }
+func appendUint(dst []byte, v uint) []byte { return uc8179.AppendUint(dst, v) }

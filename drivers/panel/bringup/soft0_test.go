@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179/epdtest"
 )
 
@@ -30,7 +31,7 @@ func TestSoft0Line(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			b, boot := newBootBoard(tt.busy)
 			spi := &spiLog{b: b, cs: true}
-			d := &panel.SSD1683{
+			d := &uc8179.Device{
 				SPI: spi,
 				CS:  epdtest.Pin{Set: func(v bool) { spi.cs = v }},
 				DC:  epdtest.Pin{Set: func(v bool) { spi.dc = v }},

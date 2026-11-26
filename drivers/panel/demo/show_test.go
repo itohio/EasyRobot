@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 )
 
 // keyPin is one fake key: its level is true (high) when released and false
@@ -72,7 +73,7 @@ func newFakeShowWith(down []panel.Button) *fakeShow {
 	var r Renderer
 	r.Init(testBuildID)
 	var row [RowBytes]byte
-	var pins [panel.ButtonCount]panel.InPin
+	var pins [panel.ButtonCount]uc8179.InPin
 	for b := range pins {
 		pins[b] = keyPin{&f.keys, panel.Button(b)}
 	}

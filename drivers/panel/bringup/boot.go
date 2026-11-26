@@ -3,7 +3,7 @@ package bringup
 import (
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 )
 
 // bootStep is the BUSY sample period of Measure (bootOff and bootWindow are
@@ -19,7 +19,7 @@ type BootResult struct {
 
 // Measure runs the power-up and samples BUSY at 0, 10, …, 2000 ms after RES
 // goes high. It ends with power on, RES and CS high.
-func Measure(b panel.Boot) BootResult {
+func Measure(b uc8179.Boot) BootResult {
 	r := BootResult{LowAt: -1}
 	r.RailOff, r.RailOn = b.PowerUp(true)
 	for at := time.Duration(0); ; at += bootStep {
@@ -44,7 +44,7 @@ func AppendBoot(dst []byte, r BootResult) []byte {
 	dst = append(dst, " g32_on="...)
 	dst = appendLevel(dst, r.RailOn)
 	dst = append(dst, " low_at="...)
-	dst = panel.AppendMs(dst, r.LowAt)
+	dst = uc8179.AppendMs(dst, r.LowAt)
 	dst = append(dst, " last="...)
 	dst = appendLevel(dst, r.Last)
 	dst = append(dst, " off_ms="...)

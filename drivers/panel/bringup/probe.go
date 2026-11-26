@@ -1,6 +1,6 @@
 package bringup
 
-import "github.com/itohio/EasyRobot/drivers/panel"
+import "github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 
 // ProbeResult is what the BUSY line did during a reset without a refresh.
 // Levels are true when BUSY reads high.
@@ -16,18 +16,18 @@ type ProbeResult struct {
 // Probe samples BUSY, pulses RES and waits for the release as FullFrame
 // does, then sends 0x12 and waits again only if the first wait released.
 // It writes no RAM and starts no refresh.
-func Probe(d *panel.SSD1683) ProbeResult {
+func Probe(d *uc8179.Device) ProbeResult {
 	var r ProbeResult
 	r.Before = d.Busy.Get()
 	d.PulseReset()
-	r.ResOK = d.WaitLow(panel.ResetTimeoutMs) == nil
+	r.ResOK = d.WaitLow(uc8179.ResetTimeoutMs) == nil
 	r.AfterRes = d.Busy.Get()
 	if !r.ResOK {
 		return r
 	}
-	d.SendCommand(panel.CmdRefresh)
+	d.SendCommand(uc8179.CmdRefresh)
 	r.SwReset = true
-	r.SwResetOK = d.WaitLow(panel.ResetTimeoutMs) == nil
+	r.SwResetOK = d.WaitLow(uc8179.ResetTimeoutMs) == nil
 	r.AfterSwReset = d.Busy.Get()
 	return r
 }

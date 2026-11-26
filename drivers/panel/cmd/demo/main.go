@@ -17,6 +17,7 @@ import (
 
 	"github.com/itohio/EasyRobot/drivers/panel"
 	"github.com/itohio/EasyRobot/drivers/panel/demo"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 )
 
 // Factory pins of the CrowPanel 4.2" (schematic net names).
@@ -54,7 +55,7 @@ var scene demo.Renderer
 
 // fast does the whole-window partial updates; a full refresh cuts the panel's
 // power, so every full refresh resets it.
-var fast panel.FastUpdater
+var fast uc8179.FastUpdater
 
 // show is the demo loop; the refresh's delays poll its keys, so it is
 // declared before the panel is set up and read through a nil check.
@@ -76,7 +77,7 @@ func pollingSleep(d time.Duration) {
 
 func main() {
 	scene.Init(buildID)
-	keys := [panel.ButtonCount]panel.InPin{
+	keys := [panel.ButtonCount]uc8179.InPin{
 		panel.Menu: pinMenu, panel.Exit: pinExit, panel.Down: pinDown,
 		panel.Confirm: pinConfirm, panel.Up: pinUp,
 	}
@@ -88,7 +89,7 @@ func main() {
 	pinBUSY.Configure(machine.PinConfig{Mode: machine.PinInput})
 	drivePanelLines()
 
-	display := panel.SSD1683{
+	display := uc8179.Device{
 		SPI:   machine.SPI0,
 		CS:    pinCS,
 		DC:    pinDC,
@@ -96,7 +97,7 @@ func main() {
 		Busy:  pinBUSY,
 		Delay: pollingSleep,
 	}
-	boot := panel.Boot{
+	boot := uc8179.Boot{
 		Lines:   bootPanelLines,
 		Power:   pinPower,
 		Reset:   pinRES,

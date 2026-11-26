@@ -3,7 +3,7 @@ package bringup
 import (
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 )
 
 // railOff is how long panel power stays off, and how long it settles on again.
@@ -61,4 +61,4 @@ func AppendRail(dst []byte, r RailResult) []byte {
 }
 
 // appendLevel is the driver's AppendLevel.
-func appendLevel(dst []byte, high bool) []byte { return panel.AppendLevel(dst, high) }
+func appendLevel(dst []byte, high bool) []byte { return uc8179.AppendLevel(dst, high) }

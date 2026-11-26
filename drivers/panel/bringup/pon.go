@@ -3,7 +3,7 @@ package bringup
 import (
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 )
 
 // PonResult is one Pon run: two low intervals of BUSY. Times are sample
@@ -16,9 +16,9 @@ type PonResult struct {
 
 // Pon runs the same power-up and sampling as Soft, sending the single byte
 // 0x04 at 1 ms instead of 0x12.
-func Pon(b panel.Boot, d *panel.SSD1683) PonResult {
+func Pon(b uc8179.Boot, d *uc8179.Device) PonResult {
 	r := PonResult{Low1: -1, High1: -1, Low2: -1, High2: -1}
-	commandRun(b, d, panel.CmdPowerOn, true, &r)
+	commandRun(b, d, uc8179.CmdPowerOn, true, &r)
 	return r
 }
 
@@ -49,17 +49,17 @@ func (r *PonResult) sample(at time.Duration, level bool) {
 // pon low1=<ms|-1> high1=<ms|-1> low2=<ms|-1> high2=<ms|-1> last=<0|1> cmd_ms=1 off_ms=1000 step_ms=1 window_ms=2000
 func AppendPon(dst []byte, r PonResult) []byte {
 	dst = append(dst, "pon low1="...)
-	dst = panel.AppendMs(dst, r.Low1)
+	dst = uc8179.AppendMs(dst, r.Low1)
 	dst = append(dst, " high1="...)
-	dst = panel.AppendMs(dst, r.High1)
+	dst = uc8179.AppendMs(dst, r.High1)
 	dst = append(dst, " low2="...)
-	dst = panel.AppendMs(dst, r.Low2)
+	dst = uc8179.AppendMs(dst, r.Low2)
 	dst = append(dst, " high2="...)
-	dst = panel.AppendMs(dst, r.High2)
+	dst = uc8179.AppendMs(dst, r.High2)
 	dst = append(dst, " last="...)
 	dst = appendLevel(dst, r.Last)
 	dst = append(dst, " cmd_ms="...)
-	dst = panel.AppendMs(dst, softCmdAt)
+	dst = uc8179.AppendMs(dst, softCmdAt)
 	dst = append(dst, " off_ms="...)
 	dst = appendUint(dst, uint(bootOff/time.Millisecond))
 	dst = append(dst, " step_ms="...)

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179/epdtest"
 )
 
@@ -15,9 +16,9 @@ type wire = epdtest.Wire
 
 // newDisplay is a controller on a recording wire with BUSY high for busyFor
 // reads (-1: for ever).
-func newDisplay(t *testing.T, busyFor int) (*panel.SSD1683, *wire) {
+func newDisplay(t *testing.T, busyFor int) (*uc8179.Device, *wire) {
 	w := epdtest.NewWire(t, busyFor)
-	d := &panel.SSD1683{
+	d := &uc8179.Device{
 		SPI:   w,
 		CS:    epdtest.Pin{Set: func(v bool) { w.CS = v }},
 		DC:    epdtest.Pin{Set: func(v bool) { w.DC = v }},
@@ -39,9 +40,9 @@ const postResetLowReads = 2
 // bootFullFrameBoard wires a fake panel whose BUSY is low for a moment after
 // the RES release and while a command runs. It records the BUSY level read
 // last before the first SPI byte and when that byte went out.
-func bootFullFrameBoard(t *testing.T, afterRes int) (*epdtest.BootBoard, panel.Boot, *panel.SSD1683, *wire, *time.Duration, *bool) {
+func bootFullFrameBoard(t *testing.T, afterRes int) (*epdtest.BootBoard, uc8179.Boot, *uc8179.Device, *wire, *time.Duration, *bool) {
 	b, h := epdtest.NewBootBoard(func(time.Duration, bool) bool { return true })
-	boot := panel.Boot{Lines: h.Lines, Power: h.Power, Reset: h.Reset, Rail: h.Rail, Busy: h.Busy, Restore: h.Restore, Delay: h.Delay}
+	boot := uc8179.Boot{Lines: h.Lines, Power: h.Power, Reset: h.Reset, Rail: h.Rail, Busy: h.Busy, Restore: h.Restore, Delay: h.Delay}
 	d, w := newDisplay(t, 0)
 	w.LowAfter = activeLow
 	d.Delay = boot.Delay

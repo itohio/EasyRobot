@@ -57,6 +57,7 @@ import (
 
 	"github.com/itohio/EasyRobot/drivers/panel"
 	"github.com/itohio/EasyRobot/drivers/panel/bringup"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 )
 
 // Factory pins of the CrowPanel 4.2" (schematic net names).
@@ -82,7 +83,7 @@ func main() {
 	pinBUSY.Configure(machine.PinConfig{Mode: machine.PinInput})
 	drivePanelLines()
 
-	display := panel.SSD1683{
+	display := uc8179.Device{
 		SPI:   machine.SPI0,
 		CS:    pinCS,
 		DC:    pinDC,
@@ -109,7 +110,7 @@ func main() {
 		Setup:  readPadSetup,
 		Delay:  time.Sleep,
 	}
-	boot := panel.Boot{
+	boot := uc8179.Boot{
 		Lines:   bootPanelLines,
 		Power:   pinPower,
 		Reset:   pinRES,
@@ -173,7 +174,7 @@ func main() {
 			}
 		case panel.CommandFull:
 			lowMs, err := partials.Full(boot, &display, bringup.HalfBlackRow)
-			machine.Serial.Write(panel.AppendFull(answer[:0], lowMs, err))
+			machine.Serial.Write(uc8179.AppendFull(answer[:0], lowMs, err))
 		case panel.CommandPartial:
 			r := partials.Pattern(boot, &display, bringup.HalfBlackRow)
 			machine.Serial.Write(bringup.AppendPartial(answer[:0], r))

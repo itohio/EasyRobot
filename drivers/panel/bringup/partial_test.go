@@ -3,6 +3,7 @@ package bringup
 import (
 	"bytes"
 	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 	"testing"
 )
 
@@ -109,7 +110,7 @@ var noRefresh = map[byte]int{}
 
 // partialCall runs one `pattern partial` call with a refresh that works (ok)
 // or never pulls BUSY low, and returns its answer.
-func partialCall(c *PartialCounter, boot panel.Boot, d *panel.SSD1683, w *wire, ok bool) string {
+func partialCall(c *PartialCounter, boot uc8179.Boot, d *uc8179.Device, w *wire, ok bool) string {
 	w.LowAfter = noRefresh
 	if ok {
 		w.LowAfter = activeLow
@@ -178,7 +179,7 @@ func TestPatternFullResetsCount(t *testing.T) {
 }
 
 func TestAppendPartialBusy(t *testing.T) {
-	r := PartialResult{LowMs: 0, Count: 2, Err: panel.ErrBusy}
+	r := PartialResult{LowMs: 0, Count: 2, Err: uc8179.ErrBusy}
 	if got := string(AppendPartial(nil, r)); got != "err busy low_ms=0 count=2\n" {
 		t.Fatalf("busy answer %q", got)
 	}
