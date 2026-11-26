@@ -34,6 +34,10 @@ SCK GPIO12, MOSI GPIO11, CS GPIO45, D/C GPIO46, RES GPIO47, BUSY GPIO48 (high = 
 
 Buttons (`buttons.go`, host-tested, not yet wired into the firmware): menu GPIO2, exit GPIO1, rotary down GPIO4, confirm GPIO5, rotary up GPIO6, input with pull-up, pressed reads low. `Buttons.Poll(nowMs)` returns at most one debounced `Press` or `Release` per call (a level must hold 20 ms; a held key gives one `Press`); it does not allocate.
 
+## Demo firmware
+
+`cmd/demo` is the demo firmware (own binary; `cmd/crowpanel` is unchanged). Scene 1, the title plate with the common furniture (title band, 2 px rule, footer ticks and word, 2 px frame), is drawn by `drivers/panel/demo` through tinygui's `examples/framebuffer` in 30-row bands, in the 8×8 face (font8x8, public domain) scaled by an integer factor: 6 for `abugaga`, 2 for the title and `e-paper demo`, 1 elsewhere. On power-up it does one full refresh (`Boot.FullFrame`, the `pattern full` path) and idles; no serial, no buttons yet. Build: `tinygo build -target=drivers/panel/target/crowpanel42.json -ldflags "-X main.buildID=<id>" ./drivers/panel/cmd/demo`; flash it with the same flags as `crowpanel`.
+
 ## Build and flash
 
 ```sh
