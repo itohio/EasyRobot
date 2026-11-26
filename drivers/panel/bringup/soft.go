@@ -1,6 +1,20 @@
-package panel
+package bringup
 
-import "time"
+import (
+	"time"
+
+	"github.com/itohio/EasyRobot/drivers/panel"
+)
+
+// The sampling of the boot probes, as the driver package has it (edge.go and
+// boot.go keep the originals until they move): the power-off and window times
+// of a run and the BUSY sample period of Edges. A change here without a change
+// there shows in the answer lines the tests pin.
+const (
+	bootOff    = time.Second
+	bootWindow = 2 * time.Second
+	edgeStep   = time.Millisecond
+)
 
 // softCmdAt is when Soft and Pon send their byte, after RES goes high.
 const softCmdAt = time.Millisecond
@@ -17,20 +31,20 @@ type SoftResult struct {
 // restores the SPI routing, sends the single command byte 0x12 through d at
 // 1 ms without waiting for BUSY, and samples BUSY at 1, 2, …, 2000 ms.
 // It ends with power on, RES and CS high.
-func (b Boot) Soft(d *SSD1683) SoftResult {
-	return b.soft(d, true)
+func Soft(b panel.Boot, d *panel.SSD1683) SoftResult {
+	return soft(b, d, true)
 }
 
 // Soft0 is Soft without the byte: the same power-up, the same SPI routing
 // restore at t=0 and the same sampling. d is the driver Soft would use;
 // Soft0 sends nothing through it.
-func (b Boot) Soft0(d *SSD1683) SoftResult {
-	return b.soft(d, false)
+func Soft0(b panel.Boot, d *panel.SSD1683) SoftResult {
+	return soft(b, d, false)
 }
 
-func (b Boot) soft(d *SSD1683, send bool) SoftResult {
+func soft(b panel.Boot, d *panel.SSD1683, send bool) SoftResult {
 	r := SoftResult{LowAt: -1, HighAt: -1}
-	b.commandRun(d, cmdRefresh, send, &r)
+	commandRun(b, d, panel.CmdRefresh, send, &r)
 	return r
 }
 
@@ -57,8 +71,8 @@ type busySampler interface {
 // restores the SPI routing, sends the single command byte cmd through d at
 // 1 ms when send is set, without waiting for BUSY, and samples BUSY at 1, 2,
 // …, 2000 ms. It ends with power on, RES and CS high.
-func (b Boot) commandRun(d *SSD1683, cmd byte, send bool, s busySampler) {
-	b.powerUp(false)
+func commandRun(b panel.Boot, d *panel.SSD1683, cmd byte, send bool, s busySampler) {
+	b.PowerUp(false)
 	for at := time.Duration(0); ; at += edgeStep {
 		s.sample(at, b.Busy.Get())
 		if at >= bootWindow {
@@ -69,7 +83,7 @@ func (b Boot) commandRun(d *SSD1683, cmd byte, send bool, s busySampler) {
 		}
 		b.Delay(edgeStep)
 		if send && at+edgeStep == softCmdAt {
-			d.command(cmd)
+			d.SendCommand(cmd)
 		}
 	}
 }
@@ -89,15 +103,15 @@ func AppendSoft0(dst []byte, r SoftResult) []byte {
 func appendSoftLine(dst []byte, name string, r SoftResult, cmdAt time.Duration) []byte {
 	dst = append(dst, name...)
 	dst = append(dst, " low_at="...)
-	dst = appendMs(dst, r.LowAt)
+	dst = panel.AppendMs(dst, r.LowAt)
 	dst = append(dst, " high_at="...)
-	dst = appendMs(dst, r.HighAt)
+	dst = panel.AppendMs(dst, r.HighAt)
 	dst = append(dst, " edges="...)
 	dst = appendUint(dst, uint(r.Edges))
 	dst = append(dst, " last="...)
 	dst = appendLevel(dst, r.Last)
 	dst = append(dst, " cmd_ms="...)
-	dst = appendMs(dst, cmdAt)
+	dst = panel.AppendMs(dst, cmdAt)
 	dst = append(dst, " off_ms="...)
 	dst = appendUint(dst, uint(bootOff/time.Millisecond))
 	dst = append(dst, " step_ms="...)

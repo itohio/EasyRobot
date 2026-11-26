@@ -198,11 +198,11 @@ func main() {
 		case panel.CommandLong:
 			machine.Serial.Write(panel.AppendLong(answer[:0], boot.Long()))
 		case panel.CommandSoft:
-			machine.Serial.Write(panel.AppendSoft(answer[:0], boot.Soft(&display)))
+			machine.Serial.Write(bringup.AppendSoft(answer[:0], bringup.Soft(boot, &display)))
 		case panel.CommandSoft0:
-			machine.Serial.Write(panel.AppendSoft0(answer[:0], boot.Soft0(&display)))
+			machine.Serial.Write(bringup.AppendSoft0(answer[:0], bringup.Soft0(boot, &display)))
 		case panel.CommandPon:
-			machine.Serial.Write(panel.AppendPon(answer[:0], boot.Pon(&display)))
+			machine.Serial.Write(bringup.AppendPon(answer[:0], bringup.Pon(boot, &display)))
 		}
 	}
 }

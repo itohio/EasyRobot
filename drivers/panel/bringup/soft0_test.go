@@ -1,8 +1,11 @@
-package panel
+package bringup
 
 import (
 	"testing"
 	"time"
+
+	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179/epdtest"
 )
 
 func TestSoft0Line(t *testing.T) {
@@ -27,30 +30,30 @@ func TestSoft0Line(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			b, boot := newBootBoard(tt.busy)
 			spi := &spiLog{b: b, cs: true}
-			d := &SSD1683{
+			d := &panel.SSD1683{
 				SPI: spi,
-				CS:  pin{func(v bool) { spi.cs = v }},
-				DC:  pin{func(v bool) { spi.dc = v }},
+				CS:  epdtest.Pin{Set: func(v bool) { spi.cs = v }},
+				DC:  epdtest.Pin{Set: func(v bool) { spi.dc = v }},
 			}
 			var buf [112]byte
-			got := AppendSoft0(buf[:0], boot.Soft0(d))
+			got := AppendSoft0(buf[:0], Soft0(boot, d))
 			if string(got) != tt.want {
 				t.Fatalf("got  %q\nwant %q", got, tt.want)
 			}
 			if len(spi.sent) != 0 {
 				t.Fatalf("SPI bytes %+v, want none", spi.sent)
 			}
-			if len(b.restores) != 1 || b.restores[0] != 0 {
-				t.Fatalf("SPI pins set up at %v, want once at 0 as soft does", b.restores)
+			if len(b.Restores) != 1 || b.Restores[0] != 0 {
+				t.Fatalf("SPI pins set up at %v, want once at 0 as soft does", b.Restores)
 			}
-			b.checkEnd(t, 3040*ms)
+			b.CheckEnd(t, 3040*ms)
 		})
 	}
 }
 
 func TestParseSoft0(t *testing.T) {
-	var r LineReader
-	if got := feed(&r, "soft0\n"); len(got) != 1 || got[0] != CommandSoft0 {
-		t.Fatalf("got %v, want [CommandSoft0]", got)
+	var r panel.LineReader
+	if got := feed(&r, "soft0\n"); len(got) != 1 || got[0] != panel.CommandSoft0 {
+		t.Fatalf("got %v, want [panel.CommandSoft0]", got)
 	}
 }

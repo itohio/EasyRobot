@@ -1,13 +1,16 @@
-package panel
+package bringup
 
 import (
 	"testing"
 	"time"
+
+	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179/epdtest"
 )
 
 // spiLog records every SPI byte with D/C, CS and the fake time it was sent.
 type spiLog struct {
-	b      *bootBoard
+	b      *epdtest.BootBoard
 	dc, cs bool
 	sent   []spiByte
 }
@@ -20,7 +23,7 @@ type spiByte struct {
 
 func (s *spiLog) Tx(w, _ []byte) error {
 	for _, v := range w {
-		s.sent = append(s.sent, spiByte{v: v, dc: s.dc, cs: s.cs, at: s.b.now - s.b.resHighAt})
+		s.sent = append(s.sent, spiByte{v: v, dc: s.dc, cs: s.cs, at: s.b.Now - s.b.ResHighAt})
 	}
 	return nil
 }
@@ -52,36 +55,42 @@ func TestSoftLine(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			b, boot := newBootBoard(tt.busy)
 			spi := &spiLog{b: b, cs: true}
-			d := &SSD1683{
+			d := &panel.SSD1683{
 				SPI: spi,
-				CS:  pin{func(v bool) { spi.cs = v }},
-				DC:  pin{func(v bool) { spi.dc = v }},
+				CS:  epdtest.Pin{Set: func(v bool) { spi.cs = v }},
+				DC:  epdtest.Pin{Set: func(v bool) { spi.dc = v }},
 			}
 			var buf [112]byte
-			got := AppendSoft(buf[:0], boot.Soft(d))
+			got := AppendSoft(buf[:0], Soft(boot, d))
 			if string(got) != tt.want {
 				t.Fatalf("got  %q\nwant %q", got, tt.want)
 			}
 			if len(spi.sent) != 1 {
 				t.Fatalf("SPI bytes %+v, want exactly one", spi.sent)
 			}
-			if s := spi.sent[0]; s.v != cmdRefresh || s.dc || s.cs || s.at != ms {
+			if s := spi.sent[0]; s.v != panel.CmdRefresh || s.dc || s.cs || s.at != ms {
 				t.Fatalf("SPI byte %+v, want 0x12 with D/C low, CS low, at 1ms", s)
 			}
 			if !spi.cs {
 				t.Fatal("CS left low")
 			}
-			if len(b.restores) != 1 || b.restores[0] != 0 {
-				t.Fatalf("SPI pins set up at %v, want once at 0", b.restores)
+			if len(b.Restores) != 1 || b.Restores[0] != 0 {
+				t.Fatalf("SPI pins set up at %v, want once at 0", b.Restores)
 			}
-			b.checkEnd(t, 3040*ms)
+			b.CheckEnd(t, 3040*ms)
 		})
 	}
 }
 
 func TestParseSoft(t *testing.T) {
-	var r LineReader
-	if got := feed(&r, "soft\n"); len(got) != 1 || got[0] != CommandSoft {
-		t.Fatalf("got %v, want [CommandSoft]", got)
+	var r panel.LineReader
+	if got := feed(&r, "soft\n"); len(got) != 1 || got[0] != panel.CommandSoft {
+		t.Fatalf("got %v, want [panel.CommandSoft]", got)
 	}
+}
+
+// newBootBoard returns a fake panel and a Boot wired to it.
+func newBootBoard(busy func(since time.Duration, pulsed bool) bool) (*epdtest.BootBoard, panel.Boot) {
+	b, h := epdtest.NewBootBoard(busy)
+	return b, panel.Boot{Lines: h.Lines, Power: h.Power, Reset: h.Reset, Rail: h.Rail, Busy: h.Busy, Restore: h.Restore, Delay: h.Delay}
 }

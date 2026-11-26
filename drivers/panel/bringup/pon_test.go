@@ -1,8 +1,11 @@
-package panel
+package bringup
 
 import (
 	"testing"
 	"time"
+
+	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179/epdtest"
 )
 
 func TestPonLine(t *testing.T) {
@@ -36,13 +39,13 @@ func TestPonLine(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			b, boot := newBootBoard(tt.busy)
 			spi := &spiLog{b: b, cs: true}
-			d := &SSD1683{
+			d := &panel.SSD1683{
 				SPI: spi,
-				CS:  pin{func(v bool) { spi.cs = v }},
-				DC:  pin{func(v bool) { spi.dc = v }},
+				CS:  epdtest.Pin{Set: func(v bool) { spi.cs = v }},
+				DC:  epdtest.Pin{Set: func(v bool) { spi.dc = v }},
 			}
 			var buf [128]byte
-			got := AppendPon(buf[:0], boot.Pon(d))
+			got := AppendPon(buf[:0], Pon(boot, d))
 			if string(got) != tt.want {
 				t.Fatalf("got  %q\nwant %q", got, tt.want)
 			}
@@ -55,17 +58,17 @@ func TestPonLine(t *testing.T) {
 			if !spi.cs {
 				t.Fatal("CS left low")
 			}
-			if len(b.restores) != 1 || b.restores[0] != 0 {
-				t.Fatalf("SPI pins set up at %v, want once at 0", b.restores)
+			if len(b.Restores) != 1 || b.Restores[0] != 0 {
+				t.Fatalf("SPI pins set up at %v, want once at 0", b.Restores)
 			}
-			b.checkEnd(t, 3040*ms)
+			b.CheckEnd(t, 3040*ms)
 		})
 	}
 }
 
 func TestParsePon(t *testing.T) {
-	var r LineReader
-	if got := feed(&r, "pon\n"); len(got) != 1 || got[0] != CommandPon {
-		t.Fatalf("got %v, want [CommandPon]", got)
+	var r panel.LineReader
+	if got := feed(&r, "pon\n"); len(got) != 1 || got[0] != panel.CommandPon {
+		t.Fatalf("got %v, want [panel.CommandPon]", got)
 	}
 }
