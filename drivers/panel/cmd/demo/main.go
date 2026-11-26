@@ -50,6 +50,10 @@ var buildID = "dev"
 // scene draws the frames; it lives in bss, not on the heap.
 var scene demo.Renderer
 
+// fast does the whole-window partial updates; a full refresh cuts the panel's
+// power, so every full refresh resets it.
+var fast panel.FastUpdater
+
 // show is the demo loop; the refresh's delays poll its keys, so it is
 // declared before the panel is set up and read through a nil check.
 var show *demo.Show
@@ -104,13 +108,15 @@ func main() {
 		func() uint32 { return uint32(time.Since(start) / time.Millisecond) },
 		keys,
 		func(row func(y int, dst []byte)) error {
+			fast.Reset()
 			_, err := boot.FullFrame(&display, row)
 			return err
 		})
 	// The pause mark and the menu's row moves are one whole-window partial
-	// update each, on the controller the full refresh just drew.
-	show.Partial = func(old, new func(y int, dst []byte)) error {
-		_, err := boot.PartialFrame(&display, old, new)
+	// update each, from the frame on the glass to the next (the fast update of
+	// the path experiments, about 297 ms after the first).
+	show.Partial = func(oldRow, newRow func(y int, dst []byte)) error {
+		_, err := fast.Update(boot, &display, oldRow, newRow)
 		return err
 	}
 	// The serial line (UART0 through the CH340, 115200) carries the keys log.

@@ -1,42 +1,66 @@
 package panel
 
-// PartialFrame changes what the glass shows, from the frame old to the frame
-// new, with one whole-window partial update, for a glass that shows old
-// exactly (a full update just drew it). The panel powers up from off as for
-// the other updates, the controller gets the partial setup, old on 0x10 and
-// new on 0x13 over the whole glass, partial mode over x 0–399, y 0–299, the
-// vendor DU tables (20 frames, black solid), power on, the refresh, partial
-// mode off, and power off (02), so nothing is left running. old and new fill
-// row y (RowBytes, bit 1 white) and are called in order, 300 rows each. It
-// returns the refresh's BUSY low time in ms; a power-on or refresh that never
-// pulls BUSY low is ErrBusy.
-func (b Boot) PartialFrame(d *SSD1683, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
-	b.powerUp(false)
-	b.Restore()
-	return d.partialFrame(old, new)
+// FastUpdater does whole-window fast updates (the `pattern path` step: the
+// 12-frame clearing drive, the 3-frame black drive, partial mode over the full
+// 400×300 glass) from two row callbacks, with no framebuffer and no
+// allocation. The controller stays powered between updates, so consecutive
+// updates (a Life generation every 330 ms) cost only the planes and the
+// refresh, about 297 ms each; the first one after a power-up from off, or
+// after Reset, powers it up first.
+type FastUpdater struct {
+	powered bool
 }
 
-// partialFrame is PartialFrame on a controller that has just been reset.
-func (d *SSD1683) partialFrame(old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
+// Reset says that the controller is no longer powered and set up: call it
+// after anything that cuts the panel's power, a full refresh included (it
+// powers up from off and ends in deep sleep). The next Update powers up.
+func (u *FastUpdater) Reset() { u.powered = false }
+
+// Update changes what the glass shows from the frame old to the frame new, for
+// a glass that shows old exactly. old and new fill row y (RowBytes, bit 1
+// white); each is called for y = 0 … 299 in order. When the controller is not
+// powered it first powers up from off as for the other updates, sends the
+// partial setup and turns the supplies on. It returns the refresh's BUSY low
+// time in ms; a power-on or refresh that never pulls BUSY low is ErrBusy and
+// leaves the controller marked unpowered, so the next Update starts over.
+func (u *FastUpdater) Update(b Boot, d *SSD1683, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
+	if !u.powered {
+		b.powerUp(false)
+		b.Restore()
+		if err := d.waitHigh(resetTimeoutMs); err != nil {
+			return 0, err
+		}
+		d.setup(vcomIntervalPartial)
+		d.command(cmdPowerOn)
+		if _, err := d.waitPulse(resetTimeoutMs); err != nil {
+			return 0, err
+		}
+		u.powered = true
+	}
+	setPTL(0, Width-1, 0, Height-1)
+	refreshLowMs, err = d.fastStep(old, new)
+	if err != nil {
+		u.powered = false
+	}
+	return refreshLowMs, err
+}
+
+// fastStep is one fast update on a powered controller: no reset, setup or
+// power cycle. It writes the old plane (0x10) and the new plane (0x13) over the
+// whole glass, turns partial mode on over fastPTL, sends the step tables
+// (pathDUTables), refreshes and turns partial mode off.
+func (d *SSD1683) fastStep(old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
 	if err := d.waitHigh(resetTimeoutMs); err != nil {
 		return 0, err
 	}
-	d.setup(vcomIntervalPartial)
 	d.writeRAM(cmdDataOld, old)
 	d.writeRAM(cmdDataNew, new)
 	d.command(cmdPartialIn)
 	d.command(cmdPartialWindow)
-	setPTL(0, Width-1, 0, Height-1)
 	d.data(fastPTL[:])
-	d.writeTables(&duTables)
-	d.command(cmdPowerOn)
-	if _, err := d.waitPulse(resetTimeoutMs); err != nil {
-		return 0, err
-	}
+	d.writeTables(&pathDUTables)
 	d.command(cmdRefresh)
 	refreshLowMs, err = d.waitPulse(refreshTimeoutMs)
 	d.command(cmdPartialOut)
-	d.command(cmdPowerOff)
-	_, _ = d.waitPulse(resetTimeoutMs)
 	return refreshLowMs, err
 }

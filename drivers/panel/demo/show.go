@@ -17,10 +17,10 @@ type Show struct {
 	keys    *panel.Buttons
 
 	// Partial does one whole-window partial update from the frame the old rows
-	// draw to the frame the new rows draw (the panel driver's PartialFrame). It
+	// draw to the frame the new rows draw (the panel driver's FastUpdater). It
 	// is optional: without it the pause mark and the menu's row moves draw
 	// nothing.
-	Partial        func(old, new func(y int, dst []byte)) error
+	Partial        func(oldRow, newRow func(y int, dst []byte)) error
 	oldRow, newRow func(y int, dst []byte) // r.Row under oldView / newView, made once
 	oldView        View
 	newView        View

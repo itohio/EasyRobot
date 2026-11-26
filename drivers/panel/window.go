@@ -428,19 +428,7 @@ func (p *Path) Step(c *PartialCounter, d *SSD1683) PartialResult {
 
 // slideStep sends one step on the powered controller.
 func (d *SSD1683) slideStep() (refreshLowMs int, err error) {
-	if err := d.waitHigh(resetTimeoutMs); err != nil {
-		return 0, err
-	}
-	d.writeRAM(cmdDataOld, oldBandRow)
-	d.writeRAM(cmdDataNew, newBandRow)
-	d.command(cmdPartialIn)
-	d.command(cmdPartialWindow)
-	d.data(fastPTL[:])
-	d.writeTables(&pathDUTables)
-	d.command(cmdRefresh)
-	refreshLowMs, err = d.waitPulse(refreshTimeoutMs)
-	d.command(cmdPartialOut)
-	return refreshLowMs, err
+	return d.fastStep(oldBandRow, newBandRow)
 }
 
 // Stop turns the supplies off (02) if the path left them on, and waits for

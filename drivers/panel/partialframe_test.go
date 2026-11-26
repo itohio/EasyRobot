@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// planeRow fills row y of a plane that is all white but for one black column
-// byte at x byte col in the rows from..to.
+// planeRow fills row y of a plane that is all white but for one black byte at
+// column col in the rows from..to.
 func planeRow(col, from, to int) func(y int, dst []byte) {
 	return func(y int, dst []byte) {
 		whiteRow(y, dst)
@@ -16,22 +16,30 @@ func planeRow(col, from, to int) func(y int, dst []byte) {
 	}
 }
 
-// TestPartialFrameSequence: the stream of one whole-window partial update on a
-// freshly reset controller: setup, the old plane on 0x10, the new plane on
-// 0x13, partial mode on over the whole glass, the five vendor DU tables, power
-// on, refresh, partial mode off and power off; the planes are 300 rows each.
-func TestPartialFrameSequence(t *testing.T) {
+// stepStream is the commands of one fast update on a powered controller.
+var stepStream = []byte{0x10, 0x13, 0x91, 0x90, 0x20, 0x21, 0x22, 0x23, 0x24, 0x12, 0x92}
+
+// TestFastUpdaterPowersUpOnceThenStepsOnly: the first Update powers the panel
+// up from off, sends the partial setup and power on, then the step; the next
+// ones send the step alone; Reset makes the next one power up again. The step
+// is the e99beb3e one: planes over the whole glass, partial mode over x 0–399
+// y 0–299, the 12-frame clearing table (0x22 = 0x8C) and the 3-frame black
+// drive (0x23 = 0x43), refresh, partial mode off.
+func TestFastUpdaterPowersUpOnceThenStepsOnly(t *testing.T) {
 	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
-	w.lowAfter = map[byte]int{0x04: 300, 0x12: 297, 0x02: 50}
+	powerUps := 0
+	lines := boot.Lines
+	boot.Lines = func() { powerUps++; lines() }
+	w.lowAfter = map[byte]int{0x04: 300, 0x12: 297}
+	var u FastUpdater
 	w.cmds, w.data = nil, nil
-	low, err := boot.PartialFrame(d, planeRow(3, 0, 300), planeRow(4, 100, 110))
-	if err != nil || low != 297 {
-		t.Fatalf("PartialFrame = %d, %v, want 297, nil", low, err)
+	low, err := u.Update(boot, d, planeRow(3, 0, 300), planeRow(4, 100, 110))
+	if err != nil || low != 297 || powerUps != 1 {
+		t.Fatalf("first Update = %d, %v after %d power-ups, want 297, nil, 1", low, err, powerUps)
 	}
-	want := []byte{0x00, 0x01, 0x06, 0x30, 0x61, 0x82, 0x50, 0x60, 0xE3, 0x10, 0x13, 0x91, 0x90,
-		0x20, 0x21, 0x22, 0x23, 0x24, 0x04, 0x12, 0x92, 0x02}
-	if !bytes.Equal(w.cmds, want) {
-		t.Fatalf("commands % X, want % X", w.cmds, want)
+	first := append([]byte{0x00, 0x01, 0x06, 0x30, 0x61, 0x82, 0x50, 0x60, 0xE3, 0x04}, stepStream...)
+	if !bytes.Equal(w.cmds, first) {
+		t.Fatalf("first Update commands % X, want % X", w.cmds, first)
 	}
 	idx := func(c byte) int {
 		for i, x := range w.cmds {
@@ -48,25 +56,49 @@ func TestPartialFrameSequence(t *testing.T) {
 	if got := w.data[idx(0x13)]; len(got) != RowBytes*Height || got[100*RowBytes+4] != 0 || got[99*RowBytes+4] != 0xFF {
 		t.Fatalf("new plane: byte (100,4) = %#x, (99,4) = %#x, want 0 and 0xFF", got[100*RowBytes+4], got[99*RowBytes+4])
 	}
-	if got, wantWin := w.data[idx(0x90)], []byte{0x00, 0x00, 0x01, 0x8F, 0x00, 0x00, 0x01, 0x2B, 0x01}; !bytes.Equal(got, wantWin) {
-		t.Fatalf("partial window % X, want % X (the whole glass)", got, wantWin)
+	if got, want := w.data[idx(0x90)], []byte{0x00, 0x00, 0x01, 0x8F, 0x00, 0x00, 0x01, 0x2B, 0x01}; !bytes.Equal(got, want) {
+		t.Fatalf("partial window % X, want % X (the whole glass)", got, want)
 	}
-	for i, tbl := range duTables {
+	for i, tbl := range pathDUTables {
 		if got := w.data[idx(0x20+byte(i))]; !bytes.Equal(got, tbl[:]) {
-			t.Fatalf("table %#x = % X, want the vendor DU table % X", 0x20+i, got[:6], tbl[:6])
+			t.Fatalf("table %#x = % X, want the step table % X", 0x20+i, got[:6], tbl[:6])
 		}
+	}
+	if w.data[idx(0x22)][1] != 0x8C || w.data[idx(0x23)][1] != 0x43 {
+		t.Fatalf("clearing %#x, black %#x, want 0x8C (12 frames) and 0x43 (3 frames)", w.data[idx(0x22)][1], w.data[idx(0x23)][1])
+	}
+
+	w.cmds, w.data = nil, nil
+	if _, err := u.Update(boot, d, planeRow(4, 100, 110), planeRow(5, 100, 110)); err != nil || powerUps != 1 {
+		t.Fatalf("second Update: %v after %d power-ups, want nil and still 1", err, powerUps)
+	}
+	if !bytes.Equal(w.cmds, stepStream) {
+		t.Fatalf("second Update commands % X, want the step alone % X", w.cmds, stepStream)
+	}
+
+	u.Reset() // a full refresh cut the power
+	w.cmds, w.data = nil, nil
+	if _, err := u.Update(boot, d, planeRow(5, 100, 110), planeRow(6, 100, 110)); err != nil || powerUps != 2 {
+		t.Fatalf("Update after Reset: %v after %d power-ups, want nil and 2", err, powerUps)
+	}
+	if !bytes.Equal(w.cmds, first) {
+		t.Fatalf("Update after Reset commands % X, want the full power-up % X", w.cmds, first)
 	}
 }
 
-func TestPartialFrameStopsWhenPowerOnNeverCompletes(t *testing.T) {
+func TestFastUpdaterStopsWhenPowerOnNeverCompletes(t *testing.T) {
 	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
 	w.lowAfter = map[byte]int{0x04: 1 << 30}
-	if _, err := boot.PartialFrame(d, planeRow(0, 0, 1), planeRow(1, 0, 1)); err == nil {
-		t.Fatalf("PartialFrame succeeded although BUSY never rose after power on")
+	var u FastUpdater
+	if _, err := u.Update(boot, d, planeRow(0, 0, 1), planeRow(1, 0, 1)); err == nil {
+		t.Fatalf("Update succeeded although BUSY never rose after power on")
 	}
 	for _, c := range w.cmds {
 		if c == 0x12 {
 			t.Fatalf("refresh sent after a failed power on")
 		}
+	}
+	if u.powered {
+		t.Fatalf("a failed power-up left the updater marked powered")
 	}
 }
