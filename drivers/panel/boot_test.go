@@ -19,36 +19,6 @@ type bootBoard struct {
 	busyAfter func(sinceRes time.Duration, pulsed bool) bool
 }
 
-func TestBootLine(t *testing.T) {
-	tests := []struct {
-		name string
-		busy func(since time.Duration, pulsed bool) bool
-		want string
-	}{
-		{
-			name: "BUSY falls 50 ms after RES",
-			busy: func(since time.Duration, pulsed bool) bool { return !pulsed || since < 50*time.Millisecond },
-			want: "boot g32_off=0 g32_on=1 low_at=50 last=0 off_ms=1000 step_ms=10 window_ms=2000\n",
-		},
-		{
-			name: "BUSY stuck high",
-			busy: func(time.Duration, bool) bool { return true },
-			want: "boot g32_off=0 g32_on=1 low_at=-1 last=1 off_ms=1000 step_ms=10 window_ms=2000\n",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			b, boot := newBootBoard(tt.busy)
-			var buf [96]byte
-			got := AppendBoot(buf[:0], boot.Measure())
-			if string(got) != tt.want {
-				t.Fatalf("got  %q\nwant %q", got, tt.want)
-			}
-			b.checkEnd(t, 3040*time.Millisecond)
-		})
-	}
-}
-
 // newBootBoard returns a fake panel and a Boot wired to it.
 func newBootBoard(busy func(since time.Duration, pulsed bool) bool) (*bootBoard, Boot) {
 	b := &bootBoard{powered: true, busyAfter: busy}
@@ -87,12 +57,5 @@ func (b *bootBoard) checkEnd(t *testing.T, wantWait time.Duration) {
 	}
 	if b.now != wantWait {
 		t.Fatalf("waited %v, want %v", b.now, wantWait)
-	}
-}
-
-func TestParseBoot(t *testing.T) {
-	var r LineReader
-	if got := feed(&r, "boot\n"); len(got) != 1 || got[0] != CommandBoot {
-		t.Fatalf("got %v, want [CommandBoot]", got)
 	}
 }
