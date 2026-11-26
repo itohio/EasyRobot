@@ -37,8 +37,8 @@
 // command line arrives (or a step fails: then it writes "err busy low_ms=<n>
 // count=<k>" and stops). "pattern path" clears the whole glass to a white page
 // with the 40×24 mark FillRectangle(40, 40, 40, 24) in one DU refresh and
-// leaves the controller powered; then each step moves the mark 4 across and
-// 3 down with one short DU refresh over only the two marks (each axis
+// leaves the controller powered; then each step moves the mark 1 across and
+// 1 down with one short DU refresh over only the two marks (each axis
 // reversing at the edge of x 40–320, y 40–240), with no power cycle. It
 // answers "ok path low_ms=<slowest step> count=<k>" after four steps and
 // keeps stepping like the march; any command line or a failed step turns the

@@ -376,8 +376,8 @@ func slideStep(fx, fy, tx, ty int) []cmdData {
 }
 
 // TestPathKeepsPowerAndSlides: `pattern path` powers the controller up once,
-// clears the whole glass to the mark at (40, 40), and then steps the mark 4
-// across and 3 down with the controller kept powered: no power-up, no power
+// clears the whole glass to the mark at (40, 40), and then steps the mark 1
+// across and 1 down with the controller kept powered: no power-up, no power
 // off and no auto sequence on a step, only a 3-frame DU refresh over the two
 // marks. The answer carries the slowest of the four steps (not the opening)
 // and count 4.
@@ -401,9 +401,9 @@ func TestPathKeepsPowerAndSlides(t *testing.T) {
 	if news := cmdIndexes(w.cmds, 0x13); len(news) > 1 {
 		firstMove = blackBox(w.data[news[1]])
 	}
-	if powerUps != 1 || firstMove != "x 44–83 y 43–66" {
+	if powerUps != 1 || firstMove != "x 41–80 y 41–64" {
 		t.Fatalf("%d power-ups for the opening and four steps (want 1: a step keeps the controller powered); "+
-			"step 1 draws the mark at %s (want x 44–83 y 43–66: 4 across, 3 down)", powerUps, firstMove)
+			"step 1 draws the mark at %s (want x 41–80 y 41–64: 1 across, 1 down)", powerUps, firstMove)
 	}
 	for _, i := range cmdIndexes(w.cmds, 0x22)[1:] {
 		if f := w.data[i][1] & 0x3F; f != 3 {
@@ -417,7 +417,7 @@ func TestPathKeepsPowerAndSlides(t *testing.T) {
 		t.Fatalf("fifth step = %+v after %d power-ups, want low 175 count 5 and still 1 power-up", r, powerUps)
 	}
 	want := slideOpening()
-	for _, m := range [][4]int{{40, 40, 44, 43}, {44, 43, 48, 46}, {48, 46, 52, 49}, {52, 49, 56, 52}, {56, 52, 60, 55}} {
+	for _, m := range [][4]int{{40, 40, 41, 41}, {41, 41, 42, 42}, {42, 42, 43, 43}, {43, 43, 44, 44}, {44, 44, 45, 45}} {
 		want = append(want, slideStep(m[0], m[1], m[2], m[3])...)
 	}
 	if len(w.cmds) != len(want) {
@@ -469,22 +469,25 @@ func cmdIndexes(cmds []byte, cmd byte) []int {
 
 // TestPathReversesAtTheEdges: the mark's position stays in x 40–320 and
 // y 40–240; an axis whose next step would leave that range reverses, so x
-// runs 40, 44, … 320, 316, … 40, 44 and y 40, 43, … 238, 235, … 40, 43.
+// runs 40, 41, … 320, 319, … 40, 41 and y 40, 41, … 240, 239, … 40, 41.
 func TestPathReversesAtTheEdges(t *testing.T) {
-	x, y, dx, dy := int16(40), int16(40), int16(4), int16(3)
+	x, y := int16(40), int16(40)
+	dx, dy := int16(pathDX), int16(pathDY)
 	var xs, ys []int16
-	for range 150 {
+	for range 561 {
 		x, y, dx, dy = pathNext(x, y, dx, dy)
 		xs, ys = append(xs, x), append(ys, y)
 		if x < 40 || x > 320 || y < 40 || y > 240 {
 			t.Fatalf("mark at %d,%d, outside x 40–320, y 40–240", x, y)
 		}
 	}
-	if xs[0] != 44 || xs[69] != 320 || xs[70] != 316 || xs[139] != 40 || xs[140] != 44 {
-		t.Fatalf("x path %v, want 44 at step 1, 320 at 70, 316 at 71, 40 at 140, 44 at 141", xs)
+	if xs[0] != 41 || xs[279] != 320 || xs[280] != 319 || xs[559] != 40 || xs[560] != 41 {
+		t.Fatalf("x path step1=%d step280=%d step281=%d step560=%d step561=%d, want 41, 320, 319, 40, 41",
+			xs[0], xs[279], xs[280], xs[559], xs[560])
 	}
-	if ys[0] != 43 || ys[65] != 238 || ys[66] != 235 || ys[131] != 40 || ys[132] != 43 {
-		t.Fatalf("y path %v, want 43 at step 1, 238 at 66, 235 at 67, 40 at 132, 43 at 133", ys)
+	if ys[0] != 41 || ys[199] != 240 || ys[200] != 239 || ys[399] != 40 || ys[400] != 41 {
+		t.Fatalf("y path step1=%d step200=%d step201=%d step400=%d step401=%d, want 41, 240, 239, 40, 41",
+			ys[0], ys[199], ys[200], ys[399], ys[400])
 	}
 }
 
@@ -508,8 +511,8 @@ func TestPathStopsOnBusyAndPowersOff(t *testing.T) {
 	}
 	w.cmds, w.data = nil, nil
 	p.Step(&c, d)
-	if got := blackBox(w.data[0]); got != "x 44–83 y 43–66" {
-		t.Fatalf("next step clears the mark at %s, want x 44–83 y 43–66", got)
+	if got := blackBox(w.data[0]); got != "x 41–80 y 41–64" {
+		t.Fatalf("next step clears the mark at %s, want x 41–80 y 41–64", got)
 	}
 	w.cmds, w.data = nil, nil
 	p.Stop(d)

@@ -289,13 +289,13 @@ func AppendMarch(dst []byte, r PartialResult) []byte {
 }
 
 // The `pattern path` mark is FillRectangle(x, y, 40, 24). Its position stays
-// in x 40–320 and y 40–240, starts at (40, 40) and moves 4 across and 3 down
+// in x 40–320 and y 40–240, starts at (40, 40) and moves 1 across and 1 down
 // per step.
 const (
 	pathW, pathH   = 40, 24
 	pathX0, pathX1 = 40, 320
 	pathY0, pathY1 = 40, 240
-	pathDX, pathDY = 4, 3
+	pathDX, pathDY = 1, 1
 )
 
 // pathSteps is how many steps follow the opening clear before the answer.
