@@ -2,8 +2,8 @@
 // with tinygui's framebuffer, a band of rows at a time, and hands the panel
 // driver the packed rows it asks for.
 //
-// The faces are tinyfont's (see Face): FreeSans from 24 pt down, then the
-// proggy and Picopixel small faces; the wordmark is a 24 pt face at ×2.
+// The faces are tinyfont's FreeSans and Picopixel and the public-domain
+// font8x8 (see Face); the wordmark is an 18 pt face at ×2.
 package demo
 
 import (
@@ -42,7 +42,7 @@ const (
 	frameX0, frameY0    = 4, 32
 	frameX1, frameY1    = 395, 282 // inclusive
 	frameT              = 2
-	markBase            = 150 // abugaga, Wordmark
+	markBase            = 150 // EasyRobot, Wordmark
 	subBase             = 196 // e-paper demo, Size16
 	idBase              = 210 // build id line, Small
 	tickCount           = 6
@@ -50,7 +50,7 @@ const (
 
 // Strings, made once.
 const (
-	wordmark   = "abugaga"
+	wordmark   = "EasyRobot"
 	subtitle   = "e-paper demo"
 	footerWord = "rotary: scene · confirm: pause"
 	spec       = " · 400×300 · 1 bit"

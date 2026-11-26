@@ -38,19 +38,19 @@ Buttons (`buttons.go`, host-tested, not yet wired into the firmware): menu GPIO2
 
 `cmd/demo` is the demo firmware (own binary; `cmd/crowpanel` is unchanged). `drivers/panel/demo` draws the scenes through tinygui's `examples/framebuffer` in 30-row bands. Scene 1 is the title plate with the common furniture (title band, 2 px rule, footer ticks and word, 2 px frame); scene 2 is Type: the sentence `Sphinx of black quartz, judge my vow` at 32, 16, 10 and 5 px letters (x 16, cap tops y 44, 96, 134, 166, size labels ending x 384; the 32 px line is cut to `Sphinx of black` and the 16 px line to `… judge`, because the faces do not shrink), a 1 px rule at y 186 and a three-line 5 px paragraph. `cmd/demo` loops scene 1 for 6 s and scene 2 for 10 s (`Show`, dwell counted from the end of the refresh); each scene enters with one full refresh (`Boot.FullFrame`, the `pattern full` path) and nothing redraws until the dwell ends; no serial, no buttons yet. Build: `tinygo build -target=drivers/panel/target/crowpanel42.json -ldflags "-X main.buildID=<id>" ./drivers/panel/cmd/demo`; flash it with the same flags as `crowpanel`.
 
-Faces: tinyfont v0.6.0 (`go.mod`; its `tinygo.org/x/drivers v0.31.0` is listed as indirect). The FreeSans family wherever it has a size, tinyfont's own small faces below it, which have no FreeSans size. Cap height is the glyph `H` at scale 1, measured from the font tables; ux's sizes map to the nearest face.
+Faces: tinyfont v0.6.0 (`go.mod`; its `tinygo.org/x/drivers v0.31.0` is listed as indirect) for FreeSans and Picopixel, and font8x8 for the small lines. Cap height is the glyph `H` at scale 1, measured from the font tables; ux's sizes map to the nearest face. The licences are the ones shipped with each face; check them before the demo is distributed.
 
-| Role | ux size | Face | Cap px |
-|---|---|---|---|
-| Wordmark | about 64 | FreeSans Regular 24 pt, scale ×2 | 68 (ascenders 66) |
-| Size32 | 32 | FreeSans Regular 24 pt | 34 |
-| Size16, subtitle | 16 | FreeSans Regular 12 pt | 18 |
-| Title band | 16 | FreeSans Bold 12 pt | 18 |
-| Size10 | 10 | FreeSans Regular 9 pt | 13 |
-| Small (footer, id line) | 8 | proggy TinySZ 8 pt | 7 |
-| Tiny | 5 | Picopixel | 5 |
+| Role | ux size | Face | Cap px | Licence |
+|---|---|---|---|---|
+| Wordmark (`EasyRobot`) | about 56 | FreeSans Regular 18 pt, scale ×2 | 52 (ascenders 50) | GPLv3 (`freesans/gplv3.txt`, "made by GNUFreeFont"; no embedding exception is shipped) |
+| Size32 | 32 | FreeSans Regular 24 pt | 34 | GPLv3, as above |
+| Size16, subtitle | 16 | FreeSans Regular 12 pt | 18 | GPLv3, as above |
+| Title band | 16 | FreeSans Bold 12 pt | 18 | GPLv3, as above |
+| Size10 | 10 | FreeSans Regular 9 pt | 13 | GPLv3, as above |
+| Small (footer, id line, size labels) | 8 | font8x8 (`demo/font8x8.go`), 8×8 cells | 7 | public domain (Daniel Hepper's font8x8, from the IBM VGA fonts; header of `font8x8_basic.h`); `·` and `×` added in the same style |
+| Tiny | 5 | Picopixel (tinyfont, "by Sebastian Weber") | 5 | none shipped in the module for this font (the module's own code is BSD 3-clause) |
 
-The faces hold ASCII only; `·` and `×` are two extra 8 px glyphs for Small. The wordmark at ×2 is `abugaga` 358 px wide (ink x 21–378) and 88 px tall (ink y 84–171, baseline y 150); Bold at ×2 was 394 px, wider than the 392 px frame.
+The FreeSans and Picopixel faces hold ASCII only. The wordmark `EasyRobot` at ×2 is 326 px wide (ink x 37–362, 31 px of air each side inside the frame; ux's mock has 302 px at 56 px letters) and 68 px tall (ink y 100–167, baseline y 150, capitals 52 px). Other fits: FreeSans Regular 12 pt ×3 is cap 54 and 333 px wide, Bold 12 pt ×3 is 369 px, Bold 18 pt ×2 is 354 px; Regular 24 pt ×2 is 434 px and does not fit. proggy 7 px, used for the small lines until `24c0eb35`, read as grey blobs on camera and is no longer in the build.
 
 ## Build and flash
 

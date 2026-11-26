@@ -7,7 +7,10 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"tinygo.org/x/tinyfont/freesans"
 )
 
 const testBuildID = "test123"
@@ -85,9 +88,9 @@ func TestScene1DrawsNothingOutsideItsBoxes(t *testing.T) {
 		{4, 281, 395, 282},   // frame, bottom
 		{4, 32, 5, 282},      // frame, left
 		{394, 32, 395, 282},  // frame, right
-		{21, 84, 378, 171},   // abugaga: FreeSans Regular 24 pt at ×2, ink box
+		{37, 100, 362, 167},  // EasyRobot: FreeSans Regular 18 pt at ×2, ink box
 		{129, 179, 271, 200}, // e-paper demo: FreeSans Regular 12 pt
-		{128, 203, 272, 210}, // build id and 400×300 · 1 bit: proggy 8 pt
+		{101, 203, 297, 209}, // build id and 400×300 · 1 bit: font8x8
 	}
 	ink := make([]int, len(allowed))
 	for y := range Height {
@@ -107,7 +110,7 @@ func TestScene1DrawsNothingOutsideItsBoxes(t *testing.T) {
 			}
 		}
 	}
-	for i, name := range map[int]string{6: "abugaga", 7: "e-paper demo", 8: "build id line"} {
+	for i, name := range map[int]string{6: "EasyRobot", 7: "e-paper demo", 8: "build id line"} {
 		if ink[i] < 100 {
 			t.Fatalf("%s box holds %d black pixels, want text", name, ink[i])
 		}
@@ -138,25 +141,81 @@ func TestScene1DrawsNothingOutsideItsBoxes(t *testing.T) {
 	}
 }
 
-// The wordmark's ink box is centred on x 200 within 2 px, and its height is
-// 88 px: FreeSans Regular 24 pt at ×2 has its ascenders 66 px above the
-// baseline (y 150, so the top row is 84) and the g's descender 21 px below it
-// (the last row is 171).
+// The wordmark's ink box is centred on x 200 within 2 px, inside x 6–393, and
+// 68 px tall: FreeSans Regular 18 pt at ×2 has its ascenders 50 px above the
+// baseline (y 150, so the top row is 100) and the y's descender 18 px below it
+// (the last row is 167). The ink is 326 px wide.
 func TestScene1WordmarkIsCentredAndTall(t *testing.T) {
 	buf := render(t)
 	left, right, top, bottom := Width, -1, Height, -1
 	for y := 40; y <= 175; y++ { // above the subtitle, inside the frame
-		for x := 8; x < 392; x++ {
+		for x := 6; x <= 393; x++ {
 			if isBlack(buf, x, y) {
 				left, right, top, bottom = min(left, x), max(right, x), min(top, y), max(bottom, y)
 			}
 		}
 	}
+	if left < 6 || right > 393 {
+		t.Fatalf("the wordmark's ink spans x %d–%d, want inside x 6–393", left, right)
+	}
 	if mid := float64(left+right) / 2; mid < 198 || mid > 202 {
 		t.Fatalf("the wordmark's ink spans x %d–%d, its middle %.1f is not within 2 px of 200", left, right, mid)
 	}
-	if top != 84 || bottom != 171 || bottom-top+1 != 88 {
-		t.Fatalf("the wordmark's ink spans y %d–%d (%d px), want y 84–171 (88 px)", top, bottom, bottom-top+1)
+	if w := right - left + 1; w != 326 {
+		t.Fatalf("the wordmark's ink is %d px wide, want 326", w)
+	}
+	if top != 100 || bottom != 167 || bottom-top+1 != 68 {
+		t.Fatalf("the wordmark's ink spans y %d–%d (%d px), want y 100–167 (68 px)", top, bottom, bottom-top+1)
+	}
+}
+
+// The demo is EasyRobot's: the wordmark reads EasyRobot, and no source of the
+// demo, its firmware or the README names the old word.
+func TestDemoIsEasyRobots(t *testing.T) {
+	if wordmark != "EasyRobot" {
+		t.Fatalf("wordmark is %q, want %q", wordmark, "EasyRobot")
+	}
+	old := "abu" + "gaga" // split so this file does not hold the word itself
+	for _, pat := range []string{"*.go", "../cmd/demo/*.go", "../README.md"} {
+		files, err := filepath.Glob(pat)
+		if err != nil || len(files) == 0 {
+			t.Fatalf("no files match %s (%v)", pat, err)
+		}
+		for _, f := range files {
+			src, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if bytes.Contains(bytes.ToLower(src), []byte(old)) {
+				t.Fatalf("%s names %q", f, old)
+			}
+		}
+	}
+	// Every string the scenes draw, in one place.
+	for _, s := range []string{wordmark, subtitle, footerWord, spec, "Title", "Type"} {
+		if strings.Contains(strings.ToLower(s), old) {
+			t.Fatalf("drawn string %q names %q", s, old)
+		}
+	}
+}
+
+// The faces: the wordmark is FreeSans Regular 18 pt at ×2 (cap height 26×2 =
+// 52), and every small line (footer, size labels, id line) is font8x8, 8 px
+// to the glyph.
+func TestFacesAreAsMapped(t *testing.T) {
+	if Wordmark.Font != &freesans.Regular18pt7b || Wordmark.Scale != 2 || Wordmark.capHeight() != 52 {
+		t.Fatalf("wordmark face is %p ×%d cap %d, want FreeSans Regular 18 pt ×2 cap 52", Wordmark.Font, Wordmark.Scale, Wordmark.capHeight())
+	}
+	if Small.Font != &font8x8 || Small.Scale != 1 {
+		t.Fatalf("small lines are not font8x8 at ×1")
+	}
+	if w := Small.advance(footerWord); w != 240 {
+		t.Fatalf("the footer word is %d px wide in the small face, want 240 (30 glyphs of 8)", w)
+	}
+	for _, r := range "·×" { // the glyphs the footer and id line need
+		if Small.Font.GetGlyph(r).Info().Rune != r {
+			t.Fatalf("font8x8 lacks %q", r)
+		}
 	}
 }
 

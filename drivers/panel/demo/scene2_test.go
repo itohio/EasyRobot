@@ -45,7 +45,7 @@ func TestScene2TypeSpecimens(t *testing.T) {
 		name   string
 		y0, y1 int
 	}{
-		{"32 px", 44, 89}, {"16 px", 96, 121}, {"10 px", 134, 153}, {"5 px", 165, 174},
+		{"32 px", 44, 89}, {"16 px", 96, 121}, {"10 px", 134, 153}, {"5 px", 164, 174},
 	}
 	for _, l := range lines {
 		box, n := inkBox(buf, 0, l.y0, Width-1, l.y1)
@@ -56,7 +56,7 @@ func TestScene2TypeSpecimens(t *testing.T) {
 			t.Fatalf("%s line's ink spans x %d–%d, want inside x 16–384", l.name, box.x0, box.x1)
 		}
 	}
-	for _, gap := range [][2]int{{29, 43}, {90, 95}, {122, 133}, {154, 164}, {175, 185}, {187, 192}} {
+	for _, gap := range [][2]int{{29, 43}, {90, 95}, {122, 133}, {154, 163}, {175, 185}, {187, 192}} {
 		if box, n := inkBox(buf, 0, gap[0], Width-1, gap[1]); n != 0 {
 			t.Fatalf("rows %d–%d should be white between lines, ink at x %d–%d y %d–%d (%d px)", gap[0], gap[1], box.x0, box.x1, box.y0, box.y1, n)
 		}
