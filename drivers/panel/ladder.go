@@ -2,6 +2,8 @@ package panel
 
 import (
 	"errors"
+
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 )
 
 // The grey ladder and the frame-rate probe (PANEL-GRAY-3, sections 4 and 6),
@@ -96,38 +98,12 @@ var LadderRuns = []LadderRun{
 	{30, [3]int{0, 0, 0}}, {30, [3]int{30, 30, 30}},
 }
 
-// LadderTables makes the five tables of one ladder run, 0x20 to 0x24, in the
-// shipped form (PANEL-GRAY-6, section 3): a byte 0 of 0x01 makes the chip read
-// the rest as packed phases, level in bits 7–6 (01 VDH), frames in bits 5–0, one
-// frame each, byte 5 the repeat. The VCOM table and the WW table (band A, no
-// drive) are `01 n 00 00 00 01`: GND for n frames. The WB, BW and BB tables
-// (bands B, C, D) are `01 (0x40|d) (n-d) 00 00 01`: VDH for d frames, then GND
-// for the rest; with d = 0 the drive is none and the table is `01 n 00 00 00 01`.
-// All five play n frames, so the refresh is n frames long whatever the drive.
-// n is 1 to 63 and d is 0 to n: the field is 6 bits, and a d of 64 or more would
-// carry into the level bits and be another level.
+// LadderTables makes the five tables of one ladder run, 0x20 to 0x24: the
+// device's GreyTables for n frames and the drives d1 (WB, band B), d2 (BW, band
+// C) and d3 (BB, band D). It is the one builder; the form is described there.
+// An n outside 1 to 63 or a d outside 0 to n is uc8179.ErrGreyDrive.
 func LadderTables(n, d1, d2, d3 int) (t [5][42]byte, err error) {
-	if n < 1 || n > 63 {
-		return t, errors.New("panel: ladder n must be 1 to 63 frames")
-	}
-	for _, d := range [3]int{d1, d2, d3} {
-		if d < 0 || d > n {
-			return t, errors.New("panel: ladder d must be 0 to n frames")
-		}
-	}
-	idle := [42]byte{0x01, byte(n), 0, 0, 0, 1}
-	drive := func(d int) [42]byte {
-		if d == 0 {
-			return idle
-		}
-		return [42]byte{0x01, 0x40 | byte(d), byte(n - d), 0, 0, 1}
-	}
-	t[0] = idle      // 0x20 VCOM
-	t[1] = idle      // 0x21 WW: band A
-	t[2] = drive(d2) // 0x22 BW: band C
-	t[3] = drive(d1) // 0x23 WB: band B
-	t[4] = drive(d3) // 0x24 BB: band D
-	return t, nil
+	return uc8179.GreyTables(uc8179.GreyDrive{N: n, D1: d1, D2: d2, D3: d3})
 }
 
 // LadderGroupTables makes the same five tables in the group form with the level

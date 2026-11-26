@@ -2,6 +2,7 @@ package demo
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 )
 
 // greyLevelOf is the level of the pair (oldBit, newBit): the inverse of the
@@ -228,125 +230,32 @@ func TestGreyFrameAllocatesNothing(t *testing.T) {
 	}
 }
 
-// The tables are ours, built from the ladder's parameters in the shipped form
-// (PANEL-GRAY-6 note, sections 2-3): one 6-byte group each, byte 0 = 0x01, which
-// makes the chip read the phase bytes at one frame each; then the phase bytes
-// (level in bits 7-6, frames in bits 5-0), and a repeat of 1 (a repeat of 0 ends
-// the refresh). VCOM and WW are `01 N 00 00 00 01`, no drive; each grey pair is
-// `01 (0x40|D) (N-D) 00 00 01`: D frames of VDH toward black, then GND to N.
-// Tables 0x20 to 0x24 are VCOM, WW, BW, WB, BB, all N frames (the lockstep
-// rule), the rest of each 42 bytes zero. This is the vector panel's LadderTables
-// test pins.
-func TestGreyTablesAreTheShippedGroupsFromTheLadderParameters(t *testing.T) {
-	tab, err := NewGreyTables(GreyDrive{N: 30, D1: 10, D2: 20, D3: 30})
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := [5][]byte{
-		{0x01, 0x1E, 0x00, 0x00, 0x00, 0x01}, // 20 VCOM
-		{0x01, 0x1E, 0x00, 0x00, 0x00, 0x01}, // 21 WW: band A, no drive
-		{0x01, 0x54, 0x0A, 0x00, 0x00, 0x01}, // 22 BW: band C, D2 = 20
-		{0x01, 0x4A, 0x14, 0x00, 0x00, 0x01}, // 23 WB: band B, D1 = 10
-		{0x01, 0x5E, 0x00, 0x00, 0x00, 0x01}, // 24 BB: band D, D3 = 30
-	}
-	for i := range tab {
-		if !bytes.Equal(tab[i][:6], want[i]) {
-			t.Fatalf("table %#x starts % X, want % X", 0x20+i, tab[i][:6], want[i])
-		}
-		for j, b := range tab[i][6:] {
-			if b != 0 {
-				t.Fatalf("table %#x has byte %#x at %d, want zero after the group", 0x20+i, b, 6+j)
-			}
-		}
-	}
-}
-
-// A drive of zero frames is the same group as no drive, byte 0 is always 1 and
-// the repeat byte is always 1: a zero repeat would end the refresh at once, and
-// a zero byte 0 would make the chip read the counts in its long unit.
-func TestGreyTablesNeverEndTheRefreshAtOnce(t *testing.T) {
-	tab, err := NewGreyTables(GreyDrive{N: 7, D1: 0, D2: 3, D3: 7})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := tab[3][:6]; !bytes.Equal(got, []byte{0x01, 0x07, 0x00, 0x00, 0x00, 0x01}) { // WB, D = 0
-		t.Fatalf("a drive of 0 gives % X, want 01 07 00 00 00 01", got)
-	}
-	for i := range tab {
-		if tab[i][0] != 0x01 || tab[i][5] != 0x01 {
-			t.Fatalf("table %#x byte 0 %#x and repeat %#x, want 1 and 1", 0x20+i, tab[i][0], tab[i][5])
-		}
-		if f := int(tab[i][1]&0x3F) + int(tab[i][2]&0x3F); f != 7 {
-			t.Fatalf("table %#x plays %d frames, want 7 (lockstep)", 0x20+i, f)
-		}
-	}
-}
-
-// N runs 1 to 63 (the 6-bit frame field), D from 0 to N. Anything else is
-// refused; nothing may leak into the level bits of a phase byte.
-func TestGreyTablesBounds(t *testing.T) {
-	for _, d := range []GreyDrive{{N: 64}, {N: 0}, {N: 30, D1: 31}, {N: 30, D3: -1}, {N: 255, D2: 255}, {N: -5}, {N: 63, D2: 64}} {
-		if _, err := NewGreyTables(d); err == nil {
-			t.Fatalf("NewGreyTables(%+v) = nil error", d)
-		}
-	}
-	for _, d := range []GreyDrive{{N: 63, D1: 21, D2: 42, D3: 63}, {N: 1, D1: 0, D2: 0, D3: 1}, {N: 40, D1: 13, D2: 26, D3: 40}} {
-		tab, err := NewGreyTables(d)
-		if err != nil {
-			t.Fatalf("NewGreyTables(%+v): %v", d, err)
-		}
-		for i := range tab {
-			if f := int(tab[i][1]&0x3F) + int(tab[i][2]&0x3F); f != d.N || tab[i][5] != 1 || tab[i][1]&0xC0 > 0x40 || tab[i][2]&0xC0 != 0 {
-				t.Fatalf("%+v: table %#x % X plays %d frames, want %d with level bits only 00 or 01", d, 0x20+i, tab[i][:6], f, d.N)
-			}
-		}
-	}
-}
-
-// The default drive is the ladder's (PANEL-LADDER-3-CAM, measured): N = 24
-// frames (163 + 19.8 N = 638 ms), the light grey after 1 frame of drive (0.79
-// of white), the dark after 3 (about 0.42, interpolated between 2 and 4), black
-// after all 24 (0.03). A Show starts with exactly these five tables.
-func TestShowStartsWithTheMeasuredGreyDrive(t *testing.T) {
-	if defaultGreyDrive != (GreyDrive{N: 24, D1: 1, D2: 3, D3: 24}) {
-		t.Fatalf("default drive %+v, want N 24, D1 1, D2 3, D3 24", defaultGreyDrive)
-	}
+// A Show starts with the device's default drive, whose five tables the device
+// pins: the entry refresh is given the show's own copy of them.
+func TestShowStartsWithTheDevicesDefaultGreyDrive(t *testing.T) {
 	g := newGreyShow()
-	want := [5][]byte{
-		{0x01, 0x18, 0x00, 0x00, 0x00, 0x01}, // 20 VCOM: 24 frames
-		{0x01, 0x18, 0x00, 0x00, 0x00, 0x01}, // 21 WW
-		{0x01, 0x43, 0x15, 0x00, 0x00, 0x01}, // 22 BW (dark): VDH 3, GND 21
-		{0x01, 0x41, 0x17, 0x00, 0x00, 0x01}, // 23 WB (light): VDH 1, GND 23
-		{0x01, 0x58, 0x00, 0x00, 0x00, 0x01}, // 24 BB (black): VDH 24
-	}
 	g.toPicture(t)
-	if len(g.tables) != 1 || g.tables[0] != &g.Show.greyTab {
-		t.Fatal("the entry refresh was not given the show's tables")
+	want, err := uc8179.GreyTables(uc8179.DefaultGreyDrive)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for i := range want {
-		if !bytes.Equal(g.Show.greyTab[i][:6], want[i]) {
-			t.Fatalf("table %#x starts % X, want % X", 0x20+i, g.Show.greyTab[i][:6], want[i])
-		}
-		for j, b := range g.Show.greyTab[i][6:] {
-			if b != 0 {
-				t.Fatalf("table %#x has byte %#x at %d after the group", 0x20+i, b, 6+j)
-			}
-		}
+	if len(g.tables) != 1 || g.tables[0] != &g.Show.greyTab || g.Show.greyTab != want {
+		t.Fatal("the entry refresh was not given the show's tables, built from the default drive")
 	}
 }
 
-// What a Show uses until SetGreyDrive changes it is the default above; a drive
-// that does not fit is refused.
+// What a Show uses until SetGreyDrive changes it is the default; a drive that
+// does not fit is refused.
 func TestShowGreyUsesTheConfiguredDrive(t *testing.T) {
 	g := newGreyShow()
-	if err := g.Show.SetGreyDrive(GreyDrive{N: 6, D1: 2, D2: 4, D3: 6}); err != nil {
+	if err := g.Show.SetGreyDrive(uc8179.GreyDrive{N: 6, D1: 2, D2: 4, D3: 6}); err != nil {
 		t.Fatal(err)
 	}
 	g.toPicture(t)
 	if len(g.tables) != 1 || g.tables[0] != &g.Show.greyTab || g.Show.greyTab[3][0] != 0x01 || g.Show.greyTab[3][1] != 0x40|2 {
 		t.Fatalf("the refresh was given %v, want the show's tables for drive (6, 2, 4, 6)", g.tables)
 	}
-	if err := g.Show.SetGreyDrive(GreyDrive{N: 64}); err == nil {
+	if err := g.Show.SetGreyDrive(uc8179.GreyDrive{N: 64}); err == nil {
 		t.Fatal("SetGreyDrive accepted 64 frames")
 	}
 	if g.Show.greyTab[3][0] != 0x01 || g.Show.greyTab[3][1] != 0x40|2 {
@@ -482,20 +391,20 @@ func TestPictureFallsBackToTheSplitDitherWithoutAGreyRefresh(t *testing.T) {
 	}
 }
 
-// There is one table builder: NewGreyTables is panel.LadderTables, so the two
-// cannot drift (their golden vectors were byte-identical already), and the
-// errors of the ladder's builder are this package's ErrGreyDrive.
-func TestNewGreyTablesIsTheLadderBuilder(t *testing.T) {
-	for _, d := range []GreyDrive{{24, 1, 3, 24}, {30, 10, 20, 30}, {7, 0, 3, 7}, {1, 0, 0, 1}, {63, 21, 42, 63}} {
-		got, err := NewGreyTables(d)
+// There is one table builder: the ladder's LadderTables is the device's
+// GreyTables, so the two cannot drift, and an out-of-range drive is the
+// device's ErrGreyDrive from either.
+func TestLadderTablesAreTheDevicesBuilder(t *testing.T) {
+	for _, d := range []uc8179.GreyDrive{{N: 24, D1: 1, D2: 3, D3: 24}, {N: 30, D1: 10, D2: 20, D3: 30}, {N: 7, D1: 0, D2: 3, D3: 7}, {N: 1}, {N: 63, D1: 21, D2: 42, D3: 63}} {
+		got, err := uc8179.GreyTables(d)
 		want, werr := panel.LadderTables(d.N, d.D1, d.D2, d.D3)
 		if err != nil || werr != nil || got != want {
-			t.Fatalf("NewGreyTables(%+v) = %v, LadderTables %v: tables equal %v", d, err, werr, got == want)
+			t.Fatalf("GreyTables(%+v) = %v, LadderTables %v: tables equal %v", d, err, werr, got == want)
 		}
 	}
-	for _, d := range []GreyDrive{{0, 0, 0, 0}, {64, 0, 0, 0}, {30, 31, 0, 0}, {30, -1, 0, 0}} {
-		if _, err := NewGreyTables(d); err != ErrGreyDrive {
-			t.Fatalf("NewGreyTables(%+v) error %v, want ErrGreyDrive", d, err)
+	for _, d := range []uc8179.GreyDrive{{}, {N: 64}, {N: 30, D1: 31}, {N: 30, D1: -1}} {
+		if _, err := panel.LadderTables(d.N, d.D1, d.D2, d.D3); !errors.Is(err, uc8179.ErrGreyDrive) {
+			t.Fatalf("LadderTables for %+v: error %v, want the device's ErrGreyDrive", d, err)
 		}
 	}
 }

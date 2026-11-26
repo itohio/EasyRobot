@@ -2,6 +2,7 @@ package demo
 
 import (
 	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 	"github.com/itohio/tinygui/gesture"
 )
 
@@ -41,7 +42,7 @@ type Show struct {
 	GreyTimes      func() (clearMs, greyMs int)
 	greyA, greyB   func(y int, dst []byte) // r.GreyRow of the two planes, made once
 	rampShown      bool                    // the ramp update has been made this visit
-	greyTab        [5][42]byte             // the tables Grey is given, from NewGreyTables
+	greyTab        [5][42]byte             // the tables Grey is given, from uc8179.GreyTables
 	oldRow, newRow func(y int, dst []byte) // r.Row under oldView / newView, made once
 	oldView        View
 	newView        View
@@ -93,7 +94,7 @@ func NewShow(r *Renderer, now func() uint32, pins [panel.ButtonCount]panel.InPin
 	s.greyB = func(y int, dst []byte) { s.r.GreyRow(1, y, dst) }
 	s.oldRow = func(y int, dst []byte) { s.r.SetView(s.oldView); s.r.Row(y, dst) }
 	s.newRow = func(y int, dst []byte) { s.r.SetView(s.newView); s.r.Row(y, dst) }
-	s.greyTab, _ = NewGreyTables(defaultGreyDrive)
+	s.greyTab, _ = uc8179.GreyTables(uc8179.DefaultGreyDrive)
 	for b := range pins {
 		s.raw[b] = pins[b].Get()
 		s.armed[b] = s.raw[b]
@@ -535,10 +536,10 @@ func (s *Show) logMove(row int) {
 	}
 }
 
-// SetGreyDrive sets the drive of the four-grey refresh (see GreyDrive). A drive
+// SetGreyDrive sets the drive of the four-grey refresh (see uc8179.GreyDrive). A drive
 // that does not fit the packing is refused and changes nothing.
-func (s *Show) SetGreyDrive(d GreyDrive) error {
-	t, err := NewGreyTables(d)
+func (s *Show) SetGreyDrive(d uc8179.GreyDrive) error {
+	t, err := uc8179.GreyTables(d)
 	if err != nil {
 		return err
 	}
