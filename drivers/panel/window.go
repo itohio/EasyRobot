@@ -81,14 +81,6 @@ func lastWindowRow(y int, dst []byte) {
 	}
 }
 
-// Partial-mode commands of the UC81xx command set: enter partial mode, set the
-// partial window, leave partial mode.
-const (
-	cmdPartialWindow = 0x90
-	cmdPartialIn     = 0x91
-	cmdPartialOut    = 0x92
-)
-
 // The partial window holds both bars: x 40–239, y 96–223.
 const (
 	ptlX0 = windowX
@@ -155,11 +147,8 @@ type band struct {
 	img  [maxBandH * RowBytes]byte
 }
 
-// The old and new planes of the next fast update, and its partial window.
-var (
-	oldBand, newBand band
-	fastPTL          [9]byte
-)
+// The old and new planes of the next fast update.
+var oldBand, newBand band
 
 // begin starts the band at rows y..y+h-1, all white.
 func (b *band) begin(y, h int16) {
@@ -201,18 +190,6 @@ func (b *band) row(y int, dst []byte) {
 
 func oldBandRow(y int, dst []byte) { oldBand.row(y, dst) }
 func newBandRow(y int, dst []byte) { newBand.row(y, dst) }
-
-// setPTL sets fastPTL to the window x0–x1, y0–y1 (the start's low 3 bits
-// zero, the end's set), scanning inside and outside it.
-func setPTL(x0, x1, y0, y1 int16) {
-	fastPTL = [9]byte{
-		byte(x0 >> 8), byte(x0) & 0xF8,
-		byte(x1 >> 8), byte(x1) | 0x07,
-		byte(y0 >> 8), byte(y0),
-		byte(y1 >> 8), byte(y1),
-		0x01,
-	}
-}
 
 // fastBands runs one fast update from oldBand to newBand over fastPTL: the
 // panel powers up from off as for the other updates, then fastMove. An ok
@@ -304,47 +281,6 @@ const pathSteps = 4
 // cmdPowerOff turns the controller's panel supplies off (the auto sequence's
 // last part); the path sends it when it stops.
 const cmdPowerOff = 0x02
-
-// pathStepFrames is how many frames a step's black drive lasts, and
-// pathClearFrames how many its clearing drive lasts. Each table holds one
-// phase byte, the level in bits 7–6 (00 GND, 01 VDH, 10 VDL) and the frame
-// count in bits 5–0; the vendor DU tables drive 20 frames (0x14, 0x54, 0x94).
-// The black drive is 3: 9 frames measured 222 ms, 7 frames 182 ms, 6 frames
-// 162 ms, 5 frames 142 ms, 4 frames 123 ms and 3 frames 103 ms on the board
-// (20 ms a frame plus about 42 ms). The clearing drive is 12: a pixel the mark
-// leaves has old bit 0 (black) and new bit 1 (white), the black-to-white table
-// on 0x22 (the table names read old colour then new colour). 3 frames left
-// traces 12–16 levels under the page, 6 frames 5–8 (4–9 on the full window).
-const (
-	pathStepFrames  = 3
-	pathClearFrames = 12
-)
-
-// pathDUTables are the step tables: the vendor DU tables (VCOM GND, WW GND,
-// BW VDL, WB VDH, BB GND) with the phase cut to pathStepFrames frames, except
-// BW (black to white, the pixels the mark leaves), which drives
-// pathClearFrames.
-var pathDUTables = [5][42]byte{
-	{0x01, 0x00 | pathStepFrames, 0x00, 0x00, 0x00, 0x01},
-	{0x01, 0x00 | pathStepFrames, 0x00, 0x00, 0x00, 0x01},
-	{0x01, 0x80 | pathClearFrames, 0x00, 0x00, 0x00, 0x01},
-	{0x01, 0x40 | pathStepFrames, 0x00, 0x00, 0x00, 0x01},
-	{0x01, 0x00 | pathStepFrames, 0x00, 0x00, 0x00, 0x01},
-}
-
-// uiBlackFrames is the black drive of the interface's partial updates (the
-// menu's row moves, the pause mark): the W2K table's VDH phase, twice the path
-// step's, 6 frames, so that the pixels going white to black land black. The
-// photograph of the menu says whether it is enough (PANEL-MENU-TG2).
-const uiBlackFrames = 6
-
-// uiDUTables are pathDUTables with the black drive (WB, 0x23) of
-// uiBlackFrames frames; the 12-frame clear (BW) and the rest are the same.
-var uiDUTables = func() (t [5][42]byte) {
-	t = pathDUTables
-	t[3][1] = 0x40 | uiBlackFrames
-	return
-}()
 
 // pathNext is the mark's next position and direction: an axis whose next
 // step would leave its range reverses first.
