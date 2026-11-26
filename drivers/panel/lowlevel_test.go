@@ -186,3 +186,20 @@ func TestPulseResetIsThePulseTheDriverUses(t *testing.T) {
 		t.Fatalf("delays %v against %v, want three of 10 ms", db, da)
 	}
 }
+
+func TestAppendFormats(t *testing.T) {
+	var b []byte
+	b = AppendUint(b, 0)
+	b = append(b, ' ')
+	b = AppendUint(b, 40960)
+	b = append(b, ' ')
+	b = AppendLevel(b, true)
+	b = AppendLevel(b, false)
+	b = append(b, ' ')
+	b = AppendMs(b, 1500*time.Microsecond)
+	b = append(b, ' ')
+	b = AppendMs(b, -time.Millisecond)
+	if got, want := string(b), "0 40960 10 1 -1"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}

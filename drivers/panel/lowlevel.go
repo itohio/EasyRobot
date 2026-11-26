@@ -1,5 +1,7 @@
 package panel
 
+import "time"
+
 // The exported low-level seam of SSD1683, for code that talks to the
 // controller from another package (the bring-up probes and the ladder, as they
 // move out of this one). Each method is the unexported primitive of the same
@@ -90,3 +92,14 @@ func (b Boot) PowerUp(sampleRail bool) (railOff, railOn bool) { return b.powerUp
 // PulseReset raises CS and pulses RES high, low, high, 10 ms each, through the
 // device's Delay.
 func (d *SSD1683) PulseReset() { d.pulseReset() }
+
+// AppendUint appends v in decimal, AppendLevel '1' for high and '0' for low,
+// and AppendMs a duration in whole milliseconds, or -1 for a negative one: the
+// formats of the driver's answer lines, for the packages that print their own.
+func AppendUint(dst []byte, v uint) []byte { return appendUint(dst, v) }
+
+// AppendLevel is described at AppendUint.
+func AppendLevel(dst []byte, high bool) []byte { return appendLevel(dst, high) }
+
+// AppendMs is described at AppendUint.
+func AppendMs(dst []byte, d time.Duration) []byte { return appendMs(dst, d) }
