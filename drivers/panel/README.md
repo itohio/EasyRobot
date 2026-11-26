@@ -90,3 +90,7 @@ The firmware answers on the serial link. On the first board runs (2026-11-24):
 - `pon` answered `pon low1=0 high1=325 low2=-1 high2=-1 last=1 …`, then `high1=307`, then `high1=306`.
 
 Until `boot`, BUSY read high throughout: with the pull-down on, and with GPIO7 low, including while the panel lines were released. The GPIO7 pad follows its drive, and GPIO48 is set up as a GPIO input (MCU_SEL 1, FUN_IE on). After the power-up from off with RES held low, BUSY reads low at the instant RES goes high, then high from 1 ms on, and stays high for at least 30 s. The byte 0x12 at 1 ms keeps BUSY low until 5 ms every time; without it BUSY rises at 1 ms every time. The byte 0x04 at 1 ms keeps BUSY low for about 300 ms. With the vendor full update the auto sequence holds BUSY low for 1151 ms, which is a refresh-length busy. Whether the glass changed has not been checked.
+
+## Speed (host-built, not flashed)
+
+- **SPI clock.** `SSD1683.SetSPIHz(hz)` sets the bus clock; 0 is the 4 MHz default (`SPIHzDefault`), and anything above 10 MHz (`SPIHzMax`, the UC8179 write cycle of 100 ns, `ds.txt:2608`) is `ErrSPIClock` and changes nothing. A bus without `SetBaudRate` (`*machine.SPI` has it) accepts only the clock it was configured with (`ErrSPIClockFixed`). The firmwares still configure 4 MHz and do not call it. Model: two whole planes (30,000 B) take 60 ms at 4 MHz and 24 ms at 10 MHz.

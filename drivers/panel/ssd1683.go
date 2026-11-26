@@ -86,6 +86,7 @@ type SSD1683 struct {
 	Busy  InPin
 	Delay func(time.Duration)
 
+	hz  uint32 // SPI clock set with SetSPIHz; 0 is SPIHzDefault
 	one [1]byte
 	par [5]byte
 	row [RowBytes]byte
