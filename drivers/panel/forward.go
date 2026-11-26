@@ -3,13 +3,13 @@ package panel
 import "github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 
 // The CrowPanel's e-paper driver now lives in package uc8179
-// (x/devices/epd/uc8179), where the controller is still SSD1683. These are
+// (x/devices/epd/uc8179), where the controller is Device, not SSD1683. These are
 // the names this package has always had, kept for the code that imports them
 // (the board images, the demo, the experiments) until it moves over; they are
 // the same types and values, not copies.
 
 type (
-	SSD1683     = uc8179.SSD1683
+	SSD1683     = uc8179.Device
 	OutPin      = uc8179.OutPin
 	InPin       = uc8179.InPin
 	SPI         = uc8179.SPI

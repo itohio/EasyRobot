@@ -73,9 +73,9 @@ func (w *wire) Tx(p, _ []byte) error {
 	return nil
 }
 
-func newDisplay(t *testing.T, busyFor int) (*SSD1683, *wire) {
+func newDisplay(t *testing.T, busyFor int) (*Device, *wire) {
 	w := &wire{t: t, cs: true, busyFor: busyFor}
-	d := &SSD1683{
+	d := &Device{
 		SPI:   w,
 		CS:    pin{func(v bool) { w.cs = v }},
 		DC:    pin{func(v bool) { w.dc = v }},
@@ -233,7 +233,7 @@ const postResetLowReads = 2
 // bootFullFrameBoard wires a fake panel whose BUSY is low for a moment after
 // the RES release and while a command runs. It records the BUSY level read
 // last before the first SPI byte and when that byte went out.
-func bootFullFrameBoard(t *testing.T, afterRes int) (*bootBoard, Boot, *SSD1683, *wire, *time.Duration, *bool) {
+func bootFullFrameBoard(t *testing.T, afterRes int) (*bootBoard, Boot, *Device, *wire, *time.Duration, *bool) {
 	b, boot := newBootBoard(func(time.Duration, bool) bool { return true })
 	d, w := newDisplay(t, 0)
 	w.lowAfter = activeLow

@@ -78,11 +78,11 @@ type SPI interface {
 	Tx(w, r []byte) error
 }
 
-// SSD1683 drives the panel controller over 4-wire SPI with a software CS.
+// Device drives the panel controller over 4-wire SPI with a software CS.
 // The name is historical: the controller answers like a UC81xx-class part.
 // On this board BUSY reads high when the controller is idle and low while a
 // command runs.
-type SSD1683 struct {
+type Device struct {
 	SPI   SPI
 	CS    OutPin
 	DC    OutPin
@@ -106,7 +106,7 @@ type SSD1683 struct {
 // many 1 ms samples BUSY read low after the auto sequence started. A BUSY
 // still low after the reset sends nothing and is ErrBusy, as is a refresh
 // that never pulls BUSY low; deep sleep follows a failed refresh too.
-func (d *SSD1683) FullFrame(row func(y int, dst []byte)) (refreshLowMs int, err error) {
+func (d *Device) FullFrame(row func(y int, dst []byte)) (refreshLowMs int, err error) {
 	if err := d.waitHigh(resetTimeoutMs); err != nil {
 		return 0, err
 	}
@@ -128,7 +128,7 @@ const (
 
 // setup sends the vendor's panel, power, booster, clock, resolution, VCOM,
 // TCON and power-saving settings, with the given VCOM and data interval.
-func (d *SSD1683) setup(vcomInterval byte) { d.setupWith(vcomInterval, DefaultSetup) }
+func (d *Device) setup(vcomInterval byte) { d.setupWith(vcomInterval, DefaultSetup) }
 
 // Setup is the part of the setup stream the frame-rate probe varies: the
 // parameters of the panel setting (R00H) and of the PLL control (R30H).
@@ -142,7 +142,7 @@ type Setup struct {
 var DefaultSetup = Setup{Panel: []byte{0x3F, 0x4D}, FRS: 0x09}
 
 // setupWith is setup with the panel-setting and PLL parameters of s.
-func (d *SSD1683) setupWith(vcomInterval byte, s Setup) {
+func (d *Device) setupWith(vcomInterval byte, s Setup) {
 	d.command(cmdPanelSetting, s.Panel...)
 	d.command(cmdPowerSetting, 0x03, 0x10, 0x3F, 0x3F, 0x03)
 	d.command(cmdBoosterStart, 0x96, 0x96, 0x29)
@@ -155,7 +155,7 @@ func (d *SSD1683) setupWith(vcomInterval byte, s Setup) {
 }
 
 // writeTables sends the five 42-byte tables on 0x20–0x24.
-func (d *SSD1683) writeTables(tables *[5][42]byte) {
+func (d *Device) writeTables(tables *[5][42]byte) {
 	for i := range tables {
 		d.command(cmdLUTVCOM + byte(i))
 		d.data(tables[i][:])
@@ -182,7 +182,7 @@ func AppendFull(dst []byte, refreshLowMs int, err error) []byte {
 }
 
 // pulseReset raises CS and pulses RES high, low, high, 10 ms each.
-func (d *SSD1683) pulseReset() {
+func (d *Device) pulseReset() {
 	d.CS.High()
 	d.Reset.High()
 	d.Delay(10 * time.Millisecond)
@@ -193,12 +193,12 @@ func (d *SSD1683) pulseReset() {
 }
 
 // writeRAM sends every row of the frame into one RAM after cmd.
-func (d *SSD1683) writeRAM(cmd byte, row func(y int, dst []byte)) {
+func (d *Device) writeRAM(cmd byte, row func(y int, dst []byte)) {
 	d.writeRows(cmd, Height, row)
 }
 
 // writeRows sends the first n rows into one RAM after cmd.
-func (d *SSD1683) writeRows(cmd byte, n int, row func(y int, dst []byte)) {
+func (d *Device) writeRows(cmd byte, n int, row func(y int, dst []byte)) {
 	d.command(cmd)
 	for y := range n {
 		row(y, d.row[:])
@@ -208,7 +208,7 @@ func (d *SSD1683) writeRows(cmd byte, n int, row func(y int, dst []byte)) {
 
 // command sends one command byte (D/C low) and up to five parameters (D/C
 // high). Parameters are copied so the variadic slice stays on the stack.
-func (d *SSD1683) command(cmd byte, params ...byte) {
+func (d *Device) command(cmd byte, params ...byte) {
 	d.DC.Low()
 	d.CS.Low()
 	d.one[0] = cmd
@@ -219,7 +219,7 @@ func (d *SSD1683) command(cmd byte, params ...byte) {
 	}
 }
 
-func (d *SSD1683) data(p []byte) {
+func (d *Device) data(p []byte) {
 	d.DC.High()
 	d.CS.Low()
 	d.SPI.Tx(p, nil)
@@ -228,7 +228,7 @@ func (d *SSD1683) data(p []byte) {
 
 // waitLow polls BUSY every millisecond for at most timeoutMs until it reads
 // low. Only `probe` uses it; it keeps the wait the first firmware used.
-func (d *SSD1683) waitLow(timeoutMs int) error {
+func (d *Device) waitLow(timeoutMs int) error {
 	for range timeoutMs {
 		if !d.Busy.Get() {
 			return nil
@@ -243,7 +243,7 @@ func (d *SSD1683) waitLow(timeoutMs int) error {
 
 // waitHigh polls BUSY every millisecond for at most timeoutMs until it reads
 // high (idle).
-func (d *SSD1683) waitHigh(timeoutMs int) error {
+func (d *Device) waitHigh(timeoutMs int) error {
 	for range timeoutMs {
 		if d.Busy.Get() {
 			return nil
@@ -259,7 +259,7 @@ func (d *SSD1683) waitHigh(timeoutMs int) error {
 // waitPulse polls BUSY every millisecond for at most timeoutMs, returning once
 // it has read low and then high again, with the number of low reads. A BUSY
 // that never reads low, or is still low at the end, is ErrBusy.
-func (d *SSD1683) waitPulse(timeoutMs int) (lowMs int, err error) {
+func (d *Device) waitPulse(timeoutMs int) (lowMs int, err error) {
 	for range timeoutMs {
 		if !d.Busy.Get() {
 			lowMs++

@@ -26,7 +26,7 @@ type Boot struct {
 // lines (SPI routing back) and draws the frame through d, whose first command
 // waits for BUSY high after the reset. It returns the refresh's BUSY low time
 // in ms. It ends with power on, RES and CS high.
-func (b Boot) FullFrame(d *SSD1683, row func(y int, dst []byte)) (refreshLowMs int, err error) {
+func (b Boot) FullFrame(d *Device, row func(y int, dst []byte)) (refreshLowMs int, err error) {
 	b.powerUp(false)
 	b.Restore()
 	return d.FullFrame(row)

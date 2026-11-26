@@ -81,7 +81,7 @@ func (u *FastUpdater) Config() Config { return u.cfg }
 // updates and the SPI clock of d's bus. A cfg that is refused (an unknown
 // mode, a clock the bus cannot take) changes nothing. It sends nothing to the
 // controller, so the supplies stay on and no update is lost.
-func (u *FastUpdater) Configure(d *SSD1683, cfg Config) error {
+func (u *FastUpdater) Configure(d *Device, cfg Config) error {
 	if cfg.Mode >= modeCount {
 		return ErrMode
 	}
@@ -94,7 +94,7 @@ func (u *FastUpdater) Configure(d *SSD1683, cfg Config) error {
 
 // SetMode changes the mode by re-running Configure with the stored Config, so
 // there is one path that sets the updater up.
-func (u *FastUpdater) SetMode(d *SSD1683, m Mode) error {
+func (u *FastUpdater) SetMode(d *Device, m Mode) error {
 	cfg := u.cfg
 	cfg.Mode = m
 	return u.Configure(d, cfg)

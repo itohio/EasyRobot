@@ -62,7 +62,7 @@ type GreyTimes struct{ ClearMs, GreyMs int }
 // are not driven onto a glass of unknown state. Both refreshes are full ones,
 // which power the panel off, so the next fast update powers up again. The times
 // of the last call are in u.Grey.
-func (u *FastUpdater) GreyRefresh(b Boot, d *SSD1683) func(tables *[5][42]byte, planeOld, planeNew func(y int, dst []byte)) error {
+func (u *FastUpdater) GreyRefresh(b Boot, d *Device) func(tables *[5][42]byte, planeOld, planeNew func(y int, dst []byte)) error {
 	return func(tables *[5][42]byte, planeOld, planeNew func(y int, dst []byte)) error {
 		u.Reset()
 		u.Grey = GreyTimes{}
@@ -84,7 +84,7 @@ func (u *FastUpdater) GreyRefresh(b Boot, d *SSD1683) func(tables *[5][42]byte, 
 // partial setup and turns the supplies on. It returns the refresh's BUSY low
 // time in ms; a power-on or refresh that never pulls BUSY low is ErrBusy and
 // leaves the controller marked unpowered, so the next Update starts over.
-func (u *FastUpdater) Update(b Boot, d *SSD1683, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
+func (u *FastUpdater) Update(b Boot, d *Device, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
 	return u.update(b, d, old, new, u.modeTables())
 }
 
@@ -93,11 +93,11 @@ func (u *FastUpdater) Update(b Boot, d *SSD1683, old, new func(y int, dst []byte
 // for uiBlackFrames frames instead of pathStepFrames, so that a pixel going from
 // white to black lands black and not grey; the 12-frame clearing drive is kept.
 // Life and Boids use Update.
-func (u *FastUpdater) UpdateUI(b Boot, d *SSD1683, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
+func (u *FastUpdater) UpdateUI(b Boot, d *Device, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
 	return u.update(b, d, old, new, &uiDUTables)
 }
 
-func (u *FastUpdater) update(b Boot, d *SSD1683, old, new func(y int, dst []byte), tables *[5][42]byte) (refreshLowMs int, err error) {
+func (u *FastUpdater) update(b Boot, d *Device, old, new func(y int, dst []byte), tables *[5][42]byte) (refreshLowMs int, err error) {
 	if err := u.powerUp(b, d); err != nil {
 		return 0, err
 	}
@@ -112,7 +112,7 @@ func (u *FastUpdater) update(b Boot, d *SSD1683, old, new func(y int, dst []byte
 
 // powerUp powers the controller up from off, sends the partial setup and
 // turns the supplies on, unless it already is. The RAM is unknown after it.
-func (u *FastUpdater) powerUp(b Boot, d *SSD1683) error {
+func (u *FastUpdater) powerUp(b Boot, d *Device) error {
 	if u.powered {
 		return nil
 	}
@@ -145,7 +145,7 @@ func (u *FastUpdater) powerUp(b Boot, d *SSD1683) error {
 // nothing. Not tried on the glass: the window-only order (partial mode on, the
 // window, then the two planes' window bytes) follows the datasheet and is
 // checked here against a fake bus only.
-func (u *FastUpdater) UpdateChanged(b Boot, d *SSD1683, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
+func (u *FastUpdater) UpdateChanged(b Boot, d *Device, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
 	if err := u.powerUp(b, d); err != nil {
 		return 0, err
 	}
@@ -192,7 +192,7 @@ func (u *FastUpdater) diff(old, new func(y int, dst []byte)) box {
 // power cycle. It writes the old plane (0x10) and the new plane (0x13) over the
 // whole glass, turns partial mode on over fastPTL, sends the step tables
 // (the mode's, or uiDUTables for UpdateUI), refreshes and turns partial mode off.
-func (d *SSD1683) fastStep(old, new func(y int, dst []byte), tables *[5][42]byte) (refreshLowMs int, err error) {
+func (d *Device) fastStep(old, new func(y int, dst []byte), tables *[5][42]byte) (refreshLowMs int, err error) {
 	if err := d.waitHigh(resetTimeoutMs); err != nil {
 		return 0, err
 	}
@@ -212,7 +212,7 @@ func (d *SSD1683) fastStep(old, new func(y int, dst []byte), tables *[5][42]byte
 // window w: partial mode on, the window (fastPTL, set by the caller), the old
 // plane's and the new plane's bytes of w, the step tables, refresh and
 // partial mode off.
-func (d *SSD1683) windowStep(old, new func(y int, dst []byte), w box, tables *[5][42]byte) (refreshLowMs int, err error) {
+func (d *Device) windowStep(old, new func(y int, dst []byte), w box, tables *[5][42]byte) (refreshLowMs int, err error) {
 	if err := d.waitHigh(resetTimeoutMs); err != nil {
 		return 0, err
 	}
@@ -229,7 +229,7 @@ func (d *SSD1683) windowStep(old, new func(y int, dst []byte), w box, tables *[5
 }
 
 // writeWindow sends the bytes of window w, row by row, into one RAM after cmd.
-func (d *SSD1683) writeWindow(cmd byte, row func(y int, dst []byte), w box) {
+func (d *Device) writeWindow(cmd byte, row func(y int, dst []byte), w box) {
 	d.command(cmd)
 	for y := w.y0; y <= w.y1; y++ {
 		row(y, d.row[:])
@@ -326,13 +326,13 @@ var uiDUTables = func() (t [5][42]byte) {
 // auto sequence started, in ms. It allocates nothing. It does not check the
 // tables: it is the way to write the chip's other readings of a table (the
 // group form of the ladder's P3, the vendor's own bytes).
-func (b Boot) TableRefresh(d *SSD1683, s Setup, t *[5][42]byte, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
+func (b Boot) TableRefresh(d *Device, s Setup, t *[5][42]byte, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
 	b.powerUp(false)
 	b.Restore()
 	return d.tableRefresh(s, t, old, new)
 }
 
-func (d *SSD1683) tableRefresh(s Setup, t *[5][42]byte, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
+func (d *Device) tableRefresh(s Setup, t *[5][42]byte, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
 	if err := d.waitHigh(resetTimeoutMs); err != nil {
 		return 0, err
 	}
@@ -352,7 +352,7 @@ func (d *SSD1683) tableRefresh(s Setup, t *[5][42]byte, old, new func(y int, dst
 // table by the colour of each: (1,1) the WW table 0x21, (1,0) WB 0x23, (0,1) BW
 // 0x22, (0,0) BB 0x24 (white (1,1), light grey (1,0), dark grey (0,1), black
 // (0,0) in the four-grey Picture's convention, which the ladder's bands use).
-func (b Boot) FourGrey(d *SSD1683, t *[5][42]byte, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
+func (b Boot) FourGrey(d *Device, t *[5][42]byte, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
 	if err := CheckTables(t); err != nil {
 		return 0, err
 	}
@@ -363,7 +363,7 @@ func (b Boot) FourGrey(d *SSD1683, t *[5][42]byte, old, new func(y int, dst []by
 // tables, the two planes, one refresh, and an error. Merging the four-grey
 // Picture is then `show.Grey = boot.GreyRefresh(&display)` (and a full refresh
 // powers the panel off, so a FastUpdater in use must be Reset before it).
-func (b Boot) GreyRefresh(d *SSD1683) func(tables *[5][42]byte, planeOld, planeNew func(y int, dst []byte)) error {
+func (b Boot) GreyRefresh(d *Device) func(tables *[5][42]byte, planeOld, planeNew func(y int, dst []byte)) error {
 	return func(tables *[5][42]byte, planeOld, planeNew func(y int, dst []byte)) error {
 		_, err := b.FourGrey(d, tables, planeOld, planeNew)
 		return err

@@ -71,7 +71,7 @@ func (m *timeModel) refreshMs() int {
 
 // modelBoard is a fake board whose bus is the timing model, at 4 MHz.
 type modelBoard struct {
-	d    *SSD1683
+	d    *Device
 	boot Boot
 	w    *wire
 	m    *timeModel
@@ -169,9 +169,9 @@ type pulseBusy struct{ n int }
 
 func (b *pulseBusy) Get() bool { b.n++; return b.n%3 != 0 }
 
-func nullBoard() (*SSD1683, Boot, *pulseBusy) {
+func nullBoard() (*Device, Boot, *pulseBusy) {
 	busy := &pulseBusy{}
-	d := &SSD1683{SPI: nullSPI{}, CS: nullPin{}, DC: nullPin{}, Reset: nullPin{}, Busy: busy, Delay: func(time.Duration) {}}
+	d := &Device{SPI: nullSPI{}, CS: nullPin{}, DC: nullPin{}, Reset: nullPin{}, Busy: busy, Delay: func(time.Duration) {}}
 	boot := Boot{Lines: func() {}, Power: nullPin{}, Reset: nullPin{}, Rail: getter(func() bool { return true }),
 		Busy: busy, Restore: func() {}, Delay: func(time.Duration) {}}
 	return d, boot, busy

@@ -22,7 +22,7 @@ var ErrSPIClockFixed = errors.New("panel: the SPI bus cannot change its clock")
 type baudSetter interface{ SetBaudRate(br uint32) error }
 
 // SPIHz is the clock the bus runs at, SPIHzDefault until SetSPIHz changes it.
-func (d *SSD1683) SPIHz() uint32 {
+func (d *Device) SPIHz() uint32 {
 	if d.hz == 0 {
 		return SPIHzDefault
 	}
@@ -33,7 +33,7 @@ func (d *SSD1683) SPIHz() uint32 {
 // SPIHzMax is ErrSPIClock and changes nothing. A bus without SetBaudRate keeps
 // the clock it was configured with, so only the default is accepted there
 // (ErrSPIClockFixed otherwise). The clock applies from the next byte.
-func (d *SSD1683) SetSPIHz(hz uint32) error {
+func (d *Device) SetSPIHz(hz uint32) error {
 	if hz == 0 {
 		hz = SPIHzDefault
 	}
