@@ -12,52 +12,6 @@ import (
 // two parameters, and the vendor's own tables, for the one reference run, only
 // ever come over the serial line (ParseTablesHex).
 
-// TableRefresh is a full refresh with the tables the caller gives: the vendor's
-// full update (setup, the two planes, the five tables, the auto sequence, deep
-// sleep) with the tables on 0x20–0x24 as the caller gives them (the chip reads
-// 6-byte groups: see LadderTables) and the two planes as the caller fills them: old on 0x10 and new on 0x13, the two bits of the image.
-// The panel powers up from off first. It returns the BUSY low time after the
-// auto sequence started, in ms. It allocates nothing.
-func (b Boot) TableRefresh(d *SSD1683, s Setup, t *[5][42]byte, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
-	b.powerUp(false)
-	b.Restore()
-	return d.tableRefresh(s, t, old, new)
-}
-
-func (d *SSD1683) tableRefresh(s Setup, t *[5][42]byte, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
-	if err := d.waitHigh(resetTimeoutMs); err != nil {
-		return 0, err
-	}
-	d.setupWith(vcomIntervalFull, s)
-	d.writeRAM(cmdDataOld, old)
-	d.writeRAM(cmdDataNew, new)
-	d.writeTables(t)
-	d.command(cmdAutoSequence, checkA5)
-	refreshLowMs, err = d.waitPulse(refreshTimeoutMs)
-	d.command(cmdDeepSleep, checkA5)
-	return refreshLowMs, err
-}
-
-// FourGrey is a four-grey full refresh: TableRefresh with the setup every
-// update sends. Each pixel's two bits, (old, new), with 1 white, choose the
-// table by the colour of each: (1,1) the WW table 0x21, (1,0) WB 0x23, (0,1) BW
-// 0x22, (0,0) BB 0x24 (white (1,1), light grey (1,0), dark grey (0,1), black
-// (0,0) in the four-grey Picture's convention, which the ladder's bands use).
-func (b Boot) FourGrey(d *SSD1683, t *[5][42]byte, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
-	return b.TableRefresh(d, DefaultSetup, t, old, new)
-}
-
-// GreyRefresh is FourGrey as the function the demo's Show.Grey takes: the five
-// tables, the two planes, one refresh, and an error. Merging the four-grey
-// Picture is then `show.Grey = boot.GreyRefresh(&display)` (and a full refresh
-// powers the panel off, so a FastUpdater in use must be Reset before it).
-func (b Boot) GreyRefresh(d *SSD1683) func(tables *[5][42]byte, planeOld, planeNew func(y int, dst []byte)) error {
-	return func(tables *[5][42]byte, planeOld, planeNew func(y int, dst []byte)) error {
-		_, err := b.FourGrey(d, tables, planeOld, planeNew)
-		return err
-	}
-}
-
 // RateRun is one frame-rate probe run: a refresh whose five tables are the
 // same one phase of VDH for 12 frames (RateTables) with the PLL byte frs and the
 // panel setting of one byte (psr 1) or two (psr 2, as every update sends).
