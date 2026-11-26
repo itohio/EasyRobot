@@ -15,9 +15,9 @@ import (
 )
 
 // greyLevelOf is the level of the pair (oldBit, newBit): the inverse of the
-// one table greyPair.
+// one table uc8179.GreyPair.
 func greyLevelOf(o, n byte) int {
-	for lvl, p := range greyPair {
+	for lvl, p := range uc8179.GreyPair {
 		if p[0] == o && p[1] == n {
 			return lvl
 		}

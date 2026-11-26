@@ -105,3 +105,23 @@ func TestDefaultGreyDriveIsTheMeasuredOne(t *testing.T) {
 		}
 	}
 }
+
+// The level-to-pair map is one table of four distinct pair states, in the
+// order the controller's tables give the greys: white (1,1) WW, light (1,0) WB,
+// dark (0,1) BW, black (0,0) BB (1 = white in a plane, plane order old, new).
+func TestGreyPairIsOneTableOfFourDistinctStates(t *testing.T) {
+	want := [4][2]byte{{1, 1}, {1, 0}, {0, 1}, {0, 0}}
+	if GreyPair != want {
+		t.Fatalf("GreyPair = %v, want %v", GreyPair, want)
+	}
+	seen := map[[2]byte]bool{}
+	for lvl, p := range GreyPair {
+		if p[0] > 1 || p[1] > 1 || seen[p] {
+			t.Fatalf("level %d: pair %v repeats or is not two bits", lvl, p)
+		}
+		seen[p] = true
+	}
+	if len(seen) != 4 {
+		t.Fatalf("%d pair states, want 4", len(seen))
+	}
+}

@@ -4,7 +4,7 @@ package demo
 // quantised to four levels, shipped as two 15,000-byte planes (pictureGreyOld,
 // pictureGreyNew) written by internal/genpicture -mode grey. Each pixel's two
 // plane bits are the pair state the controller picks one of its tables by:
-// greyPair is the one level-to-pair table, so if the ladder (PANEL-LADDER-1)
+// uc8179.GreyPair is the one level-to-pair table, so if the ladder (PANEL-LADDER-1)
 // finds the greys in another order that table is the only line to change.
 //
 // The scene enters with one four-grey refresh (Show.Grey: five tables from

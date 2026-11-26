@@ -7,7 +7,7 @@
 // in flash and computes nothing. With -mode grey it writes the four-grey
 // picture instead: the same crop quantised to four levels with Floyd–Steinberg
 // error diffusion, as two 15,000-byte planes whose bit pairs pick the four
-// pair states of the controller's tables (greyPair, the one level-to-pair map),
+// pair states of the controller's tables (uc8179.GreyPair, the one level-to-pair map),
 // plus the strip of the ramp that is added at 10 s. Run it with go generate in
 // drivers/panel/demo.
 package main

@@ -108,20 +108,6 @@ func loadGrey(t *testing.T) *greyImage {
 	return renderGrey(img)
 }
 
-// The level-to-pair map is one table of four distinct pair states.
-func TestGreyPairTableIsFourDistinctStates(t *testing.T) {
-	seen := map[[2]byte]bool{}
-	for lvl, p := range greyPair {
-		if p[0] > 1 || p[1] > 1 || seen[p] {
-			t.Fatalf("level %d: pair %v repeats or is not two bits", lvl, p)
-		}
-		seen[p] = true
-	}
-	if len(seen) != 4 {
-		t.Fatalf("%d pair states, want 4", len(seen))
-	}
-}
-
 func TestGreyPlanesAreTwoFifteenThousandBytePlanesAndDeterministic(t *testing.T) {
 	a, b := loadGrey(t), loadGrey(t)
 	if len(a.plane[0]) != 15000 || len(a.plane[1]) != 15000 {

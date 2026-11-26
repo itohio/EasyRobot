@@ -2,16 +2,6 @@
 
 package demo
 
-// greyPair is the one level-to-pair table (generator: greyPair): per level, 0 white,
-// 1 light grey, 2 dark grey, 3 black, the bit in the plane written to 0x10 and the bit in
-// the plane written to 0x13, 1 = white in a plane.
-var greyPair = [4][2]byte{
-	{1, 1}, // 0
-	{1, 0}, // 1
-	{0, 1}, // 2
-	{0, 0}, // 3
-}
-
 // The ramp strip: rows rampY0 … rampY0+rampRows-1, byte columns 0 … rampBytes-1.
 const (
 	rampY0    = 256

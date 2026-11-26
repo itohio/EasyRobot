@@ -31,6 +31,23 @@ var DefaultGreyDrive = GreyDrive{N: 24, D1: 1, D2: 3, D3: 24}
 // ErrGreyDrive means a GreyDrive is out of range.
 var ErrGreyDrive = errors.New("uc8179: grey drive out of range")
 
+// GreyPair is the one table that maps a grey level to the pair of plane bits the
+// controller sees: {the bit in the plane written to 0x10 (old), the bit in the
+// plane written to 0x13 (new)}, 1 = white in a plane (as in the 1-bit frames).
+// The level is 0 white, 1 light grey, 2 dark grey, 3 black. The pair picks the
+// controller's table: (1,1) WW, (1,0) WB, (0,1) BW, (0,0) BB, and the grey order
+// white < WB < BW < black is the one the ladder's photographs confirmed; if a
+// glass reorders them, this table is the only line that changes (then go
+// generate in drivers/panel/demo). The planes follow the 1-bit frames'
+// convention, 1 for white; the PANEL-GRAY-3 ladder table writes its pairs with
+// 0 for white, so its (0,1) WB is (1,0) here.
+var GreyPair = [4][2]byte{
+	{1, 1}, // 0 white: WW
+	{1, 0}, // 1 light grey: WB
+	{0, 1}, // 2 dark grey: BW
+	{0, 0}, // 3 black: BB
+}
+
 // GreyTables builds the five tables of a four-grey refresh, 0x20 to 0x24 (VCOM,
 // WW, BW, WB, BB), in the shipped form: one 6-byte group each. Byte 0 is 0x01,
 // which makes the chip read the phase bytes at one frame each (a 0 there reads
