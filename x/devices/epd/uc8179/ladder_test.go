@@ -1,11 +1,9 @@
-package panel
+package uc8179
 
 import (
 	"bytes"
 	"errors"
 	"testing"
-
-	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 )
 
 // planes are the two planes of the four-grey tests, the same row for every row
@@ -37,7 +35,7 @@ func planeRows() (old, new func(y int, dst []byte)) {
 func TestFourGreyStream(t *testing.T) {
 	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
 	w.lowAfter = map[byte]int{0x17: 637}
-	tb, _ := uc8179.GreyTables(uc8179.GreyDrive{N: 30, D1: 10, D2: 20, D3: 30})
+	tb, _ := GreyTables(GreyDrive{N: 30, D1: 10, D2: 20, D3: 30})
 	old, nw := planes()
 	row := func(p [RowBytes]byte) func(y int, dst []byte) {
 		return func(_ int, dst []byte) { copy(dst, p[:]) }
@@ -88,7 +86,7 @@ func TestGreyRefreshIsShowGreysFunction(t *testing.T) {
 	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
 	w.lowAfter = map[byte]int{0x17: 637}
 	var grey func(tables *[5][42]byte, a, b func(y int, dst []byte)) error = boot.GreyRefresh(d)
-	tb, _ := uc8179.GreyTables(uc8179.GreyDrive{N: 30, D1: 10, D2: 20, D3: 30})
+	tb, _ := GreyTables(GreyDrive{N: 30, D1: 10, D2: 20, D3: 30})
 	old, nw := planeRows()
 	w.cmds, w.data = nil, nil
 	if err := grey(&tb, old, nw); err != nil {
@@ -111,7 +109,7 @@ func TestShippedTablesPassTheCheck(t *testing.T) {
 		all["mode"+string(rune('0'+m))] = &tb
 	}
 	for name, tb := range all {
-		if err := uc8179.CheckTables(tb); err != nil {
+		if err := CheckTables(tb); err != nil {
 			t.Fatalf("%s tables fail the check: %v", name, err)
 		}
 	}
@@ -124,9 +122,9 @@ func TestTablesOutsideTheShippedFormAreRefused(t *testing.T) {
 		edit func(*[5][42]byte)
 		want error
 	}{
-		{"header", func(t *[5][42]byte) { t[3][0] = 0x41 }, uc8179.ErrTableHeader},
-		{"repeat 0", func(t *[5][42]byte) { t[2][5] = 0 }, uc8179.ErrTableRepeat},
-		{"five phases", func(t *[5][42]byte) { t[4] = [42]byte{0x01, 0x41, 0x81, 0x41, 0x81, 0x41} }, uc8179.ErrTablePhases},
+		{"header", func(t *[5][42]byte) { t[3][0] = 0x41 }, ErrTableHeader},
+		{"repeat 0", func(t *[5][42]byte) { t[2][5] = 0 }, ErrTableRepeat},
+		{"five phases", func(t *[5][42]byte) { t[4] = [42]byte{0x01, 0x41, 0x81, 0x41, 0x81, 0x41} }, ErrTablePhases},
 	} {
 		bad := good
 		c.edit(&bad)
