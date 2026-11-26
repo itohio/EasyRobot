@@ -49,11 +49,11 @@ var GreyPair = [4][2]byte{
 }
 
 // GreyTables builds the five tables of a four-grey refresh, 0x20 to 0x24 (VCOM,
-// WW, BW, WB, BB), in the shipped form: one 6-byte group each. Byte 0 is 0x01,
-// which makes the chip read the phase bytes at one frame each (a 0 there reads
-// the counts in a unit of about 100 frames); bytes 1 to 4 are phase bytes (level
-// in bits 7-6, 01 VDH, 00 GND; frames in bits 5-0); byte 5 is a repeat of 1,
-// never 0, which ends the refresh. All five play N frames: they run in lockstep
+// WW, BW, WB, BB), in the shipped form (see tables.go): one 6-byte group each.
+// Byte 0 is the header 0x01 (any other makes the chip read groups whose counts
+// are about 100 frames each); bytes 1 to 4 are up to four phase bytes (level in
+// bits 7-6, 01 VDH, 00 GND; frames in bits 5-0); byte 5 is the number of times
+// the group repeats, 1 here and never 0, which ends the table early. All five play N frames: they run in lockstep
 // on one refresh, so none may be shorter, and the GND phase pads the drives.
 // VCOM and WW are `01 N 00 00 00 01` (no drive); each other table is
 // `01 (0x40|D) (N-D) 00 00 01` for its D, and a D of 0 is `01 N 00 00 00 01`. The

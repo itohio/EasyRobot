@@ -40,7 +40,11 @@ const (
 const checkA5 = 0xA5
 
 // gcTables are the vendor's GC full-update tables for 0x20–0x24 (VCOM, WW,
-// BW, WB, BB), 42 bytes each.
+// BW, WB, BB), 42 bytes each. Each is one group of six, header 0x01, four
+// phases in bytes 1 to 4 and a repeat of 1 in byte 5, then a seventh byte 0x01
+// that starts a second group which stops at once. WW and BW are VDH 20, GND 10,
+// VDL 20 frames (0x54, 0x0A, 0x94) and WB and BB the reverse, so the page is
+// charge-balanced; VCOM is GND for the same 50 frames (0x14, 0x0A, 0x14).
 var gcTables = [5][42]byte{
 	{0x01, 0x14, 0x0A, 0x14, 0x00, 0x01, 0x01},
 	{0x01, 0x54, 0x0A, 0x94, 0x00, 0x01, 0x01},

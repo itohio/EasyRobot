@@ -44,7 +44,9 @@ func (m Mode) frames() (clear, black byte) {
 // fill writes the five tables of m, 0x20–0x24 (VCOM, WW, BW, WB, BB), into t:
 // VCOM, WW and BB run the shorter of the two drives (the black drive's length
 // for the default, as ever), BW is the clearing drive (bit 7), WB the black
-// drive (bit 6); each is `01 phase 00 00 00 01`, the rest of its 42 bytes zero.
+// drive (bit 6); each is one group of six, `01 phase 00 00 00 01`: header 0x01, one phase of
+// the level and frames in bits 7–6 and 5–0, repeat 1, the rest of its 42 bytes
+// zero.
 // The default is pathDUTables byte for byte. It writes into the caller's buffer
 // instead of returning the 210 bytes: the returned array was inlined into the
 // demo's update closure and cost 3.5 KB of flash.

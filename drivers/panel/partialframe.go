@@ -275,9 +275,10 @@ func setPTL(x0, x1, y0, y1 int16) {
 }
 
 // pathStepFrames is how many frames a step's black drive lasts, and
-// pathClearFrames how many its clearing drive lasts. Each table holds one
-// phase byte, the level in bits 7–6 (00 GND, 01 VDH, 10 VDL) and the frame
-// count in bits 5–0; the vendor DU tables drive 20 frames (0x14, 0x54, 0x94).
+// pathClearFrames how many its clearing drive lasts. Each table is one group of
+// six: the header 0x01, up to four phase bytes (byte 1 here), each the level in
+// bits 7–6 (00 GND, 01 VDH, 10 VDL) and the frame count in bits 5–0, and the
+// times-to-repeat in byte 5 (1); the vendor DU tables drive 20 frames (0x14, 0x54, 0x94).
 // The black drive is 3: 9 frames measured 222 ms, 7 frames 182 ms, 6 frames
 // 162 ms, 5 frames 142 ms, 4 frames 123 ms and 3 frames 103 ms on the board
 // (20 ms a frame plus about 42 ms). The clearing drive is 12: a pixel the mark

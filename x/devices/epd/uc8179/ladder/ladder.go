@@ -27,7 +27,7 @@ func RateRun(b panel.Boot, d *panel.SSD1683, psr int, frs byte, old, new func(y 
 }
 
 // RateTables are the probe's tables in the shipped form: one VDH phase of 12
-// frames (byte 0 = 0x01, then 0x4C, repeat 1), the same five in every run. The
+// frames (header 0x01, phase 0x4C, repeat 1), the same five in every run. The
 // chip plays 12 frames of one-way drive, so every run is followed by a white
 // clear (LadderPlan).
 var RateTables = func() (t [5][42]byte) {
@@ -92,12 +92,12 @@ func LadderGroupTables(byte0 byte, n, d1, d2, d3 int) (t [5][42]byte, err error)
 	return t, nil
 }
 
-// PredictedLowMs is the prediction for a refresh of n table frames at FRS 0x09,
-// corrected by verify (PANEL-GRAY-6): a table plays n + 2 frames (the leading 01
-// and the repeat byte are one frame each) and the zero-drive baseline is about
-// 164 ms, so low_ms ≈ 189 + 12.6 n, to the nearest ms (±15 ms). The drive is
-// still exactly d frames.
-func PredictedLowMs(n int) int { return (1890 + 126*n + 5) / 10 }
+// PredictedLowMs is the prediction for a refresh whose tables play n phase
+// frames (the frames of bytes 1 to 4 of a group, times its repeat; the header
+// 0x01 and the repeat byte are not frames) at FRS 0x09: low_ms = 163 + 19.8 n, to
+// the nearest ms (three runs measured it to the millisecond). A ladder run of n
+// frames is n phase frames in every table, whatever its drive.
+func PredictedLowMs(n int) int { return (1630 + 198*n + 5) / 10 }
 
 // Byte columns of the ladder page (8 px each): the white reference strip x 0–39,
 // band A x 40–119, B x 120–199, C x 200–279, D x 280–359, the black strip

@@ -174,13 +174,13 @@ func TestLadderRunsAreTheSpecs(t *testing.T) {
 	}
 }
 
-// The prediction, corrected by verify: the leading 01 and the repeat byte are one
-// frame each, so a table plays n + 2 frames and low_ms ≈ 189 + 12.6 n at FRS
-// 0x09, to the nearest ms: 202, 227, 265, 340, 416, 491 and 567 for n = 1, 3, 6,
-// 12, 18, 24 and 30 (the brief's list says 568 for n = 30; its own formula gives
-// 567). The tolerance is ±15 ms either way.
+// The prediction: the header and the repeat byte are not frames, so a table of n
+// phase frames takes low_ms = 163 + 19.8 n at FRS 0x09, to the nearest ms: 183,
+// 222, 282, 401, 519, 638 and 757 for n = 1, 3, 6, 12, 18, 24 and 30. (Verify's
+// earlier "n + 2 frames" form, 189 + 12.6 n, counted them and was fitted to the
+// right times through the wrong model.)
 func TestLadderPredictedLowMs(t *testing.T) {
-	for n, want := range map[int]int{1: 202, 3: 227, 6: 265, 12: 340, 18: 416, 24: 491, 30: 567, 63: 983} {
+	for n, want := range map[int]int{1: 183, 3: 222, 6: 282, 12: 401, 18: 519, 24: 638, 30: 757, 63: 1410} {
 		if got := PredictedLowMs(n); got != want {
 			t.Fatalf("PredictedLowMs(%d) = %d, want %d", n, got, want)
 		}
