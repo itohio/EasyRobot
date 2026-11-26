@@ -1,4 +1,6 @@
-package panel
+package bringup
+
+import "github.com/itohio/EasyRobot/drivers/panel"
 
 // Window commands the vendor's partial refresh sends before the data.
 const (
@@ -32,41 +34,41 @@ var duTables = [5][42]byte{
 // on 0x13 and the five DU tables, starts the auto sequence and waits up to
 // 15 s for BUSY to go low and back high. It sends no deep sleep. It returns
 // how many 1 ms samples BUSY read low after the auto sequence started; a
-// refresh that never pulls BUSY low is ErrBusy.
-func (d *SSD1683) PartialTop() (refreshLowMs int, err error) {
-	if err := d.waitHigh(resetTimeoutMs); err != nil {
+// refresh that never pulls BUSY low is panel.ErrBusy.
+func PartialTopD(d *panel.SSD1683) (refreshLowMs int, err error) {
+	if err := d.WaitHigh(panel.ResetTimeoutMs); err != nil {
 		return 0, err
 	}
-	d.setup(vcomIntervalPartial)
-	d.partialAddress(0, RowBytes-1, 0, partialRows-1)
-	d.writeRows(cmdDataNew, partialRows, whiteRow)
-	return d.partialRefresh()
+	d.SendSetup(panel.VCOMIntervalPartial)
+	partialAddress(d, 0, panel.RowBytes-1, 0, partialRows-1)
+	d.WriteRows(panel.CmdDataNew, partialRows, panel.WhiteRow)
+	return partialRefresh(d)
 }
 
 // partialAddress sends the vendor's window for the partial update: frame
 // bytes xb0–xb1 (8 pixels each) and rows y0–y1, inclusive, with the RAM
 // counters at the window's top left.
-func (d *SSD1683) partialAddress(xb0, xb1 byte, y0, y1 int) {
-	d.command(cmdRAMXRange, xb0, xb1)
-	d.command(cmdRAMYRange, byte(y0), byte(y0>>8), byte(y1), byte(y1>>8))
-	d.command(cmdRAMXCounter, xb0)
-	d.command(cmdRAMYCounter, byte(y0), byte(y0>>8))
+func partialAddress(d *panel.SSD1683, xb0, xb1 byte, y0, y1 int) {
+	d.SendCommand(cmdRAMXRange, xb0, xb1)
+	d.SendCommand(cmdRAMYRange, byte(y0), byte(y0>>8), byte(y1), byte(y1>>8))
+	d.SendCommand(cmdRAMXCounter, xb0)
+	d.SendCommand(cmdRAMYCounter, byte(y0), byte(y0>>8))
 }
 
 // partialRefresh sends the five DU tables, starts the auto sequence and waits
 // up to 15 s for BUSY to go low and back high. It sends no deep sleep.
-func (d *SSD1683) partialRefresh() (refreshLowMs int, err error) {
-	d.writeTables(&duTables)
-	d.command(cmdAutoSequence, checkA5)
-	return d.waitPulse(refreshTimeoutMs)
+func partialRefresh(d *panel.SSD1683) (refreshLowMs int, err error) {
+	d.WriteTables(&duTables)
+	d.SendCommand(panel.CmdAutoSequence, panel.CheckA5)
+	return d.WaitPulse(panel.RefreshTimeoutMs)
 }
 
 // PartialTop powers the panel up from off as FullFrame does and runs the
 // partial update of the top 40 rows through d.
-func (b Boot) PartialTop(d *SSD1683) (refreshLowMs int, err error) {
-	b.powerUp(false)
+func PartialTop(b panel.Boot, d *panel.SSD1683) (refreshLowMs int, err error) {
+	b.PowerUp(false)
 	b.Restore()
-	return d.PartialTop()
+	return PartialTopD(d)
 }
 
 // PartialCounter counts the `ok` partial updates since the last `ok` full one.
@@ -87,12 +89,12 @@ type PartialResult struct {
 // updates (windows included) have run, the call is the full update of row
 // (the `pattern full` body). An ok partial adds one to the count and an ok
 // full update sets it to 0; a call that fails leaves it unchanged.
-func (c *PartialCounter) Pattern(b Boot, d *SSD1683, row func(y int, dst []byte)) PartialResult {
+func (c *PartialCounter) Pattern(b panel.Boot, d *panel.SSD1683, row func(y int, dst []byte)) PartialResult {
 	if c.count+1 >= fullEvery {
 		lowMs, err := c.Full(b, d, row)
 		return PartialResult{Full: true, LowMs: lowMs, Count: c.count, Err: err}
 	}
-	lowMs, err := b.PartialTop(d)
+	lowMs, err := PartialTop(b, d)
 	if err == nil {
 		c.count++
 	}
@@ -101,7 +103,7 @@ func (c *PartialCounter) Pattern(b Boot, d *SSD1683, row func(y int, dst []byte)
 
 // Full runs the full update of row (the `pattern full` body); when it succeeds
 // the count returns to 0, when it fails the count is unchanged.
-func (c *PartialCounter) Full(b Boot, d *SSD1683, row func(y int, dst []byte)) (refreshLowMs int, err error) {
+func (c *PartialCounter) Full(b panel.Boot, d *panel.SSD1683, row func(y int, dst []byte)) (refreshLowMs int, err error) {
 	refreshLowMs, err = b.FullFrame(d, row)
 	if err == nil {
 		c.count = 0
@@ -125,4 +127,20 @@ func AppendPartial(dst []byte, r PartialResult) []byte {
 	dst = append(dst, " count="...)
 	dst = appendUint(dst, uint(r.Count))
 	return append(dst, '\n')
+}
+
+// appendUint appends v in decimal (a copy of the driver package's: the answer
+// lines of the probes use it, and the two packages share no unexported names).
+func appendUint(dst []byte, v uint) []byte {
+	var digits [20]byte
+	i := len(digits)
+	for {
+		i--
+		digits[i] = byte('0' + v%10)
+		v /= 10
+		if v == 0 {
+			break
+		}
+	}
+	return append(dst, digits[i:]...)
 }

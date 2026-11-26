@@ -1,8 +1,14 @@
-package panel
+// Package bringup holds the bring-up experiments and measurements of the
+// CrowPanel 4.2" glass: the early partial-window updates, the BUSY and power-on
+// probes and the pad and rail readings, each with its serial answer line. They
+// run on the panel driver's exported seam and are used by the bring-up firmware;
+// the demo does not need them.
+package bringup
 
 import (
 	"image/color"
 
+	"github.com/itohio/EasyRobot/drivers/panel"
 	"github.com/itohio/tinygui/examples/framebuffer"
 )
 
@@ -34,8 +40,8 @@ var (
 // windowBand is the 400×40 band that holds the window's rows, drawn by
 // tinygui's framebuffer. It is set up once.
 var (
-	windowPix  [Width * windowH]uint16
-	windowBand = framebuffer.NewBand(Width, Height, windowH, windowPix[:], nil)
+	windowPix  [panel.Width * windowH]uint16
+	windowBand = framebuffer.NewBand(panel.Width, panel.Height, windowH, windowPix[:], nil)
 	windowImg  [windowBytes]byte
 )
 
@@ -49,7 +55,7 @@ func WindowImage() *[windowBytes]byte {
 	_ = windowBand.FillRectangle(windowX, windowBarY, windowW, windowBarH, black)
 	whitePix := framebuffer.To565(white)
 	for row := range windowH {
-		line := windowPix[row*Width+windowX : row*Width+windowX+windowW]
+		line := windowPix[row*panel.Width+windowX : row*panel.Width+windowX+windowW]
 		for i := range windowW / 8 {
 			var b byte
 			for bit, p := range line[i*8 : i*8+8] {
@@ -66,7 +72,7 @@ func WindowImage() *[windowBytes]byte {
 // windowRow fills row y of the glass `pattern window` leaves: a white page
 // with the last WindowImage at frame bytes 5–14 of rows 184–223.
 func windowRow(y int, dst []byte) {
-	whiteRow(y, dst)
+	panel.WhiteRow(y, dst)
 	if r := y - windowY; r >= 0 && r < windowH {
 		copy(dst[windowByteCol:], windowImg[r*windowW/8:(r+1)*windowW/8])
 	}
@@ -75,7 +81,7 @@ func windowRow(y int, dst []byte) {
 // lastWindowRow fills row y of the glass the window before this one left: a
 // white page with the black bar at x 160–239, y 96–103.
 func lastWindowRow(y int, dst []byte) {
-	whiteRow(y, dst)
+	panel.WhiteRow(y, dst)
 	if y >= lastBarY && y < lastBarY+windowBarH {
 		clear(dst[lastBarX/8 : (lastBarX+windowW)/8])
 	}
@@ -109,30 +115,30 @@ var windowPTL = [9]byte{
 // sequence (power on, refresh, power off), waits up to 15 s for BUSY to go
 // low and back high, and turns partial mode off. It sends no deep sleep and
 // no full update. It returns how many 1 ms samples BUSY read low after the
-// auto sequence started; a refresh that never pulls BUSY low is ErrBusy.
-func (d *SSD1683) Window() (refreshLowMs int, err error) {
+// auto sequence started; a refresh that never pulls BUSY low is panel.ErrBusy.
+func Window(d *panel.SSD1683) (refreshLowMs int, err error) {
 	WindowImage()
-	return d.fastMove(lastWindowRow, windowRow, &windowPTL)
+	return fastMove(d, lastWindowRow, windowRow, &windowPTL)
 }
 
 // fastMove is the fast partial update on a controller that has just been
 // reset: the partial setup, the old and new planes over the whole glass, then
 // partial mode on for the window ptl, the DU tables, the auto sequence, the
 // wait for the low pulse, and partial mode off. No deep sleep, no full update.
-func (d *SSD1683) fastMove(oldRow, newRow func(y int, dst []byte), ptl *[9]byte) (refreshLowMs int, err error) {
-	if err := d.waitHigh(resetTimeoutMs); err != nil {
+func fastMove(d *panel.SSD1683, oldRow, newRow func(y int, dst []byte), ptl *[9]byte) (refreshLowMs int, err error) {
+	if err := d.WaitHigh(panel.ResetTimeoutMs); err != nil {
 		return 0, err
 	}
-	d.setup(vcomIntervalPartial)
-	d.writeRAM(cmdDataOld, oldRow)
-	d.writeRAM(cmdDataNew, newRow)
-	d.command(cmdPartialIn)
-	d.command(cmdPartialWindow)
-	d.data(ptl[:])
-	d.writeTables(&duTables)
-	d.command(cmdAutoSequence, checkA5)
-	refreshLowMs, err = d.waitPulse(refreshTimeoutMs)
-	d.command(cmdPartialOut)
+	d.SendSetup(panel.VCOMIntervalPartial)
+	d.WriteRAM(panel.CmdDataOld, oldRow)
+	d.WriteRAM(panel.CmdDataNew, newRow)
+	d.SendCommand(panel.CmdPartialIn)
+	d.SendCommand(panel.CmdPartialWindow)
+	d.SendData(ptl[:])
+	d.WriteTables(&duTables)
+	d.SendCommand(panel.CmdAutoSequence, panel.CheckA5)
+	refreshLowMs, err = d.WaitPulse(panel.RefreshTimeoutMs)
+	d.SendCommand(panel.CmdPartialOut)
 	return refreshLowMs, err
 }
 
@@ -144,7 +150,7 @@ const maxBandH = 24
 // rectangles. Every other row of its plane is white.
 type band struct {
 	y, h int16
-	img  [maxBandH * RowBytes]byte
+	img  [maxBandH * panel.RowBytes]byte
 }
 
 // The old and new planes of the next fast update.
@@ -154,7 +160,7 @@ var oldBand, newBand band
 func (b *band) begin(y, h int16) {
 	b.y, b.h = y, h
 	windowBand.SetY0(y)
-	_ = windowBand.FillRectangle(0, y, Width, h, white)
+	_ = windowBand.FillRectangle(0, y, panel.Width, h, white)
 }
 
 // rect draws a black w-wide rectangle over the band's rows at x.
@@ -166,15 +172,15 @@ func (b *band) rect(x, w int16) {
 func (b *band) pack() {
 	whitePix := framebuffer.To565(white)
 	for row := range int(b.h) {
-		line := windowPix[row*Width : (row+1)*Width]
-		for i := range RowBytes {
+		line := windowPix[row*panel.Width : (row+1)*panel.Width]
+		for i := range panel.RowBytes {
 			var v byte
 			for bit, p := range line[i*8 : i*8+8] {
 				if p == whitePix {
 					v |= 0x80 >> bit
 				}
 			}
-			b.img[row*RowBytes+i] = v
+			b.img[row*panel.RowBytes+i] = v
 		}
 	}
 }
@@ -182,10 +188,10 @@ func (b *band) pack() {
 // row fills glass row y: the band's row, or white outside it.
 func (b *band) row(y int, dst []byte) {
 	if r := y - int(b.y); r >= 0 && r < int(b.h) {
-		copy(dst, b.img[r*RowBytes:(r+1)*RowBytes])
+		copy(dst, b.img[r*panel.RowBytes:(r+1)*panel.RowBytes])
 		return
 	}
-	whiteRow(y, dst)
+	panel.WhiteRow(y, dst)
 }
 
 func oldBandRow(y int, dst []byte) { oldBand.row(y, dst) }
@@ -194,10 +200,10 @@ func newBandRow(y int, dst []byte) { newBand.row(y, dst) }
 // fastBands runs one fast update from oldBand to newBand over fastPTL: the
 // panel powers up from off as for the other updates, then fastMove. An ok
 // update adds one to the partial count; a failed one leaves it.
-func fastBands(c *PartialCounter, b Boot, d *SSD1683) PartialResult {
-	b.powerUp(false)
+func fastBands(c *PartialCounter, b panel.Boot, d *panel.SSD1683) PartialResult {
+	b.PowerUp(false)
 	b.Restore()
-	lowMs, err := d.fastMove(oldBandRow, newBandRow, &fastPTL)
+	lowMs, err := fastMove(d, oldBandRow, newBandRow, panel.FastPTL())
 	if err == nil {
 		c.count++
 	}
@@ -227,7 +233,7 @@ type March struct {
 // Step runs one step: one fast update clears the bar at marchXs[at] and draws
 // the next one, with the partial window over the box that holds both bars
 // (y 200–207). An ok step moves at on; a failed one leaves it.
-func (m *March) Step(c *PartialCounter, b Boot, d *SSD1683) PartialResult {
+func (m *March) Step(c *PartialCounter, b panel.Boot, d *panel.SSD1683) PartialResult {
 	next := (m.at + 1) % len(marchXs)
 	from, to := marchXs[m.at], marchXs[next]
 	oldBand.begin(windowBarY, windowBarH)
@@ -236,7 +242,7 @@ func (m *March) Step(c *PartialCounter, b Boot, d *SSD1683) PartialResult {
 	newBand.begin(windowBarY, windowBarH)
 	newBand.rect(to, windowW)
 	newBand.pack()
-	setPTL(min(from, to), max(from, to)+windowW-1, windowBarY, windowBarY+windowBarH-1)
+	panel.SetPTL(min(from, to), max(from, to)+windowW-1, windowBarY, windowBarY+windowBarH-1)
 	r := fastBands(c, b, d)
 	if r.Err == nil {
 		m.at = next
@@ -247,7 +253,7 @@ func (m *March) Step(c *PartialCounter, b Boot, d *SSD1683) PartialResult {
 // Cycle runs one cycle of steps, one per position, and returns the slowest
 // step's low time and the count after it. It stops at a failed step and
 // returns that step's result.
-func (m *March) Cycle(c *PartialCounter, b Boot, d *SSD1683) PartialResult {
+func (m *March) Cycle(c *PartialCounter, b panel.Boot, d *panel.SSD1683) PartialResult {
 	var s PartialResult
 	for range marchXs {
 		r := m.Step(c, b, d)
@@ -315,15 +321,15 @@ func invertedNewRow(y int, dst []byte) {
 // the old plane is that page inverted. It uses the vendor DU tables, turns
 // the supplies on (04), refreshes (12) and leaves them on for the steps. An
 // ok clear sets the partial count to 0.
-func (p *Path) Open(c *PartialCounter, b Boot, d *SSD1683) PartialResult {
+func (p *Path) Open(c *PartialCounter, b panel.Boot, d *panel.SSD1683) PartialResult {
 	p.powered = false
 	newBand.begin(pathY0, pathH)
 	newBand.rect(pathX0, pathW)
 	newBand.pack()
-	setPTL(0, Width-1, 0, Height-1)
-	b.powerUp(false)
+	panel.SetPTL(0, panel.Width-1, 0, panel.Height-1)
+	b.PowerUp(false)
 	b.Restore()
-	lowMs, err := d.openSlide()
+	lowMs, err := openSlide(d)
 	if err == nil {
 		c.count = 0
 		*p = Path{powered: true, x: pathX0, y: pathY0, dx: pathDX, dy: pathDY}
@@ -332,24 +338,24 @@ func (p *Path) Open(c *PartialCounter, b Boot, d *SSD1683) PartialResult {
 }
 
 // openSlide sends the opening clear on a controller that has just been reset.
-func (d *SSD1683) openSlide() (refreshLowMs int, err error) {
-	if err := d.waitHigh(resetTimeoutMs); err != nil {
+func openSlide(d *panel.SSD1683) (refreshLowMs int, err error) {
+	if err := d.WaitHigh(panel.ResetTimeoutMs); err != nil {
 		return 0, err
 	}
-	d.setup(vcomIntervalPartial)
-	d.writeRAM(cmdDataOld, invertedNewRow)
-	d.writeRAM(cmdDataNew, newBandRow)
-	d.command(cmdPartialIn)
-	d.command(cmdPartialWindow)
-	d.data(fastPTL[:])
-	d.writeTables(&duTables)
-	d.command(cmdPowerOn)
-	if _, err := d.waitPulse(resetTimeoutMs); err != nil {
+	d.SendSetup(panel.VCOMIntervalPartial)
+	d.WriteRAM(panel.CmdDataOld, invertedNewRow)
+	d.WriteRAM(panel.CmdDataNew, newBandRow)
+	d.SendCommand(panel.CmdPartialIn)
+	d.SendCommand(panel.CmdPartialWindow)
+	d.SendData(panel.FastPTL()[:])
+	d.WriteTables(&duTables)
+	d.SendCommand(panel.CmdPowerOn)
+	if _, err := d.WaitPulse(panel.ResetTimeoutMs); err != nil {
 		return 0, err
 	}
-	d.command(cmdRefresh)
-	refreshLowMs, err = d.waitPulse(refreshTimeoutMs)
-	d.command(cmdPartialOut)
+	d.SendCommand(panel.CmdRefresh)
+	refreshLowMs, err = d.WaitPulse(panel.RefreshTimeoutMs)
+	d.SendCommand(panel.CmdPartialOut)
 	return refreshLowMs, err
 }
 
@@ -359,7 +365,7 @@ func (d *SSD1683) openSlide() (refreshLowMs int, err error) {
 // (x 0–399, y 0–299), sends the step DU tables (pathDUTables), refreshes (12)
 // and turns partial mode off. An ok step adds one to the count and moves the mark; a failed one
 // leaves both.
-func (p *Path) Step(c *PartialCounter, d *SSD1683) PartialResult {
+func (p *Path) Step(c *PartialCounter, d *panel.SSD1683) PartialResult {
 	nx, ny, ndx, ndy := pathNext(p.x, p.y, p.dx, p.dy)
 	oldBand.begin(p.y, pathH)
 	oldBand.rect(p.x, pathW)
@@ -367,8 +373,8 @@ func (p *Path) Step(c *PartialCounter, d *SSD1683) PartialResult {
 	newBand.begin(ny, pathH)
 	newBand.rect(nx, pathW)
 	newBand.pack()
-	setPTL(0, Width-1, 0, Height-1)
-	lowMs, err := d.slideStep()
+	panel.SetPTL(0, panel.Width-1, 0, panel.Height-1)
+	lowMs, err := slideOneStep(d)
 	if err == nil {
 		c.count++
 		p.x, p.y, p.dx, p.dy = nx, ny, ndx, ndy
@@ -376,26 +382,26 @@ func (p *Path) Step(c *PartialCounter, d *SSD1683) PartialResult {
 	return PartialResult{LowMs: lowMs, Count: c.count, Err: err}
 }
 
-// slideStep sends one step on the powered controller.
-func (d *SSD1683) slideStep() (refreshLowMs int, err error) {
-	return d.fastStep(oldBandRow, newBandRow, &pathDUTables)
+// slideOneStep sends one step on the powered controller.
+func slideOneStep(d *panel.SSD1683) (refreshLowMs int, err error) {
+	return d.FastStep(oldBandRow, newBandRow, panel.PathDUTables())
 }
 
 // Stop turns the supplies off (02) if the path left them on, and waits for
 // it. Call it before anything else drives the panel.
-func (p *Path) Stop(d *SSD1683) {
+func (p *Path) Stop(d *panel.SSD1683) {
 	if !p.powered {
 		return
 	}
 	p.powered = false
-	d.command(cmdPowerOff)
-	_, _ = d.waitPulse(resetTimeoutMs)
+	d.SendCommand(cmdPowerOff)
+	_, _ = d.WaitPulse(panel.ResetTimeoutMs)
 }
 
 // Run is one `pattern path` call: the opening clear and pathSteps steps. It
 // returns the slowest step's low time (not the opening's) and the count after
 // the last; it stops at a failed update and returns that update's result.
-func (p *Path) Run(c *PartialCounter, b Boot, d *SSD1683) PartialResult {
+func (p *Path) Run(c *PartialCounter, b panel.Boot, d *panel.SSD1683) PartialResult {
 	if r := p.Open(c, b, d); r.Err != nil {
 		return r
 	}
@@ -433,10 +439,10 @@ func appendFastAnswer(dst []byte, ok string, r PartialResult) []byte {
 // Window runs one `pattern window` call: the panel powers up from off as for
 // the other updates, then the fast window runs. It is a partial update, so an
 // ok window adds one to the partial count; a failed one leaves it.
-func (c *PartialCounter) Window(b Boot, d *SSD1683) PartialResult {
-	b.powerUp(false)
+func (c *PartialCounter) Window(b panel.Boot, d *panel.SSD1683) PartialResult {
+	b.PowerUp(false)
 	b.Restore()
-	lowMs, err := d.Window()
+	lowMs, err := Window(d)
 	if err == nil {
 		c.count++
 	}

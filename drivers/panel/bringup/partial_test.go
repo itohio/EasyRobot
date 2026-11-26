@@ -1,7 +1,8 @@
-package panel
+package bringup
 
 import (
 	"bytes"
+	"github.com/itohio/EasyRobot/drivers/panel"
 	"testing"
 )
 
@@ -44,23 +45,23 @@ var partialUpdate = []struct {
 
 func checkPartialStream(t *testing.T, w *wire) {
 	t.Helper()
-	if len(w.cmds) != len(partialUpdate) {
-		t.Fatalf("commands % X, want %d partial commands", w.cmds, len(partialUpdate))
+	if len(w.Cmds) != len(partialUpdate) {
+		t.Fatalf("commands % X, want %d partial commands", w.Cmds, len(partialUpdate))
 	}
 	for i, c := range partialUpdate {
-		if w.cmds[i] != c.cmd {
-			t.Fatalf("command %d = %#02x, want %#02x (all: % X)", i, w.cmds[i], c.cmd, w.cmds)
+		if w.Cmds[i] != c.cmd {
+			t.Fatalf("command %d = %#02x, want %#02x (all: % X)", i, w.Cmds[i], c.cmd, w.Cmds)
 		}
-		if !bytes.Equal(w.data[i], c.data) {
-			t.Fatalf("command %#02x data % X, want % X", c.cmd, w.data[i], c.data)
+		if !bytes.Equal(w.Data[i], c.data) {
+			t.Fatalf("command %#02x data % X, want % X", c.cmd, w.Data[i], c.data)
 		}
 	}
 }
 
 func TestPartialTopSequence(t *testing.T) {
 	d, w := newDisplay(t, 0)
-	w.lowAfter = activeLow
-	lowMs, err := d.PartialTop()
+	w.LowAfter = activeLow
+	lowMs, err := PartialTopD(d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,17 +86,17 @@ func TestPartialCounter(t *testing.T) {
 		"ok partial low_ms=3000 count=1\n",
 	}
 	for i, wantLine := range want {
-		w.cmds, w.data = nil, nil
+		w.Cmds, w.Data = nil, nil
 		var buf [64]byte
-		got := string(AppendPartial(buf[:0], c.Pattern(boot, d, HalfBlackRow)))
+		got := string(AppendPartial(buf[:0], c.Pattern(boot, d, panel.HalfBlackRow)))
 		if got != wantLine {
 			t.Fatalf("call %d answered %q, want %q", i+1, got, wantLine)
 		}
 		if i == 4 {
-			if !bytes.Equal(w.cmds, fullUpdateCmds()) {
-				t.Fatalf("call 5 commands % X, want the full body % X", w.cmds, fullUpdateCmds())
+			if !bytes.Equal(w.Cmds, fullUpdateCmds()) {
+				t.Fatalf("call 5 commands % X, want the full body % X", w.Cmds, fullUpdateCmds())
 			}
-			checkHalfFrame(t, 0x13, w.data[10])
+			checkHalfFrame(t, 0x13, w.Data[10])
 			continue
 		}
 		checkPartialStream(t, w)
@@ -108,13 +109,13 @@ var noRefresh = map[byte]int{}
 
 // partialCall runs one `pattern partial` call with a refresh that works (ok)
 // or never pulls BUSY low, and returns its answer.
-func partialCall(c *PartialCounter, boot Boot, d *SSD1683, w *wire, ok bool) string {
-	w.lowAfter = noRefresh
+func partialCall(c *PartialCounter, boot panel.Boot, d *panel.SSD1683, w *wire, ok bool) string {
+	w.LowAfter = noRefresh
 	if ok {
-		w.lowAfter = activeLow
+		w.LowAfter = activeLow
 	}
 	var buf [64]byte
-	return string(AppendPartial(buf[:0], c.Pattern(boot, d, HalfBlackRow)))
+	return string(AppendPartial(buf[:0], c.Pattern(boot, d, panel.HalfBlackRow)))
 }
 
 // TestPartialCounterErrBusyLeavesCount: a partial or a fifth-call full update
@@ -149,14 +150,14 @@ func TestPatternFullResetsCount(t *testing.T) {
 	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
 	var c PartialCounter
 	full := func(ok bool) error {
-		w.lowAfter = noRefresh
+		w.LowAfter = noRefresh
 		if ok {
-			w.lowAfter = activeLow
+			w.LowAfter = activeLow
 		}
-		w.cmds, w.data = nil, nil
-		_, err := c.Full(boot, d, HalfBlackRow)
-		if !bytes.Equal(w.cmds, fullUpdateCmds()) {
-			t.Fatalf("pattern full commands % X, want the full body % X", w.cmds, fullUpdateCmds())
+		w.Cmds, w.Data = nil, nil
+		_, err := c.Full(boot, d, panel.HalfBlackRow)
+		if !bytes.Equal(w.Cmds, fullUpdateCmds()) {
+			t.Fatalf("pattern full commands % X, want the full body % X", w.Cmds, fullUpdateCmds())
 		}
 		return err
 	}
@@ -177,15 +178,43 @@ func TestPatternFullResetsCount(t *testing.T) {
 }
 
 func TestAppendPartialBusy(t *testing.T) {
-	r := PartialResult{LowMs: 0, Count: 2, Err: ErrBusy}
+	r := PartialResult{LowMs: 0, Count: 2, Err: panel.ErrBusy}
 	if got := string(AppendPartial(nil, r)); got != "err busy low_ms=0 count=2\n" {
 		t.Fatalf("busy answer %q", got)
 	}
 }
 
 func TestParsePartial(t *testing.T) {
-	var r LineReader
-	if got := feed(&r, "pattern partial\n"); len(got) != 1 || got[0] != CommandPartial {
-		t.Fatalf("got %v, want [CommandPartial]", got)
+	var r panel.LineReader
+	if got := feed(&r, "pattern partial\n"); len(got) != 1 || got[0] != panel.CommandPartial {
+		t.Fatalf("got %v, want [panel.CommandPartial]", got)
+	}
+}
+
+// TestPatternPageSetsThePartialCount: a `pattern page` that answers ok sets the
+// partial count to 0, one that answers err busy leaves it. (The stream it sends
+// is the driver's TestPatternPage.)
+func TestPatternPageSetsThePartialCount(t *testing.T) {
+	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
+	var c PartialCounter
+	partialCall(&c, boot, d, w, true)
+	partialCall(&c, boot, d, w, true)
+
+	w.LowAfter = noRefresh
+	lowMs, err := c.Full(boot, d, panel.PageRow)
+	if got := string(panel.AppendPage(nil, lowMs, err)); got != "err busy low_ms=0\n" {
+		t.Fatalf("failed page answered %q", got)
+	}
+	if got := partialCall(&c, boot, d, w, true); got != "ok partial low_ms=3000 count=3\n" {
+		t.Fatalf("after err busy the partial answered %q, want count=3", got)
+	}
+
+	w.LowAfter = activeLow
+	lowMs, err = c.Full(boot, d, panel.PageRow)
+	if got := string(panel.AppendPage(nil, lowMs, err)); got != "ok page low_ms=3000\n" {
+		t.Fatalf("page answered %q", got)
+	}
+	if got := partialCall(&c, boot, d, w, true); got != "ok partial low_ms=3000 count=1\n" {
+		t.Fatalf("after ok page the partial answered %q, want count=1", got)
 	}
 }

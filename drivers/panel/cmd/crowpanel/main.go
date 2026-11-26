@@ -56,6 +56,7 @@ import (
 	"time"
 
 	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/drivers/panel/bringup"
 )
 
 // Factory pins of the CrowPanel 4.2" (schematic net names).
@@ -118,24 +119,24 @@ func main() {
 		Delay:   time.Sleep,
 	}
 	var lines panel.LineReader
-	var partials panel.PartialCounter
-	var march panel.March
-	var path panel.Path
+	var partials bringup.PartialCounter
+	var march bringup.March
+	var path bringup.Path
 	running := panel.CommandNone // the march or path that keeps stepping
 	var answer [160]byte
 	for {
 		b, ok := readByte()
 		if !ok {
-			var r panel.PartialResult
+			var r bringup.PartialResult
 			switch running {
 			case panel.CommandMarch:
 				if r = march.Step(&partials, boot, &display); r.Err != nil {
-					machine.Serial.Write(panel.AppendMarch(answer[:0], r))
+					machine.Serial.Write(bringup.AppendMarch(answer[:0], r))
 				}
 			case panel.CommandPath:
 				if r = path.Step(&partials, &display); r.Err != nil {
 					path.Stop(&display)
-					machine.Serial.Write(panel.AppendPath(answer[:0], r))
+					machine.Serial.Write(bringup.AppendPath(answer[:0], r))
 				}
 			default:
 				time.Sleep(time.Millisecond)
@@ -158,13 +159,13 @@ func main() {
 		switch cmd {
 		case panel.CommandMarch:
 			r := march.Cycle(&partials, boot, &display)
-			machine.Serial.Write(panel.AppendMarch(answer[:0], r))
+			machine.Serial.Write(bringup.AppendMarch(answer[:0], r))
 			if r.Err == nil {
 				running = cmd
 			}
 		case panel.CommandPath:
 			r := path.Run(&partials, boot, &display)
-			machine.Serial.Write(panel.AppendPath(answer[:0], r))
+			machine.Serial.Write(bringup.AppendPath(answer[:0], r))
 			if r.Err == nil {
 				running = cmd
 			} else {
@@ -175,13 +176,13 @@ func main() {
 			machine.Serial.Write(panel.AppendFull(answer[:0], lowMs, err))
 		case panel.CommandPartial:
 			r := partials.Pattern(boot, &display, panel.HalfBlackRow)
-			machine.Serial.Write(panel.AppendPartial(answer[:0], r))
+			machine.Serial.Write(bringup.AppendPartial(answer[:0], r))
 		case panel.CommandPage:
 			lowMs, err := partials.Full(boot, &display, panel.PageRow)
 			machine.Serial.Write(panel.AppendPage(answer[:0], lowMs, err))
 		case panel.CommandWindow:
 			r := partials.Window(boot, &display)
-			machine.Serial.Write(panel.AppendWindow(answer[:0], r))
+			machine.Serial.Write(bringup.AppendWindow(answer[:0], r))
 		case panel.CommandProbe:
 			machine.Serial.Write(panel.AppendProbe(answer[:0], display.Probe()))
 		case panel.CommandRail:

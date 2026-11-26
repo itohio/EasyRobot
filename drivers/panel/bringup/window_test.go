@@ -1,8 +1,10 @@
-package panel
+package bringup
 
 import (
 	"bytes"
 	"fmt"
+	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179/epdtest"
 	"testing"
 )
 
@@ -31,10 +33,10 @@ func TestWindowImageIsTheRectangle(t *testing.T) {
 
 // refBarPage is a white page (bit 1) with one black 80×8 bar at x, y.
 func refBarPage(x, y int) []byte {
-	frame := bytes.Repeat([]byte{0xFF}, RowBytes*Height)
+	frame := bytes.Repeat([]byte{0xFF}, panel.RowBytes*panel.Height)
 	for row := y; row < y+8; row++ {
 		for b := x / 8; b < (x+80)/8; b++ {
-			frame[row*RowBytes+b] = 0x00
+			frame[row*panel.RowBytes+b] = 0x00
 		}
 	}
 	return frame
@@ -43,10 +45,10 @@ func refBarPage(x, y int) []byte {
 // blackBox is the bounding box of the black pixels in a frame, as
 // "x x0–x1 y y0–y1", or "none".
 func blackBox(frame []byte) string {
-	x0, y0, x1, y1 := Width, Height, -1, -1
-	for y := range Height {
-		for x := range Width {
-			if frame[y*RowBytes+x/8]&(0x80>>(x%8)) == 0 {
+	x0, y0, x1, y1 := panel.Width, panel.Height, -1, -1
+	for y := range panel.Height {
+		for x := range panel.Width {
+			if frame[y*panel.RowBytes+x/8]&(0x80>>(x%8)) == 0 {
 				x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
 			}
 		}
@@ -94,31 +96,31 @@ var movedWindow = []struct {
 // refresh whose low time is the answer.
 func TestWindowMovesTheBar(t *testing.T) {
 	d, w := newDisplay(t, 0)
-	w.lowAfter = map[byte]int{0x17: 558}
-	lowMs, err := d.Window()
+	w.LowAfter = map[byte]int{0x17: 558}
+	lowMs, err := Window(d)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(w.data) > 10 {
-		if got := blackBox(w.data[10]); got != "x 40–119 y 200–207" {
+	if len(w.Data) > 10 {
+		if got := blackBox(w.Data[10]); got != "x 40–119 y 200–207" {
 			t.Fatalf("new plane bar at %s, want x 40–119 y 200–207", got)
 		}
-		if got := blackBox(w.data[9]); got != "x 160–239 y 96–103" {
+		if got := blackBox(w.Data[9]); got != "x 160–239 y 96–103" {
 			t.Fatalf("old plane bar at %s, want the last window's x 160–239 y 96–103", got)
 		}
 	}
 	if lowMs != 558 {
 		t.Fatalf("answered low %d ms, want the fast window's 558", lowMs)
 	}
-	if len(w.cmds) != len(movedWindow) {
-		t.Fatalf("commands % X, want the moved window (%d commands)", w.cmds, len(movedWindow))
+	if len(w.Cmds) != len(movedWindow) {
+		t.Fatalf("commands % X, want the moved window (%d commands)", w.Cmds, len(movedWindow))
 	}
 	for i, c := range movedWindow {
-		if w.cmds[i] != c.cmd {
-			t.Fatalf("command %d = %#02x, want %#02x (all: % X)", i, w.cmds[i], c.cmd, w.cmds)
+		if w.Cmds[i] != c.cmd {
+			t.Fatalf("command %d = %#02x, want %#02x (all: % X)", i, w.Cmds[i], c.cmd, w.Cmds)
 		}
-		if !bytes.Equal(w.data[i], c.data) {
-			t.Fatalf("command %d %#02x data % X, want % X", i, c.cmd, head(w.data[i]), head(c.data))
+		if !bytes.Equal(w.Data[i], c.data) {
+			t.Fatalf("command %d %#02x data % X, want % X", i, c.cmd, head(w.Data[i]), head(c.data))
 		}
 	}
 }
@@ -128,10 +130,10 @@ func head(b []byte) []byte { return b[:min(len(b), 16)] }
 
 // windowCall runs one `pattern window` call with a refresh that works (ok)
 // or never pulls BUSY low, and returns its answer.
-func windowCall(c *PartialCounter, boot Boot, d *SSD1683, w *wire, ok bool) string {
-	w.lowAfter = noRefresh
+func windowCall(c *PartialCounter, boot panel.Boot, d *panel.SSD1683, w *wire, ok bool) string {
+	w.LowAfter = noRefresh
 	if ok {
-		w.lowAfter = activeLow
+		w.LowAfter = activeLow
 	}
 	var buf [64]byte
 	return string(AppendWindow(buf[:0], c.Window(boot, d)))
@@ -156,7 +158,7 @@ func TestPatternWindowCount(t *testing.T) {
 		{true, true, "ok window low_ms=3000 count=1\n"},
 	}
 	for i, s := range steps {
-		w.cmds, w.data = nil, nil
+		w.Cmds, w.Data = nil, nil
 		var got string
 		if s.window {
 			got = windowCall(&c, boot, d, w, s.ok)
@@ -170,17 +172,17 @@ func TestPatternWindowCount(t *testing.T) {
 }
 
 func TestParseWindow(t *testing.T) {
-	var r LineReader
-	if got := feed(&r, "pattern window\r\n"); len(got) != 1 || got[0] != CommandWindow {
-		t.Fatalf("got %v, want [CommandWindow]", got)
+	var r panel.LineReader
+	if got := feed(&r, "pattern window\r\n"); len(got) != 1 || got[0] != panel.CommandWindow {
+		t.Fatalf("got %v, want [panel.CommandWindow]", got)
 	}
 }
 
 // TestPatternMarchIsACommand: "pattern march" must reach the firmware as a
-// command; a line Parse does not know is ignored and steps nothing.
+// command; a line panel.Parse does not know is ignored and steps nothing.
 func TestPatternMarchIsACommand(t *testing.T) {
-	var r LineReader
-	if got := feed(&r, "pattern march\r\n"); len(got) != 1 || got[0] == CommandNone {
+	var r panel.LineReader
+	if got := feed(&r, "pattern march\r\n"); len(got) != 1 || got[0] == panel.CommandNone {
 		t.Fatalf("\"pattern march\" parsed as %v: it is ignored and does not step the bar", got)
 	}
 }
@@ -231,13 +233,13 @@ func TestPatternMarchStepsTheBar(t *testing.T) {
 	step := 0
 	lines := boot.Lines
 	boot.Lines = func() {
-		w.lowAfter = map[byte]int{0x17: lows[step]}
+		w.LowAfter = map[byte]int{0x17: lows[step]}
 		step++
 		lines()
 	}
 	var c PartialCounter
 	var m March
-	w.cmds, w.data = nil, nil
+	w.Cmds, w.Data = nil, nil
 	var buf [64]byte
 	if got := string(AppendMarch(buf[:0], m.Cycle(&c, boot, d))); got != "ok march low_ms=731 count=3\n" {
 		t.Fatalf("first cycle answered %q, want \"ok march low_ms=731 count=3\\n\"", got)
@@ -254,18 +256,18 @@ func TestPatternMarchStepsTheBar(t *testing.T) {
 		marchStep(280, 40, []byte{0x00, 0x28, 0x01, 0x67, 0x00, 0xC8, 0x00, 0xCF, 0x01}),
 		marchStep(40, 160, []byte{0x00, 0x28, 0x00, 0xEF, 0x00, 0xC8, 0x00, 0xCF, 0x01}),
 	}
-	if len(w.cmds) != 4*20 {
-		t.Fatalf("commands % X, want four steps of 20", w.cmds)
+	if len(w.Cmds) != 4*20 {
+		t.Fatalf("commands % X, want four steps of 20", w.Cmds)
 	}
 	for s, cmds := range want {
 		for i, c := range cmds {
 			k := s*20 + i
-			if w.cmds[k] != c.cmd {
-				t.Fatalf("step %d command %d = %#02x, want %#02x", s+1, i, w.cmds[k], c.cmd)
+			if w.Cmds[k] != c.cmd {
+				t.Fatalf("step %d command %d = %#02x, want %#02x", s+1, i, w.Cmds[k], c.cmd)
 			}
-			if !bytes.Equal(w.data[k], c.data) {
+			if !bytes.Equal(w.Data[k], c.data) {
 				t.Fatalf("step %d command %#02x data % X, want % X (old bar %s, new bar %s)", s+1, c.cmd,
-					head(w.data[k]), head(c.data), blackBox(w.data[s*20+9]), blackBox(w.data[s*20+10]))
+					head(w.Data[k]), head(c.data), blackBox(w.Data[s*20+9]), blackBox(w.Data[s*20+10]))
 			}
 		}
 	}
@@ -278,9 +280,9 @@ func TestPatternMarchStopsOnBusy(t *testing.T) {
 	step := 0
 	lines := boot.Lines
 	boot.Lines = func() {
-		w.lowAfter = activeLow
+		w.LowAfter = activeLow
 		if step == 1 {
-			w.lowAfter = noRefresh
+			w.LowAfter = noRefresh
 		}
 		step++
 		lines()
@@ -294,20 +296,20 @@ func TestPatternMarchStopsOnBusy(t *testing.T) {
 	if step != 2 {
 		t.Fatalf("ran %d steps, want 2 (stop at the failed one)", step)
 	}
-	w.cmds, w.data = nil, nil
-	w.lowAfter = activeLow
+	w.Cmds, w.Data = nil, nil
+	w.LowAfter = activeLow
 	boot.Lines = lines
 	m.Step(&c, boot, d)
-	if got := blackBox(w.data[9]); got != "x 160–239 y 200–207" {
+	if got := blackBox(w.Data[9]); got != "x 160–239 y 200–207" {
 		t.Fatalf("next step clears the bar at %s, want x 160–239 y 200–207", got)
 	}
 }
 
 // TestPatternPathIsACommand: "pattern path" must reach the firmware as a
-// command; a line Parse does not know is ignored and moves nothing.
+// command; a line panel.Parse does not know is ignored and moves nothing.
 func TestPatternPathIsACommand(t *testing.T) {
-	var r LineReader
-	if got := feed(&r, "pattern path\r\n"); len(got) != 1 || got[0] == CommandNone {
+	var r panel.LineReader
+	if got := feed(&r, "pattern path\r\n"); len(got) != 1 || got[0] == panel.CommandNone {
 		t.Fatalf("\"pattern path\" parsed as %v: it is ignored and does not move one mark by 16 across and 12 down", got)
 	}
 }
@@ -315,10 +317,10 @@ func TestPatternPathIsACommand(t *testing.T) {
 // refMarkPage is a white page (bit 1) with the black 40×24 mark at x, y,
 // set pixel by pixel (x need not be a multiple of 8).
 func refMarkPage(x, y int) []byte {
-	frame := bytes.Repeat([]byte{0xFF}, RowBytes*Height)
+	frame := bytes.Repeat([]byte{0xFF}, panel.RowBytes*panel.Height)
 	for row := y; row < y+24; row++ {
 		for px := x; px < x+40; px++ {
-			frame[row*RowBytes+px/8] &^= 0x80 >> (px % 8)
+			frame[row*panel.RowBytes+px/8] &^= 0x80 >> (px % 8)
 		}
 	}
 	return frame
@@ -394,18 +396,18 @@ func TestPathKeepsPowerAndSlides(t *testing.T) {
 	boot.Lines = func() { powerUps++; lines() }
 	refreshLows := []int{395, 150, 181, 160, 170, 175}
 	spi := d.SPI
-	d.SPI = txHook{spi, func() {
-		n := bytes.Count(w.cmds, []byte{0x12})
-		w.lowAfter = map[byte]int{0x04: 300, 0x17: 559, 0x12: refreshLows[min(n, len(refreshLows)-1)]}
+	d.SPI = epdtest.TxHook{SPI: spi, Before: func() {
+		n := bytes.Count(w.Cmds, []byte{0x12})
+		w.LowAfter = map[byte]int{0x04: 300, 0x17: 559, 0x12: refreshLows[min(n, len(refreshLows)-1)]}
 	}}
 	var c PartialCounter
 	var p Path
-	w.cmds, w.data = nil, nil
+	w.Cmds, w.Data = nil, nil
 	var buf [64]byte
 	answer := string(AppendPath(buf[:0], p.Run(&c, boot, d)))
 	firstMove := "none"
-	if news := cmdIndexes(w.cmds, 0x13); len(news) > 1 {
-		firstMove = blackBox(w.data[news[1]])
+	if news := cmdIndexes(w.Cmds, 0x13); len(news) > 1 {
+		firstMove = blackBox(w.Data[news[1]])
 	}
 	if powerUps != 1 || firstMove != "x 41–80 y 41–64" {
 		t.Fatalf("%d power-ups for the opening and four steps (want 1: a step keeps the controller powered); "+
@@ -421,8 +423,8 @@ func TestPathKeepsPowerAndSlides(t *testing.T) {
 	for _, m := range [][4]int{{40, 40, 41, 41}, {41, 41, 42, 42}, {42, 42, 43, 43}, {43, 43, 44, 44}, {44, 44, 45, 45}} {
 		want = append(want, slideStep(m[0], m[1], m[2], m[3])...)
 	}
-	if len(w.cmds) != len(want) {
-		t.Fatalf("commands % X, want % X", w.cmds, func() (c []byte) {
+	if len(w.Cmds) != len(want) {
+		t.Fatalf("commands % X, want % X", w.Cmds, func() (c []byte) {
 			for _, x := range want {
 				c = append(c, x.cmd)
 			}
@@ -430,11 +432,11 @@ func TestPathKeepsPowerAndSlides(t *testing.T) {
 		}())
 	}
 	for i, c := range want {
-		if w.cmds[i] != c.cmd {
-			t.Fatalf("command %d = %#02x, want %#02x (all: % X)", i, w.cmds[i], c.cmd, w.cmds)
+		if w.Cmds[i] != c.cmd {
+			t.Fatalf("command %d = %#02x, want %#02x (all: % X)", i, w.Cmds[i], c.cmd, w.Cmds)
 		}
-		if !bytes.Equal(w.data[i], c.data) {
-			t.Fatalf("command %d %#02x data % X, want % X", i, c.cmd, head(w.data[i]), head(c.data))
+		if !bytes.Equal(w.Data[i], c.data) {
+			t.Fatalf("command %d %#02x data % X, want % X", i, c.cmd, head(w.Data[i]), head(c.data))
 		}
 	}
 }
@@ -498,10 +500,10 @@ func TestPathReversesAtTheEdges(t *testing.T) {
 func TestPathStopsOnBusyAndPowersOff(t *testing.T) {
 	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
 	spi := d.SPI
-	d.SPI = txHook{spi, func() {
-		w.lowAfter = map[byte]int{0x04: 300, 0x12: 180, 0x02: 50}
-		if bytes.Count(w.cmds, []byte{0x12}) == 2 {
-			delete(w.lowAfter, 0x12)
+	d.SPI = epdtest.TxHook{SPI: spi, Before: func() {
+		w.LowAfter = map[byte]int{0x04: 300, 0x12: 180, 0x02: 50}
+		if bytes.Count(w.Cmds, []byte{0x12}) == 2 {
+			delete(w.LowAfter, 0x12)
 		}
 	}}
 	var c PartialCounter
@@ -510,16 +512,16 @@ func TestPathStopsOnBusyAndPowersOff(t *testing.T) {
 	if got := string(AppendPath(buf[:0], p.Run(&c, boot, d))); got != "err busy low_ms=0 count=1\n" {
 		t.Fatalf("answered %q, want \"err busy low_ms=0 count=1\\n\"", got)
 	}
-	w.cmds, w.data = nil, nil
+	w.Cmds, w.Data = nil, nil
 	p.Step(&c, d)
-	if got := blackBox(w.data[0]); got != "x 41–80 y 41–64" {
+	if got := blackBox(w.Data[0]); got != "x 41–80 y 41–64" {
 		t.Fatalf("next step clears the mark at %s, want x 41–80 y 41–64", got)
 	}
-	w.cmds, w.data = nil, nil
+	w.Cmds, w.Data = nil, nil
 	p.Stop(d)
 	p.Stop(d)
-	if !bytes.Equal(w.cmds, []byte{0x02}) {
-		t.Fatalf("two stops sent % X, want one 02", w.cmds)
+	if !bytes.Equal(w.Cmds, []byte{0x02}) {
+		t.Fatalf("two stops sent % X, want one 02", w.Cmds)
 	}
 }
 
@@ -529,21 +531,21 @@ func TestPathStopsOnBusyAndPowersOff(t *testing.T) {
 // white to black, VDH) and the three tables that drive no pixel stay at 3.
 func TestPathClearingTableDrivesTwelveFrames(t *testing.T) {
 	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
-	w.lowAfter = map[byte]int{0x04: 300, 0x12: 150}
+	w.LowAfter = map[byte]int{0x04: 300, 0x12: 150}
 	var c PartialCounter
 	var p Path
-	w.cmds, w.data = nil, nil
+	w.Cmds, w.Data = nil, nil
 	if r := p.Run(&c, boot, d); r.Err != nil {
 		t.Fatalf("run failed: %+v", r)
 	}
 	want := map[byte]byte{0x20: 0x03, 0x21: 0x03, 0x22: 0x8C, 0x23: 0x43, 0x24: 0x03}
 	for cmd, phase := range want {
-		at := cmdIndexes(w.cmds, cmd)
+		at := cmdIndexes(w.Cmds, cmd)
 		if len(at) != 1+pathSteps {
 			t.Fatalf("table %#02x written %d times, want %d (the opening and %d steps)", cmd, len(at), 1+pathSteps, pathSteps)
 		}
 		for n, i := range at[1:] {
-			if got := w.data[i][1]; got != phase {
+			if got := w.Data[i][1]; got != phase {
 				t.Errorf("step %d table %#02x phase byte %#02x (%d frames), want %#02x (%d frames)",
 					n+1, cmd, got, got&0x3F, phase, phase&0x3F)
 			}
@@ -554,8 +556,8 @@ func TestPathClearingTableDrivesTwelveFrames(t *testing.T) {
 // windowBoxes are the data of every 0x90 command sent so far.
 func windowBoxes(w *wire) [][]byte {
 	var boxes [][]byte
-	for _, i := range cmdIndexes(w.cmds, 0x90) {
-		boxes = append(boxes, w.data[i])
+	for _, i := range cmdIndexes(w.Cmds, 0x90) {
+		boxes = append(boxes, w.Data[i])
 	}
 	return boxes
 }
@@ -565,10 +567,10 @@ func windowBoxes(w *wire) [][]byte {
 // two marks; `pattern march` and `pattern window` keep their own boxes.
 func TestPathStepsUseTheWholeGlassWindow(t *testing.T) {
 	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
-	w.lowAfter = map[byte]int{0x04: 300, 0x12: 150, 0x17: 559}
+	w.LowAfter = map[byte]int{0x04: 300, 0x12: 150, 0x17: 559}
 	var c PartialCounter
 	var p Path
-	w.cmds, w.data = nil, nil
+	w.Cmds, w.Data = nil, nil
 	if r := p.Run(&c, boot, d); r.Err != nil {
 		t.Fatalf("path failed: %+v", r)
 	}
@@ -582,7 +584,7 @@ func TestPathStepsUseTheWholeGlassWindow(t *testing.T) {
 			t.Fatalf("path update %d (0 is the opening) 90 box % X, want % X (x 0–399, y 0–299)", i, b, whole)
 		}
 	}
-	w.cmds, w.data = nil, nil
+	w.Cmds, w.Data = nil, nil
 	var m March
 	if r := m.Cycle(&c, boot, d); r.Err != nil {
 		t.Fatalf("march failed: %+v", r)
@@ -601,7 +603,7 @@ func TestPathStepsUseTheWholeGlassWindow(t *testing.T) {
 			t.Fatalf("march box %d % X, want % X", i, got[i], wantMarch[i])
 		}
 	}
-	w.cmds, w.data = nil, nil
+	w.Cmds, w.Data = nil, nil
 	windowCall(&c, boot, d, w, true)
 	if got, want := windowBoxes(w), [][]byte{{0x00, 0x28, 0x00, 0xEF, 0x00, 0x60, 0x00, 0xDF, 0x01}}; len(got) != 1 || !bytes.Equal(got[0], want[0]) {
 		t.Fatalf("window boxes % X, want % X", got, want)

@@ -128,27 +128,25 @@ func TestPageRowAllocatesNothing(t *testing.T) {
 	}
 }
 
+// noRefresh is a BUSY that no command pulls low: every refresh answers
+// `err busy`.
+var noRefresh = map[byte]int{}
+
 // TestPatternPage: `pattern page` sends the full-update stream with an
-// all-white old plane and the page as the new plane; an ok answer sets the
-// partial count to 0, err busy leaves it.
+// all-white old plane and the page as the new plane, and answers with the
+// refresh's low time or `err busy`. (What an answer does to the partial count
+// is bringup's TestPatternPageSetsThePartialCount.)
 func TestPatternPage(t *testing.T) {
 	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
-	var c PartialCounter
-	partialCall(&c, boot, d, w, true)
-	partialCall(&c, boot, d, w, true)
-
 	w.lowAfter = noRefresh
-	lowMs, err := c.Full(boot, d, PageRow)
+	lowMs, err := boot.FullFrame(d, PageRow)
 	if got := string(AppendPage(nil, lowMs, err)); got != "err busy low_ms=0\n" {
 		t.Fatalf("failed page answered %q", got)
 	}
-	if got := partialCall(&c, boot, d, w, true); got != "ok partial low_ms=3000 count=3\n" {
-		t.Fatalf("after err busy the partial answered %q, want count=3", got)
-	}
 
+	_, boot, d, w, _, _ = bootFullFrameBoard(t, postResetLowReads)
 	w.lowAfter = activeLow
-	w.cmds, w.data = nil, nil
-	lowMs, err = c.Full(boot, d, PageRow)
+	lowMs, err = boot.FullFrame(d, PageRow)
 	if got := string(AppendPage(nil, lowMs, err)); got != "ok page low_ms=3000\n" {
 		t.Fatalf("page answered %q", got)
 	}
@@ -158,9 +156,6 @@ func TestPatternPage(t *testing.T) {
 	checkWhiteFrame(t, w.data[9])
 	if !bytes.Equal(w.data[10], refPageFrame(t)) {
 		t.Fatal("new plane is not the example page")
-	}
-	if got := partialCall(&c, boot, d, w, true); got != "ok partial low_ms=3000 count=1\n" {
-		t.Fatalf("after ok page the partial answered %q, want count=1", got)
 	}
 }
 
