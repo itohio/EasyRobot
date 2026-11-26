@@ -2,6 +2,7 @@ package panel
 
 import (
 	"bytes"
+	"errors"
 	"testing"
 
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
@@ -96,5 +97,47 @@ func TestGreyRefreshIsShowGreysFunction(t *testing.T) {
 	want := []byte{0x00, 0x01, 0x06, 0x30, 0x61, 0x82, 0x50, 0x60, 0xE3, 0x10, 0x13, 0x20, 0x21, 0x22, 0x23, 0x24, 0x17, 0x07}
 	if !bytes.Equal(w.cmds, want) {
 		t.Fatalf("commands % X, want % X", w.cmds, want)
+	}
+}
+
+// The table check at the entry points: the shipped tables pass it, and a table
+// outside the shipped form is refused before a byte is sent by FourGrey, but
+// TableRefresh still writes it (the experiments' own readings).
+func TestShippedTablesPassTheCheck(t *testing.T) {
+	all := map[string]*[5][42]byte{"gc": &gcTables, "path": &pathDUTables, "ui": &uiDUTables}
+	for m := ModeDefault; m < modeCount; m++ {
+		var tb [5][42]byte
+		m.fill(&tb)
+		all["mode"+string(rune('0'+m))] = &tb
+	}
+	for name, tb := range all {
+		if err := uc8179.CheckTables(tb); err != nil {
+			t.Fatalf("%s tables fail the check: %v", name, err)
+		}
+	}
+}
+
+func TestTablesOutsideTheShippedFormAreRefused(t *testing.T) {
+	good := pathDUTables
+	for _, c := range []struct {
+		name string
+		edit func(*[5][42]byte)
+		want error
+	}{
+		{"header", func(t *[5][42]byte) { t[3][0] = 0x41 }, uc8179.ErrTableHeader},
+		{"repeat 0", func(t *[5][42]byte) { t[2][5] = 0 }, uc8179.ErrTableRepeat},
+		{"five phases", func(t *[5][42]byte) { t[4] = [42]byte{0x01, 0x41, 0x81, 0x41, 0x81, 0x41} }, uc8179.ErrTablePhases},
+	} {
+		bad := good
+		c.edit(&bad)
+		_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
+		w.lowAfter = map[byte]int{0x17: 100}
+		w.cmds, w.data = nil, nil
+		if _, err := boot.FourGrey(d, &bad, whiteRow, whiteRow); !errors.Is(err, c.want) || len(w.cmds) != 0 {
+			t.Fatalf("%s: FourGrey = %v with %d commands, want %v and none", c.name, err, len(w.cmds), c.want)
+		}
+		if _, err := boot.TableRefresh(d, DefaultSetup, &bad, whiteRow, whiteRow); errors.Is(err, c.want) || len(w.cmds) == 0 {
+			t.Fatalf("%s: TableRefresh = %v with %d commands, want it to write the table", c.name, err, len(w.cmds))
+		}
 	}
 }

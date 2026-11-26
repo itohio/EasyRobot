@@ -170,7 +170,9 @@ func p3(oldRow, newRow func(y int, dst []byte)) {
 		return
 	}
 	say(ladder.AppendP3Start(line[:0], ladder.P3Byte0, run, ms()))
-	low, err := boot.FourGrey(&display, &t, oldRow, newRow)
+	// TableRefresh, not FourGrey: a byte 0 of 0x41 is not the shipped form, and
+	// FourGrey refuses it.
+	low, err := boot.TableRefresh(&display, panel.DefaultSetup, &t, oldRow, newRow)
 	say(ladder.AppendP3OK(line[:0], low, ladder.P3Byte0, run.N, err))
 }
 

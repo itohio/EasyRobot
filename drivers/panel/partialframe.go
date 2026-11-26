@@ -1,5 +1,7 @@
 package panel
 
+import "github.com/itohio/EasyRobot/x/devices/epd/uc8179"
+
 // FastUpdater does whole-window fast updates (the `pattern path` step: the
 // 12-frame clearing drive, the 3-frame black drive, partial mode over the full
 // 400×300 glass) from two row callbacks, with no framebuffer and no
@@ -322,7 +324,9 @@ var uiDUTables = func() (t [5][42]byte) {
 // sleep) with the tables on 0x20–0x24 as the caller gives them (the chip reads
 // 6-byte groups: see uc8179.GreyTables) and the two planes as the caller fills them: old on 0x10 and new on 0x13, the two bits of the image.
 // The panel powers up from off first. It returns the BUSY low time after the
-// auto sequence started, in ms. It allocates nothing.
+// auto sequence started, in ms. It allocates nothing. It does not check the
+// tables: it is the way to write the chip's other readings of a table (the
+// group form of the ladder's P3, the vendor's own bytes).
 func (b Boot) TableRefresh(d *SSD1683, s Setup, t *[5][42]byte, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
 	b.powerUp(false)
 	b.Restore()
@@ -344,11 +348,15 @@ func (d *SSD1683) tableRefresh(s Setup, t *[5][42]byte, old, new func(y int, dst
 }
 
 // FourGrey is a four-grey full refresh: TableRefresh with the setup every
-// update sends. Each pixel's two bits, (old, new), with 1 white, choose the
+// update sends, for tables in the shipped form (uc8179.CheckTables: it
+// refuses any other with the check's error, before it sends a byte). Each pixel's two bits, (old, new), with 1 white, choose the
 // table by the colour of each: (1,1) the WW table 0x21, (1,0) WB 0x23, (0,1) BW
 // 0x22, (0,0) BB 0x24 (white (1,1), light grey (1,0), dark grey (0,1), black
 // (0,0) in the four-grey Picture's convention, which the ladder's bands use).
 func (b Boot) FourGrey(d *SSD1683, t *[5][42]byte, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
+	if err := uc8179.CheckTables(t); err != nil {
+		return 0, err
+	}
 	return b.TableRefresh(d, DefaultSetup, t, old, new)
 }
 
