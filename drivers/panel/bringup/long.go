@@ -1,6 +1,10 @@
-package panel
+package bringup
 
-import "time"
+import (
+	"time"
+
+	"github.com/itohio/EasyRobot/drivers/panel"
+)
 
 // Sampling of Long: every 10 ms from 10 ms to 30 s after RES goes high.
 const (
@@ -17,9 +21,9 @@ type LongResult struct {
 
 // Long runs the same power-up as Edges, then samples BUSY at 10, 20, …,
 // 30000 ms after RES goes high. It ends with power on, RES and CS high.
-func (b Boot) Long() LongResult {
+func Long(b panel.Boot) LongResult {
 	r := LongResult{IdleAt: -1}
-	b.powerUp(false)
+	b.PowerUp(false)
 	for at := longStep; at <= longWindow; at += longStep {
 		b.Delay(longStep)
 		level := b.Busy.Get()
@@ -39,7 +43,7 @@ func (b Boot) Long() LongResult {
 // long idle_at=<ms|-1> edges=<n> last=<0|1> off_ms=1000 step_ms=10 window_ms=30000
 func AppendLong(dst []byte, r LongResult) []byte {
 	dst = append(dst, "long idle_at="...)
-	dst = appendMs(dst, r.IdleAt)
+	dst = panel.AppendMs(dst, r.IdleAt)
 	dst = append(dst, " edges="...)
 	dst = appendUint(dst, uint(r.Edges))
 	dst = append(dst, " last="...)

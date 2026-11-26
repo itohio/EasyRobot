@@ -1,8 +1,10 @@
-package panel
+package bringup
 
 import (
 	"testing"
 	"time"
+
+	"github.com/itohio/EasyRobot/drivers/panel"
 )
 
 func TestLongLine(t *testing.T) {
@@ -32,18 +34,18 @@ func TestLongLine(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			b, boot := newBootBoard(tt.busy)
 			var buf [96]byte
-			got := AppendLong(buf[:0], boot.Long())
+			got := AppendLong(buf[:0], Long(boot))
 			if string(got) != tt.want {
 				t.Fatalf("got  %q\nwant %q", got, tt.want)
 			}
-			b.checkEnd(t, 31040*ms)
+			b.CheckEnd(t, 31040*ms)
 		})
 	}
 }
 
 func TestParseLong(t *testing.T) {
-	var r LineReader
-	if got := feed(&r, "long\n"); len(got) != 1 || got[0] != CommandLong {
+	var r panel.LineReader
+	if got := feed(&r, "long\n"); len(got) != 1 || got[0] != panel.CommandLong {
 		t.Fatalf("got %v, want [CommandLong]", got)
 	}
 }

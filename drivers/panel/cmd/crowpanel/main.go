@@ -196,7 +196,7 @@ func main() {
 		case panel.CommandEdge:
 			machine.Serial.Write(panel.AppendEdge(answer[:0], boot.Edges()))
 		case panel.CommandLong:
-			machine.Serial.Write(panel.AppendLong(answer[:0], boot.Long()))
+			machine.Serial.Write(bringup.AppendLong(answer[:0], bringup.Long(boot)))
 		case panel.CommandSoft:
 			machine.Serial.Write(bringup.AppendSoft(answer[:0], bringup.Soft(boot, &display)))
 		case panel.CommandSoft0:
