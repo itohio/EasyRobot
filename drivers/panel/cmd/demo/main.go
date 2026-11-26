@@ -105,12 +105,13 @@ func main() {
 		Restore: drivePanelLines,
 		Delay:   pollingSleep,
 	}
+	display.Boot, display.Fast = &boot, &fast
 	start := time.Now()
 	show = demo.NewShow(&scene,
 		func() uint32 { return uint32(time.Since(start) / time.Millisecond) },
 		keys,
 		func(row func(y int, dst []byte)) error {
-			fast.Reset()
+			display.ResetUpdates()
 			_, err := boot.FullFrame(&display, row)
 			return err
 		})
@@ -118,17 +119,17 @@ func main() {
 	// update each, from the frame on the glass to the next (the fast update of
 	// the path experiments, about 297 ms after the first).
 	show.Partial = func(oldRow, newRow func(y int, dst []byte)) error {
-		_, err := fast.Update(boot, &display, oldRow, newRow)
+		_, err := display.Update(oldRow, newRow)
 		return err
 	}
 	// The Picture's four greys are a four-grey full refresh; it powers the
 	// panel off, so the fast updater is reset first.
-	show.Grey = fast.GreyRefresh(boot, &display)
+	show.Grey = display.GreyRefresh()
 	show.GreyTimes = func() (int, int) { return fast.Grey.ClearMs, fast.Grey.GreyMs }
 	// The interface's updates (the pause mark, the menu's row moves) use the
 	// longer black drive.
 	show.PartialUI = func(oldRow, newRow func(y int, dst []byte)) error {
-		_, err := fast.UpdateUI(boot, &display, oldRow, newRow)
+		_, err := display.UpdateUI(oldRow, newRow)
 		return err
 	}
 	// The serial line (UART0 through the CH340, 115200) carries the keys log.

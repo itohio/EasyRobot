@@ -90,6 +90,13 @@ type Device struct {
 	Busy  InPin
 	Delay func(time.Duration)
 
+	// Boot and Fast serve the update methods (Update, Configure and the rest of
+	// api.go): Boot powers the panel up and Fast keeps the fast-update state. They
+	// are pointers, set by the caller, so that a firmware that only draws full
+	// frames carries 8 bytes of them and not the updater's few hundred.
+	Boot *Boot
+	Fast *FastUpdater
+
 	hz  uint32 // SPI clock set with SetSPIHz; 0 is SPIHzDefault
 	one [1]byte
 	par [5]byte
