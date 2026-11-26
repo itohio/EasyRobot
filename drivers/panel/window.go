@@ -311,13 +311,13 @@ const cmdPowerOff = 0x02
 // count in bits 5–0; the vendor DU tables drive 20 frames (0x14, 0x54, 0x94).
 // The black drive is 3: 9 frames measured 222 ms, 7 frames 182 ms, 6 frames
 // 162 ms, 5 frames 142 ms, 4 frames 123 ms and 3 frames 103 ms on the board
-// (20 ms a frame plus about 42 ms). The clearing drive is 6: a pixel the mark
+// (20 ms a frame plus about 42 ms). The clearing drive is 12: a pixel the mark
 // leaves has old bit 0 (black) and new bit 1 (white), the black-to-white table
-// on 0x22 (the table names read old colour then new colour), and 3 frames left
-// grey traces over everything the mark crossed.
+// on 0x22 (the table names read old colour then new colour). 3 frames left
+// traces 12–16 levels under the page, 6 frames 5–8 (4–9 on the full window).
 const (
 	pathStepFrames  = 3
-	pathClearFrames = 6
+	pathClearFrames = 12
 )
 
 // pathDUTables are the step tables: the vendor DU tables (VCOM GND, WW GND,

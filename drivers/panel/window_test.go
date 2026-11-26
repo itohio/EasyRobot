@@ -339,9 +339,9 @@ func shortDU(level byte) []byte {
 	return duTable(level<<6 | 3)
 }
 
-// clearDU is the clearing table (0x22, black to white): level VDL, 6 frames.
+// clearDU is the clearing table (0x22, black to white): level VDL, 12 frames.
 func clearDU() []byte {
-	return duTable(2<<6 | 6)
+	return duTable(2<<6 | 12)
 }
 
 type cmdData = struct {
@@ -363,7 +363,7 @@ func slideOpening() []cmdData {
 // slideStep is the byte stream of one step on the powered controller: no
 // reset, no setup, no power on or off; the old plane with the mark it clears,
 // the new plane with the mark it draws, partial mode on over the whole glass,
-// the DU tables (3 frames, the clearing table 6), refresh (12) and partial
+// the DU tables (3 frames, the clearing table 12), refresh (12) and partial
 // mode off.
 func slideStep(fx, fy, tx, ty int) []cmdData {
 	return []cmdData{
@@ -523,11 +523,11 @@ func TestPathStopsOnBusyAndPowersOff(t *testing.T) {
 	}
 }
 
-// TestPathClearingTableDrivesSixFrames: a cleared pixel has old bit 0 (black)
+// TestPathClearingTableDrivesTwelveFrames: a cleared pixel has old bit 0 (black)
 // and new bit 1 (white), which is the black-to-white table on 0x22; only that
-// table drives 6 frames (level VDL, phase byte 0x86). The black drive (0x23,
+// table drives 12 frames (level VDL, phase byte 0x8C). The black drive (0x23,
 // white to black, VDH) and the three tables that drive no pixel stay at 3.
-func TestPathClearingTableDrivesSixFrames(t *testing.T) {
+func TestPathClearingTableDrivesTwelveFrames(t *testing.T) {
 	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
 	w.lowAfter = map[byte]int{0x04: 300, 0x12: 150}
 	var c PartialCounter
@@ -536,7 +536,7 @@ func TestPathClearingTableDrivesSixFrames(t *testing.T) {
 	if r := p.Run(&c, boot, d); r.Err != nil {
 		t.Fatalf("run failed: %+v", r)
 	}
-	want := map[byte]byte{0x20: 0x03, 0x21: 0x03, 0x22: 0x86, 0x23: 0x43, 0x24: 0x03}
+	want := map[byte]byte{0x20: 0x03, 0x21: 0x03, 0x22: 0x8C, 0x23: 0x43, 0x24: 0x03}
 	for cmd, phase := range want {
 		at := cmdIndexes(w.cmds, cmd)
 		if len(at) != 1+pathSteps {
