@@ -47,18 +47,22 @@ type greyImage struct {
 
 // quantise maps the levelled picture to four levels with Floyd–Steinberg error
 // diffusion over the whole frame.
-func quantise(g *[w * h]int32) (lv [w * h]uint8) {
+func quantise(g *[w * h]int32) (lv [w * h]uint8) { return quantiseTo(g, greyValue) }
+
+// quantiseTo is quantise against the four target values (0 white ... 3 black, in
+// descending order): the Floyd-Steinberg method of -dither fs.
+func quantiseTo(g *[w * h]int32, values [4]int32) (lv [w * h]uint8) {
 	for y := int32(0); y < h; y++ {
 		for x := int32(0); x < w; x++ {
 			old := g[y*w+x]
 			best, bd := 0, int32(1<<30)
-			for l, v := range greyValue {
+			for l, v := range values {
 				if d := abs(old - v); d < bd {
 					best, bd = l, d
 				}
 			}
 			lv[y*w+x] = uint8(best)
-			e := old - greyValue[best]
+			e := old - values[best]
 			for _, t := range floydSteinberg {
 				nx, ny := x+t.dx, y+t.dy
 				if nx >= 0 && nx < w && ny < h {
@@ -134,11 +138,15 @@ func fillLevel(lv *[w * h]uint8, x0, y0, x1, y1 int, l uint8) {
 	}
 }
 
-// renderGrey makes the four-level picture, its two planes, and the ramp frame.
-func renderGrey(img image.Image) *greyImage {
+// renderGrey makes the four-level picture, its two planes, and the ramp frame,
+// by the shipped method and targets.
+func renderGrey(img image.Image) *greyImage { return renderGreyWith(img, defaults()) }
+
+// renderGreyWith is renderGrey by the method and targets o names.
+func renderGreyWith(img image.Image, o options) *greyImage {
 	g := &greyImage{}
 	f := gray(img)
-	g.levels = quantise(f)
+	g.levels = quantiseWith(f, o)
 	g.plane = planes(&g.levels, 0, h, rowBytes)
 
 	glyphs, err := font8x8Glyphs()

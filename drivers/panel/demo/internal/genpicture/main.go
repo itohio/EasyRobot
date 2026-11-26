@@ -203,8 +203,16 @@ func source(bm []byte) []byte {
 func main() {
 	src := flag.String("src", "", "the source photograph (not in the tree); $EARTHRISE_JPG when empty")
 	out := flag.String("out", "picture_data.go", "the Go file to write")
-	mode := flag.String("mode", "bit", "bit: the split-dither bitmap; grey: the four-grey planes and ramp strip")
+	mode := flag.String("mode", "bit", "bit: the split-dither bitmap; grey: the four-grey planes and ramp strip; preview: host PNGs of the four-grey picture, shipped method and -dither next to each other, written into the directory -out")
+	levels := flag.String("levels", defaultLevels, "the four targets, white to black, 0-255 (grey, preview)")
+	method := flag.String("dither", "fs", "grey, preview: fs, the shipped Floyd-Steinberg; bluenoise, the gamma-aware blue-noise ordered dither")
+	gamma := flag.Float64("gamma", 2.2, "bluenoise: the levelled picture's display gamma")
 	flag.Parse()
+	opt, err := parseOptions(*levels, *method, *gamma)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "genpicture:", err)
+		os.Exit(2)
+	}
 	path, err := sourcePath(*src)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "genpicture:", err)
@@ -216,8 +224,15 @@ func main() {
 		os.Exit(1)
 	}
 	data := source(render(img))
-	if *mode == "grey" {
-		data = greySource(renderGrey(img))
+	switch *mode {
+	case "grey":
+		data = greySource(renderGreyWith(img, opt))
+	case "preview":
+		if err := writePreviews(img, *out, opt); err != nil {
+			fmt.Fprintln(os.Stderr, "genpicture:", err)
+			os.Exit(1)
+		}
+		return
 	}
 	if err := os.WriteFile(*out, data, 0o644); err != nil {
 		fmt.Fprintln(os.Stderr, "genpicture:", err)
