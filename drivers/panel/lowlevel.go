@@ -103,3 +103,11 @@ func AppendLevel(dst []byte, high bool) []byte { return appendLevel(dst, high) }
 
 // AppendMs is described at AppendUint.
 func AppendMs(dst []byte, d time.Duration) []byte { return appendMs(dst, d) }
+
+// appendMs appends d in whole milliseconds, or -1 for a negative d.
+func appendMs(dst []byte, d time.Duration) []byte {
+	if d < 0 {
+		return append(dst, "-1"...)
+	}
+	return appendUint(dst, uint(d/time.Millisecond))
+}

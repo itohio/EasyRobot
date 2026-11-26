@@ -1,9 +1,10 @@
-package panel
+package bringup
 
-import "time"
+import (
+	"time"
 
-// edgeStep is the BUSY sample period of Edges.
-const edgeStep = time.Millisecond
+	"github.com/itohio/EasyRobot/drivers/panel"
+)
 
 // EdgeResult is one Edges run. Times are sample times after RES goes high.
 type EdgeResult struct {
@@ -15,9 +16,9 @@ type EdgeResult struct {
 
 // Edges runs the same power-up as Measure, then samples BUSY at 0, 1, …,
 // 2000 ms after RES goes high. It ends with power on, RES and CS high.
-func (b Boot) Edges() EdgeResult {
+func Edges(b panel.Boot) EdgeResult {
 	r := EdgeResult{LowAt: -1, HighAt: -1}
-	b.powerUp(false)
+	b.PowerUp(false)
 	for at := time.Duration(0); ; at += edgeStep {
 		level := b.Busy.Get()
 		if at > 0 && level != r.Last {
@@ -43,9 +44,9 @@ func (b Boot) Edges() EdgeResult {
 // edge low_at=<ms|-1> high_at=<ms|-1> edges=<n> last=<0|1> off_ms=1000 step_ms=1 window_ms=2000
 func AppendEdge(dst []byte, r EdgeResult) []byte {
 	dst = append(dst, "edge low_at="...)
-	dst = appendMs(dst, r.LowAt)
+	dst = panel.AppendMs(dst, r.LowAt)
 	dst = append(dst, " high_at="...)
-	dst = appendMs(dst, r.HighAt)
+	dst = panel.AppendMs(dst, r.HighAt)
 	dst = append(dst, " edges="...)
 	dst = appendUint(dst, uint(r.Edges))
 	dst = append(dst, " last="...)
@@ -57,12 +58,4 @@ func AppendEdge(dst []byte, r EdgeResult) []byte {
 	dst = append(dst, " window_ms="...)
 	dst = appendUint(dst, uint(bootWindow/time.Millisecond))
 	return append(dst, '\n')
-}
-
-// appendMs appends d in whole milliseconds, or -1 for a negative d.
-func appendMs(dst []byte, d time.Duration) []byte {
-	if d < 0 {
-		return append(dst, "-1"...)
-	}
-	return appendUint(dst, uint(d/time.Millisecond))
 }
