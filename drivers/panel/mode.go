@@ -1,5 +1,7 @@
 package panel
 
+import "errors"
+
 // Mode picks the drive tables of a fast update: how many controller frames
 // the clearing drive (a black pixel going white, BW) and the black drive (a
 // white pixel going black, WB) run. Fewer frames are faster and leave a
@@ -22,6 +24,9 @@ const (
 	// faintest drive, so the most ghosting. Not tried on the glass.
 	ModeFast1
 )
+
+// modeCount is how many modes there are.
+const modeCount = ModeFast1 + 1
 
 // frames is the clearing and black drive lengths of m.
 func (m Mode) frames() (clear, black byte) {
@@ -54,4 +59,41 @@ func (m Mode) fill(t *[5][42]byte) {
 	for i, phase := range [5]byte{hold, hold, 0x80 | clear, 0x40 | black, hold} {
 		t[i][0], t[i][1], t[i][5] = 0x01, phase, 0x01
 	}
+}
+
+// ErrMode means the mode is not one of the constants.
+var ErrMode = errors.New("panel: unknown mode")
+
+// Config is what a FastUpdater is set up with, in the shape of TinyGo's
+// drivers (waveshare-epd/epd2in9v2): the mode is a field. The zero Config is
+// ModeDefault at the 4 MHz default clock, the path the demo has always used.
+type Config struct {
+	Mode  Mode
+	SPIHz uint32 // 0 is SPIHzDefault; above SPIHzMax is ErrSPIClock
+}
+
+// Config is what the updater was last configured with.
+func (u *FastUpdater) Config() Config { return u.cfg }
+
+// Configure puts the updater and the driver in cfg: the mode for the next
+// updates and the SPI clock of d's bus. A cfg that is refused (an unknown
+// mode, a clock the bus cannot take) changes nothing. It sends nothing to the
+// controller, so the supplies stay on and no update is lost.
+func (u *FastUpdater) Configure(d *SSD1683, cfg Config) error {
+	if cfg.Mode >= modeCount {
+		return ErrMode
+	}
+	if err := d.SetSPIHz(cfg.SPIHz); err != nil {
+		return err
+	}
+	u.cfg = cfg
+	return nil
+}
+
+// SetMode changes the mode by re-running Configure with the stored Config, so
+// there is one path that sets the updater up.
+func (u *FastUpdater) SetMode(d *SSD1683, m Mode) error {
+	cfg := u.cfg
+	cfg.Mode = m
+	return u.Configure(d, cfg)
 }

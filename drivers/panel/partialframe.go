@@ -8,9 +8,7 @@ package panel
 // refresh, about 297 ms each; the first one after a power-up from off, or
 // after Reset, powers it up first.
 type FastUpdater struct {
-	// Mode is the drive tables: ModeDefault, the zero value, is the 12/3-frame
-	// path the demo has always used.
-	Mode    Mode
+	cfg     Config // set by Configure; the zero Config is today's path
 	powered bool
 	// Grey holds the times of the last GreyRefresh.
 	Grey GreyTimes
@@ -242,6 +240,6 @@ func (d *SSD1683) writeWindow(cmd byte, row func(y int, dst []byte), w box) {
 // modeTables fills the updater's table buffer with the mode's tables and
 // returns it (a pointer into the updater: the bus takes slices of it).
 func (u *FastUpdater) modeTables() *[5][42]byte {
-	u.Mode.fill(&u.tab)
+	u.cfg.Mode.fill(&u.tab)
 	return &u.tab
 }

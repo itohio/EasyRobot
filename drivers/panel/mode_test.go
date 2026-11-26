@@ -31,7 +31,10 @@ func modeUpdate(t *testing.T, m Mode, hz uint32) (*modelBoard, time.Duration) {
 		t.Fatal(err)
 	}
 	blank, mark := boxRows(0, 0, 0, 0), boxRows(40, 100, 40, 24)
-	u := &FastUpdater{Mode: m}
+	u := &FastUpdater{}
+	if err := u.Configure(mb.d, Config{Mode: m, SPIHz: hz}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := u.UpdateChanged(mb.boot, mb.d, blank, mark); err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +115,10 @@ func TestModelledUpdateTimeByMode(t *testing.T) {
 func TestModeAllocatesNothing(t *testing.T) {
 	for _, m := range []Mode{ModeDefault, ModeFast3, ModeFast2, ModeFast1} {
 		d, boot, _ := nullBoard()
-		u := FastUpdater{Mode: m}
+		var u FastUpdater
+		if err := u.Configure(d, Config{Mode: m}); err != nil {
+			t.Fatal(err)
+		}
 		f, g := boxRows(40, 100, 40, 24), boxRows(60, 150, 40, 24)
 		if _, err := u.UpdateChanged(boot, d, f, g); err != nil {
 			t.Fatal(err)
