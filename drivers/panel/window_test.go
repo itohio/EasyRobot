@@ -362,7 +362,7 @@ func slideOpening() []cmdData {
 
 // slideStep is the byte stream of one step on the powered controller: no
 // reset, no setup, no power on or off; the old plane with the mark it clears,
-// the new plane with the mark it draws, partial mode on over the two marks,
+// the new plane with the mark it draws, partial mode on over the whole glass,
 // the DU tables (3 frames, the clearing table 6), refresh (12) and partial
 // mode off.
 func slideStep(fx, fy, tx, ty int) []cmdData {
@@ -370,7 +370,7 @@ func slideStep(fx, fy, tx, ty int) []cmdData {
 		{0x10, refMarkPage(fx, fy)},
 		{0x13, refMarkPage(tx, ty)},
 		{0x91, nil},
-		{0x90, ptl(min(fx, tx), max(fx, tx)+39, min(fy, ty), max(fy, ty)+23)},
+		{0x90, ptl(0, 399, 0, 299)},
 		{0x20, shortDU(0)},
 		{0x21, shortDU(0)},
 		{0x22, clearDU()},
@@ -548,5 +548,62 @@ func TestPathClearingTableDrivesSixFrames(t *testing.T) {
 					n+1, cmd, got, got&0x3F, phase, phase&0x3F)
 			}
 		}
+	}
+}
+
+// windowBoxes are the data of every 0x90 command sent so far.
+func windowBoxes(w *wire) [][]byte {
+	var boxes [][]byte
+	for _, i := range cmdIndexes(w.cmds, 0x90) {
+		boxes = append(boxes, w.data[i])
+	}
+	return boxes
+}
+
+// TestPathStepsUseTheWholeGlassWindow: every `pattern path` step's 90 box is
+// x 0–399, y 0–299 (the box the opening clear sends), not the box around the
+// two marks; `pattern march` and `pattern window` keep their own boxes.
+func TestPathStepsUseTheWholeGlassWindow(t *testing.T) {
+	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
+	w.lowAfter = map[byte]int{0x04: 300, 0x12: 150, 0x17: 559}
+	var c PartialCounter
+	var p Path
+	w.cmds, w.data = nil, nil
+	if r := p.Run(&c, boot, d); r.Err != nil {
+		t.Fatalf("path failed: %+v", r)
+	}
+	whole := ptl(0, 399, 0, 299)
+	boxes := windowBoxes(w)
+	if len(boxes) != 1+pathSteps {
+		t.Fatalf("%d 90 commands, want %d (the opening and %d steps)", len(boxes), 1+pathSteps, pathSteps)
+	}
+	for i, b := range boxes {
+		if !bytes.Equal(b, whole) {
+			t.Fatalf("path update %d (0 is the opening) 90 box % X, want % X (x 0–399, y 0–299)", i, b, whole)
+		}
+	}
+	w.cmds, w.data = nil, nil
+	var m March
+	if r := m.Cycle(&c, boot, d); r.Err != nil {
+		t.Fatalf("march failed: %+v", r)
+	}
+	wantMarch := [][]byte{
+		{0x00, 0x28, 0x00, 0xEF, 0x00, 0xC8, 0x00, 0xCF, 0x01},
+		{0x00, 0xA0, 0x01, 0x67, 0x00, 0xC8, 0x00, 0xCF, 0x01},
+		{0x00, 0x28, 0x01, 0x67, 0x00, 0xC8, 0x00, 0xCF, 0x01},
+	}
+	got := windowBoxes(w)
+	if len(got) != len(wantMarch) {
+		t.Fatalf("march sent %d 90 boxes, want %d", len(got), len(wantMarch))
+	}
+	for i := range got {
+		if !bytes.Equal(got[i], wantMarch[i]) {
+			t.Fatalf("march box %d % X, want % X", i, got[i], wantMarch[i])
+		}
+	}
+	w.cmds, w.data = nil, nil
+	windowCall(&c, boot, d, w, true)
+	if got, want := windowBoxes(w), [][]byte{{0x00, 0x28, 0x00, 0xEF, 0x00, 0x60, 0x00, 0xDF, 0x01}}; len(got) != 1 || !bytes.Equal(got[0], want[0]) {
+		t.Fatalf("window boxes % X, want % X", got, want)
 	}
 }

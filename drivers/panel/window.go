@@ -405,9 +405,9 @@ func (d *SSD1683) openSlide() (refreshLowMs int, err error) {
 
 // Step is one step on the powered controller: no reset, no setup, no power
 // on or off. It writes the old plane with the mark it clears and the new
-// plane with the mark at pathNext, turns partial mode on over the two marks,
-// sends the step DU tables (pathDUTables), refreshes (12) and turns partial mode
-// off. An ok step adds one to the count and moves the mark; a failed one
+// plane with the mark at pathNext, turns partial mode on over the whole glass
+// (x 0–399, y 0–299), sends the step DU tables (pathDUTables), refreshes (12)
+// and turns partial mode off. An ok step adds one to the count and moves the mark; a failed one
 // leaves both.
 func (p *Path) Step(c *PartialCounter, d *SSD1683) PartialResult {
 	nx, ny, ndx, ndy := pathNext(p.x, p.y, p.dx, p.dy)
@@ -417,7 +417,7 @@ func (p *Path) Step(c *PartialCounter, d *SSD1683) PartialResult {
 	newBand.begin(ny, pathH)
 	newBand.rect(nx, pathW)
 	newBand.pack()
-	setPTL(min(p.x, nx), max(p.x, nx)+pathW-1, min(p.y, ny), max(p.y, ny)+pathH-1)
+	setPTL(0, Width-1, 0, Height-1)
 	lowMs, err := d.slideStep()
 	if err == nil {
 		c.count++
