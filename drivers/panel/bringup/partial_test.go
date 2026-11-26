@@ -88,7 +88,7 @@ func TestPartialCounter(t *testing.T) {
 	for i, wantLine := range want {
 		w.Cmds, w.Data = nil, nil
 		var buf [64]byte
-		got := string(AppendPartial(buf[:0], c.Pattern(boot, d, panel.HalfBlackRow)))
+		got := string(AppendPartial(buf[:0], c.Pattern(boot, d, HalfBlackRow)))
 		if got != wantLine {
 			t.Fatalf("call %d answered %q, want %q", i+1, got, wantLine)
 		}
@@ -115,7 +115,7 @@ func partialCall(c *PartialCounter, boot panel.Boot, d *panel.SSD1683, w *wire, 
 		w.LowAfter = activeLow
 	}
 	var buf [64]byte
-	return string(AppendPartial(buf[:0], c.Pattern(boot, d, panel.HalfBlackRow)))
+	return string(AppendPartial(buf[:0], c.Pattern(boot, d, HalfBlackRow)))
 }
 
 // TestPartialCounterErrBusyLeavesCount: a partial or a fifth-call full update
@@ -155,7 +155,7 @@ func TestPatternFullResetsCount(t *testing.T) {
 			w.LowAfter = activeLow
 		}
 		w.Cmds, w.Data = nil, nil
-		_, err := c.Full(boot, d, panel.HalfBlackRow)
+		_, err := c.Full(boot, d, HalfBlackRow)
 		if !bytes.Equal(w.Cmds, fullUpdateCmds()) {
 			t.Fatalf("pattern full commands % X, want the full body % X", w.Cmds, fullUpdateCmds())
 		}
@@ -201,8 +201,8 @@ func TestPatternPageSetsThePartialCount(t *testing.T) {
 	partialCall(&c, boot, d, w, true)
 
 	w.LowAfter = noRefresh
-	lowMs, err := c.Full(boot, d, panel.PageRow)
-	if got := string(panel.AppendPage(nil, lowMs, err)); got != "err busy low_ms=0\n" {
+	lowMs, err := c.Full(boot, d, PageRow)
+	if got := string(AppendPage(nil, lowMs, err)); got != "err busy low_ms=0\n" {
 		t.Fatalf("failed page answered %q", got)
 	}
 	if got := partialCall(&c, boot, d, w, true); got != "ok partial low_ms=3000 count=3\n" {
@@ -210,8 +210,8 @@ func TestPatternPageSetsThePartialCount(t *testing.T) {
 	}
 
 	w.LowAfter = activeLow
-	lowMs, err = c.Full(boot, d, panel.PageRow)
-	if got := string(panel.AppendPage(nil, lowMs, err)); got != "ok page low_ms=3000\n" {
+	lowMs, err = c.Full(boot, d, PageRow)
+	if got := string(AppendPage(nil, lowMs, err)); got != "ok page low_ms=3000\n" {
 		t.Fatalf("page answered %q", got)
 	}
 	if got := partialCall(&c, boot, d, w, true); got != "ok partial low_ms=3000 count=1\n" {

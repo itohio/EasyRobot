@@ -1,8 +1,10 @@
-package panel
+package bringup
 
 import (
 	"bytes"
 	"testing"
+
+	"github.com/itohio/EasyRobot/drivers/panel"
 )
 
 // refFont is the font8x8 table of the brief, typed separately from page.go:
@@ -72,7 +74,7 @@ var refPage = []struct {
 // leftmost pixel.
 func refPageFrame(t *testing.T) []byte {
 	t.Helper()
-	frame := bytes.Repeat([]byte{0xFF}, RowBytes*Height)
+	frame := bytes.Repeat([]byte{0xFF}, panel.RowBytes*panel.Height)
 	for _, l := range refPage {
 		x0 := 8
 		for _, r := range l.text {
@@ -86,7 +88,7 @@ func refPageFrame(t *testing.T) []byte {
 						continue
 					}
 					x, y := x0+col, l.top+row
-					frame[y*RowBytes+x/8] &^= 0x80 >> (x % 8)
+					frame[y*panel.RowBytes+x/8] &^= 0x80 >> (x % 8)
 				}
 			}
 			x0 += 8
@@ -97,9 +99,9 @@ func refPageFrame(t *testing.T) []byte {
 
 func TestPageRowDrawsTheExample(t *testing.T) {
 	want := refPageFrame(t)
-	got := make([]byte, 0, RowBytes*Height)
-	var row [RowBytes]byte
-	for y := range Height {
+	got := make([]byte, 0, panel.RowBytes*panel.Height)
+	var row [panel.RowBytes]byte
+	for y := range panel.Height {
 		for i := range row {
 			row[i] = 0x5A // PageRow must write every byte
 		}
@@ -108,7 +110,7 @@ func TestPageRowDrawsTheExample(t *testing.T) {
 	}
 	for i := range want {
 		if got[i] != want[i] {
-			t.Fatalf("row %d byte %d = %#02x, want %#02x", i/RowBytes, i%RowBytes, got[i], want[i])
+			t.Fatalf("row %d byte %d = %#02x, want %#02x", i/panel.RowBytes, i%panel.RowBytes, got[i], want[i])
 		}
 	}
 	if bytes.Equal(want, bytes.Repeat([]byte{0xFF}, len(want))) {
@@ -117,9 +119,9 @@ func TestPageRowDrawsTheExample(t *testing.T) {
 }
 
 func TestPageRowAllocatesNothing(t *testing.T) {
-	var row [RowBytes]byte
+	var row [panel.RowBytes]byte
 	allocs := testing.AllocsPerRun(10, func() {
-		for y := range Height {
+		for y := range panel.Height {
 			PageRow(y, row[:])
 		}
 	})
@@ -128,40 +130,48 @@ func TestPageRowAllocatesNothing(t *testing.T) {
 	}
 }
 
-// noRefresh is a BUSY that no command pulls low: every refresh answers
-// `err busy`.
-var noRefresh = map[byte]int{}
-
 // TestPatternPage: `pattern page` sends the full-update stream with an
 // all-white old plane and the page as the new plane, and answers with the
 // refresh's low time or `err busy`. (What an answer does to the partial count
 // is bringup's TestPatternPageSetsThePartialCount.)
 func TestPatternPage(t *testing.T) {
 	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
-	w.lowAfter = noRefresh
+	w.LowAfter = noRefresh
 	lowMs, err := boot.FullFrame(d, PageRow)
 	if got := string(AppendPage(nil, lowMs, err)); got != "err busy low_ms=0\n" {
 		t.Fatalf("failed page answered %q", got)
 	}
 
 	_, boot, d, w, _, _ = bootFullFrameBoard(t, postResetLowReads)
-	w.lowAfter = activeLow
+	w.LowAfter = activeLow
 	lowMs, err = boot.FullFrame(d, PageRow)
 	if got := string(AppendPage(nil, lowMs, err)); got != "ok page low_ms=3000\n" {
 		t.Fatalf("page answered %q", got)
 	}
-	if !bytes.Equal(w.cmds, fullUpdateCmds()) {
-		t.Fatalf("commands % X, want the full update % X", w.cmds, fullUpdateCmds())
+	if !bytes.Equal(w.Cmds, fullUpdateCmds()) {
+		t.Fatalf("commands % X, want the full update % X", w.Cmds, fullUpdateCmds())
 	}
-	checkWhiteFrame(t, w.data[9])
-	if !bytes.Equal(w.data[10], refPageFrame(t)) {
+	checkWhiteFrame(t, w.Data[9])
+	if !bytes.Equal(w.Data[10], refPageFrame(t)) {
 		t.Fatal("new plane is not the example page")
 	}
 }
 
 func TestParsePage(t *testing.T) {
-	var r LineReader
-	if got := feed(&r, "pattern page\r\n"); len(got) != 1 || got[0] != CommandPage {
+	var r panel.LineReader
+	if got := feed(&r, "pattern page\r\n"); len(got) != 1 || got[0] != panel.CommandPage {
 		t.Fatalf("got %v, want [CommandPage]", got)
+	}
+}
+
+func checkWhiteFrame(t *testing.T, ram []byte) {
+	t.Helper()
+	if len(ram) != panel.RowBytes*panel.Height {
+		t.Fatalf("old frame got %d bytes, want %d", len(ram), panel.RowBytes*panel.Height)
+	}
+	for i, b := range ram {
+		if b != 0xFF {
+			t.Fatalf("old frame byte %d = %#02x, want 0xff (white)", i, b)
+		}
 	}
 }

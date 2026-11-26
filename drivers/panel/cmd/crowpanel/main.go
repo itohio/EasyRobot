@@ -172,14 +172,14 @@ func main() {
 				path.Stop(&display)
 			}
 		case panel.CommandFull:
-			lowMs, err := partials.Full(boot, &display, panel.HalfBlackRow)
+			lowMs, err := partials.Full(boot, &display, bringup.HalfBlackRow)
 			machine.Serial.Write(panel.AppendFull(answer[:0], lowMs, err))
 		case panel.CommandPartial:
-			r := partials.Pattern(boot, &display, panel.HalfBlackRow)
+			r := partials.Pattern(boot, &display, bringup.HalfBlackRow)
 			machine.Serial.Write(bringup.AppendPartial(answer[:0], r))
 		case panel.CommandPage:
-			lowMs, err := partials.Full(boot, &display, panel.PageRow)
-			machine.Serial.Write(panel.AppendPage(answer[:0], lowMs, err))
+			lowMs, err := partials.Full(boot, &display, bringup.PageRow)
+			machine.Serial.Write(bringup.AppendPage(answer[:0], lowMs, err))
 		case panel.CommandWindow:
 			r := partials.Window(boot, &display)
 			machine.Serial.Write(bringup.AppendWindow(answer[:0], r))

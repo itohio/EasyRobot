@@ -51,7 +51,7 @@ func fullUpdateCmds() []byte {
 	return []byte{0x00, 0x01, 0x06, 0x30, 0x61, 0x82, 0x50, 0x60, 0xE3, 0x10, 0x13, 0x20, 0x21, 0x22, 0x23, 0x24, 0x17, 0x07}
 }
 
-// checkHalfFrame checks one RAM holds panel.HalfBlackRow: the left half black.
+// checkHalfFrame checks one RAM holds HalfBlackRow: the left half black.
 func checkHalfFrame(t *testing.T, cmd byte, ram []byte) {
 	t.Helper()
 	if len(ram) != panel.RowBytes*panel.Height {
