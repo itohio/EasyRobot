@@ -21,6 +21,18 @@ type Show struct {
 	queued [panel.ButtonCount]bool // a press of the key is in queue: one per key
 	nq     int
 
+	// Logging (PANEL-BTN-2), all optional: Log gets each line (the slice is
+	// reused, copy it if kept), Report reads the chip for the keys line, ID is
+	// the build id on it.
+	Log      func(line []byte)
+	Report   func() KeyReport
+	ID       string
+	pins     [panel.ButtonCount]panel.InPin
+	raw      [panel.ButtonCount]bool // last level read, true = high
+	buf      [256]byte
+	lastKeys uint32
+	keysOut  bool
+
 	scene   int
 	since   uint32 // clock after the current scene's refresh, or the resume time less the dwell run so far
 	elapsed uint32 // dwell already run when the show was paused
@@ -35,9 +47,10 @@ type Show struct {
 // A key that is low now was held through the boot and is ignored until it has
 // been let go once.
 func NewShow(r *Renderer, now func() uint32, pins [panel.ButtonCount]panel.InPin, refresh func(row func(y int, dst []byte)) error) *Show {
-	s := &Show{r: r, rowFn: r.Row, now: now, refresh: refresh, keys: panel.NewButtons(pins)}
+	s := &Show{r: r, rowFn: r.Row, now: now, refresh: refresh, keys: panel.NewButtons(pins), pins: pins}
 	for b := range pins {
-		s.armed[b] = pins[b].Get()
+		s.raw[b] = pins[b].Get()
+		s.armed[b] = s.raw[b]
 	}
 	return s
 }
@@ -54,21 +67,58 @@ func (s *Show) Paused() bool { return s.paused }
 // millisecond or so of the refresh's waits) and it must be called on every
 // pass of the loop: the reader gives one event a call.
 func (s *Show) Poll() {
+	now := s.now()
+	if s.Log != nil {
+		for b := range s.pins {
+			if level := s.pins[b].Get(); level != s.raw[b] {
+				s.raw[b] = level
+				s.emit(AppendPin(s.buf[:0], ButtonGPIO[b], level, now))
+			}
+		}
+	}
 	for {
-		e, ok := s.keys.Poll(s.now())
+		e, ok := s.keys.Poll(now)
 		if !ok {
 			return
+		}
+		if s.Log != nil {
+			s.emit(AppendBtn(s.buf[:0], e.Button, e.Kind))
 		}
 		switch {
 		case e.Kind == panel.Release:
 			s.armed[e.Button] = true
-		case s.armed[e.Button] && !s.queued[e.Button]:
+		case !s.armed[e.Button]:
+			if s.Log != nil {
+				s.emit(AppendIgnored(s.buf[:0], e.Button, "boot-held"))
+			}
+		case !s.queued[e.Button]:
 			s.queued[e.Button] = true
 			s.queue[s.nq] = e.Button
 			s.nq++
 		}
 	}
 }
+
+// emit hands one finished line to Log.
+func (s *Show) emit(line []byte) { s.Log(line) }
+
+// logKeys sends the keys line at the first pass and every 5 s after, when Log
+// and Report are set.
+func (s *Show) logKeys() {
+	if s.Log == nil || s.Report == nil {
+		return
+	}
+	now := s.now()
+	if s.keysOut && now-s.lastKeys < keysEveryMs {
+		return
+	}
+	s.keysOut, s.lastKeys = true, now
+	s.emit(AppendKeys(s.buf[:0], s.ID, now, s.Report()))
+}
+
+// keysEveryMs is how often the keys line repeats, so a capture that starts
+// after the boot still gets one.
+const keysEveryMs = 5000
 
 // pop takes the oldest queued press.
 func (s *Show) pop() panel.Button {
@@ -88,6 +138,7 @@ func (s *Show) pop() panel.Button {
 // error, and the show moves on after the dwell.
 func (s *Show) Step() bool {
 	refreshed := false
+	s.logKeys()
 	if !s.started {
 		s.started = true
 		s.enter(s.scene)
@@ -120,30 +171,45 @@ func (s *Show) act(b panel.Button) bool {
 	switch b {
 	case panel.Down:
 		if s.paused {
+			s.logAct("step", s.scene)
 			return s.stepFrame(+1)
 		}
+		s.logAct("next", (s.scene+1)%Scenes)
 		s.enter((s.scene + 1) % Scenes)
 		return true
 	case panel.Up:
 		if s.paused {
+			s.logAct("step", s.scene)
 			return s.stepFrame(-1)
 		}
+		s.logAct("prev", (s.scene+Scenes-1)%Scenes)
 		s.enter((s.scene + Scenes - 1) % Scenes)
 		return true
 	case panel.Confirm:
 		if s.paused {
+			s.logAct("resume", s.scene)
 			s.paused = false
 			s.since = s.now() - s.elapsed
 		} else {
+			s.logAct("pause", s.scene)
 			s.paused = true
 			s.elapsed = s.now() - s.since
 		}
 	case panel.Exit:
+		s.logAct("exit", SceneTitle)
 		s.paused = false
 		s.enter(SceneTitle)
 		return true
+	default:
+		s.logAct("menu-ignored", s.scene)
 	}
 	return false
+}
+
+func (s *Show) logAct(act string, scene int) {
+	if s.Log != nil {
+		s.emit(AppendAct(s.buf[:0], act, scene))
+	}
 }
 
 // stepFrame steps the paused scene one frame (dir +1 forward, -1 back) and
@@ -156,6 +222,9 @@ func (s *Show) stepFrame(dir int) bool { return false }
 func (s *Show) enter(scene int) {
 	s.scene = scene
 	s.r.SetScene(scene)
+	if s.Log != nil {
+		s.emit(AppendRefresh(s.buf[:0], scene, s.now()))
+	}
 	s.Err = s.refresh(s.rowFn)
 	s.since = s.now()
 }

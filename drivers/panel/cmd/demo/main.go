@@ -5,10 +5,11 @@
 // refresh (the panel powered up from off) and nothing redraws until its dwell
 // ends. The keys steer it: rotary down GPIO4 next scene, rotary up GPIO6
 // previous, confirm GPIO5 pause or resume, exit GPIO1 scene 1; menu GPIO2 does
-// nothing yet. No serial. Build id: link with -ldflags "-X main.buildID=<id>".
+// nothing yet. The serial line logs the keys (raw levels, presses, actions). Build id: link with -ldflags "-X main.buildID=<id>".
 package main
 
 import (
+	"device/esp"
 	"machine"
 	"time"
 
@@ -106,11 +107,31 @@ func main() {
 			_, err := boot.FullFrame(&display, row)
 			return err
 		})
+	// The serial line (UART0 through the CH340, 115200) carries the keys log.
+	show.ID = buildID
+	show.Log = func(line []byte) { machine.Serial.Write(line) }
+	show.Report = readKeys
 	// A failed refresh leaves the panel as it is and the show moves on after
-	// the dwell; there is no channel to report on yet.
+	// the dwell. The loop runs every millisecond so that a short pulse (a
+	// rotary click) is not missed between two reads.
 	for {
 		show.Step()
-		time.Sleep(10 * time.Millisecond)
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// readKeys reads the chip for the keys log line: GPIO.IN, and the IO_MUX word
+// of each key's pad (function, input enable, drive, pull-up and pull-down).
+func readKeys() demo.KeyReport {
+	return demo.KeyReport{
+		In: esp.GPIO.IN.Get(),
+		Mux: [panel.ButtonCount]uint32{
+			panel.Menu:    esp.IO_MUX.GPIO2.Get(),
+			panel.Exit:    esp.IO_MUX.GPIO1.Get(),
+			panel.Down:    esp.IO_MUX.GPIO4.Get(),
+			panel.Confirm: esp.IO_MUX.GPIO5.Get(),
+			panel.Up:      esp.IO_MUX.GPIO6.Get(),
+		},
 	}
 }
 
