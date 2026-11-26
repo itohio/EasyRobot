@@ -99,3 +99,18 @@ func AppendBoot(dst []byte, r BootResult) []byte {
 	dst = appendUint(dst, uint(bootWindow/time.Millisecond))
 	return append(dst, '\n')
 }
+
+// appendUint appends v in decimal.
+func appendUint(dst []byte, v uint) []byte {
+	var digits [20]byte
+	i := len(digits)
+	for {
+		i--
+		digits[i] = byte('0' + v%10)
+		v /= 10
+		if v == 0 {
+			break
+		}
+	}
+	return append(dst, digits[i:]...)
+}

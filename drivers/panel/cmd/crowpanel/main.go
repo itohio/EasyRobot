@@ -90,20 +90,20 @@ func main() {
 		Busy:  pinBUSY,
 		Delay: time.Sleep,
 	}
-	rail := panel.Rail{
+	rail := bringup.Rail{
 		Busy:     pinBUSY,
 		PullDown: busyPullDown,
 		Power:    pinPower,
 		Delay:    time.Sleep,
 	}
-	hiz := panel.Hiz{
+	hiz := bringup.Hiz{
 		Busy:    pinBUSY,
 		Release: releasePanelLines,
 		Restore: drivePanelLines,
 		Power:   pinPower,
 		Delay:   time.Sleep,
 	}
-	pins := panel.Pins{
+	pins := bringup.Pins{
 		Power:  pinPower,
 		Inputs: readInputs,
 		Setup:  readPadSetup,
@@ -186,11 +186,11 @@ func main() {
 		case panel.CommandProbe:
 			machine.Serial.Write(panel.AppendProbe(answer[:0], display.Probe()))
 		case panel.CommandRail:
-			machine.Serial.Write(panel.AppendRail(answer[:0], rail.Measure()))
+			machine.Serial.Write(bringup.AppendRail(answer[:0], rail.Measure()))
 		case panel.CommandHiz:
-			machine.Serial.Write(panel.AppendHiz(answer[:0], hiz.Measure()))
+			machine.Serial.Write(bringup.AppendHiz(answer[:0], hiz.Measure()))
 		case panel.CommandPins:
-			machine.Serial.Write(panel.AppendPins(answer[:0], pins.Measure()))
+			machine.Serial.Write(bringup.AppendPins(answer[:0], pins.Measure()))
 		case panel.CommandBoot:
 			machine.Serial.Write(panel.AppendBoot(answer[:0], boot.Measure()))
 		case panel.CommandEdge:

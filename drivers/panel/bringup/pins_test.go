@@ -1,6 +1,8 @@
-package panel
+package bringup
 
 import (
+	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179/epdtest"
 	"testing"
 	"time"
 )
@@ -33,7 +35,7 @@ func TestPinsLine(t *testing.T) {
 			powered := true
 			var slept time.Duration
 			p := Pins{
-				Power:  pin{func(v bool) { powered = v }},
+				Power:  epdtest.Pin{Set: func(v bool) { powered = v }},
 				Inputs: func() (uint32, uint32) { return tt.in(powered), in1 },
 				Setup:  func() (uint32, uint32, uint32, uint32) { return 0x1a00, 0x100, 0x1200, 0x100 },
 				Delay:  func(d time.Duration) { slept += d },
@@ -54,8 +56,8 @@ func TestPinsLine(t *testing.T) {
 }
 
 func TestParsePins(t *testing.T) {
-	var r LineReader
-	if got := feed(&r, "pins\n"); len(got) != 1 || got[0] != CommandPins {
-		t.Fatalf("got %v, want [CommandPins]", got)
+	var r panel.LineReader
+	if got := feed(&r, "pins\n"); len(got) != 1 || got[0] != panel.CommandPins {
+		t.Fatalf("got %v, want [panel.CommandPins]", got)
 	}
 }

@@ -1,6 +1,17 @@
-package panel
+package bringup
 
 import "time"
+
+// OutPin is an output pin and InPin an input pin (machine.Pin satisfies both): this
+// package declares its own, the same one-method interfaces the driver's, so that
+// the pad and rail measurements need nothing from the driver.
+type (
+	OutPin interface {
+		High()
+		Low()
+	}
+	InPin interface{ Get() bool }
+)
 
 // Hiz reads BUSY with panel power off while the panel lines (SCK, MOSI, CS,
 // D/C, RES) are released, so they cannot back-power the controller.

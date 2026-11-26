@@ -1,6 +1,8 @@
-package panel
+package bringup
 
 import (
+	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179/epdtest"
 	"testing"
 	"time"
 )
@@ -34,10 +36,10 @@ func TestHizLine(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			b := &hizBoard{powered: true, level: tt.level}
 			h := Hiz{
-				Busy:    getter(func() bool { return b.level(b) }),
+				Busy:    epdtest.Getter(func() bool { return b.level(b) }),
 				Release: func() { b.released = true },
 				Restore: func() { b.released = false },
-				Power:   pin{func(v bool) { b.powered = v }},
+				Power:   epdtest.Pin{Set: func(v bool) { b.powered = v }},
 				Delay:   func(d time.Duration) { b.slept += d },
 			}
 			var buf [64]byte
@@ -59,8 +61,8 @@ func TestHizLine(t *testing.T) {
 }
 
 func TestParseHiz(t *testing.T) {
-	var r LineReader
-	if got := feed(&r, "hiz\n"); len(got) != 1 || got[0] != CommandHiz {
-		t.Fatalf("got %v, want [CommandHiz]", got)
+	var r panel.LineReader
+	if got := feed(&r, "hiz\n"); len(got) != 1 || got[0] != panel.CommandHiz {
+		t.Fatalf("got %v, want [panel.CommandHiz]", got)
 	}
 }

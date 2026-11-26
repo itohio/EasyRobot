@@ -1,6 +1,8 @@
-package panel
+package bringup
 
 import (
+	"github.com/itohio/EasyRobot/drivers/panel"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179/epdtest"
 	"testing"
 	"time"
 )
@@ -39,9 +41,9 @@ func TestRailLine(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			b := &railBoard{powered: true, level: tt.level}
 			r := Rail{
-				Busy:     getter(func() bool { return b.level(b) }),
+				Busy:     epdtest.Getter(func() bool { return b.level(b) }),
 				PullDown: func(on bool) { b.pulled = on },
-				Power:    pin{func(v bool) { b.powered = v }},
+				Power:    epdtest.Pin{Set: func(v bool) { b.powered = v }},
 				Delay:    func(d time.Duration) { b.slept += d },
 			}
 			var buf [80]byte
@@ -63,12 +65,8 @@ func TestRailLine(t *testing.T) {
 }
 
 func TestParseRail(t *testing.T) {
-	var r LineReader
-	if got := feed(&r, "rail\n"); len(got) != 1 || got[0] != CommandRail {
-		t.Fatalf("got %v, want [CommandRail]", got)
+	var r panel.LineReader
+	if got := feed(&r, "rail\n"); len(got) != 1 || got[0] != panel.CommandRail {
+		t.Fatalf("got %v, want [panel.CommandRail]", got)
 	}
 }
-
-type getter func() bool
-
-func (g getter) Get() bool { return g() }

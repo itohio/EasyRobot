@@ -1,4 +1,4 @@
-package panel
+package bringup
 
 import "time"
 
@@ -56,16 +56,12 @@ func AppendRail(dst []byte, r RailResult) []byte {
 	return append(dst, '\n')
 }
 
-func appendUint(dst []byte, v uint) []byte {
-	var digits [20]byte
-	i := len(digits)
-	for {
-		i--
-		digits[i] = byte('0' + v%10)
-		v /= 10
-		if v == 0 {
-			break
-		}
+// appendLevel appends '1' for high and '0' for low (a copy of the driver
+// package's, which probe.go and the other answer lines there still use until
+// they move too).
+func appendLevel(dst []byte, high bool) []byte {
+	if high {
+		return append(dst, '1')
 	}
-	return append(dst, digits[i:]...)
+	return append(dst, '0')
 }

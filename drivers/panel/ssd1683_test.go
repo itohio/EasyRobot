@@ -308,3 +308,8 @@ func (h txHook) Tx(w, r []byte) error {
 	h.before()
 	return h.spi.Tx(w, r)
 }
+
+// getter is an input pin that calls a function.
+type getter func() bool
+
+func (g getter) Get() bool { return g() }
