@@ -8,6 +8,9 @@ package panel
 // refresh, about 297 ms each; the first one after a power-up from off, or
 // after Reset, powers it up first.
 type FastUpdater struct {
+	// Mode is the drive tables: ModeDefault, the zero value, is the 12/3-frame
+	// path the demo has always used.
+	Mode    Mode
 	powered bool
 	// Grey holds the times of the last GreyRefresh.
 	Grey GreyTimes
@@ -17,6 +20,7 @@ type FastUpdater struct {
 	ramKnown bool
 	last     box
 	a, b     [RowBytes]byte // two rows, to find what changed
+	tab      [5][42]byte    // the mode's tables for the update on the bus
 }
 
 // box is a byte-column and row rectangle of the glass, inclusive; empty when
@@ -83,7 +87,7 @@ func (u *FastUpdater) GreyRefresh(b Boot, d *SSD1683) func(tables *[5][42]byte, 
 // time in ms; a power-on or refresh that never pulls BUSY low is ErrBusy and
 // leaves the controller marked unpowered, so the next Update starts over.
 func (u *FastUpdater) Update(b Boot, d *SSD1683, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
-	return u.update(b, d, old, new, &pathDUTables)
+	return u.update(b, d, old, new, u.modeTables())
 }
 
 // UpdateUI is Update for the interface: the menu's row moves and the pause
@@ -159,10 +163,10 @@ func (u *FastUpdater) UpdateChanged(b Boot, d *SSD1683, old, new func(y int, dst
 	}
 	if win == wholeBox {
 		setPTL(0, Width-1, 0, Height-1)
-		refreshLowMs, err = d.fastStep(old, new, &pathDUTables)
+		refreshLowMs, err = d.fastStep(old, new, u.modeTables())
 	} else {
 		setPTL(int16(win.c0*8), int16(win.c1*8+7), int16(win.y0), int16(win.y1))
-		refreshLowMs, err = d.windowStep(old, new, win)
+		refreshLowMs, err = d.windowStep(old, new, win, u.modeTables())
 	}
 	u.ramKnown, u.last = err == nil, changed
 	if err != nil {
@@ -189,7 +193,7 @@ func (u *FastUpdater) diff(old, new func(y int, dst []byte)) box {
 // fastStep is one fast update on a powered controller: no reset, setup or
 // power cycle. It writes the old plane (0x10) and the new plane (0x13) over the
 // whole glass, turns partial mode on over fastPTL, sends the step tables
-// (pathDUTables or uiDUTables), refreshes and turns partial mode off.
+// (the mode's, or uiDUTables for UpdateUI), refreshes and turns partial mode off.
 func (d *SSD1683) fastStep(old, new func(y int, dst []byte), tables *[5][42]byte) (refreshLowMs int, err error) {
 	if err := d.waitHigh(resetTimeoutMs); err != nil {
 		return 0, err
@@ -210,7 +214,7 @@ func (d *SSD1683) fastStep(old, new func(y int, dst []byte), tables *[5][42]byte
 // window w: partial mode on, the window (fastPTL, set by the caller), the old
 // plane's and the new plane's bytes of w, the step tables, refresh and
 // partial mode off.
-func (d *SSD1683) windowStep(old, new func(y int, dst []byte), w box) (refreshLowMs int, err error) {
+func (d *SSD1683) windowStep(old, new func(y int, dst []byte), w box, tables *[5][42]byte) (refreshLowMs int, err error) {
 	if err := d.waitHigh(resetTimeoutMs); err != nil {
 		return 0, err
 	}
@@ -219,7 +223,7 @@ func (d *SSD1683) windowStep(old, new func(y int, dst []byte), w box) (refreshLo
 	d.data(fastPTL[:])
 	d.writeWindow(cmdDataOld, old, w)
 	d.writeWindow(cmdDataNew, new, w)
-	d.writeTables(&pathDUTables)
+	d.writeTables(tables)
 	d.command(cmdRefresh)
 	refreshLowMs, err = d.waitPulse(refreshTimeoutMs)
 	d.command(cmdPartialOut)
@@ -233,4 +237,11 @@ func (d *SSD1683) writeWindow(cmd byte, row func(y int, dst []byte), w box) {
 		row(y, d.row[:])
 		d.data(d.row[w.c0 : w.c1+1])
 	}
+}
+
+// modeTables fills the updater's table buffer with the mode's tables and
+// returns it (a pointer into the updater: the bus takes slices of it).
+func (u *FastUpdater) modeTables() *[5][42]byte {
+	u.Mode.fill(&u.tab)
+	return &u.tab
 }
