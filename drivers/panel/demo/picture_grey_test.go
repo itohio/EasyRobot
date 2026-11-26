@@ -12,6 +12,7 @@ import (
 
 	"github.com/itohio/EasyRobot/drivers/panel"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179/ladder"
 )
 
 // greyLevelOf is the level of the pair (oldBit, newBit): the inverse of the
@@ -397,13 +398,13 @@ func TestPictureFallsBackToTheSplitDitherWithoutAGreyRefresh(t *testing.T) {
 func TestLadderTablesAreTheDevicesBuilder(t *testing.T) {
 	for _, d := range []uc8179.GreyDrive{{N: 24, D1: 1, D2: 3, D3: 24}, {N: 30, D1: 10, D2: 20, D3: 30}, {N: 7, D1: 0, D2: 3, D3: 7}, {N: 1}, {N: 63, D1: 21, D2: 42, D3: 63}} {
 		got, err := uc8179.GreyTables(d)
-		want, werr := panel.LadderTables(d.N, d.D1, d.D2, d.D3)
+		want, werr := ladder.LadderTables(d.N, d.D1, d.D2, d.D3)
 		if err != nil || werr != nil || got != want {
 			t.Fatalf("GreyTables(%+v) = %v, LadderTables %v: tables equal %v", d, err, werr, got == want)
 		}
 	}
 	for _, d := range []uc8179.GreyDrive{{}, {N: 64}, {N: 30, D1: 31}, {N: 30, D1: -1}} {
-		if _, err := panel.LadderTables(d.N, d.D1, d.D2, d.D3); !errors.Is(err, uc8179.ErrGreyDrive) {
+		if _, err := ladder.LadderTables(d.N, d.D1, d.D2, d.D3); !errors.Is(err, uc8179.ErrGreyDrive) {
 			t.Fatalf("LadderTables for %+v: error %v, want the device's ErrGreyDrive", d, err)
 		}
 	}

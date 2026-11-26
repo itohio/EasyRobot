@@ -3,6 +3,8 @@ package panel
 import (
 	"bytes"
 	"testing"
+
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
 )
 
 // planeRow fills row y of a plane that is all white but for one black byte at
@@ -168,8 +170,8 @@ func TestFastUpdaterGreyRefreshClearsToWhiteFirst(t *testing.T) {
 		t.Fatalf("Update: %v after %d power-ups", err, powerUps)
 	}
 	var grey func(tables *[5][42]byte, a, b func(y int, dst []byte)) error = u.GreyRefresh(boot, d)
-	tb, _ := LadderTables(24, 1, 3, 24)
-	old, nw := LadderPlaneRows()
+	tb, _ := uc8179.GreyTables(uc8179.GreyDrive{N: 24, D1: 1, D2: 3, D3: 24})
+	old, nw := planeRows()
 	for round := 1; round <= 2; round++ { // the entry refresh, then the ramp's
 		w.cmds, w.data = nil, nil
 		before := powerUps
@@ -223,8 +225,8 @@ func TestFastUpdaterGreyRefreshStopsWhenTheClearFails(t *testing.T) {
 	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
 	w.lowAfter = map[byte]int{0x17: 15000}
 	var u FastUpdater
-	tb, _ := LadderTables(24, 1, 3, 24)
-	old, nw := LadderPlaneRows()
+	tb, _ := uc8179.GreyTables(uc8179.GreyDrive{N: 24, D1: 1, D2: 3, D3: 24})
+	old, nw := planeRows()
 	w.cmds, w.data = nil, nil
 	if err := u.GreyRefresh(boot, d)(&tb, old, nw); err == nil {
 		t.Fatal("a failed clear gave no error")
