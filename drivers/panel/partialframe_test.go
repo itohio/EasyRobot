@@ -59,9 +59,15 @@ func TestFastUpdaterPowersUpOnceThenStepsOnly(t *testing.T) {
 	if got, want := w.data[idx(0x90)], []byte{0x00, 0x00, 0x01, 0x8F, 0x00, 0x00, 0x01, 0x2B, 0x01}; !bytes.Equal(got, want) {
 		t.Fatalf("partial window % X, want % X (the whole glass)", got, want)
 	}
-	for i, tbl := range pathDUTables {
-		if got := w.data[idx(0x20+byte(i))]; !bytes.Equal(got, tbl[:]) {
-			t.Fatalf("table %#x = % X, want the step table % X", 0x20+i, got[:6], tbl[:6])
+	// The five tables of `git show e99beb3e:drivers/panel/window.go`, written
+	// out so that a change to pathDUTables cannot move this test with it: VCOM
+	// and WW GND for 3 frames, BW (the clearing drive) VDL for 12 (0x8C), WB (the
+	// black drive) VDH for 3 (0x43), BB GND for 3; 42 bytes each, the rest zero.
+	for i, phase := range []byte{0x03, 0x03, 0x8C, 0x43, 0x03} {
+		want := make([]byte, 42)
+		copy(want, []byte{0x01, phase, 0x00, 0x00, 0x00, 0x01})
+		if got := w.data[idx(0x20+byte(i))]; !bytes.Equal(got, want) {
+			t.Fatalf("table %#x = % X, want the e99beb3e step table % X", 0x20+i, got, want)
 		}
 	}
 	if w.data[idx(0x22)][1] != 0x8C || w.data[idx(0x23)][1] != 0x43 {
