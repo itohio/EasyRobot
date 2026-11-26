@@ -339,6 +339,11 @@ func shortDU(level byte) []byte {
 	return duTable(level<<6 | 3)
 }
 
+// clearDU is the clearing table (0x22, black to white): level VDL, 6 frames.
+func clearDU() []byte {
+	return duTable(2<<6 | 6)
+}
+
 type cmdData = struct {
 	cmd  byte
 	data []byte
@@ -358,7 +363,8 @@ func slideOpening() []cmdData {
 // slideStep is the byte stream of one step on the powered controller: no
 // reset, no setup, no power on or off; the old plane with the mark it clears,
 // the new plane with the mark it draws, partial mode on over the two marks,
-// the 3-frame DU tables, refresh (12) and partial mode off.
+// the DU tables (3 frames, the clearing table 6), refresh (12) and partial
+// mode off.
 func slideStep(fx, fy, tx, ty int) []cmdData {
 	return []cmdData{
 		{0x10, refMarkPage(fx, fy)},
@@ -367,7 +373,7 @@ func slideStep(fx, fy, tx, ty int) []cmdData {
 		{0x90, ptl(min(fx, tx), max(fx, tx)+39, min(fy, ty), max(fy, ty)+23)},
 		{0x20, shortDU(0)},
 		{0x21, shortDU(0)},
-		{0x22, shortDU(2)},
+		{0x22, clearDU()},
 		{0x23, shortDU(1)},
 		{0x24, shortDU(0)},
 		{0x12, nil},
@@ -404,11 +410,6 @@ func TestPathKeepsPowerAndSlides(t *testing.T) {
 	if powerUps != 1 || firstMove != "x 41–80 y 41–64" {
 		t.Fatalf("%d power-ups for the opening and four steps (want 1: a step keeps the controller powered); "+
 			"step 1 draws the mark at %s (want x 41–80 y 41–64: 1 across, 1 down)", powerUps, firstMove)
-	}
-	for _, i := range cmdIndexes(w.cmds, 0x22)[1:] {
-		if f := w.data[i][1] & 0x3F; f != 3 {
-			t.Fatalf("a step drives %d frames (its 0x22 phase byte is %#02x), want 3", f, w.data[i][1])
-		}
 	}
 	if answer != "ok path low_ms=181 count=4\n" {
 		t.Fatalf("answered %q, want \"ok path low_ms=181 count=4\\n\"", answer)
@@ -519,5 +520,33 @@ func TestPathStopsOnBusyAndPowersOff(t *testing.T) {
 	p.Stop(d)
 	if !bytes.Equal(w.cmds, []byte{0x02}) {
 		t.Fatalf("two stops sent % X, want one 02", w.cmds)
+	}
+}
+
+// TestPathClearingTableDrivesSixFrames: a cleared pixel has old bit 0 (black)
+// and new bit 1 (white), which is the black-to-white table on 0x22; only that
+// table drives 6 frames (level VDL, phase byte 0x86). The black drive (0x23,
+// white to black, VDH) and the three tables that drive no pixel stay at 3.
+func TestPathClearingTableDrivesSixFrames(t *testing.T) {
+	_, boot, d, w, _, _ := bootFullFrameBoard(t, postResetLowReads)
+	w.lowAfter = map[byte]int{0x04: 300, 0x12: 150}
+	var c PartialCounter
+	var p Path
+	w.cmds, w.data = nil, nil
+	if r := p.Run(&c, boot, d); r.Err != nil {
+		t.Fatalf("run failed: %+v", r)
+	}
+	want := map[byte]byte{0x20: 0x03, 0x21: 0x03, 0x22: 0x86, 0x23: 0x43, 0x24: 0x03}
+	for cmd, phase := range want {
+		at := cmdIndexes(w.cmds, cmd)
+		if len(at) != 1+pathSteps {
+			t.Fatalf("table %#02x written %d times, want %d (the opening and %d steps)", cmd, len(at), 1+pathSteps, pathSteps)
+		}
+		for n, i := range at[1:] {
+			if got := w.data[i][1]; got != phase {
+				t.Errorf("step %d table %#02x phase byte %#02x (%d frames), want %#02x (%d frames)",
+					n+1, cmd, got, got&0x3F, phase, phase&0x3F)
+			}
+		}
 	}
 }

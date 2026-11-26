@@ -305,20 +305,29 @@ const pathSteps = 4
 // last part); the path sends it when it stops.
 const cmdPowerOff = 0x02
 
-// pathStepFrames is how many frames a step's drive lasts. Each table holds
-// one phase byte, the level in bits 7–6 (00 GND, 01 VDH, 10 VDL) and the
-// frame count in bits 5–0; the vendor DU tables drive 20 frames (0x14, 0x54,
-// 0x94). A step drives 3: 9 frames measured 222 ms, 7 frames 182 ms,
-// 6 frames 162 ms, 5 frames 142 ms and 4 frames 123 ms on the board
-// (20 ms a frame plus about 42 ms).
-const pathStepFrames = 3
+// pathStepFrames is how many frames a step's black drive lasts, and
+// pathClearFrames how many its clearing drive lasts. Each table holds one
+// phase byte, the level in bits 7–6 (00 GND, 01 VDH, 10 VDL) and the frame
+// count in bits 5–0; the vendor DU tables drive 20 frames (0x14, 0x54, 0x94).
+// The black drive is 3: 9 frames measured 222 ms, 7 frames 182 ms, 6 frames
+// 162 ms, 5 frames 142 ms, 4 frames 123 ms and 3 frames 103 ms on the board
+// (20 ms a frame plus about 42 ms). The clearing drive is 6: a pixel the mark
+// leaves has old bit 0 (black) and new bit 1 (white), the black-to-white table
+// on 0x22 (the table names read old colour then new colour), and 3 frames left
+// grey traces over everything the mark crossed.
+const (
+	pathStepFrames  = 3
+	pathClearFrames = 6
+)
 
 // pathDUTables are the step tables: the vendor DU tables (VCOM GND, WW GND,
-// BW VDL, WB VDH, BB GND) with the phase cut to pathStepFrames frames.
+// BW VDL, WB VDH, BB GND) with the phase cut to pathStepFrames frames, except
+// BW (black to white, the pixels the mark leaves), which drives
+// pathClearFrames.
 var pathDUTables = [5][42]byte{
 	{0x01, 0x00 | pathStepFrames, 0x00, 0x00, 0x00, 0x01},
 	{0x01, 0x00 | pathStepFrames, 0x00, 0x00, 0x00, 0x01},
-	{0x01, 0x80 | pathStepFrames, 0x00, 0x00, 0x00, 0x01},
+	{0x01, 0x80 | pathClearFrames, 0x00, 0x00, 0x00, 0x01},
 	{0x01, 0x40 | pathStepFrames, 0x00, 0x00, 0x00, 0x01},
 	{0x01, 0x00 | pathStepFrames, 0x00, 0x00, 0x00, 0x01},
 }
@@ -397,7 +406,7 @@ func (d *SSD1683) openSlide() (refreshLowMs int, err error) {
 // Step is one step on the powered controller: no reset, no setup, no power
 // on or off. It writes the old plane with the mark it clears and the new
 // plane with the mark at pathNext, turns partial mode on over the two marks,
-// sends the pathStepFrames DU tables, refreshes (12) and turns partial mode
+// sends the step DU tables (pathDUTables), refreshes (12) and turns partial mode
 // off. An ok step adds one to the count and moves the mark; a failed one
 // leaves both.
 func (p *Path) Step(c *PartialCounter, d *SSD1683) PartialResult {
