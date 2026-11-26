@@ -1,0 +1,56 @@
+package demo
+
+// Scene 2, Type (ux/PANEL-DEMO.md): four specimens of one sentence at 32, 16,
+// 10 and 5 px letters, each with its size in the Small face at the right
+// margin, a 1 px rule, and a 5 px paragraph of three lines. The 32 px and 16
+// px lines are cut at a word boundary: the whole sentence does not fit in
+// 332 px (x 16 to the size label) in those faces, and the faces are not
+// shrunk.
+const (
+	typeX      = 16  // left margin of every line
+	typeRight  = 384 // right margin: the size labels end here
+	typeRuleY  = 186 // the 1 px rule above the paragraph
+	paraBase   = 200 // baseline of the paragraph's first line
+	paraLineDy = 7   // Picopixel's line advance
+)
+
+// specimens are the four lines, top is the y of the cap line (ux's y), so the
+// baseline is top plus the face's cap height.
+var specimens = [...]struct {
+	face  *Face
+	top   int
+	text  string
+	label string
+}{
+	{&Size32, 44, "Sphinx of black", "32 px"},
+	{&Size16, 96, "Sphinx of black quartz, judge", "16 px"},
+	{&Size10, 134, "Sphinx of black quartz, judge my vow", "10 px"},
+	{&Tiny, 166, "Sphinx of black quartz, judge my vow", "5 px"},
+}
+
+// paragraph is set in Tiny, each line already broken to fit x 16–384.
+var paragraph = [...]string{
+	"Text on e-paper is ink on paper: it keeps its sharp edge at every size, and it needs no power to stay lit.",
+	"This paragraph is 5 px type in Picopixel: three lines across the content area, from x 16 to x 384, set",
+	"to show a real block of small text. Every line above is the same sentence, in a larger face each time.",
+}
+
+// capHeight is the face's cap height in px: the glyph H at the face's scale.
+func (f *Face) capHeight() int {
+	return int(f.Font.GetGlyph('H').Info().Height) * f.Scale
+}
+
+// drawType draws scene 2.
+func (r *Renderer) drawType() {
+	r.drawFurniture("Type", SceneType)
+	for i := range specimens {
+		s := &specimens[i]
+		base := s.top + s.face.capHeight()
+		r.drawText(s.face, typeX, base, s.text, black)
+		r.drawText(&Small, Small.rightX(s.label, typeRight), base, s.label, black)
+	}
+	_ = r.band.FillRectangle(typeX, typeRuleY, typeRight-typeX, 1, black)
+	for i, line := range paragraph {
+		r.drawText(&Tiny, typeX, paraBase+paraLineDy*i, line, black)
+	}
+}

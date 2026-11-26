@@ -182,12 +182,19 @@ func TestRowAllocatesNothing(t *testing.T) {
 	var r Renderer
 	r.Init(testBuildID)
 	var row [RowBytes]byte
-	y := 0
-	if n := testing.AllocsPerRun(600, func() {
-		r.Row(y%Height, row[:])
-		y++
-	}); n != 0 {
-		t.Fatalf("Row allocates %v times per call, want 0", n)
+	for _, scene := range []int{SceneTitle, SceneType} {
+		r.SetScene(scene)
+		// One run is a whole frame (300 rows, ten bands), so one allocation
+		// anywhere in it shows as a count above 0 (AllocsPerRun rounds the
+		// average down).
+		if n := testing.AllocsPerRun(3, func() {
+			r.SetScene(scene)
+			for y := range Height {
+				r.Row(y, row[:])
+			}
+		}); n != 0 {
+			t.Fatalf("scene %d: drawing a frame allocates %v times, want 0", scene+1, n)
+		}
 	}
 }
 

@@ -45,12 +45,11 @@ const (
 	markBase            = 150 // abugaga, Wordmark
 	subBase             = 196 // e-paper demo, Size16
 	idBase              = 210 // build id line, Small
-	sceneCount          = 6
+	tickCount           = 6
 )
 
 // Strings, made once.
 const (
-	sceneName  = "Title"
 	wordmark   = "abugaga"
 	subtitle   = "e-paper demo"
 	footerWord = "rotary: scene · confirm: pause"
@@ -63,6 +62,7 @@ type Renderer struct {
 	band   *framebuffer.RGB565
 	blocks blockDisplay
 	y0     int // first row the band holds; -1 before the first draw
+	scene  int // SceneTitle or SceneType: the scene Row draws
 	idLine string
 }
 
@@ -95,12 +95,36 @@ func (r *Renderer) Row(y int, dst []byte) {
 	}
 }
 
-// draw draws scene 1 with its furniture into the band (the framebuffer clips
-// to the rows it holds).
+// The scenes, in run order.
+const (
+	SceneTitle = iota
+	SceneType
+	Scenes
+)
+
+// SetScene selects the scene Row draws next; the band is redrawn on the next
+// Row.
+func (r *Renderer) SetScene(scene int) {
+	r.scene = scene
+	r.y0 = -1
+}
+
+// draw draws the selected scene with its furniture into the band (the
+// framebuffer clips to the rows it holds).
 func (r *Renderer) draw() {
+	r.band.FillScreen(white)
+	switch r.scene {
+	case SceneType:
+		r.drawType()
+	default:
+		r.drawTitle()
+	}
+}
+
+// drawTitle draws scene 1.
+func (r *Renderer) drawTitle() {
 	f := r.band
-	f.FillScreen(white)
-	r.drawFurniture(sceneName, 0)
+	r.drawFurniture("Title", SceneTitle)
 	_ = f.FillRectangle(frameX0, frameY0, frameX1-frameX0+1, frameT, black)
 	_ = f.FillRectangle(frameX0, frameY1-frameT+1, frameX1-frameX0+1, frameT, black)
 	_ = f.FillRectangle(frameX0, frameY0, frameT, frameY1-frameY0+1, black)
@@ -111,13 +135,13 @@ func (r *Renderer) draw() {
 }
 
 // drawFurniture draws what every scene shares: the scene's name in the title
-// band, the 2 px rule, and the footer with sceneCount ticks (the one at index
+// band, the 2 px rule, and the footer with tickCount ticks (the one at index
 // on is filled) and the buttons' word at the right.
 func (r *Renderer) drawFurniture(name string, on int) {
 	f := r.band
 	r.drawText(&Title, titleX, titleBase, name, black)
 	_ = f.FillRectangle(0, ruleY, Width, ruleH, black)
-	for i := range sceneCount {
+	for i := range tickCount {
 		x := tickX0 + tickPitch*i
 		if i == on {
 			_ = f.FillRectangle(int16(x), tickY, tickW, tickH, black)

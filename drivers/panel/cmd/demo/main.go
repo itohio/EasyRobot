@@ -1,8 +1,9 @@
 //go:build esp32s3
 
-// Command demo is the CrowPanel 4.2" demo firmware. On power-up it powers the
-// panel up from off, draws scene 1 (the title plate) with one full refresh and
-// then idles: nothing redraws, no serial, no buttons yet. Build id: link with
+// Command demo is the CrowPanel 4.2" demo firmware. It runs scene 1 (Title,
+// 6 s) and scene 2 (Type, 10 s) in a loop; each scene enters with one full
+// refresh (the panel powered up from off) and nothing redraws until its dwell
+// ends. No serial, no buttons yet. Build id: link with
 // -ldflags "-X main.buildID=<id>".
 package main
 
@@ -34,7 +35,7 @@ const spiHz = 4_000_000
 // buildID is shown on the title plate; the build sets it.
 var buildID = "dev"
 
-// scene draws the frame; it lives in bss, not on the heap.
+// scene draws the frames; it lives in bss, not on the heap.
 var scene demo.Renderer
 
 func main() {
@@ -61,11 +62,18 @@ func main() {
 		Restore: drivePanelLines,
 		Delay:   time.Sleep,
 	}
-	// If the refresh fails, the panel stays as it is; there is no channel to
-	// report on yet, so the loop below is reached either way.
-	_, _ = boot.FullFrame(&display, scene.Row)
+	start := time.Now()
+	show := demo.NewShow(&scene,
+		func() uint32 { return uint32(time.Since(start) / time.Millisecond) },
+		func(row func(y int, dst []byte)) error {
+			_, err := boot.FullFrame(&display, row)
+			return err
+		})
+	// A failed refresh leaves the panel as it is and the show moves on after
+	// the dwell; there is no channel to report on yet.
 	for {
-		time.Sleep(time.Hour)
+		show.Step()
+		time.Sleep(50 * time.Millisecond)
 	}
 }
 

@@ -54,7 +54,7 @@ func (f *Face) glyph(r rune) tinyfont.Glypher {
 	}
 	for i := range f.extra {
 		if f.extra[i].Rune == r {
-			return f.extra[i]
+			return &f.extra[i] // a pointer: a Glyph value would be boxed (allocated) as a Glypher
 		}
 	}
 	return g
