@@ -320,7 +320,7 @@ var uiDUTables = func() (t [5][42]byte) {
 // TableRefresh is a full refresh with the tables the caller gives: the vendor's
 // full update (setup, the two planes, the five tables, the auto sequence, deep
 // sleep) with the tables on 0x20–0x24 as the caller gives them (the chip reads
-// 6-byte groups: see LadderTables) and the two planes as the caller fills them: old on 0x10 and new on 0x13, the two bits of the image.
+// 6-byte groups: see uc8179.GreyTables) and the two planes as the caller fills them: old on 0x10 and new on 0x13, the two bits of the image.
 // The panel powers up from off first. It returns the BUSY low time after the
 // auto sequence started, in ms. It allocates nothing.
 func (b Boot) TableRefresh(d *SSD1683, s Setup, t *[5][42]byte, old, new func(y int, dst []byte)) (refreshLowMs int, err error) {
