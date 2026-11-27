@@ -23,7 +23,7 @@ test_result: none
 | `cmd/cr30` | 1035 | GoCV, cobra | CR30 colorimeter measurement UI (spectrum plot, colorscience) — driver in [[sensors]] | no: OpenCV |
 | `cmd/spectrometer` | ~3.9 k Go + ~6 k lines of SPEC/PLAN/REVIEW/WORK md | GoCV, cobra, serial | camera spectrometer: calibrate, measure via CR30, freerun; 5 subcommands return "not implemented yet" (`main.go:184-233`) | no: OpenCV + F2 (`ports`, `internal/acquirer`) |
 | `cmd/calibrate` | 1906 | GoCV, cobra | mono/stereo camera calibration (`cam-mono`, stereo) — vision side, see [[camera-io]]/[[vision]] | no: OpenCV |
-| `cmd/kmodelc` | 91 | pure Go: `x/marshaller/kmodel`, `qnet/tfl`, `drivers/kpu/compile` | int8 TFLite → K210 kmodel v3 for the KPU: `kmodelc [-input HxW] [-cut N] in.tflite out.kmodel`, `-list` shows the qnet layers; refuses (exit 1, nothing written) when a layer up to the cut cannot run on the KPU, naming it — see [[kpu-compiler]] | builds |
+| `cmd/kmodelc` | 91 | pure Go: `x/marshaller/kmodel`, `qnet/tfl`, `x/devices/k210/kpu/compile` | int8 TFLite → K210 kmodel v3 for the KPU: `kmodelc [-input HxW] [-cut N] in.tflite out.kmodel`, `-list` shows the qnet layers; refuses (exit 1, nothing written) when a layer up to the cut cannot run on the KPU, naming it — see [[kpu-compiler]] | builds |
 | `cmd/display` | 2.0 k + DESIGN/README | GoCV, cobra | generic source→destination frame/tensor viewer; `destination.IntentDestination` is reused by `drivers/lidar` and `cmd/cr30` for dndm publishing | no: OpenCV |
 
 ## Public API

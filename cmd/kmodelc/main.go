@@ -6,7 +6,7 @@
 //
 // The TFLite file is read with qnet/tfl, optionally cut after qnet layer N
 // (-list shows the layers) and resized to an H×W input, then compiled by
-// drivers/kpu/compile. Every layer up to the cut must run on the KPU
+// x/devices/k210/kpu/compile. Every layer up to the cut must run on the KPU
 // (convolutions with a fused Pad, ReLU/ReLU6 or pool); otherwise kmodelc
 // names the first one that does not and writes nothing. The output appears
 // whole or not at all (written to a temporary file, then renamed). TF SAME

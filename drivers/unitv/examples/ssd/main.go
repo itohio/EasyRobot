@@ -4,7 +4,7 @@
 // the convolutions on the K210's KPU, the small layers, the logistic and
 // the box decoding on the CPU, on UARTHS (USB serial, 115200 baud).
 //
-// The model is a kgraph file (drivers/kpu/kgraph) that the host compiles
+// The model is a kgraph file (x/devices/k210/kpu/kgraph) that the host compiles
 // (host.go, -gen) and data_unitv.c links into the image at a 128-byte-
 // aligned address; nothing of it is copied or compiled on the board. The
 // program runs on the test input linked beside it and prints, like the host
@@ -30,8 +30,8 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/itohio/EasyRobot/drivers/kpu/kgraph"
 	"github.com/itohio/EasyRobot/x/devices/k210/kpu"
+	"github.com/itohio/EasyRobot/x/devices/k210/kpu/kgraph"
 )
 
 var mode = "run"

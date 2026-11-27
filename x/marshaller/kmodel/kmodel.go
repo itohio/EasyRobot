@@ -3,7 +3,7 @@
 //
 // The Marshaller compiles a qnet graph, or an int8 TFLite flatbuffer read
 // with qnet/tfl (the pure-Go TFLite reader; x/marshaller/tflite is the cgo
-// runtime wrapper), through drivers/kpu/compile into one kmodel. Options
+// runtime wrapper), through x/devices/k210/kpu/compile into one kmodel. Options
 // resize the input (convolutional graphs are size-agnostic) and cut the
 // graph after a layer. The Unmarshaller parses and checks a kmodel.
 //
@@ -19,8 +19,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/itohio/EasyRobot/drivers/kpu/compile"
 	"github.com/itohio/EasyRobot/x/devices/k210/kpu"
+	"github.com/itohio/EasyRobot/x/devices/k210/kpu/compile"
 	km "github.com/itohio/EasyRobot/x/devices/k210/kpu/kmodel"
 	"github.com/itohio/EasyRobot/x/marshaller/types"
 	"github.com/itohio/EasyRobot/x/math/nn/qnet"

@@ -12,7 +12,7 @@ the `yolo` example are not wired to it yet.
 
 The board cannot load the TFLite file and compile it: file plus kmodels
 exceed the K210's 6 MiB. The host compiles, and the board runs one file in
-place (`drivers/kpu/kgraph`):
+place (`x/devices/k210/kpu/kgraph`):
 
 1. `-gen` loads the detection model (`tfl.LoadDetection`), re-derives it for
    256×256 on its trained sampling grid (`compile.ResizeAligned`), compiles

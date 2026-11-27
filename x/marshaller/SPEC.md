@@ -287,8 +287,8 @@ func NewMarshaller(opts ...types.Option) *Marshaller {
 
 #### Kmodel Marshaller (K210 KPU)
 - **Constructor:** `kmodel.NewMarshaller(opts ...types.Option) *Marshaller`, `kmodel.NewUnmarshaller(opts ...types.Option) *Unmarshaller`
-- **Features:** `Marshal` compiles a `*qnet.Graph`, `qnet.Graph` or int8 TFLite flatbuffer (`[]byte`, read by the pure-Go `qnet/tfl`) into a Kendryte kmodel v3 through `drivers/kpu/compile`; `Unmarshal` reads a kmodel into `*kmodel.Model` (128-byte-aligned copy, `Parse`, `Check`). Options `kmodel.WithCut(n)` (keep qnet layers 0..n) and `kmodel.WithInputSize(h, w)` (re-derive shapes of a size-agnostic graph) travel in `types.Options.Metadata`.
-- **Use Case:** building KPU models for the K210 (`drivers/kpu`), e.g. a MobileNet feature extractor cut at `conv_pw_13`; the `cmd/kmodelc` CLI wraps it.
+- **Features:** `Marshal` compiles a `*qnet.Graph`, `qnet.Graph` or int8 TFLite flatbuffer (`[]byte`, read by the pure-Go `qnet/tfl`) into a Kendryte kmodel v3 through `x/devices/k210/kpu/compile`; `Unmarshal` reads a kmodel into `*kmodel.Model` (128-byte-aligned copy, `Parse`, `Check`). Options `kmodel.WithCut(n)` (keep qnet layers 0..n) and `kmodel.WithInputSize(h, w)` (re-derive shapes of a size-agnostic graph) travel in `types.Options.Metadata`.
+- **Use Case:** building KPU models for the K210 (`x/devices/k210/kpu`), e.g. a MobileNet feature extractor cut at `conv_pw_13`; the `cmd/kmodelc` CLI wraps it.
 
 **Implementation Notes:**
 - One kmodel holds one KPU segment and no CPU layers: every layer up to the cut must lower onto the KPU, otherwise `Marshal` returns an error naming the first layer that does not (graphs with CPU layers run through `compile.Compile` as a `qnet.Backend` instead)

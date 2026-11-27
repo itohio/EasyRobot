@@ -352,7 +352,7 @@ plus random); `make qi8-ctest` runs it and fails, rather than skips, without
 cgo.
 
 Whole-model offload (K210 KPU and similar) is outside this interface: it runs
-a compiled model in a model runner (e.g. `drivers/kpu` or a `qnet` backend)
+a compiled model in a model runner (e.g. `x/devices/k210/kpu` or a `qnet` backend)
 and is compared against the reference within a tolerance, not bit-exactly.
 
 ## Verification

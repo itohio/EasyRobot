@@ -3,12 +3,12 @@ type: architecture
 status: active
 tags: [easyrobot, architecture, k210, kpu, nn]
 workstream: [K210-nn]
-source: [drivers/kpu/, drivers/kpu/kmodel/]
+source: [x/devices/k210/kpu/, x/devices/k210/kpu/kmodel/]
 evidence: "tiny1/2/3 on the UnitV vs nncase v0.1.0-rc5's simulator; field values below decoded from those kmodels"
 ---
 # K210 KPU: layer format and arithmetic
 
-What the KPU executes, field by field, so that a compiler other than nncase (for example from TFLite or `qnet` graphs) can emit layers for `drivers/kpu`. Sources:
+What the KPU executes, field by field, so that a compiler other than nncase (for example from TFLite or `qnet` graphs) can emit layers for `x/devices/k210/kpu`. Sources:
 - **kendryte-standalone-sdk V0.5.6:** `lib/drivers/kpu.c`/`kpu.h`, the kmodel v3 runtime.
 - **nncase v0.1.0-rc5:** `src/NnCase.Converter.K210/Converters/Layers/K210Conv2d.cs` (codegen, quantisation and emulator), `K210Helper.cs`, `Stages/Quantize/QuantizationContext.cs`. All Apache-2.0, read at the tags.
 - **The UnitV runs** in the evidence note.
@@ -19,7 +19,7 @@ What the KPU executes, field by field, so that a compiler other than nncase (for
 
 - **KPU RAM:** 2 MiB, addressed in 64-byte lines (15-bit line addresses), at 0x8060_0000 (cached) and 0x4060_0000 (uncached; the runtime uses this one).
 - **Registers:** at 0x4080_0000 (`kendryte.KPU`): `LAYER_ARGUMENT_FIFO`, `INTERRUPT_{STATUS,RAW,MASK,CLEAR}` (bit 0 calc_done, bit 1 FIFO almost empty, bit 2 almost full), `FIFO_THRESHOLD`, `FIFO_DATA_OUT`, `FIFO_CTRL`, `EIGHT_BIT_MODE`.
-- **Clock:** PLL1 / (`CLK_TH0.AI_GCLK` + 1), enabled by `CLK_EN_PERI.AI_CLK_EN`. PLL1 is off after a TinyGo boot; `drivers/kpu` starts it at 398.67 MHz.
+- **Clock:** PLL1 / (`CLK_TH0.AI_GCLK` + 1), enabled by `CLK_EN_PERI.AI_CLK_EN`. PLL1 is off after a TinyGo boot; `x/devices/k210/kpu` starts it at 398.67 MHz.
 - **Weights, batch-norm and activation tables** stay in main memory. The KPU fetches them by 32-bit address (`para_start_addr`, `bwsx_base_addr`, `active_addr`). nncase aligns them to 128, 128 and 256 bytes.
 
 ### Tensor layout in KPU RAM
@@ -55,7 +55,7 @@ Bit positions from `kpu.h`; "nncase" is what rc5 writes; tiny3 values are given 
 | 8 | `write_back_cfg` | wb_channel_switch_addr 0–14, wb_row_switch_addr 16–19, wb_group 20–22 | output layout |
 | 9 | `conv_value` | shr_w 0–3, shr_x 4–7, arg_w 8–31, arg_x 32–55 | zero-point terms; arg_w and arg_x are signed 24-bit (tiny3 layer 0: arg_w 0xC00000 = −4,194,304) |
 | 10 | `conv_value2` | arg_add 0–39 | zero-point product term |
-| 11 | `dma_parameter` | send_data_out 0, channel_byte_num 16–31, dma_total_byte 32–63 | send_data_out streams the output to `FIFO_DATA_OUT` (for DMA); byte counts − 1 (W·H, W·H·C). `drivers/kpu` leaves it off and reads the output from KPU RAM. `Check` requires the byte counts to match the output shape. Above 65,536 pixels per channel send_data_out must be off and channel_byte_num is ignored by the KPU: `SetOutShape` saturates it at 65,535, ncc truncates it to 16 bits, and `Check` accepts either. |
+| 11 | `dma_parameter` | send_data_out 0, channel_byte_num 16–31, dma_total_byte 32–63 | send_data_out streams the output to `FIFO_DATA_OUT` (for DMA); byte counts − 1 (W·H, W·H·C). `x/devices/k210/kpu` leaves it off and reads the output from KPU RAM. `Check` requires the byte counts to match the output shape. Above 65,536 pixels per channel send_data_out must be off and channel_byte_num is ignored by the KPU: `SetOutShape` saturates it at 65,535, ncc truncates it to 16 bits, and `Check` accepts either. |
 
 **pool_type** (stride = kernel). The averages round half up on silicon, (Σ + n/2)/n; nncase's emulator floors, and `kmodel`'s Go model follows the silicon (on the UnitV, 132,096 of 132,096 pooled outputs equal). **Silicon: regular convs only.** In depthwise mode a non-zero pool_type gives wrong output on the UnitV. `kmodel.Check` refuses such a layer (ErrUnsupported). nncase never pools a depthwise layer: it lowers a stride-2 depthwise at full resolution and puts the left-top sampler on the following 1×1 conv.
 
@@ -155,11 +155,11 @@ Layout is in the `kmodel` package doc. Layer types are listed in `kpu.h` `kpu_mo
 
 ## Compiler constraints learned from nncase rc5
 
-- Only 3×3 and 1×1 kernels, stride 1. Stride 2 is the conv followed by left-top 2×2 pooling, so windows centre on even pixels (for a depthwise conv, the pooling goes on the next 1×1 conv, see pool_type). That equals TF `PAD [[1,1],[1,1]]` + VALID, not TF SAME (which centres on odd pixels for even sizes). `drivers/kpu/compile` also runs TF SAME stride 2 exactly: the conv at full resolution, then the next layer reads from one row down with the right-top sampler ([[kpu-compiler]]).
+- Only 3×3 and 1×1 kernels, stride 1. Stride 2 is the conv followed by left-top 2×2 pooling, so windows centre on even pixels (for a depthwise conv, the pooling goes on the next 1×1 conv, see pool_type). That equals TF `PAD [[1,1],[1,1]]` + VALID, not TF SAME (which centres on odd pixels for even sizes). `x/devices/k210/kpu/compile` also runs TF SAME stride 2 exactly: the conv at full resolution, then the next layer reads from one row down with the right-top sampler ([[kpu-compiler]]).
   - nncase rc5 accepts a stride-2 3×3 depthwise only as PAD(1,1) → depthwise VALID stride 2 → 1×1 conv, and PAD only with exactly that padding. The official MobileNetV1 TFLite therefore fails with "DepthwiseConv2d is not supported".
 - Max 1024 channels (10-bit fields), width ≤ 1024 (512 measured), and the tensor must fit 2 MiB together with the other live tensors. **Input height ≤ 256 on silicon**, although the field is 9 bits: a 257- or 258-row input never raises the done interrupt (64×258, 256×257, 256×258 time out; 256×256, 512×128 and 300×220 run; `kpushape` probe). `kmodel.Check` refuses a taller input (ErrUnsupported, `kmodel.MaxInputRows`), so such a kmodel fails at load rather than timing out on every run.
 - Activations: anything a 16-segment piecewise-linear function of the BN output can express.
 - **Fully connected layers:**
-  - on the KPU as a 1×1 conv on a 4×4 zero-padded map (AddPadding/RemovePadding), which is how nncase runs a classifier on the KPU and what `drivers/kpu` runs. The KPU's minimum useful width is 4.
-  - The kmodel format also has a float CPU layer (`KL_FULLY_CONNECTED`, `kpu_kmodel_fully_connected`), but `drivers/kpu` does not implement it, and `Check` rejects it as unsupported. The K9 compiler runs FC on qnet's CPU kernels outside the kmodel instead ([[kpu-compiler]]).
+  - on the KPU as a 1×1 conv on a 4×4 zero-padded map (AddPadding/RemovePadding), which is how nncase runs a classifier on the KPU and what `x/devices/k210/kpu` runs. The KPU's minimum useful width is 4.
+  - The kmodel format also has a float CPU layer (`KL_FULLY_CONNECTED`, `kpu_kmodel_fully_connected`), but `x/devices/k210/kpu` does not implement it, and `Check` rejects it as unsupported. The K9 compiler runs FC on qnet's CPU kernels outside the kmodel instead ([[kpu-compiler]]).
 - **rc5's simulator** has no Quantize layer and is not bit-exact with the silicon. Differences grow about 1 LSB per layer.

@@ -3,12 +3,12 @@ type: architecture
 status: draft
 tags: [easyrobot, architecture, k210, kpu, nn, compiler]
 workstream: [K210-nn]
-source: [drivers/kpu/, drivers/kpu/kmodel/, x/math/nn/qnet/, x/math/nn/qnet/tfl/, x/math/primitive/qi8/]
+source: [x/devices/k210/kpu/, x/devices/k210/kpu/kmodel/, x/math/nn/qnet/, x/math/nn/qnet/tfl/, x/math/primitive/qi8/]
 evidence: "KPU format, Go arithmetic model bit-exact with nncase's simulator, silicon within ~1 LSB per layer"
 ---
 # KPU compiler: TFLite / qnet graphs → K210 KPU layers (design)
 
-Owner decision (2026-11-10): models come as int8 TFLite files or as our own `qnet` graphs, not as nncase kmodels. nncase stays a host-side test oracle only. This note designs a Go compiler that lowers a `qnet.Graph` to KPU layer arguments, run by `drivers/kpu`. The hardware facts it relies on are in [[k210-kpu]].
+Owner decision (2026-11-10): models come as int8 TFLite files or as our own `qnet` graphs, not as nncase kmodels. nncase stays a host-side test oracle only. This note designs a Go compiler that lowers a `qnet.Graph` to KPU layer arguments, run by `x/devices/k210/kpu`. The hardware facts it relies on are in [[k210-kpu]].
 
 ## Goal and non-goals
 
@@ -102,7 +102,7 @@ Requantisation is approximate:
   - This is the most complex part and gets its own milestone.
 - **CPU fallback:** layers the KPU can't run (Add, Concat, FC, GAP/Mean, Softmax, Logistic, Mul, resizes) run on qnet's CPU kernels between KPU segments. FC can alternatively run as a 1×1 KPU conv on a 4×4 zero-padded map (nncase's head), chosen by an option once measured.
 
-## The board file (`drivers/kpu/kgraph`)
+## The board file (`x/devices/k210/kpu/kgraph`)
 
 A board cannot load the TFLite file and compile on the device: for SSD-MobileNetV1 the file (4.2 MB) plus the kmodels (3.7 MB) exceed the K210's 6 MiB. The host compiles, and the board gets one file that it runs in place.
 
