@@ -1,6 +1,6 @@
 # CrowPanel 4.2" e-paper
 
-Firmware for the Elecrow CrowPanel 4.2" (ESP32-S3-WROOM-1-N8R8, 400×300 black and white), built with TinyGo. The panel controller answers like a UC81xx-class part (BUSY low while busy, 0x04 power-on holding BUSY low about 300 ms); the driver is `uc8179.Device` in `x/devices/epd/uc8179` (it was `SSD1683`; that name, `Boot` and `FastUpdater` are kept in `forward.go` for the abu plugin's board image). The full update follows the vendor's global refresh (Elecrow 4.2" example 7, `lut_GC`).
+Firmware for the Elecrow CrowPanel 4.2" (ESP32-S3-WROOM-1-N8R8, 400×300 black and white), built with TinyGo. The panel controller answers like a UC81xx-class part (BUSY low while busy, 0x04 power-on holding BUSY low about 300 ms); the driver is `uc8179.Device` in `x/devices/epd/uc8179` (it was `SSD1683`; the old names `panel.SSD1683`, `panel.Boot` and `panel.FastUpdater` were removed when the abu plugin moved to `uc8179`). The full update follows the vendor's global refresh (Elecrow 4.2" example 7, `lut_GC`).
 
 ## Serial protocol
 

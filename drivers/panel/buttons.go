@@ -1,7 +1,7 @@
 // Package panel is the Elecrow CrowPanel 4.2" board's support code (ESP32-S3,
-// 400×300 black and white): the five keys, and the names the abu plugin's board
-// image imports from the e-paper driver (x/devices/epd/uc8179). The firmware
-// lives in cmd, the demo in demo and the bring-up experiments in bringup.
+// 400×300 black and white): the five keys. The e-paper driver is
+// x/devices/epd/uc8179. The firmware lives in cmd, the demo in demo and the
+// bring-up experiments in bringup.
 package panel
 
 import "github.com/itohio/EasyRobot/x/devices/epd/uc8179"
