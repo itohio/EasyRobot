@@ -1,14 +1,14 @@
 //go:build k210
 
-package camera
+package k210dvp
 
 import (
+	"device/kendryte"
 	"machine"
 	"time"
 	"unsafe"
 
-	"device/kendryte"
-
+	"github.com/itohio/EasyRobot/x/devices/camera"
 	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 	"github.com/itohio/EasyRobot/x/devices/camera/sensor/ov2640"
 )
@@ -44,7 +44,7 @@ func (p Pins) route() {
 
 // powerUp routes the pins, starts the DVP, XCLK and SCCB, and power-cycles
 // the sensor.
-func powerUp(cfg Config, pins Pins) {
+func powerUp(cfg camera.Config, pins Pins) {
 	pins.route()
 	xclk := cfg.XCLK
 	if xclk == 0 {
@@ -58,7 +58,7 @@ func powerUp(cfg Config, pins Pins) {
 
 // Identify powers the sensor up and reads its id over SCCB, without
 // configuring it.
-func Identify(cfg Config, pins Pins) (sensor.ID, error) {
+func Identify(cfg camera.Config, pins Pins) (sensor.ID, error) {
 	powerUp(cfg, pins)
 	return sensor.Identify(sccbBus{})
 }
@@ -67,7 +67,7 @@ func Identify(cfg Config, pins Pins) (sensor.ID, error) {
 // output, the KPU's input layout) at widths that are multiples of 32, and
 // OV2640 JPEG at any sensor size up to 1600×1200; other formats and
 // sizes give ErrFormat. Buffers must be 8-byte aligned (ErrBufAlign).
-var _ Backend = (*Camera)(nil)
+var _ camera.Backend = (*Camera)(nil)
 
 // JPEG capture: the sensor sends one 256-byte chunk per line (HREF timed by
 // the sensor, ov2640 Options.JPEGSensorHREF) and the DVP stores up to 1023
@@ -82,7 +82,7 @@ const (
 
 // Camera is an opened K210 DVP camera.
 type Camera struct {
-	cfg    Config
+	cfg    camera.Config
 	id     sensor.ID
 	drv    sensor.Sensor
 	seq    uint32
@@ -123,7 +123,7 @@ func powerDown() {
 // Open powers the sensor up, identifies it, configures it for cfg and sets
 // the DVP up for that frame size. Formats: Y8 (sensor YUV422, the DVP keeps
 // Y), RGB565, RGB888Planar (sensor RGB565, the DVP's AI output) and JPEG.
-func Open(cfg Config, pins Pins) (*Camera, error) {
+func Open(cfg camera.Config, pins Pins) (*Camera, error) {
 	if err := checkDVPFormat(cfg); err != nil {
 		return nil, err
 	}
@@ -141,7 +141,7 @@ func Open(cfg Config, pins Pins) (*Camera, error) {
 		}}
 	default:
 		powerDown()
-		return nil, ErrNoDriver
+		return nil, camera.ErrNoDriver
 	}
 	c := &Camera{id: id, drv: s}
 	if err := c.Reconfigure(cfg); err != nil {
@@ -158,12 +158,12 @@ func Open(cfg Config, pins Pins) (*Camera, error) {
 // after a switch ramp (about 6 on the UnitV). If the sensor's Init fails,
 // the sensor is half programmed, so the camera is marked unusable: Capture
 // returns ErrFormat until a successful Reconfigure.
-func (c *Camera) Reconfigure(cfg Config) error {
+func (c *Camera) Reconfigure(cfg camera.Config) error {
 	if err := checkDVPFormat(cfg); err != nil {
 		return err
 	}
 	if err := c.drv.Init(cfg.Mode); err != nil {
-		c.cfg = Config{} // Capture refuses it
+		c.cfg = camera.Config{} // Capture refuses it
 		return err
 	}
 	c.cfg = cfg
@@ -194,7 +194,7 @@ func (c *Camera) Driver() sensor.Sensor { return c.drv }
 func (c *Camera) SetControls(ctl sensor.Controls) error {
 	d, ok := c.drv.(sensor.Controller)
 	if !ok {
-		return ErrNoControls
+		return camera.ErrNoControls
 	}
 	return d.SetControls(ctl)
 }
@@ -203,7 +203,7 @@ func (c *Camera) SetControls(ctl sensor.Controls) error {
 func (c *Camera) ReadControls() (sensor.Controls, error) {
 	d, ok := c.drv.(sensor.Controller)
 	if !ok {
-		return sensor.Controls{}, ErrNoControls
+		return sensor.Controls{}, camera.ErrNoControls
 	}
 	return d.ReadControls()
 }
@@ -215,20 +215,20 @@ func captureOne() error { return dvpCaptureOne(time.Second) }
 // Frame.Data, which is the uncached alias). Frame.Data is buf's uncached
 // alias. RGB565 comes out as little-endian 16-bit pixels in raster order;
 // JPEG from FF D8 to FF D9, or ErrIncomplete.
-func (c *Camera) Capture(buf []byte) (Frame, error) {
+func (c *Camera) Capture(buf []byte) (camera.Frame, error) {
 	if err := checkDVPFormat(c.cfg); err != nil {
-		return Frame{}, err // after a failed Reconfigure
+		return camera.Frame{}, err // after a failed Reconfigure
 	}
-	n := FrameSize(c.cfg)
+	n := camera.FrameSize(c.cfg)
 	if c.cfg.Format == sensor.JPEG {
 		n = JPEGBufSize
 	}
 	if len(buf) < n {
-		return Frame{}, ErrBufSize
+		return camera.Frame{}, camera.ErrBufSize
 	}
 	buf = buf[:n]
 	if physAddr(buf)&7 != 0 || !inSRAM(buf) {
-		return Frame{}, ErrBufAlign
+		return camera.Frame{}, camera.ErrBufAlign
 	}
 	switch c.cfg.Format {
 	case sensor.Y8:
@@ -249,11 +249,11 @@ func (c *Camera) Capture(buf []byte) (Frame, error) {
 		// line is written back over the frame later.
 		m, err := captureJPEG(data, captureOne)
 		if err != nil {
-			return Frame{}, err
+			return camera.Frame{}, err
 		}
 		data = data[:m]
 	} else if err := captureOne(); err != nil {
-		return Frame{}, err
+		return camera.Frame{}, err
 	}
 	if c.cfg.Format == sensor.RGB565 {
 		// The DVP display output stores each pixel pair with the two 16-bit
@@ -264,7 +264,7 @@ func (c *Camera) Capture(buf []byte) (Frame, error) {
 		}
 	}
 	c.seq++
-	return Frame{Width: c.cfg.W, Height: c.cfg.H, Format: c.cfg.Format, Seq: c.seq, Data: data}, nil
+	return camera.Frame{Width: c.cfg.W, Height: c.cfg.H, Format: c.cfg.Format, Seq: c.seq, Data: data}, nil
 }
 
 // Close stops the sensor clock and powers the sensor down.

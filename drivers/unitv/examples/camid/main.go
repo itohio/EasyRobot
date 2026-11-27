@@ -11,6 +11,7 @@ import (
 
 	"github.com/itohio/EasyRobot/drivers/unitv"
 	"github.com/itohio/EasyRobot/x/devices/camera"
+	"github.com/itohio/EasyRobot/x/devices/camera/k210dvp"
 )
 
 func main() {
@@ -26,8 +27,8 @@ func main() {
 	}
 	next := time.Now()
 	for {
-		id, err := camera.Identify(camera.Config{}, unitv.CameraPins)
-		c := camera.ClockInfo()
+		id, err := k210dvp.Identify(camera.Config{}, unitv.CameraPins)
+		c := k210dvp.ClockInfo()
 		line = append(line[:0], "camid pll0="...)
 		line = strconv.AppendUint(line, uint64(c.PLL0), 10)
 		line = append(line, " aclk="...)

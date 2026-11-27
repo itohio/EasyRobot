@@ -1,10 +1,12 @@
 //go:build k210
 
-package camera
+package k210dvp
 
 import (
 	"device/kendryte"
 	"time"
+
+	"github.com/itohio/EasyRobot/x/devices/camera"
 )
 
 // K210 clock tree (reported, Kendryte standalone SDK sysctl.c): PLL0 is fed
@@ -117,13 +119,13 @@ func sccbTransfer() error {
 	end := time.Now().Add(10 * time.Millisecond)
 	for kendryte.DVP.STS.Get()&kendryte.DVP_STS_SCCB_EN != 0 {
 		if time.Now().After(end) {
-			return ErrTimeout
+			return camera.ErrTimeout
 		}
 	}
 	kendryte.DVP.STS.Set(kendryte.DVP_STS_SCCB_EN | kendryte.DVP_STS_SCCB_EN_WE)
 	for kendryte.DVP.STS.Get()&kendryte.DVP_STS_SCCB_EN != 0 {
 		if time.Now().After(end) {
-			return ErrTimeout
+			return camera.ErrTimeout
 		}
 	}
 	return nil
@@ -209,7 +211,7 @@ func dvpCaptureOne(timeout time.Duration) error {
 	clear(start | finish)
 	for kendryte.DVP.STS.Get()&start == 0 {
 		if time.Now().After(end) {
-			return ErrTimeout
+			return camera.ErrTimeout
 		}
 	}
 	kendryte.DVP.STS.Set(kendryte.DVP_STS_DVP_EN | kendryte.DVP_STS_DVP_EN_WE)
@@ -218,7 +220,7 @@ func dvpCaptureOne(timeout time.Duration) error {
 	clear(start | finish)
 	for kendryte.DVP.STS.Get()&finish == 0 {
 		if time.Now().After(end) {
-			return ErrTimeout
+			return camera.ErrTimeout
 		}
 	}
 	clear(finish)

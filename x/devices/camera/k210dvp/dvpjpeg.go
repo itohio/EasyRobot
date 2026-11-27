@@ -1,6 +1,10 @@
-package camera
+package k210dvp
 
-import "unsafe"
+import (
+	"unsafe"
+
+	"github.com/itohio/EasyRobot/x/devices/camera"
+)
 
 // dvpJPEG turns a K210 DVP JPEG capture in b (4-byte aligned, a multiple of
 // 4 long) in place into the JPEG byte stream and returns its length up to
@@ -21,14 +25,14 @@ func dvpJPEG(b []byte) (int, error) {
 			c := byte(w >> (8 * k))
 			if prev == 0xFF && c == 0xD9 {
 				if b[0] != 0xFF || b[1] != 0xD8 {
-					return 0, ErrIncomplete
+					return 0, camera.ErrIncomplete
 				}
 				return 4*i + k + 1, nil
 			}
 			prev = c
 		}
 	}
-	return 0, ErrIncomplete
+	return 0, camera.ErrIncomplete
 }
 
 // captureJPEG runs one JPEG capture into b (the buffer the DVP writes, 8-byte

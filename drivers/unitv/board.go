@@ -5,7 +5,7 @@ package unitv
 import (
 	"machine"
 
-	"github.com/itohio/EasyRobot/x/devices/camera"
+	"github.com/itohio/EasyRobot/x/devices/camera/k210dvp"
 )
 
 // UnitV pins (M5Stack UnitV pin map).
@@ -29,7 +29,7 @@ const (
 
 // CameraPins are the camera control pins: the Sipeed/MaixPy K210 board
 // mapping IO40–IO47, which UnitV shares (verified by reading the sensor id).
-var CameraPins = camera.Pins{
+var CameraPins = k210dvp.Pins{
 	SDA:   machine.P40,
 	SCL:   machine.P41,
 	RST:   machine.P42,

@@ -21,6 +21,7 @@ import (
 	"github.com/itohio/EasyRobot/drivers/unitv"
 	"github.com/itohio/EasyRobot/x/devices/camera"
 	"github.com/itohio/EasyRobot/x/devices/camera/frame"
+	"github.com/itohio/EasyRobot/x/devices/camera/k210dvp"
 	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 )
 
@@ -114,14 +115,14 @@ func main() {
 	println("frame: mode", mode, "baud", rate)
 
 	cfg, f := config()
-	cam, err := camera.Open(cfg, unitv.CameraPins)
+	cam, err := k210dvp.Open(cfg, unitv.CameraPins)
 	for err != nil {
 		println("frame: open:", err.Error())
 		time.Sleep(time.Second)
-		cam, err = camera.Open(cfg, unitv.CameraPins)
+		cam, err = k210dvp.Open(cfg, unitv.CameraPins)
 	}
 	id := cam.Sensor()
-	println("frame: sensor", id.Model.String(), "xclk", camera.ClockInfo().XCLK)
+	println("frame: sensor", id.Model.String(), "xclk", k210dvp.ClockInfo().XCLK)
 
 	buf := align8(camera.FrameSize(cfg))
 	burstN, _ := strconv.Atoi(burst)

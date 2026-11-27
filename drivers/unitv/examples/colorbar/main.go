@@ -13,6 +13,7 @@ import (
 
 	"github.com/itohio/EasyRobot/drivers/unitv"
 	"github.com/itohio/EasyRobot/x/devices/camera"
+	"github.com/itohio/EasyRobot/x/devices/camera/k210dvp"
 	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 )
 
@@ -25,7 +26,7 @@ func hex16(v uint16) string {
 func main() {
 	machine.UART0.Configure(machine.UARTConfig{BaudRate: 115200})
 	cfg := camera.Config{Mode: sensor.Mode{Resolution: sensor.QQVGA, Format: sensor.RGB565, TestPattern: true}}
-	cam, err := camera.Open(cfg, unitv.CameraPins)
+	cam, err := k210dvp.Open(cfg, unitv.CameraPins)
 	if err != nil {
 		println("colorbar: open:", err.Error())
 		return

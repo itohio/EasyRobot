@@ -1,4 +1,4 @@
-package camera
+package k210dvp
 
 import (
 	"encoding/binary"
@@ -6,6 +6,8 @@ import (
 	"math/rand/v2"
 	"testing"
 	"unsafe"
+
+	"github.com/itohio/EasyRobot/x/devices/camera"
 )
 
 // dvpLayout lays a byte stream out as the K210 DVP stores it: each 32-bit
@@ -43,7 +45,7 @@ func TestDVPJPEG(t *testing.T) {
 		"D8 without FF":      append([]byte{0x00, 0xD8, 0xFF, 0xD9}, make([]byte, 60)...),
 		"lone D9s, no FF D9": append([]byte{0xFF, 0xD8, 0xD9, 1, 0xD9, 0xD9, 0, 0xD9}, make([]byte, 56)...),
 	} {
-		if _, err := dvpJPEG(dvpLayout(stream)); !errors.Is(err, ErrIncomplete) {
+		if _, err := dvpJPEG(dvpLayout(stream)); !errors.Is(err, camera.ErrIncomplete) {
 			t.Errorf("%s: err %v, want ErrIncomplete", name, err)
 		}
 	}
@@ -100,7 +102,7 @@ func TestDVPJPEGStaleTail(t *testing.T) {
 			t.Fatalf("frame %d: complete %d-byte frame: n %d err %v", k, long, n, err)
 		}
 		cut := 4 * (1 + r.IntN(long/4-1)) // shorter, no EOI
-		if n, err := captureJPEG(buf, dvp(frame(cut, false))); !errors.Is(err, ErrIncomplete) {
+		if n, err := captureJPEG(buf, dvp(frame(cut, false))); !errors.Is(err, camera.ErrIncomplete) {
 			t.Fatalf("frame %d: %d-byte cut frame over a %d-byte one: n %d err %v, want ErrIncomplete", k, cut, long, n, err)
 		}
 	}
