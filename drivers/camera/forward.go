@@ -1,0 +1,28 @@
+package camera
+
+import newcamera "github.com/itohio/EasyRobot/x/devices/camera"
+
+// This package now lives in x/devices/camera. These are the names it has
+// always had, kept so that the code that imports the old path builds unchanged.
+// The types are aliases and the error sentinels are the same values (the same
+// pointers: errors.Is works across the two paths); FrameSize is a wrapper.
+// The K210 names are in forward_k210.go.
+
+type (
+	Config  = newcamera.Config
+	Frame   = newcamera.Frame
+	Backend = newcamera.Backend
+)
+
+var (
+	ErrTimeout    = newcamera.ErrTimeout
+	ErrBufSize    = newcamera.ErrBufSize
+	ErrBufAlign   = newcamera.ErrBufAlign
+	ErrFormat     = newcamera.ErrFormat
+	ErrNoDriver   = newcamera.ErrNoDriver
+	ErrNoControls = newcamera.ErrNoControls
+	ErrIncomplete = newcamera.ErrIncomplete
+)
+
+// FrameSize is camera.FrameSize.
+func FrameSize(cfg Config) int { return newcamera.FrameSize(cfg) }
