@@ -5,7 +5,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/itohio/EasyRobot/drivers/camera/sensor"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 )
 
 // regBus is a banked register file that answers reads with what was written.

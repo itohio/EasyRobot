@@ -13,7 +13,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/camera/sensor"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 )
 
 // Addr is the OV2640's 7-bit SCCB address.

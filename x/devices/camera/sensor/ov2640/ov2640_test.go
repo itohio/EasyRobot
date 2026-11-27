@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/itohio/EasyRobot/drivers/camera/sensor"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 )
 
 // recBus keeps the last value written to each (bank, register) and the order

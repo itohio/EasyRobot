@@ -3,7 +3,7 @@ package ov2640
 import (
 	"errors"
 
-	"github.com/itohio/EasyRobot/drivers/camera/sensor"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 )
 
 // Control registers (OV2640 datasheet register names; WB gain registers and
