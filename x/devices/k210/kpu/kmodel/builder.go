@@ -104,7 +104,7 @@ func (b *Builder) AddUpload(u Upload) {
 }
 
 // Build serialises the model and checks it (Parse, then Check), so a
-// returned file is one drivers/kpu can run.
+// returned file is one x/devices/k210/kpu can run.
 func (b *Builder) Build() ([]byte, error) {
 	out := binary.LittleEndian.AppendUint32(nil, 3)
 	for _, v := range []uint32{b.flags, 0, uint32(len(b.layers)), b.maxStart, b.mainMem, uint32(len(b.outputs))} {

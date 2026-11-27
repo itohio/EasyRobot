@@ -1,7 +1,7 @@
 // Package kmodel parses Kendryte kmodel v3 files (nncase v0.1.0-rc5) and
 // implements the parts of their runtime that run on the CPU: the KPU memory
 // layout and the CPU layers. It has no hardware access, so it builds and is
-// tested on any host; package drivers/kpu runs a parsed model on the K210.
+// tested on any host; package x/devices/k210/kpu runs a parsed model on the K210.
 //
 // The format and every layer here follow the kmodel v3 runtime in
 // kendryte-standalone-sdk V0.5.6 (lib/drivers/kpu.c, kpu.h):
