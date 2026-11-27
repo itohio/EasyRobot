@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/itohio/EasyRobot/drivers/kpu"
 	"github.com/itohio/EasyRobot/drivers/kpu/compile"
 	km "github.com/itohio/EasyRobot/drivers/kpu/kmodel"
+	"github.com/itohio/EasyRobot/x/devices/k210/kpu"
 	"github.com/itohio/EasyRobot/x/math/nn/qnet"
 	"github.com/itohio/EasyRobot/x/math/primitive/qi8"
 )
@@ -35,7 +35,7 @@ func mobileNet(t *testing.T, size int) *qnet.Graph {
 
 // TestMarshalRoundTrip: a 32×32 MobileNet, cut before its global pool and
 // resized to 128×128 (the last map is 4×4, the smallest the KPU is given),
-// marshals to a kmodel; the Unmarshaller reads it back, and drivers/kpu runs
+// marshals to a kmodel; the Unmarshaller reads it back, and x/devices/k210/kpu runs
 // it (emulated) to qnet's CPU result for the same cut and size.
 func TestMarshalRoundTrip(t *testing.T) {
 	g := mobileNet(t, 32)

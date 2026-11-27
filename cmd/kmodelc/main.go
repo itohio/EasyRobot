@@ -1,5 +1,5 @@
 // Command kmodelc compiles an int8 TFLite model into a Kendryte kmodel v3
-// for the K210's KPU (drivers/kpu), in pure Go:
+// for the K210's KPU (x/devices/k210/kpu), in pure Go:
 //
 //	kmodelc [-input HxW] [-cut N] in.tflite out.kmodel
 //	kmodelc -list in.tflite

@@ -30,8 +30,8 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/itohio/EasyRobot/drivers/kpu"
 	"github.com/itohio/EasyRobot/drivers/kpu/kgraph"
+	"github.com/itohio/EasyRobot/x/devices/k210/kpu"
 )
 
 var mode = "run"

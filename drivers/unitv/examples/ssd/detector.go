@@ -4,9 +4,9 @@ import (
 	"errors"
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/kpu"
 	"github.com/itohio/EasyRobot/drivers/kpu/kgraph"
 	"github.com/itohio/EasyRobot/drivers/kpu/kmodel"
+	"github.com/itohio/EasyRobot/x/devices/k210/kpu"
 	"github.com/itohio/EasyRobot/x/math/nn/qnet"
 	"github.com/itohio/EasyRobot/x/vision/detect/nms"
 	"github.com/itohio/EasyRobot/x/vision/detect/ssd"

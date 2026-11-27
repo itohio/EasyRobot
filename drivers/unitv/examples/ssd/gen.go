@@ -10,9 +10,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/itohio/EasyRobot/drivers/kpu"
 	"github.com/itohio/EasyRobot/drivers/kpu/compile"
 	"github.com/itohio/EasyRobot/drivers/kpu/kgraph"
+	"github.com/itohio/EasyRobot/x/devices/k210/kpu"
 	"github.com/itohio/EasyRobot/x/math/nn/qnet"
 	"github.com/itohio/EasyRobot/x/math/nn/qnet/tfl"
 	"github.com/itohio/EasyRobot/x/vision/detect/ssd"

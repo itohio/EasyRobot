@@ -1,5 +1,5 @@
 // Package kmodel marshals int8 networks into Kendryte kmodel v3 files for
-// the K210's KPU (drivers/kpu), in pure Go.
+// the K210's KPU (x/devices/k210/kpu), in pure Go.
 //
 // The Marshaller compiles a qnet graph, or an int8 TFLite flatbuffer read
 // with qnet/tfl (the pure-Go TFLite reader; x/marshaller/tflite is the cgo
@@ -19,9 +19,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/itohio/EasyRobot/drivers/kpu"
 	"github.com/itohio/EasyRobot/drivers/kpu/compile"
 	km "github.com/itohio/EasyRobot/drivers/kpu/kmodel"
+	"github.com/itohio/EasyRobot/x/devices/k210/kpu"
 	"github.com/itohio/EasyRobot/x/marshaller/types"
 	"github.com/itohio/EasyRobot/x/math/nn/qnet"
 	"github.com/itohio/EasyRobot/x/math/nn/qnet/tfl"
