@@ -4,7 +4,8 @@ import newsensor "github.com/itohio/EasyRobot/x/devices/camera/sensor"
 
 // This package now lives in x/devices/camera/sensor. These are the names
 // it has always had, kept so that the code that imports the old path builds
-// unchanged; they are the same types and values, not copies.
+// unchanged; the types and the error sentinel are the same types and values; the Resolution variables (QQVGA, QVGA, VGA) are copies, so
+// assigning to one through either path does not change the other.
 
 type (
 	Format     = newsensor.Format

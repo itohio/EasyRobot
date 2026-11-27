@@ -4,7 +4,8 @@ import newov2640 "github.com/itohio/EasyRobot/x/devices/camera/sensor/ov2640"
 
 // This package now lives in x/devices/camera/sensor/ov2640. These are the names
 // it has always had, kept so that the code that imports the old path builds
-// unchanged; they are the same types and values, not copies.
+// unchanged; the types and the error sentinels are the same types and values, and the one
+// constant and LineNS are the same.
 
 type (
 	Options = newov2640.Options
