@@ -73,6 +73,10 @@ var (
 	ErrFormat     = errors.New("camera: format or size not supported by this backend")
 	ErrNoDriver   = errors.New("camera: no driver for this sensor")
 	ErrNoControls = errors.New("camera: sensor driver has no exposure/gain/white-balance controls")
+
+	// ErrIncomplete is returned by Capture for a JPEG frame without its start
+	// (FF D8) or end (FF D9) marker. It is the shared contract of every backend.
+	ErrIncomplete = errors.New("camera: incomplete JPEG frame")
 )
 
 // FrameSize is the buffer size Capture needs for cfg. It is 0 for JPEG

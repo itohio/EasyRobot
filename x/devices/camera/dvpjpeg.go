@@ -1,13 +1,6 @@
 package camera
 
-import (
-	"errors"
-	"unsafe"
-)
-
-// ErrIncomplete is returned by Capture for a JPEG frame without its start
-// (FF D8) or end (FF D9) marker.
-var ErrIncomplete = errors.New("camera: incomplete JPEG frame")
+import "unsafe"
 
 // dvpJPEG turns a K210 DVP JPEG capture in b (4-byte aligned, a multiple of
 // 4 long) in place into the JPEG byte stream and returns its length up to
