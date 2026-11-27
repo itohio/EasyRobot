@@ -6,7 +6,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/itohio/EasyRobot/drivers/kpu/kmodel"
+	"github.com/itohio/EasyRobot/x/devices/k210/kpu/kmodel"
 )
 
 func le32(v ...uint32) []byte {

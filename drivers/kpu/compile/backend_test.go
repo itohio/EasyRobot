@@ -5,8 +5,8 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	"github.com/itohio/EasyRobot/drivers/kpu/kmodel"
 	"github.com/itohio/EasyRobot/x/devices/k210/kpu"
+	"github.com/itohio/EasyRobot/x/devices/k210/kpu/kmodel"
 	"github.com/itohio/EasyRobot/x/math/nn/qnet"
 	"github.com/itohio/EasyRobot/x/math/primitive/qi8"
 )

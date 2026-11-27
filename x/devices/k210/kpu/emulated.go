@@ -1,7 +1,7 @@
 package kpu
 
 import (
-	"github.com/itohio/EasyRobot/drivers/kpu/kmodel"
+	"github.com/itohio/EasyRobot/x/devices/k210/kpu/kmodel"
 )
 
 // emuBase is the model address an emulated Runner patches into the layer

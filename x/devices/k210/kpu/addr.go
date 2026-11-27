@@ -3,7 +3,7 @@ package kpu
 import (
 	"unsafe"
 
-	"github.com/itohio/EasyRobot/drivers/kpu/kmodel"
+	"github.com/itohio/EasyRobot/x/devices/k210/kpu/kmodel"
 )
 
 // addrOf is the address of b's first byte.

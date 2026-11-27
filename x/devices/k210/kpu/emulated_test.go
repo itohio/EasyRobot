@@ -4,7 +4,7 @@ import (
 	"encoding/binary"
 	"testing"
 
-	"github.com/itohio/EasyRobot/drivers/kpu/kmodel"
+	"github.com/itohio/EasyRobot/x/devices/k210/kpu/kmodel"
 )
 
 // TestEmulatedSharedWeights: two convs that share

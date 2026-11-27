@@ -29,7 +29,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/itohio/EasyRobot/drivers/kpu/kmodel"
+	"github.com/itohio/EasyRobot/x/devices/k210/kpu/kmodel"
 )
 
 var (

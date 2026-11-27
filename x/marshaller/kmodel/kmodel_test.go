@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/itohio/EasyRobot/drivers/kpu/compile"
-	km "github.com/itohio/EasyRobot/drivers/kpu/kmodel"
 	"github.com/itohio/EasyRobot/x/devices/k210/kpu"
+	km "github.com/itohio/EasyRobot/x/devices/k210/kpu/kmodel"
 	"github.com/itohio/EasyRobot/x/math/nn/qnet"
 	"github.com/itohio/EasyRobot/x/math/primitive/qi8"
 )
