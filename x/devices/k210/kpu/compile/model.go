@@ -22,7 +22,7 @@ type Info struct {
 	KPULayers int
 }
 
-// Kmodel compiles the whole graph into one kmodel for drivers/kpu. Every
+// Kmodel compiles the whole graph into one kmodel for x/devices/k210/kpu. Every
 // layer must lower into a single KPU segment, the graph's only output being
 // its last layer; otherwise the error names the first layer left out.
 func Kmodel(g *qnet.Graph) ([]byte, Info, error) {

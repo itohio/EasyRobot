@@ -12,7 +12,7 @@ import (
 )
 
 // TestKmodelRuns: Kmodel compiles the SAME MobileNet into one kmodel; run
-// by drivers/kpu (emulated) on the CHW input, its output equals qnet's CPU
+// by x/devices/k210/kpu (emulated) on the CHW input, its output equals qnet's CPU
 // runner. At 128×128 the last map is 4×4, the smallest the planner gives
 // the KPU.
 func TestKmodelRuns(t *testing.T) {

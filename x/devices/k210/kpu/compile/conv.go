@@ -1,5 +1,5 @@
 // Package compile lowers qnet graphs to K210 KPU layers (kmodel layer
-// arguments and tables) for drivers/kpu. Design and milestones:
+// arguments and tables) for x/devices/k210/kpu. Design and milestones:
 // docs/architecture/kpu-compiler.md; hardware format:
 // docs/architecture/k210-kpu.md.
 package compile
@@ -18,7 +18,7 @@ import (
 var ErrUnsupported = errors.New("compile: layer not supported on the KPU")
 
 // Conv is one lowered KPU conv: its layer argument (weight, BN and
-// activation addresses left zero; drivers/kpu patches them) and its tables.
+// activation addresses left zero; x/devices/k210/kpu patches them) and its tables.
 type Conv struct {
 	Args             kmodel.Args
 	Weights, BN, Act []byte

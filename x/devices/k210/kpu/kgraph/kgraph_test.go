@@ -7,9 +7,9 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/itohio/EasyRobot/drivers/kpu/compile"
-	"github.com/itohio/EasyRobot/drivers/kpu/kgraph"
 	"github.com/itohio/EasyRobot/x/devices/k210/kpu"
+	"github.com/itohio/EasyRobot/x/devices/k210/kpu/compile"
+	"github.com/itohio/EasyRobot/x/devices/k210/kpu/kgraph"
 	"github.com/itohio/EasyRobot/x/math/nn/qnet"
 	"github.com/itohio/EasyRobot/x/math/primitive/qi8"
 )
