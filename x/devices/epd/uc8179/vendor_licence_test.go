@@ -463,8 +463,8 @@ func TestDetectorFindsThePlantedVendorGroups(t *testing.T) {
 // zeros can be somebody else's bytes: the frame header dump of the camera
 // package's documentation is the only one in the tree today.
 var knownHits = map[string]struct{ run, why string }{
-	"drivers/camera/frame/doc.go":                 {"000001001400", "ERIM frame header bytes `00 00 01 00 14 00` in a hex dump (height and width fields)"},
-	"drivers/camera/frame/golden_test.go":         {"000001001400", "the same ERIM frame header bytes in its golden header"},
+	"x/devices/camera/frame/doc.go":               {"000001001400", "ERIM frame header bytes `00 00 01 00 14 00` in a hex dump (height and width fields)"},
+	"x/devices/camera/frame/golden_test.go":       {"000001001400", "the same ERIM frame header bytes in its golden header"},
 	"x/devices/epd/uc8179/vendor_licence_test.go": {"000001001400", "this file's fixtures spell our own table rows (00 .. 00 00 00 01) next to each other; the run is a coincidence of adjacent literals"},
 }
 
