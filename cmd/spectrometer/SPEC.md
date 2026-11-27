@@ -471,7 +471,7 @@ Camera 1: /dev/video2
 **Implementation Notes**:
 - Reuses `source.ListCameras()` from `cmd/display/source` package
 - Uses `--list-cameras` flag from `display/source` (automatically handled)
-- Calls `source.RegisterAllFlags()` to register camera enumeration flags
+- The `cameras` subcommand calls `cameras.Run`, which lists through `source.ListCameras()`; commands that take a source register `--list-cameras` and the other source flags with `source.AddSourceFlags(cmd)` and read it with `source.IsListCamerasFlagSet(cmd)` (`cmd/display/source/factory.go`). (The pre-cobra `source.RegisterAllFlags()` was removed in `20e28caf`.)
 - Uses `gocv` unmarshaller for camera enumeration
 - On Linux, can use `v4l2-ctl` output parsing as fallback if gocv unavailable
 

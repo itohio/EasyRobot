@@ -182,16 +182,16 @@ defer mat.Close()
 - Or document why they're in `cmd/display`
 - Ensure consistent API across commands
 
-#### 5.2 Flag Registration Pattern
-**Problem:**
-- Global flag registration via `RegisterAllFlags()`
-- Makes testing difficult
+#### 5.2 Flag Registration Pattern ✅ FIXED
+**Problem (history):**
+- Global flag registration via `RegisterAllFlags()` (removed in `20e28caf`)
+- Made testing difficult
 - Hard to create isolated command instances
 
-**Recommendation:**
-- Provide flag set parameter option
-- Allow programmatic flag definition
-- Add flag validation helpers
+**Now:** each command registers the flags it needs on its own `*cobra.Command`: `source.AddSourceFlags(cmd)`, `source.AddInterestFlags(cmd)`, `destination.AddDestinationFlags(cmd)` and `destination.AddIntentFlags(cmd)`, and reads them back with `source.NewFromCobra(cmd)`, `destination.NewFromCobra(cmd)` and `destination.NewIntentFromCobra(cmd, router)` (`cmd/display/main.go`, `cmd/spectrometer/main.go`, `cmd/cr30/main.go`). The cobra command is the flag set parameter, so an isolated command instance needs no global state.
+
+**Still open:**
+- Flag validation helpers
 
 ## Action Items
 

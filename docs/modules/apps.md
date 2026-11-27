@@ -24,11 +24,11 @@ test_result: none
 | `cmd/spectrometer` | ~3.9 k Go + ~6 k lines of SPEC/PLAN/REVIEW/WORK md | GoCV, cobra, serial | camera spectrometer: calibrate, measure via CR30, freerun; 5 subcommands return "not implemented yet" (`main.go:184-233`) | no: OpenCV + F2 (`ports`, `internal/acquirer`) |
 | `cmd/calibrate` | 1906 | GoCV, cobra | mono/stereo camera calibration (`cam-mono`, stereo) — vision side, see [[camera-io]]/[[vision]] | no: OpenCV |
 | `cmd/kmodelc` | 91 | pure Go: `x/marshaller/kmodel`, `qnet/tfl`, `x/devices/k210/kpu/compile` | int8 TFLite → K210 kmodel v3 for the KPU: `kmodelc [-input HxW] [-cut N] in.tflite out.kmodel`, `-list` shows the qnet layers; refuses (exit 1, nothing written) when a layer up to the cut cannot run on the KPU, naming it — see [[kpu-compiler]] | builds |
-| `cmd/display` | 2.0 k + DESIGN/README | GoCV, cobra | generic source→destination frame/tensor viewer; `destination.IntentDestination` is reused by `drivers/lidar` and `cmd/cr30` for dndm publishing | no: OpenCV |
+| `cmd/display` | 2.0 k + DESIGN/README | GoCV, cobra | generic source→destination frame/tensor viewer; `destination.IntentDestination` (dndm publishing) is used by `drivers/lidar` only; `cmd/cr30` uses the display destinations | no: OpenCV |
 
 ## Public API
 
-Apps, not libraries. Reused pieces: `cmd/display/destination` (`RegisterAllFlags`, `NewIntentFromFlags`, `IntentDestination.SetLIDARReading`) is imported by `drivers/lidar/main.go:17` and `cmd/cr30` — a `cmd/` package used as a library (should live under `x/`).
+Apps, not libraries. Reused pieces: `cmd/display/destination` (`AddDestinationFlags` and `NewFromCobra` for the display and video destinations; `AddIntentFlags`, `NewIntentFromCobra` and `IntentDestination.SetLIDARReading` for dndm publishing) is imported by `cmd/display`, `cmd/calibrate`, `cmd/cr30`, `cmd/spectrometer` and `drivers/lidar/main.go:17` — a `cmd/` package used as a library (should live under `x/`). `drivers/lidar/main.go` still calls the pre-cobra `RegisterAllFlags`, `RegisterIntentFlags` and `NewIntentFromFlags`, which were removed in `20e28caf`, so it does not compile (parked: port or delete is the owner's call).
 
 ## Algorithms
 

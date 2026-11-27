@@ -279,10 +279,9 @@ This section captures learnings about code structure, API design, code conventio
    - ✅ `spectrometer measure -device=cr30` - measure with device
    - Reason: Clear separation of concerns, Unix philosophy
 
-2. **Flag Registration**: Register flags from reused packages early
-   - ✅ `source.RegisterAllFlags()` before `flag.Parse()`
-   - ✅ `destination.RegisterAllFlags()` before `flag.Parse()`
-   - Reason: Flags available before parsing, consistent with package design
+2. **Flag Registration**: Register flags from reused packages on the command that takes them, when the command is built
+   - ✅ `source.AddSourceFlags(cameraCmd)` and `destination.AddDestinationFlags(cameraCmd)` (`cmd/spectrometer/main.go`, `newCalibrateCmd`), read back with `source.NewFromCobra(cmd)` and `destination.NewFromCobra(cmd)`
+   - Reason: Flags are available before cobra parses, and each command owns its flag set (history: this was `source.RegisterAllFlags()` and `destination.RegisterAllFlags()` before `flag.Parse()`; that API was removed in `20e28caf`)
 
 3. **Context Usage**: Always pass `context.Context` for cancellation
    - ✅ `func Run(ctx context.Context) error`
