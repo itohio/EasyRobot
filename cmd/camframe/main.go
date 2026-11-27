@@ -1,5 +1,5 @@
 // Command camframe fetches camera images in frame format v1
-// (specified in the drivers/camera/frame package doc) from a serial port
+// (specified in the x/devices/camera/frame package doc) from a serial port
 // or a recorded stream file and writes them as PNG files.
 //
 //	camframe -port /dev/cu.usbserial-XXXX -baud 115200 -n 1 -out /tmp/cam
@@ -31,7 +31,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/camera/frame"
+	"github.com/itohio/EasyRobot/x/devices/camera/frame"
 )
 
 type config struct {

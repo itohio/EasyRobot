@@ -8,7 +8,7 @@ import (
 	"image/color"
 	"image/jpeg"
 
-	"github.com/itohio/EasyRobot/drivers/camera/frame"
+	"github.com/itohio/EasyRobot/x/devices/camera/frame"
 )
 
 // toImage converts one decoded frame to an image: Y8 → *image.Gray, the

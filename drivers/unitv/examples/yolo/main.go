@@ -10,7 +10,7 @@
 // Build-time option source (tinygo -ldflags "-X main.source=image"):
 //   - camera (default): capture a QVGA RGB565 frame, letterbox it, detect,
 //     and write the frame as a frame v1 image followed by its detection
-//     record (drivers/camera/frame) and log lines, for web/index.html;
+//     record (x/devices/camera/frame) and log lines, for web/index.html;
 //   - image: run on the built-in test image and print, every run, the
 //     frame time, FNV-1a hashes of both output tensors, heap figures, the
 //     detections and the time per layer kind. The host build (host.go)
@@ -25,10 +25,10 @@ import (
 	"unsafe"
 
 	"github.com/itohio/EasyRobot/drivers/camera"
-	"github.com/itohio/EasyRobot/drivers/camera/frame"
 	"github.com/itohio/EasyRobot/drivers/camera/sensor"
 	"github.com/itohio/EasyRobot/drivers/kpu"
 	"github.com/itohio/EasyRobot/drivers/unitv"
+	"github.com/itohio/EasyRobot/x/devices/camera/frame"
 )
 
 var source = "camera"

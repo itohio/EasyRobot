@@ -81,7 +81,7 @@ type Controller interface {
 }
 
 // Model is a sensor model. The numeric values equal the frame format's
-// sensor ids (drivers/camera/frame).
+// sensor ids (x/devices/camera/frame).
 type Model uint8
 
 const (

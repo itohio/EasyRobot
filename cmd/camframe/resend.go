@@ -6,7 +6,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/camera/frame"
+	"github.com/itohio/EasyRobot/x/devices/camera/frame"
 )
 
 const (

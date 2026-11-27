@@ -1,7 +1,7 @@
 //go:build unitv
 
 // Command frame streams camera images over UARTHS in the camera frame format
-// v1 (drivers/camera/frame), for cmd/camframe on the host (milestone M4).
+// v1 (x/devices/camera/frame), for cmd/camframe on the host (milestone M4).
 //
 // Build-time options (tinygo -ldflags "-X main.mode=rgb565-qvga -X main.resend=1"):
 // mode is y8-qqvga, y8-qvga, rgb565-qqvga or rgb565-qvga; baud is the UART
@@ -19,9 +19,9 @@ import (
 	"unsafe"
 
 	"github.com/itohio/EasyRobot/drivers/camera"
-	"github.com/itohio/EasyRobot/drivers/camera/frame"
 	"github.com/itohio/EasyRobot/drivers/camera/sensor"
 	"github.com/itohio/EasyRobot/drivers/unitv"
+	"github.com/itohio/EasyRobot/x/devices/camera/frame"
 )
 
 var (

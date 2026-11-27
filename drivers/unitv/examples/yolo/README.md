@@ -14,7 +14,7 @@ Each frame:
 2. The frame is letterboxed to 416×416 the way YOLOX preprocesses: scaled ×1.3 with bilinear interpolation, at the top
    left, the rest grey 114.
 3. The detector runs on it.
-4. The board writes the frame as a frame v1 image (`drivers/camera/frame`), then a detection record for it (boxes in
+4. The board writes the frame as a frame v1 image (`x/devices/camera/frame`), then a detection record for it (boxes in
    the camera image's pixels, scores, the stage times), then log lines:
 
 ```

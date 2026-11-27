@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/camera/frame"
+	"github.com/itohio/EasyRobot/x/devices/camera/frame"
 )
 
 // lossyWriter drops writes of the first pass of an image: drop[img][k] drops

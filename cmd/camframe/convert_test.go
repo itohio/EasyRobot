@@ -8,7 +8,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/itohio/EasyRobot/drivers/camera/frame"
+	"github.com/itohio/EasyRobot/x/devices/camera/frame"
 )
 
 func meta(f frame.Format, w, h, stride, n int) frame.Meta {

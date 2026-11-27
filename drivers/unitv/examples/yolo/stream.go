@@ -5,11 +5,11 @@ import (
 	"runtime"
 	"strconv"
 
-	"github.com/itohio/EasyRobot/drivers/camera/frame"
+	"github.com/itohio/EasyRobot/x/devices/camera/frame"
 )
 
 // streamer writes each camera frame as a frame v1 image, then its detection
-// record (drivers/camera/frame), then log lines stating what the record
+// record (x/devices/camera/frame), then log lines stating what the record
 // holds, plus heap figures. Buffers are allocated once; send allocates
 // nothing.
 type streamer struct {

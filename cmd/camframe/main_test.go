@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/camera/frame"
+	"github.com/itohio/EasyRobot/x/devices/camera/frame"
 )
 
 // recording returns a stream with device text around five images (seq 0..4):

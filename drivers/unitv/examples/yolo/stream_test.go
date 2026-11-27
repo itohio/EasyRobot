@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/itohio/EasyRobot/drivers/camera/frame"
+	"github.com/itohio/EasyRobot/x/devices/camera/frame"
 	"github.com/itohio/EasyRobot/x/vision/detect/nms"
 )
 
