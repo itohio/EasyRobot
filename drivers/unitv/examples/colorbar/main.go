@@ -11,8 +11,8 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/itohio/EasyRobot/drivers/camera"
 	"github.com/itohio/EasyRobot/drivers/unitv"
+	"github.com/itohio/EasyRobot/x/devices/camera"
 	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 )
 

@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/camera"
 	"github.com/itohio/EasyRobot/drivers/unitv"
+	"github.com/itohio/EasyRobot/x/devices/camera"
 )
 
 func main() {

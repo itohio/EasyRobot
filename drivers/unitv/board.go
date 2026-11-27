@@ -5,7 +5,7 @@ package unitv
 import (
 	"machine"
 
-	"github.com/itohio/EasyRobot/drivers/camera"
+	"github.com/itohio/EasyRobot/x/devices/camera"
 )
 
 // UnitV pins (M5Stack UnitV pin map).
