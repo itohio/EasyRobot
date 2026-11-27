@@ -25,10 +25,10 @@ import (
 	"unsafe"
 
 	"github.com/itohio/EasyRobot/drivers/camera"
-	"github.com/itohio/EasyRobot/drivers/camera/sensor"
 	"github.com/itohio/EasyRobot/drivers/kpu"
 	"github.com/itohio/EasyRobot/drivers/unitv"
 	"github.com/itohio/EasyRobot/x/devices/camera/frame"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 )
 
 var source = "camera"

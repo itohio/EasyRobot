@@ -40,7 +40,7 @@ package camera
 import (
 	"errors"
 
-	"github.com/itohio/EasyRobot/drivers/camera/sensor"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 )
 
 // Config selects the sensor output and the sensor clock.

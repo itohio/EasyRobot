@@ -9,8 +9,8 @@ import (
 
 	"device/kendryte"
 
-	"github.com/itohio/EasyRobot/drivers/camera/sensor"
-	"github.com/itohio/EasyRobot/drivers/camera/sensor/ov2640"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor/ov2640"
 )
 
 // Pins are the K210 FPIOA pins of the camera's control signals. The eight

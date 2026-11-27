@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/itohio/EasyRobot/drivers/camera/sensor"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 )
 
 // TestCheckFormatDVPLines: raw frames are limited to the DVP's 1,023

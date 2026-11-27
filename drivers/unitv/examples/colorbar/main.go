@@ -12,8 +12,8 @@ import (
 	"unsafe"
 
 	"github.com/itohio/EasyRobot/drivers/camera"
-	"github.com/itohio/EasyRobot/drivers/camera/sensor"
 	"github.com/itohio/EasyRobot/drivers/unitv"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 )
 
 const hexDigits = "0123456789ABCDEF"

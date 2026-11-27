@@ -3,7 +3,7 @@ package camera
 import (
 	"testing"
 
-	"github.com/itohio/EasyRobot/drivers/camera/sensor"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 )
 
 func TestFrameSize(t *testing.T) {
