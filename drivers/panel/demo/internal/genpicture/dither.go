@@ -9,23 +9,31 @@ import (
 
 // The four-grey picture's dither is a choice of method and of targets.
 //
-//	-dither fs        the shipped method: Floyd-Steinberg error diffusion on the
-//	                  levelled picture, as it is, against the targets (default).
-//	-dither bluenoise gamma-aware blue-noise ordered dither: the levelled picture
+//	-dither fs        Floyd-Steinberg error diffusion on the levelled picture, as
+//	                  it is, against the targets: the method the picture had
+//	                  until PANEL-STILL-6 (-levels 255,170,85,0 reproduces it).
+//	-dither bluenoise (default) gamma-aware blue-noise ordered dither: the levelled picture
 //	                  and the four targets are taken from their display gamma to
 //	                  linear light, and each pixel picks between the two levels
 //	                  around it by a threshold from a blue-noise mask.
 //
-// -levels gives the four targets, white to black, 0-255. For fs they are the
-// values the levelled picture is compared with (the default 255,170,85,0 is the
-// shipped data, byte for byte). For bluenoise they are the reflectances the
+// -levels gives the four targets, white to black, 0-255; empty is the method's
+// own (glassLevels for bluenoise, nominalLevels for fs). For fs they are the
+// values the levelled picture is compared with. For bluenoise they are the reflectances the
 // glass shows for the four levels, on the same 0-255 display scale as the
 // picture: the dither takes both from that scale to linear light and keeps the
 // mean light of every neighbourhood equal to the picture's, which an error
 // diffusion run in encoded values does not.
 
-// defaultLevels are the nominal targets of the shipped picture.
-const defaultLevels = "255,170,85,0"
+// glassLevels are the targets of the shipped picture: the four greys the glass
+// shows for the levels, white to black, on the picture's 0-255 display scale.
+// PROVISIONAL: 255/180/89/0 came from an inflated ruler (PANEL-STILL-10); page R
+// of the clean-ruler run (cmd/still4) replaces them, here and nowhere else.
+const glassLevels = "255,180,89,0"
+
+// nominalLevels are the targets the Floyd-Steinberg picture was made at before
+// (-dither fs, the levels the picture is compared with).
+const nominalLevels = "255,170,85,0"
 
 // options is how the four-grey picture is quantised.
 type options struct {
@@ -34,8 +42,19 @@ type options struct {
 	gamma  float64  // the picture's display gamma, bluenoise only
 }
 
-// defaults is the method and targets of the committed data.
-func defaults() options { return options{values: greyValue, method: "fs", gamma: 2.2} }
+// defaults is the method and targets of the committed data: blue noise at
+// glassLevels.
+func defaults() options {
+	v, err := parseLevels(glassLevels)
+	if err != nil {
+		panic(err)
+	}
+	return options{values: v, method: "bluenoise", gamma: 2.2}
+}
+
+// fsOptions is the method the picture had before: Floyd-Steinberg at the
+// nominal targets.
+func fsOptions() options { return options{values: greyValue, method: "fs", gamma: 2.2} }
 
 // parseLevels reads "255,180,89,0": four values, strictly descending, 0-255.
 func parseLevels(s string) (v [4]int32, err error) {
@@ -58,6 +77,12 @@ func parseLevels(s string) (v [4]int32, err error) {
 
 // parseOptions checks the flags.
 func parseOptions(levels, method string, gamma float64) (options, error) {
+	if levels == "" {
+		levels = glassLevels
+		if method == "fs" {
+			levels = nominalLevels
+		}
+	}
 	v, err := parseLevels(levels)
 	if err != nil {
 		return options{}, err

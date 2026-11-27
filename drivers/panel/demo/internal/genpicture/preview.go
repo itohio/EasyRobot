@@ -10,10 +10,10 @@ import (
 )
 
 // The host preview: the four-level picture as the glass is expected to show it,
-// each level drawn at the grey its target says. The shipped method is dithered
-// to its nominal targets (that is what is in picture_grey_data.go) and shown at
-// the glass's grey for each level, so the two pictures compare as the glass
-// would show them.
+// each level drawn at the grey its picture's targets say. Each half is drawn at
+// the targets it was dithered to, so the pair compares the methods and nothing
+// else: the Floyd-Steinberg picture the demo had, at 255/170/85/0, and the
+// -dither picture at its -levels.
 
 // levelImage draws level numbers as the grey values of the targets.
 func levelImage(lv *[w * h]uint8, values [4]int32) *image.Gray {
@@ -68,32 +68,31 @@ func writePNG(path string, im image.Image) error {
 	return png.Encode(f, im)
 }
 
-// writePreviews writes, into dir: earthrise-current.png (the shipped method),
-// earthrise-<method>-provisional.png and earthrise-compare-provisional.png (the
-// two next to each other, headed with what they are and that the targets are
-// provisional).
+// writePreviews writes, into dir: earthrise-before.png (the Floyd-Steinberg
+// picture the demo had), earthrise-after-provisional.png (the -dither picture)
+// and earthrise-before-after-provisional.png (the two next to each other, headed
+// with the method and targets of each and that the new targets are provisional).
 func writePreviews(img image.Image, dir string, o options) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	cur := defaults()
-	a := quantiseWith(gray(img), cur)
+	before := fsOptions()
+	a := quantiseWith(gray(img), before)
 	b := quantiseWith(gray(img), o)
-	ia, ib := levelImage(&a, o.values), levelImage(&b, o.values)
-	t := o.values
-	tag := fmt.Sprintf("%d/%d/%d/%d", t[0], t[1], t[2], t[3])
-	if err := writePNG(filepath.Join(dir, "earthrise-current.png"), ia); err != nil {
+	ia, ib := levelImage(&a, before.values), levelImage(&b, o.values)
+	tag := func(v [4]int32) string { return fmt.Sprintf("%d/%d/%d/%d", v[0], v[1], v[2], v[3]) }
+	if err := writePNG(filepath.Join(dir, "earthrise-before.png"), ia); err != nil {
 		return err
 	}
-	if err := writePNG(filepath.Join(dir, "earthrise-"+o.method+"-provisional.png"), ib); err != nil {
+	if err := writePNG(filepath.Join(dir, "earthrise-after-provisional.png"), ib); err != nil {
 		return err
 	}
 	cmp, err := labelled([]*image.Gray{ia, ib}, []string{
-		"PROVISIONAL preview, host only: levels drawn at " + tag + " (the inflated ruler, not the glass)",
-		"LEFT: shipped Floyd-Steinberg   RIGHT: " + o.method + " dither in linear light",
+		"BEFORE (left): Floyd-Steinberg " + tag(before.values) + "  AFTER (right): " + o.method + " " + tag(o.values),
+		"PROVISIONAL: the new targets are from an inflated ruler; host preview, not the glass",
 	})
 	if err != nil {
 		return err
 	}
-	return writePNG(filepath.Join(dir, "earthrise-compare-provisional.png"), cmp)
+	return writePNG(filepath.Join(dir, "earthrise-before-after-provisional.png"), cmp)
 }

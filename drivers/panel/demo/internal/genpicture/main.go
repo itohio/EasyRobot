@@ -5,8 +5,8 @@
 // labelled in 5 px type. It writes the 15,000-byte packed bitmap (bit 7 the
 // leftmost pixel, 1 white) as a Go string constant, so the firmware keeps it
 // in flash and computes nothing. With -mode grey it writes the four-grey
-// picture instead: the same crop quantised to four levels with Floyd–Steinberg
-// error diffusion, as two 15,000-byte planes whose bit pairs pick the four
+// picture instead: the same crop quantised to four levels with a gamma-aware
+// blue-noise dither (-dither fs: Floyd–Steinberg error diffusion), as two 15,000-byte planes whose bit pairs pick the four
 // pair states of the controller's tables (uc8179.GreyPair, the one level-to-pair map),
 // plus the strip of the ramp that is added at 10 s. Run it with go generate in
 // drivers/panel/demo.
@@ -204,8 +204,8 @@ func main() {
 	src := flag.String("src", "", "the source photograph (not in the tree); $EARTHRISE_JPG when empty")
 	out := flag.String("out", "picture_data.go", "the Go file to write")
 	mode := flag.String("mode", "bit", "bit: the split-dither bitmap; grey: the four-grey planes and ramp strip; preview: host PNGs of the four-grey picture, shipped method and -dither next to each other, written into the directory -out")
-	levels := flag.String("levels", defaultLevels, "the four targets, white to black, 0-255 (grey, preview)")
-	method := flag.String("dither", "fs", "grey, preview: fs, the shipped Floyd-Steinberg; bluenoise, the gamma-aware blue-noise ordered dither")
+	levels := flag.String("levels", "", "the four targets, white to black, 0-255 (grey, preview); empty: "+glassLevels+" for bluenoise, "+nominalLevels+" for fs")
+	method := flag.String("dither", "bluenoise", "grey, preview: bluenoise, the gamma-aware blue-noise ordered dither; fs, the Floyd-Steinberg the picture had before")
 	gamma := flag.Float64("gamma", 2.2, "bluenoise: the levelled picture's display gamma")
 	flag.Parse()
 	opt, err := parseOptions(*levels, *method, *gamma)

@@ -163,25 +163,27 @@ func TestBlueLevelClampsToWhiteAndBlack(t *testing.T) {
 	}
 }
 
-// The default is the shipped method at the shipped targets: the planes the
-// generator writes by default are fs's, which the committed file pins when the
-// photograph is available.
-func TestDefaultOptionsAreFloydSteinbergAtTheNominalTargets(t *testing.T) {
+// The default is blue noise at glassLevels, the one constant; fs at the nominal
+// targets is the method the picture had, and is still quantise.
+func TestDefaultsAreBlueNoiseAtGlassLevelsAndFSIsStillQuantise(t *testing.T) {
 	o := defaults()
-	if o.method != "fs" || o.values != [4]int32{255, 170, 85, 0} {
+	if o.method != "bluenoise" || o.values != [4]int32{255, 180, 89, 0} {
 		t.Fatalf("defaults %+v", o)
+	}
+	if p, err := parseOptions("", "bluenoise", 2.2); err != nil || p != o {
+		t.Fatalf("flag defaults give %+v, %v, want %+v", p, err, o)
+	}
+	fs := fsOptions()
+	if p, err := parseOptions("", "fs", 2.2); err != nil || p != fs || fs.values != [4]int32{255, 170, 85, 0} {
+		t.Fatalf("fs flag defaults give %+v, %v, want %+v", p, err, fs)
 	}
 	var g [w * h]int32
 	for i := range g {
 		g[i] = int32(i * 7 % 256)
 	}
 	a, b := g, g
-	if quantiseWith(&a, o) != quantise(&b) {
-		t.Fatal("the default method is not quantise")
-	}
-	p, err := parseOptions(defaultLevels, "fs", 2.2)
-	if err != nil || p != o {
-		t.Fatalf("flag defaults give %+v, %v, want %+v", p, err, o)
+	if quantiseWith(&a, fs) != quantise(&b) {
+		t.Fatal("fs is not quantise")
 	}
 }
 
@@ -217,9 +219,9 @@ func TestPreviewsAreWrittenAndTheComparisonHasBothPictures(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, dims := range map[string]image.Point{
-		"earthrise-current.png":               {w, h},
-		"earthrise-bluenoise-provisional.png": {w, h},
-		"earthrise-compare-provisional.png":   {2 * w, 20 + h},
+		"earthrise-before.png":                   {w, h},
+		"earthrise-after-provisional.png":        {w, h},
+		"earthrise-before-after-provisional.png": {2 * w, 20 + h},
 	} {
 		f, err := os.Open(filepath.Join(dir, name))
 		if err != nil {
@@ -233,10 +235,22 @@ func TestPreviewsAreWrittenAndTheComparisonHasBothPictures(t *testing.T) {
 		if got := im.Bounds().Size(); got != dims {
 			t.Fatalf("%s is %v, want %v", name, got, dims)
 		}
+		// Each half is drawn at the targets it was dithered to: the before at
+		// 255/170/85/0, the after at 255/180/89/0.
 		g := im.(*image.Gray)
-		for _, p := range g.Pix {
-			if p != 255 && p != 180 && p != 89 && p != 0 {
-				t.Fatalf("%s has grey %d, not one of the four targets", name, p)
+		for y := 0; y < im.Bounds().Dy(); y++ {
+			if name == "earthrise-before-after-provisional.png" && y < 20 {
+				continue
+			}
+			for x := 0; x < im.Bounds().Dx(); x++ {
+				p := g.GrayAt(x, y).Y
+				set := [4]uint8{255, 180, 89, 0}
+				if name == "earthrise-before.png" || (name == "earthrise-before-after-provisional.png" && x < w) {
+					set = [4]uint8{255, 170, 85, 0}
+				}
+				if p != set[0] && p != set[1] && p != set[2] && p != set[3] {
+					t.Fatalf("%s (%d,%d) has grey %d, not one of %v", name, x, y, p, set)
+				}
 			}
 		}
 	}
