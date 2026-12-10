@@ -13,6 +13,10 @@ type EventParams struct {
 	Care  int32  // Weibull table row, 0 to careSteps-1
 	Scale int32  // Weibull scale, Q15 (a share of full scale)
 	Width int32  // stereo width, Q15, 0 (mono) to Q15One
+	// Clustering (cluster.go): the Cluster step and the window the children spread over, in samples. MeanQ above is already the
+	// PARENTS' mean gap; WithCluster sets all three.
+	Cluster int32
+	Win     int32
 }
 
 // NewEventParams converts rate (events per second, at least 0.01), care (the Weibull shape, 0.5 to 5), scale (0 to 1, a share of
@@ -28,6 +32,17 @@ func NewEventParams(sampleRate, rate, care, scale, width float64) EventParams {
 	}
 }
 
+// WithCluster returns p for clustered onsets (cluster.go): Cluster step level (0 to ClusterMax; 0 is plain Poisson), children spread
+// over windowSec seconds after their parent. The parents' mean gap is made (1 + mean children) times longer, so the mean event rate
+// is the one NewEventParams was given. Core 0 (floating point).
+func (p EventParams) WithCluster(sampleRate float64, level int, windowSec float64) EventParams {
+	level = min(max(level, 0), ClusterMax)
+	p.Cluster = int32(level)
+	p.Win = int32(math.Min(math.Max(windowSec, 0)*sampleRate, 1<<30))
+	p.MeanQ = uint32(math.Min(float64(p.MeanQ)*(1+ClusterMeanKids(level)), 4e5))
+	return p
+}
+
 // apply stores p. A changed rate draws the first gap again, as setRate does; the other fields leave the running gap alone.
 func (e *events) apply(p EventParams) {
 	if p.MeanQ != e.meanQ {
@@ -37,6 +52,8 @@ func (e *events) apply(p EventParams) {
 	e.care = int(min(max(p.Care, 0), careSteps-1))
 	e.scale = min(max(p.Scale, 0), Q15One)
 	e.width = min(max(p.Width, 0), Q15One)
+	e.cluster = int(min(max(p.Cluster, 0), ClusterMax))
+	e.clWin = max(p.Win, 0)
 }
 
 // Apply stores p. It calls no math and allocates nothing.

@@ -169,8 +169,9 @@ func (s *Scratch) Process(l, r []int32) {
 	for i := range n {
 		s.until--
 		if s.until <= 0 {
+			s.beginEvent()
 			s.born()
-			s.until = s.gap()
+			s.until = s.nextGap()
 		}
 		if s.active == 0 {
 			continue

@@ -3,12 +3,12 @@ package noise
 import "math"
 
 const (
-	dustHPFHz   = 800
+	dustHPFHz   = 500
 	maxDustGain = 30000 // keeps (x>>1)*gain inside 32 bits
 	// A tick carries noise at 0.2 to 0.5 of the click (Q15), drawn per tick.
 	dustNoiseMin  = 6554
 	dustNoiseSpan = 9830
-	dustPitch     = 16384 // the read-rate change of a tick: +-16384 of 65536 (+-25 %)
+	dustPitch     = 9830 // the read-rate change of a tick: +-9830 of 65536 (+-15 %), so the 0.8-2.4 kHz bank rings at 0.7 to 2.8 kHz
 )
 
 // Dust plays small, short clicks from a small bank of the same family as the
@@ -55,6 +55,7 @@ func (d *Dust) Set(sampleRate, rate, care, scale float64) {
 func (d *Dust) SetWidth(w float64) { d.setWidth(w) }
 
 func (d *Dust) start() {
+	d.beginEvent()
 	g := d.severity()
 	d.note(g)
 	k := d.rng.Next() >> 8 % dustVariants
@@ -65,7 +66,7 @@ func (d *Dust) start() {
 	d.gl, d.gr = sign(min(gl, maxDustGain), s), sign(min(gr, maxDustGain), s)
 	d.step = uint32(65536 + d.rng.White()*dustPitch>>15) // each tick's pitch: +-25 %, as the pops do with theirs
 	d.ph, d.live = 0, true
-	d.until = d.gap()
+	d.until = d.nextGap()
 }
 
 // Process implements Effect.

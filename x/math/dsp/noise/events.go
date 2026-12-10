@@ -18,6 +18,16 @@ type events struct {
 	count    uint32
 	recorded uint64
 	recent   [recentEvents]uint16 // severities, Q15
+
+	// clustering (cluster.go)
+	cluster   int                   // the Cluster step, 0 (plain Poisson) to ClusterMax
+	clWin     int32                 // the window the children spread over, in samples
+	nkids     int32                 // children of the cluster in progress
+	kid       int32                 // the next child to schedule
+	kidOff    [clusterMaxKids]int32 // their offsets from the parent, samples, sorted
+	prevOff   int32                 // the offset of the last scheduled child
+	parentGap int32                 // the gap from this parent to the next one
+	inKid     bool                  // the event running now is a child
 }
 
 func (e *events) init(seed uint32) {
