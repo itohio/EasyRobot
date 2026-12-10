@@ -73,25 +73,17 @@ type i2sStateType struct {
 	guardBetween  [i2sGuardWords]uint32
 	rx            [2][I2SMaxBlockFrames * 2]uint32
 	guardAfterRX  [i2sGuardWords]uint32
-	words         uint32
-	done          uint32
-	taken         uint32
-	overruns      uint32
+	i2sBook       // the block bookkeeping: words, done, taken, the drop counters, the left-justified carry (i2s_book.go)
 	// Health counters: written by Next (the audio core) only, read by Stats (any core) through volatile loads.
 	statReset uint32 // set by Stats(true); Next clears the counters and this word
 	lateMax   uint32 // the most words the next receive channel had moved when Next noticed a finished block
 	offMin    uint32 // the smallest (an int32 kept as bits) transmit-minus-receive progress of that channel, in words
 	offMax    uint32 // the largest (an int32 kept as bits)
 	rxBad     uint32 // blocks whose received words had bits set in their low byte (a misaligned or slipped frame)
-	seq       uint32 // the sequence number (the DMA completion count, from 0 at Start) of the block Next returned last
-	drops     uint32 // block pairs dropped because the audio core was late (their transmit twins were cleared, not replayed)
-	resyncs   uint32 // late events (each drops one or more pairs)
 	skewOdd   uint32 // blocks sampled with an odd word skew between transmit and receive (see I2SSkew)
-	busyHits  uint32 // re-arms skipped because the channel was still running (a fault: see i2sRearm); written by the service, either core
-	busySeen  uint32 // busyHits as Next last handled it
-	// The left-justified realignment's state, shared by Next and I2SServeInRAM, so the stream stays continuous across a flash write.
-	rxCarry [2]uint32 // the last two raw receive words
-	rxLJ    uint32    // 1 when the receive words need I2SRealignLeftJustified
+	// rxLJ is 1 when the receive words need I2SRealignLeftJustified; the carry it uses (i2sBook.rxCarry) is shared by Next and I2SServeInRAM, so
+	// the stream stays continuous across a flash write.
+	rxLJ uint32
 }
 
 var i2sState i2sStateType
@@ -317,12 +309,9 @@ func (p *RP2040I2S) Start() error {
 		clear(st.tx[b][:])
 		clear(st.rx[b][:])
 	}
-	volatile.StoreUint32(&st.done, 0)
-	st.taken, st.overruns = 0, 0
+	st.restart(words) // the bookkeeping: every count zero, the first block is block 0, the carry clear
 	st.lateMax, st.offMin, st.offMax, st.rxBad = 0, 0x7FFFFFFF, 0x80000000, 0
-	st.seq, st.drops, st.resyncs = 0, 0, 0
-	st.skewOdd, st.busyHits, st.busySeen = 0, 0, 0
-	st.rxCarry = [2]uint32{}
+	st.skewOdd = 0
 
 	// State machines: reset the FIFOs (join twice drops their contents),
 	// restart, preload x and jump to the start.
@@ -405,31 +394,7 @@ func (p *RP2040I2S) Next() (rx, tx []uint32) {
 		runtime.Gosched()
 	}
 	done := volatile.LoadUint32(&st.done)
-	if hits := volatile.LoadUint32(&st.busyHits); hits != st.busySeen { // a re-arm was refused: the transmit chain is off its block; take the drop path
-		st.busySeen = hits
-		clear(st.tx[0][:st.words]) // silence, not a replay
-		clear(st.tx[1][:st.words])
-		volatile.StoreUint32(&st.drops, volatile.LoadUint32(&st.drops)+1)
-		volatile.StoreUint32(&st.resyncs, volatile.LoadUint32(&st.resyncs)+1)
-		st.rxCarry = [2]uint32{}
-		st.taken, _ = i2sRecover(st.taken, done)
-	}
-	if done-st.taken > 1 { // fell behind: drop the blocks that are too late, resync, and say so
-		// The recovery, defined: every block is numbered (st.taken is its sequence number; the next one to return is taken, the newest finished
-		// one is done-1). The blocks before the newest are dropped as PAIRS: their received words are not processed and their transmit twins
-		// are cleared, because the DMA is about to play them and would otherwise replay what was written two blocks ago (a stale repeat, which
-		// sounds like a garble). The left-justified realignment restarts (its carry belongs to a block that is no longer the one before this).
-		// Each drop is counted (overruns, drops, resyncs); nothing is replayed silently.
-		missed := i2sDropMissed(&st.tx, st.words, st.taken, done)
-		st.overruns += missed
-		volatile.StoreUint32(&st.drops, volatile.LoadUint32(&st.drops)+missed)
-		volatile.StoreUint32(&st.resyncs, volatile.LoadUint32(&st.resyncs)+1)
-		st.taken, _ = i2sRecover(st.taken, done)
-		st.rxCarry = [2]uint32{}
-	}
-	volatile.StoreUint32(&st.seq, st.taken) // the sequence number of the block returned now
-	b := st.taken & 1
-	st.taken++
+	b := st.take(done, &st.tx) // drops what a late core or a refused re-arm left in flight (i2s_book.go), and numbers the block
 	rx = st.rx[b][:st.words]
 	if p.cfg.RXFormat == I2SLeftJustified {
 		I2SRealignLeftJustified(rx, &st.rxCarry)
@@ -533,14 +498,11 @@ func i2sService(ints uint32) {
 		rx := dmaCh(i2sRXChan + b)
 		tx := dmaCh(i2sTXChan + b)
 		// Never write a running channel: its block would restart at an arbitrary word. A busy channel is a fault, counted and left alone.
-		if i2sBusy(rx.al1Ctrl.Get()) || i2sBusy(tx.al1Ctrl.Get()) {
-			volatile.StoreUint32(&st.busyHits, volatile.LoadUint32(&st.busyHits)+1)
-		} else {
+		if st.complete(i2sBusy(rx.al1Ctrl.Get()) || i2sBusy(tx.al1Ctrl.Get())) {
 			rx.writeAddr.Set(uint32(uintptr(unsafe.Pointer(&st.rx[b][0]))))
 			rx.transCount.Set(st.words)
 			tx.readAddr.Set(uint32(uintptr(unsafe.Pointer(&st.tx[b][0]))))
 			tx.transCount.Set(st.words)
 		}
-		volatile.StoreUint32(&st.done, st.done+1)
 	}
 }
