@@ -8,7 +8,7 @@ package noise
 
 const (
 	careSteps = 46 // Weibull care 0.5 to 5.0 in steps of 0.1
-	quantiles = 64 // Weibull and revolution tables are read by 6 random bits
+	quantiles = 64 // the Weibull, scratch-duration and cluster tables are read by 6 random bits
 
 	// The pop bank is stored at popRate, well above the pops' own frequencies
 	// (about 20 to 140 Hz), and played back at GenRate by a phase step of

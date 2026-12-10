@@ -1,23 +1,50 @@
-// Package noise adds record and tape noise to a stereo stream in integer
-// maths only: hiss, dust, pops and scratches. Samples are int32 carrying 24-bit
-// audio (-2^23 to 2^23-1); every add saturates at those limits; gains are Q15.
-//
-// The per-sample path has no float, no libm and no division, and allocates
-// nothing: the sounds are precomputed into static banks and tables when the
-// package is built, by `go generate` (the generator in tablegen_test.go uses
-// float; its output is committed as tables_data_*.go), the random
-// numbers are an xorshift32, and timing is a countdown in samples. A
-// precomputed pop or scratch hit is played back by a fixed-point phase step
-// with linear interpolation.
-//
-// The model is the owner's: pops are a step through a resonant filter whose
-// frequency falls; dust is the same family, much quieter, with noise mixed into
-// each click and high-passed; a scratch is a defect on the record that the
-// needle hits once per revolution, for a few to tens of revolutions, at a
-// slightly different moment and depth each time, and mostly centred in the
-// stereo image.
 //go:generate go test -run TestGenerateTables -write .
 
+// Package noise adds record and tape noise to a stereo stream in integer
+// maths only: hiss, dust, pops (with cracks) and scratches. Samples are int32
+// carrying 24-bit audio (-2^23 to 2^23-1); every add saturates at those
+// limits; gains are Q15.
+//
+// # The model
+//
+// Pops are a step through a resonant filter whose frequency falls, with a
+// sharp crack of band-limited noise; dust is the same family, much quieter,
+// with noise mixed into each tick and high-passed, and a wider pitch spread; hiss
+// is low-passed noise (tape) with a rumble (vinyl). Pops and dust are random
+// events: parents arrive as a Poisson process, each with a random number of
+// children in a short window (Neyman-Scott clustering), and each event draws
+// a severity from a Weibull of the Care shape, a variant, a pitch, a polarity
+// and a stereo offset. A scratch is a defect in the record that the needle
+// hits once per revolution, for hundreds of revolutions (minutes), each hit
+// at a slightly different moment and depth, mostly centred in the stereo
+// image; scratches are planned a record side at a time (a few draws, no
+// heap), the first in time the loudest and each later one quieter.
+// Pops (thump and crack separately) and dust play from one voice each: an
+// event that starts while the previous one still sounds takes the voice over
+// and cuts its tail, on purpose; the scratch has a slot for each scratch.
+//
+// # Rules for the audio core
+//
+// Process, Apply, SetLevel, SetMute and SetCap are the audio core's: the
+// per-sample path has no float, no libm and no division, and allocates
+// nothing. The sounds are precomputed into static banks and tables by
+// `go generate` (the generator in tablegen_test.go uses float; its output is
+// committed as tables_data.go and read, never written, with no start-up
+// work); random numbers are an xorshift32, and timing is a countdown in
+// samples. A precomputed pop or scratch hit is played back by a fixed-point
+// phase step with linear interpolation. The constructors (New..., on the
+// other core, once) allocate; nothing else does.
+//
+// # Settings
+//
+// One path: the New...Params functions (the other core: floating point, math)
+// turn a setting into plain integers, and Apply stores them (the audio core:
+// integers only). The constructors use the same two. Apply keeps only the
+// clamps that stop an out-of-range word from breaking the arithmetic (table
+// indices, Q15 overflow, an event a sample); rejecting a bad settings record
+// is the loader's job. A muted effect's Process does nothing, and a Scratch
+// that is not run (zero gain) is told how long it was not run with Skip, so
+// its record keeps turning.
 package noise
 
 // LinkRate is the I2S sample rate the pedal runs at, and the rate the banks
