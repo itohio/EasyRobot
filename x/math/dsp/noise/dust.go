@@ -8,6 +8,7 @@ const (
 	// A tick carries noise at 0.2 to 0.5 of the click (Q15), drawn per tick.
 	dustNoiseMin  = 6554
 	dustNoiseSpan = 9830
+	dustPitch     = 16384 // the read-rate change of a tick: +-16384 of 65536 (+-25 %)
 )
 
 // Dust plays small, short clicks from a small bank of the same family as the
@@ -20,7 +21,8 @@ type Dust struct {
 	gate
 	events
 	bank   *[dustLen + 1]int16
-	n      int32 // position in the click
+	ph     uint32 // read position in the click, Q16
+	step   uint32 // read rate, Q16: 65536 is the bank's own pitch
 	live   bool
 	gl, gr int32 // channel gains, Q15
 	noise  int32 // noise amount, Q15
@@ -61,7 +63,8 @@ func (d *Dust) start() {
 	gl, gr, _, _ := d.spread(g)
 	s := d.rng.Next() // and its own polarity
 	d.gl, d.gr = sign(min(gl, maxDustGain), s), sign(min(gr, maxDustGain), s)
-	d.n, d.live = 0, true
+	d.step = uint32(65536 + d.rng.White()*dustPitch>>15) // each tick's pitch: +-25 %, as the pops do with theirs
+	d.ph, d.live = 0, true
 	d.until = d.gap()
 }
 
@@ -80,12 +83,17 @@ func (d *Dust) Process(l, r []int32) {
 		if !d.live {
 			continue
 		}
-		x := int32(d.bank[d.n]) + int32(d.nbank[d.n])*d.noise>>15
+		// the tick is read at its own rate (a pitch change, linear interpolation), the click and its noise together
+		j := d.ph >> 16
+		f := int32(d.ph >> 4 & 0xFFF)
+		a, b := int32(d.bank[j]), int32(d.bank[j+1])
+		na, nb := int32(d.nbank[j]), int32(d.nbank[j+1])
+		x := a + (b-a)*f>>12 + (na+(nb-na)*f>>12)*d.noise>>15
 		y := x - d.hp
 		d.hp += (y * d.aHP) >> 13
 		l[i] = AddSat(l[i], d.limit((y>>1)*d.gl>>6))
 		r[i] = AddSat(r[i], d.limit((y>>1)*d.gr>>6))
-		if d.n++; d.n >= dustLen {
+		if d.ph += d.step; d.ph>>16 >= dustLen {
 			d.live = false
 		}
 	}
