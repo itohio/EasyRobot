@@ -84,9 +84,9 @@ func (p *Pops) start() {
 	p.beginEvent()
 	g := p.severity()
 	p.note(g)
-	// The severity class is the severity as a share of the effect's own scale (a Weibull draw over 0.31, 0.63, 0.94 of it), not of full
+	// The severity class is the severity as a share of the effect's own scale (a Weibull draw over 0.25, 0.5, 0.75 of it), not of full
 	// scale: the crack share must not change when the pops are scaled louder or quieter (the pedal's scale is 0.4, the first design's 0.8).
-	class := min(int(g*16/(5*max(p.scale, 1))), mixBuckets-1)
+	class := min(int(g*4/max(p.scale, 1)), mixBuckets-1)
 	crackShare := int32(mixTab[class][p.rng.Next()>>26]) // Q8, 0..256
 	switch {                                             // the balance moves the share: 0 all thumps, 5 the table as it is, 10 all cracks
 	case p.balance < PopBalanceMid:

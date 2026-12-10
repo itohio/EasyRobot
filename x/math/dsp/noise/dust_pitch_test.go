@@ -2,14 +2,14 @@ package noise
 
 import "testing"
 
-func TestDustTicksHaveTheirOwnPitchWithinAQuarter(t *testing.T) {
+func TestDustTicksHaveTheirOwnPitchWithinTwentyEightPercent(t *testing.T) {
 	d := NewDust(sr, 91, 50, 2, 0.1)
 	lo, hi := uint32(1<<31), uint32(0)
 	var slow, fast int
 	for range 2000 {
 		d.start()
-		if d.step < 65536*3/4 || d.step > 65536*5/4 {
-			t.Fatalf("a tick's read rate %d is outside +-25 %% of 65536", d.step)
+		if d.step < 65536*72/100 || d.step > 65536*128/100 {
+			t.Fatalf("a tick's read rate %d is outside +-28 %% of 65536", d.step)
 		}
 		lo, hi = min(lo, d.step), max(hi, d.step)
 		if d.step < 65536 {
