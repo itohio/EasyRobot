@@ -63,3 +63,27 @@ func (k *i2sBook) take(done uint32, tx *[2][I2SMaxBlockFrames * 2]uint32) (half 
 	k.taken++
 	return half
 }
+
+// The chip has one I2S port (PIO0 and DMA channels 0 to 3 are fixed), so the port values share one claim: inUse is the chip's flag and owns is the
+// port value's own, true while it holds the claim. It is hardware-free so the host can test it.
+
+// i2sAcquire takes the claim for a port value, and reports whether it holds it: true when it already does, or when nobody does (the claim is
+// then taken), false when another port value holds it.
+func i2sAcquire(inUse, owns *bool) bool {
+	if *owns {
+		return true
+	}
+	if *inUse {
+		return false
+	}
+	*inUse, *owns = true, true
+	return true
+}
+
+// i2sRelease gives the claim back if this port value holds it; it leaves another port value's claim alone, so a stale port cannot free the chip
+// from under the port that has it now.
+func i2sRelease(inUse, owns *bool) {
+	if *owns {
+		*inUse, *owns = false, false
+	}
+}

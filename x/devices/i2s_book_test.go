@@ -152,3 +152,36 @@ func TestARunningChannelIsNeverRearmedAndTheNextTakeDropsWhatIsInFlight(t *testi
 		t.Errorf("after restart the first block is %d from half %d, want block 0 from half 0", f.k.seq, half)
 	}
 }
+
+// The chip's port claim: one port value holds it; Stop (i2sRelease) frees it so a new port, or the same one again, can take it.
+func TestI2SClaim(t *testing.T) {
+	var inUse, a, b bool
+	if !i2sAcquire(&inUse, &a) || !inUse || !a {
+		t.Fatal("a free chip: the first port must get the claim")
+	}
+	if !i2sAcquire(&inUse, &a) {
+		t.Error("the holder asking again (Configure then Start) must still hold it")
+	}
+	if i2sAcquire(&inUse, &b) || b {
+		t.Fatal("a second port value must not get a claim that is held")
+	}
+	i2sRelease(&inUse, &b) // a stale or never-owning port's Stop: it must not free the owner's claim
+	if !inUse || !a {
+		t.Fatal("a port that does not hold the claim freed it")
+	}
+	i2sRelease(&inUse, &a) // Stop
+	if inUse || a {
+		t.Fatal("Stop did not give the claim back")
+	}
+	i2sRelease(&inUse, &a) // a second Stop is harmless
+	if !i2sAcquire(&inUse, &b) || !b || !inUse {
+		t.Fatal("a new port after Stop must get the claim")
+	}
+	if i2sAcquire(&inUse, &a) {
+		t.Fatal("the stopped port must not take a claim another port holds (its Configure or Start fails)")
+	}
+	i2sRelease(&inUse, &b)
+	if !i2sAcquire(&inUse, &a) || !a {
+		t.Fatal("the same port value must be able to Configure/Start again after Stop")
+	}
+}

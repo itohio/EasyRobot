@@ -48,6 +48,7 @@ type RP2040I2S struct {
 	div     uint32
 	started bool
 	polled  bool
+	owns    bool // holds the chip's port claim (i2sInUse): taken by NewRP2040I2S, Configure and Start, given back by Stop
 }
 
 var _ I2S = (*RP2040I2S)(nil)
@@ -88,6 +89,7 @@ type i2sStateType struct {
 
 var i2sState i2sStateType
 
+// i2sInUse is the chip's port claim: PIO0 and the DMA channels serve one port value at a time. NewRP2040I2S takes it, Stop gives it back.
 var i2sInUse bool
 
 // Guard areas that CheckGuards returns.
@@ -159,8 +161,9 @@ func NewRP2040I2S(pins RP2040I2SPins) (*RP2040I2S, error) {
 	if pins.MCLK != machine.NoPin && pins.MCLK > lastPin {
 		return nil, fmt.Errorf("i2s: MCLK pin %d is not a GPIO of the chip: %w", pins.MCLK, ErrInvalidValue)
 	}
-	i2sInUse = true
-	return &RP2040I2S{pins: pins}, nil
+	p := &RP2040I2S{pins: pins}
+	i2sAcquire(&i2sInUse, &p.owns) // free: checked above
+	return p, nil
 }
 
 // Configure loads the programs and sets the clocks and pins. The system clock
@@ -172,6 +175,9 @@ func (p *RP2040I2S) Configure(cfg I2SConfig) error {
 	}
 	if err := cfg.Validate(); err != nil {
 		return err
+	}
+	if !i2sAcquire(&i2sInUse, &p.owns) { // after a Stop this port value gave the claim back: take it again, unless another port has it now
+		return fmt.Errorf("i2s: the PIO0 port is in use by another port value: %w", ErrInvalidState)
 	}
 	div, err := I2SClockDivider(machine.CPUFrequency(), cfg.SampleRate)
 	if err != nil {
@@ -276,6 +282,9 @@ func (p *RP2040I2S) Start() error {
 	if p.div == 0 {
 		return fmt.Errorf("i2s: start before configure: %w", ErrInvalidState)
 	}
+	if !i2sAcquire(&i2sInUse, &p.owns) { // Stop then Start on the same port value, with no Configure between: take the claim again
+		return fmt.Errorf("i2s: the PIO0 port is in use by another port value: %w", ErrInvalidState)
+	}
 	st := &i2sState
 	words := st.words
 	for b := range 2 {
@@ -339,9 +348,12 @@ func (p *RP2040I2S) Start() error {
 	return nil
 }
 
-// Stop halts the state machines and the DMA.
+// Stop halts the state machines and the DMA, and gives the chip's port claim back, so a NewRP2040I2S after it works (the same port value can
+// Configure and Start again: both take the claim anew). A port that was created and never started (a failed Configure, say) releases its claim
+// too.
 func (p *RP2040I2S) Stop() error {
 	if !p.started {
+		i2sRelease(&i2sInUse, &p.owns)
 		return nil
 	}
 	rp.PIO0.CTRL.ClearBits(0xF)
@@ -353,6 +365,7 @@ func (p *RP2040I2S) Stop() error {
 	for rp.DMA.CHAN_ABORT.Get() != 0 {
 	}
 	p.started = false
+	i2sRelease(&i2sInUse, &p.owns)
 	return nil
 }
 
