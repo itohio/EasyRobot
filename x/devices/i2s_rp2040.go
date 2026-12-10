@@ -68,7 +68,7 @@ const (
 
 // Shared with the interrupt handler. done is written by the handler only;
 // taken, overruns and the other fields by the caller of Next only.
-var i2sState struct {
+type i2sStateType struct {
 	guardBeforeTX [i2sGuardWords]uint32
 	tx            [2][I2SMaxBlockFrames * 2]uint32
 	guardBetween  [i2sGuardWords]uint32
@@ -78,7 +78,15 @@ var i2sState struct {
 	done          uint32
 	taken         uint32
 	overruns      uint32
+	// Health counters: written by Next (the audio core) only, read by Stats (any core) through volatile loads.
+	statReset uint32 // set by Stats(true); Next clears the counters and this word
+	lateMax   uint32 // the most words the next receive channel had moved when Next noticed a finished block
+	offMin    uint32 // the smallest (an int32 kept as bits) transmit-minus-receive progress of that channel, in words
+	offMax    uint32 // the largest (an int32 kept as bits)
+	rxBad     uint32 // blocks whose received words had bits set in their low byte (a misaligned or slipped frame)
 }
+
+var i2sState i2sStateType
 
 var i2sInUse bool
 
@@ -299,6 +307,7 @@ func (p *RP2040I2S) Start() error {
 	}
 	volatile.StoreUint32(&st.done, 0)
 	st.taken, st.overruns = 0, 0
+	st.lateMax, st.offMin, st.offMax, st.rxBad = 0, 0x7FFFFFFF, 0x80000000, 0
 	p.rxCarry = [2]uint32{}
 
 	// State machines: reset the FIFOs (join twice drops their contents),
@@ -392,7 +401,66 @@ func (p *RP2040I2S) Next() (rx, tx []uint32) {
 	if p.cfg.RXFormat == I2SLeftJustified {
 		I2SRealignLeftJustified(rx, &p.rxCarry)
 	}
+	st.health(b, rx)
 	return rx, st.tx[b][:st.words]
+}
+
+// health samples the DMA at the moment a finished block is noticed: how far the other receive channel has already got
+// (the lateness: it must stay well under a block, or a re-arm can come after the chain fired), the offset between its
+// transmit twin's progress and its own (constant while the two stay in step), and whether the received words look like
+// whole 24-bit samples (the low byte must be zero). A few loads and a loop; Next calls it, so the audio core only.
+func (st *i2sStateType) health(b uint32, rx []uint32) {
+	if volatile.LoadUint32(&st.statReset) != 0 {
+		volatile.StoreUint32(&st.lateMax, 0)
+		volatile.StoreUint32(&st.offMin, 0x7FFFFFFF)
+		volatile.StoreUint32(&st.offMax, 0x80000000)
+		volatile.StoreUint32(&st.rxBad, 0)
+		volatile.StoreUint32(&st.statReset, 0)
+	}
+	o := 1 - b
+	pr := int32(st.words) - int32(dmaCh(i2sRXChan+o).transCount.Get())
+	pt := int32(st.words) - int32(dmaCh(i2sTXChan+o).transCount.Get())
+	if uint32(pr) > volatile.LoadUint32(&st.lateMax) {
+		volatile.StoreUint32(&st.lateMax, uint32(pr))
+	}
+	off := pt - pr
+	if off < int32(volatile.LoadUint32(&st.offMin)) {
+		volatile.StoreUint32(&st.offMin, uint32(off))
+	}
+	if off > int32(volatile.LoadUint32(&st.offMax)) {
+		volatile.StoreUint32(&st.offMax, uint32(off))
+	}
+	var or uint32
+	for _, w := range rx {
+		or |= w
+	}
+	if or&0xFF != 0 {
+		volatile.StoreUint32(&st.rxBad, volatile.LoadUint32(&st.rxBad)+1)
+	}
+}
+
+// I2SStats are the port's health counters since the last Stats(true).
+type I2SStats struct {
+	Blocks  uint32 // receive blocks completed since Start
+	Skips   uint32 // blocks the audio core was too late for (it skipped them)
+	LateMax uint32 // the most words (of 2 x block frames) the next receive channel had moved when a finished block was noticed
+	OffMin  int32  // the transmit channel's progress minus the receive channel's, smallest, in words
+	OffMax  int32  // and largest: a constant pair means the two directions stay in step
+	RXBad   uint32 // blocks whose received words had a non-zero low byte
+	Words   uint32 // the block length in words
+}
+
+// Stats returns the counters; reset asks the audio core to clear them (it does so at its next block). Any core.
+func (p *RP2040I2S) Stats(reset bool) I2SStats {
+	st := &i2sState
+	s := I2SStats{
+		Blocks: volatile.LoadUint32(&st.done), Skips: volatile.LoadUint32(&st.overruns), LateMax: volatile.LoadUint32(&st.lateMax),
+		OffMin: int32(volatile.LoadUint32(&st.offMin)), OffMax: int32(volatile.LoadUint32(&st.offMax)), RXBad: volatile.LoadUint32(&st.rxBad), Words: st.words,
+	}
+	if reset {
+		volatile.StoreUint32(&st.statReset, 1)
+	}
+	return s
 }
 
 // Overruns implements I2S.
