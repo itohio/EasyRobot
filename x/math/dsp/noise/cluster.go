@@ -56,8 +56,10 @@ func (e *events) beginEvent() {
 		return
 	}
 	row := int(n-1)*clusterRows + int(e.rng.Next()>>28)
+	e.maxKids, e.maxRow = max(e.maxKids, uint16(n)), max(e.maxRow, uint16(row))
 	for k := range n {
-		e.kidOff[k] = max(int32(clusterOff[row][k])*e.clWin>>15, k+1) // at least a sample after the parent and after the previous child
+		// the Q15 fraction times the window can pass 32 bits (32767 x the scratch births' 72,000 samples is 2.36e9): widen it
+		e.kidOff[k] = max(int32(int64(clusterOff[row][k])*int64(e.clWin)>>15), k+1) // at least a sample after the parent and after the previous child
 	}
 	e.nkids = n
 }

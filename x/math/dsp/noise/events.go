@@ -28,7 +28,13 @@ type events struct {
 	prevOff   int32                 // the offset of the last scheduled child
 	parentGap int32                 // the gap from this parent to the next one
 	inKid     bool                  // the event running now is a child
+	maxKids   uint16                // the most children a parent has had and the highest clusterOff row read: health counters
+	maxRow    uint16
 }
+
+// MaxCluster returns the most children any parent has had (the limit is clusterMaxKids) and the highest clusterOff row read (the
+// limit is clusterMaxKids * clusterRows): an index at or over its limit would be an out-of-range read.
+func (e *events) MaxCluster() (kids, row uint16) { return e.maxKids, e.maxRow }
 
 func (e *events) init(seed uint32) {
 	e.rng = NewRand(seed)

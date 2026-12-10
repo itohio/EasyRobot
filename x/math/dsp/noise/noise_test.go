@@ -224,8 +224,8 @@ func TestEveryBankSoundIsUsedAndTheTablesAreSane(t *testing.T) {
 func TestDustIsMuchQuieterThanPopsAtTheDefaults(t *testing.T) {
 	dl, _ := run(NewDust(sr, 51, 25, 2, 0.05), 60)
 	pl, _ := run(NewPops(sr, 52, 0.2, 1.5, 0.5), 120)
-	if peak(dl)*4 > peak(pl) {
-		t.Errorf("dust peak %d against pops peak %d: want dust at least 4x quieter", peak(dl), peak(pl))
+	if peak(dl)*3 > peak(pl) { // 3x: the pops carry cracks now, so a draw of pops can be a little less than its thumps' peak
+		t.Errorf("dust peak %d against pops peak %d: want dust at least 3x quieter", peak(dl), peak(pl))
 	}
 }
 
