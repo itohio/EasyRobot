@@ -202,9 +202,9 @@ func TestEveryBankSoundIsUsedAndTheTablesAreSane(t *testing.T) {
 			}
 		}
 	}
-	if len(pops) != popVariants || len(dust) != dustVariants || len(scratch) != scratchVariants {
+	if len(pops) != popVariants+thumpVariants || len(dust) != dustVariants || len(scratch) != scratchVariants {
 		t.Errorf("variants used: pops %d/%d, dust %d/%d, scratch %d/%d",
-			len(pops), popVariants, len(dust), dustVariants, len(scratch), scratchVariants)
+			len(pops), popVariants+thumpVariants, len(dust), dustVariants, len(scratch), scratchVariants)
 	}
 	lo, hi := scratchRevs[0], scratchRevs[quantiles-1]
 	if lo < 2 || lo > 3 || hi < 30 || hi > 40 {

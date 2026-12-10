@@ -31,6 +31,9 @@ type tableSet struct {
 	dustBank     [dustVariants][dustLen + 1]int16
 	dustEnv      [dustLen + 1]int16
 	scratchBank  [scratchVariants][scratchLen + 1]int16
+	thumpBank    [thumpVariants][popLen + 1]int16
+	crackBank    [crackVariants][crackLen + 1]int16
+	mixTab       [mixBuckets][quantiles]uint16
 }
 
 func buildTables() *tableSet {
@@ -71,6 +74,14 @@ func buildTables() *tableSet {
 	for v := range scratchBank {
 		genScratch(&scratchBank[v], &r)
 	}
+	r2 := NewRand(0x7A11C4) // its own stream: adding the banks below leaves the draws of the older ones unchanged
+	for v := range t.thumpBank {
+		genThump(&t.thumpBank[v], v, &r2)
+	}
+	for v := range t.crackBank {
+		genCrack(&t.crackBank[v], v, &r2)
+	}
+	genMix(&t.mixTab)
 	return t
 }
 
@@ -107,6 +118,81 @@ func genPop(dst *[popLen + 1]int16, r *Rand) {
 		y2, y1 = y1, y
 	}
 	normalise(dst[:], raw[:], popLen, 128)
+}
+
+// genThump fills a thump: a short step (2 to 7 samples) into a two-pole resonator at about 80 to 400 Hz (variant v takes its own
+// slice of that range, log-spaced), falling to half or so with a 12 ms time constant, Q of 4 to 8.
+func genThump(dst *[popLen + 1]int16, v int, r *Rand) {
+	const fs = popRate
+	fStart := 80 * math.Pow(5, (float64(v)+unit(r))/thumpVariants)
+	fEnd := fStart * (0.5 + 0.3*unit(r))
+	tau := 0.012 * (0.7 + 0.6*unit(r))
+	q := 4 + 4*unit(r)
+	step := 2 + int(unit(r)*6)
+	var y1, y2, a1, a2 float64
+	var raw [popLen + 1]float64
+	for n := range popLen {
+		if n%16 == 0 {
+			f := fEnd + (fStart-fEnd)*math.Exp(-float64(n)/(fs*tau))
+			rho := math.Exp(-math.Pi * f / (q * fs))
+			a1 = 2 * rho * math.Cos(2*math.Pi*f/fs)
+			a2 = -rho * rho
+		}
+		x := 0.0
+		if n < step {
+			x = 1
+		}
+		y := x + a1*y1 + a2*y2
+		raw[n] = y
+		y2, y1 = y1, y
+	}
+	normalise(dst[:], raw[:], popLen, 128)
+}
+
+// genCrack fills a crack: a burst of 1 to 8 samples of random sign (the first positive) into a two-pole resonator at 2 to 9 kHz
+// (variant v takes its own slice of that range, log-spaced) whose amplitude falls with a time constant of 0.3 to 3 ms, plus half
+// the burst itself: a sharp edge.
+func genCrack(dst *[crackLen + 1]int16, v int, r *Rand) {
+	const fs = GenRate
+	f := 2000 * math.Pow(4.5, (float64(v)+unit(r))/crackVariants)
+	tau := 0.0003 * math.Pow(10, unit(r))
+	rho := math.Exp(-1 / (tau * fs))
+	a1, a2 := 2*rho*math.Cos(2*math.Pi*f/fs), -rho*rho
+	burst := 1 + int(unit(r)*8)
+	var y1, y2 float64
+	var raw [crackLen + 1]float64
+	for n := range crackLen {
+		x := 0.0
+		if n < burst {
+			x = 1
+			if n > 0 && r.Next()&1 == 0 {
+				x = -1
+			}
+		}
+		y := x + a1*y1 + a2*y2
+		raw[n] = y + 0.5*x
+		y2, y1 = y1, y
+	}
+	normalise(dst[:], raw[:], crackLen, 64)
+}
+
+// genMix fills the crack-share table: class b (a quarter of full scale of severity) and quantile q give u^e with e falling from
+// 1.6 to 0.25 as the class rises, so low severities lean to thumps and high ones to cracks; under 0.12 is a pure thump, over
+// 0.88 a pure crack.
+func genMix(dst *[mixBuckets][quantiles]uint16) {
+	for b := range dst {
+		e := 1.6 - 0.45*float64(b)
+		for q := range dst[b] {
+			s := math.Pow((float64(q)+0.5)/quantiles, e)
+			switch {
+			case s < 0.12:
+				s = 0
+			case s > 0.88:
+				s = 1
+			}
+			dst[b][q] = uint16(math.Round(s * 256))
+		}
+	}
 }
 
 // genDust fills a dust click: an impulse through a resonator at 1.5 to 3.5 kHz.
@@ -236,6 +322,24 @@ func (t *tableSet) source() string {
 		rows = append(rows, flat(t.popBank[p][:]))
 	}
 	sb.WriteString("var popBank = " + goArray("[popVariants][popLen + 1]int16", rows, true) + "\n\n")
+	sb.WriteString("// thumpBank holds the pops' second body: a short step through a resonant two-pole at about 80 to 400 Hz\n// falling a little. The range is the author's inference, as popBank's.\n")
+	rows = nil
+	for p := range t.thumpBank {
+		rows = append(rows, flat(t.thumpBank[p][:]))
+	}
+	sb.WriteString("var thumpBank = " + goArray("[thumpVariants][popLen + 1]int16", rows, true) + "\n\n")
+	sb.WriteString("// crackBank holds the pops' sharp edge: a burst of 1 to 8 samples through a high-Q two-pole at 2 to 9 kHz that\n// dies in 0.3 to 3 ms. The ranges are the owner's brief.\n")
+	rows = nil
+	for p := range t.crackBank {
+		rows = append(rows, flat(t.crackBank[p][:]))
+	}
+	sb.WriteString("var crackBank = " + goArray("[crackVariants][crackLen + 1]int16", rows, true) + "\n\n")
+	sb.WriteString("// mixTab[b][q] is the crack share of a pop of severity class b (a quarter of full scale each), Q8: 0 is a pure\n// thump, 256 a pure crack, between them a mix; a higher class leans to cracks.\n")
+	rows = nil
+	for b := range t.mixTab {
+		rows = append(rows, flat(t.mixTab[b][:]))
+	}
+	sb.WriteString("var mixTab = " + goArray("[mixBuckets][quantiles]uint16", rows, true) + "\n\n")
 	sb.WriteString("// dustBank holds the dust clicks: the same family at 1.5 to 3.5 kHz, short.\n")
 	rows = nil
 	for p := range t.dustBank {
@@ -278,7 +382,7 @@ func TestGenerateTables(t *testing.T) {
 // TestCommittedTablesAreWhatTheGeneratorMakes catches a generator change that
 // was not followed by go generate (or a hand edit of the data).
 func TestCommittedTablesAreWhatTheGeneratorMakes(t *testing.T) {
-	got := tableSet{expTab, weibullTab, scratchRevs, depthProfile, popBank, dustBank, dustEnv, scratchBank}
+	got := tableSet{expTab, weibullTab, scratchRevs, depthProfile, popBank, dustBank, dustEnv, scratchBank, thumpBank, crackBank, mixTab}
 	if want := buildTables(); got != *want {
 		t.Fatalf("the committed tables differ from the generator's: run go generate ./x/math/dsp/noise")
 	}
