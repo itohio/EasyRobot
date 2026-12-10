@@ -125,6 +125,18 @@ func dmaCtrl(treq, chain uint32, incrRead, incrWrite bool) uint32 {
 	return v
 }
 
+// PIO CTRL register fields (RP2040 data sheet 3.7, PIO0_CTRL), each four bits wide with one bit per state machine: the bit of state machine n is
+// 1<<n inside the field, so a field value is pioBit(n) shifted to the field's position. The names are the data sheet's.
+const (
+	pioCtrlSMEnable      = rp.PIO0_CTRL_SM_ENABLE_Pos      // SM_ENABLE, bits 3:0: the state machine runs (cleared: it stops, its state is kept)
+	pioCtrlSMRestart     = rp.PIO0_CTRL_SM_RESTART_Pos     // SM_RESTART, bits 7:4: clears the state machine's internal state (shift counters, ISR, delay counter, a stalled instruction), not its FIFOs, OSR or x/y; self-clearing
+	pioCtrlClkdivRestart = rp.PIO0_CTRL_CLKDIV_RESTART_Pos // CLKDIV_RESTART, bits 11:8: restarts the clock divider's phase, so dividers started together stay in phase; self-clearing
+	pioAllSMs            = 1<<4 - 1                        // the four state machines of one PIO, as a field value
+)
+
+// pioBit is the field value for state machine sm.
+func pioBit(sm int) uint32 { return 1 << sm }
+
 type pioSM struct {
 	clkdiv, execctrl, shiftctrl, addr, instr, pinctrl volatile.Register32
 }
@@ -191,7 +203,7 @@ func (p *RP2040I2S) Configure(cfg I2SConfig) error {
 	for !rp.RESETS.RESET_DONE.HasBits(blocks) {
 	}
 
-	rp.PIO0.CTRL.ClearBits(0xF) // all state machines off
+	rp.PIO0.CTRL.ClearBits(pioAllSMs << pioCtrlSMEnable) // SM_ENABLE: all state machines off
 
 	mem := (*[32]volatile.Register32)(unsafe.Pointer(&rp.PIO0.INSTR_MEM0))
 	data := i2sPIOData()
@@ -302,21 +314,21 @@ func (p *RP2040I2S) Start() error {
 	const fjoinRX = 1 << rp.PIO0_SM0_SHIFTCTRL_FJOIN_RX_Pos
 	d.shiftctrl.SetBits(fjoinRX)
 	d.shiftctrl.ClearBits(fjoinRX)
-	rp.PIO0.CTRL.SetBits(1 << 4) // SM_RESTART for state machine 0
+	rp.PIO0.CTRL.SetBits(pioBit(smData) << pioCtrlSMRestart) // SM_RESTART for the data state machine
 	d.instr.Set(uint32(pioSetX(i2sInitialX)))
 	d.instr.Set(uint32(pioJmp(0)))
-	enable := uint32(1 << smData)
+	enable := pioBit(smData)
 	if useMCLK {
-		rp.PIO0.CTRL.SetBits(1 << (4 + smMCLK))
+		rp.PIO0.CTRL.SetBits(pioBit(smMCLK) << pioCtrlSMRestart) // SM_RESTART
 		smRegs(smMCLK).instr.Set(uint32(pioJmp(i2sMCLKOrigin)))
-		enable |= 1 << smMCLK
+		enable |= pioBit(smMCLK)
 	}
 
 	if p.pins.HasFSYNC {
-		rp.PIO0.CTRL.SetBits(1 << (4 + smFSYNC))
+		rp.PIO0.CTRL.SetBits(pioBit(smFSYNC) << pioCtrlSMRestart) // SM_RESTART
 		smRegs(smFSYNC).instr.Set(uint32(pioSetX(i2sFSYNCInitialX)))
 		smRegs(smFSYNC).instr.Set(uint32(pioJmp(i2sFSYNCOrigin)))
-		enable |= 1 << smFSYNC
+		enable |= pioBit(smFSYNC)
 	}
 
 	// DMA: ping-pong TX on 0/1 and RX on 2/3, each pair chained to the other.
@@ -342,8 +354,9 @@ func (p *RP2040I2S) Start() error {
 	dmaCh(i2sRXChan).ctrlTrig.Set(dmaCtrl(dmaDREQPIO0RX0, i2sRXChan+1, false, true))
 	dmaCh(i2sTXChan).ctrlTrig.Set(dmaCtrl(dmaDREQPIO0TX0, i2sTXChan+1, true, false))
 
-	// Go: clock dividers restart and the state machines enable together.
-	rp.PIO0.CTRL.SetBits(enable | enable<<8)
+	// Go: one write enables the state machines (SM_ENABLE) and restarts their clock dividers (CLKDIV_RESTART) in the same cycle, so the clocks
+	// stay in phase.
+	rp.PIO0.CTRL.SetBits(enable<<pioCtrlSMEnable | enable<<pioCtrlClkdivRestart)
 	p.started = true
 	return nil
 }
@@ -356,7 +369,7 @@ func (p *RP2040I2S) Stop() error {
 		i2sRelease(&i2sInUse, &p.owns)
 		return nil
 	}
-	rp.PIO0.CTRL.ClearBits(0xF)
+	rp.PIO0.CTRL.ClearBits(pioAllSMs << pioCtrlSMEnable) // SM_ENABLE: the state machines stop
 	if !p.polled {
 		interrupt.New(rp.IRQ_DMA_IRQ_0, i2sDMAHandler).Disable()
 	}
