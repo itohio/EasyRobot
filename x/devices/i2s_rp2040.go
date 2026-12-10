@@ -76,13 +76,16 @@ type i2sStateType struct {
 	guardAfterRX  i2sGuard
 	i2sBook       // the block bookkeeping: words, done, taken, the drop counters, the left-justified carry (i2s_book.go)
 	// Health counters: written by Next (the audio core) only, read by Stats (any core) through volatile loads.
-	statReset uint32 // set by Stats(true); Next clears the counters and this word
-	lateMax   uint32 // the most words the next receive channel had moved when Next noticed a finished block
-	offMin    uint32 // the smallest (an int32 kept as bits) words taken from the transmit FIFO minus words put into the receive FIFO (i2sProgress.offset)
-	offMax    uint32 // the largest (an int32 kept as bits)
-	rxBad     uint32 // blocks whose received words had bits set in their low byte (a misaligned or slipped frame)
-	skewOdd   uint32 // runs of i2sOddRun blocks in a row sampled with an odd word skew between transmit and receive (see I2SSkew, i2sSkewRun)
-	oddRun    uint32 // the odd-skew blocks in a row so far (i2sSkewRun); written by Next only
+	// The counters (rxBad, skewOdd, and in i2sBook the drop counters) only grow: nothing resets them, a reader takes differences. The window extremes
+	// (lateMax, offMin, offMax) are restarted by the audio core when windowReq has moved (NewWindow), and by nobody else.
+	windowReq  uint32 // incremented by NewWindow (any one core); never reset
+	windowSeen uint32 // the windowReq value the audio core last acted on; Next/health only
+	lateMax    uint32 // the most words the next receive channel had moved when Next noticed a finished block, this window
+	offMin     uint32 // the smallest (an int32 kept as bits) words taken from the transmit FIFO minus words put into the receive FIFO (i2sProgress.offset), this window
+	offMax     uint32 // the largest (an int32 kept as bits)
+	rxBad      uint32 // blocks whose received words had bits set in their low byte (a misaligned or slipped frame)
+	skewOdd    uint32 // runs of i2sOddRun blocks in a row sampled with an odd word skew between transmit and receive (see I2SSkew, i2sSkewRun)
+	oddRun     uint32 // the odd-skew blocks in a row so far (i2sSkewRun); written by Next only
 	// rxLJ is 1 when the receive words need I2SRealignLeftJustified; the carry it uses (i2sBook.rxCarry) is shared by Next and I2SServeInRAM, so
 	// the stream stays continuous across a flash write.
 	rxLJ uint32
@@ -305,8 +308,10 @@ func (p *RP2040I2S) Start() error {
 		clear(st.rx[b][:])
 	}
 	st.restart(words) // the bookkeeping: every count zero, the first block is block 0, the carry clear
-	st.lateMax, st.offMin, st.offMax, st.rxBad = 0, 0x7FFFFFFF, 0x80000000, 0
-	st.skewOdd, st.oddRun = 0, 0
+	e := i2sExtremesRestart()
+	st.lateMax, st.offMin, st.offMax = e.lateMax, e.offMin, e.offMax
+	st.windowSeen = volatile.LoadUint32(&st.windowReq)
+	st.rxBad, st.skewOdd, st.oddRun = 0, 0, 0
 
 	// State machines: reset the FIFOs (join twice drops their contents),
 	// restart, preload x and jump to the start.
@@ -423,14 +428,10 @@ func (p *RP2040I2S) Next() (rx, tx []uint32) {
 // reads; a sample that never settles is dropped, not counted. A few register reads and a loop, no allocation; Next calls it, so the audio core
 // only.
 func (st *i2sStateType) health(b uint32, rx []uint32) {
-	if volatile.LoadUint32(&st.statReset) != 0 {
-		volatile.StoreUint32(&st.lateMax, 0)
-		volatile.StoreUint32(&st.offMin, 0x7FFFFFFF)
-		volatile.StoreUint32(&st.offMax, 0x80000000)
-		volatile.StoreUint32(&st.rxBad, 0)
-		volatile.StoreUint32(&st.skewOdd, 0)
-		st.oddRun = 0
-		volatile.StoreUint32(&st.statReset, 0)
+	e := i2sExtremes{volatile.LoadUint32(&st.lateMax), volatile.LoadUint32(&st.offMin), volatile.LoadUint32(&st.offMax)}
+	var restart bool
+	if st.windowSeen, restart = i2sNewWindow(volatile.LoadUint32(&st.windowReq), st.windowSeen); restart {
+		e = i2sExtremesRestart()
 	}
 	o := 1 - b
 	var s i2sProgress
@@ -440,22 +441,18 @@ func (st *i2sStateType) health(b uint32, rx []uint32) {
 			break
 		}
 	}
-	if uint32(s.pr0) > volatile.LoadUint32(&st.lateMax) {
-		volatile.StoreUint32(&st.lateMax, uint32(s.pr0))
-	}
+	e = e.late(uint32(s.pr0))
 	if s.stable() {
 		off := s.offset()
-		if off < int32(volatile.LoadUint32(&st.offMin)) {
-			volatile.StoreUint32(&st.offMin, uint32(off))
-		}
-		if off > int32(volatile.LoadUint32(&st.offMax)) {
-			volatile.StoreUint32(&st.offMax, uint32(off))
-		}
+		e = e.offset(off)
 		var counted bool
 		if st.oddRun, counted = i2sSkewRun(st.oddRun, I2SSkewOdd(off)); counted {
 			volatile.StoreUint32(&st.skewOdd, volatile.LoadUint32(&st.skewOdd)+1)
 		}
 	}
+	volatile.StoreUint32(&st.lateMax, e.lateMax)
+	volatile.StoreUint32(&st.offMin, e.offMin)
+	volatile.StoreUint32(&st.offMax, e.offMax)
 	var or uint32
 	for _, w := range rx {
 		or |= w
@@ -479,35 +476,42 @@ func i2sReadProgress(o uint32, words int32) (s i2sProgress) {
 	return s
 }
 
-// I2SStats are the port's health counters since the last Stats(true).
+// I2SStats are the port's health figures. The counters only grow from Start: nothing resets them, so a reader that wants a rate keeps the last
+// value and takes the difference (uint32 arithmetic, so a wrap is harmless). LateMax, OffMin and OffMax are window extremes instead: they cover
+// the blocks since the last NewWindow (or Start), and the audio core restarts them when it sees that NewWindow was called.
 type I2SStats struct {
-	Blocks   uint32 // receive blocks completed since Start
-	Skips    uint32 // blocks the audio core was too late for (it skipped them)
-	LateMax  uint32 // the most words (of 2 x block frames) the next receive channel had moved when a finished block was noticed
-	OffMin   int32  // words the state machine has taken from the transmit FIFO minus words it has pushed into the receive FIFO, smallest, sampled once per block
-	OffMax   int32  // and largest: both are I2STXLead (a constant) while the two directions stay in step, whatever the FIFO levels
-	RXBad    uint32 // blocks whose received words had a non-zero low byte
+	Blocks   uint32 // counter: receive blocks completed since Start
+	Skips    uint32 // counter: blocks the audio core was too late for (it skipped them)
+	LateMax  uint32 // window: the most words (of 2 x block frames) the next receive channel had moved when a finished block was noticed
+	OffMin   int32  // window: words the state machine has taken from the transmit FIFO minus words it has pushed into the receive FIFO, smallest, sampled once per block (0x7FFFFFFF before the first sample of the window)
+	OffMax   int32  // window: and largest: both are I2STXLead (a constant) while the two directions stay in step, whatever the FIFO levels (0x80000000 before the first sample)
+	RXBad    uint32 // counter: blocks whose received words had a non-zero low byte
 	Words    uint32 // the block length in words
 	Seq      uint32 // the sequence number of the last block the audio core took (it counts every block since Start: a jump of more than one is a drop)
-	Drops    uint32 // block pairs dropped (late audio core), with their transmit twins cleared
-	Resyncs  uint32 // recovery events
-	SkewOdd  uint32 // runs of 3 blocks in a row sampled with an odd transmit/receive word skew (the channels swap or mix): a run counts once, one bad sample never; 0 on a healthy port
-	BusyHits uint32 // block re-arms refused because the DMA channel was still running (never rewritten mid-block); 0 on a healthy port
+	Drops    uint32 // counter: block pairs dropped (late audio core), with their transmit twins cleared
+	Resyncs  uint32 // counter: recovery events
+	SkewOdd  uint32 // counter: runs of 3 blocks in a row sampled with an odd transmit/receive word skew (the channels swap or mix): a run counts once, one bad sample never; 0 on a healthy port
+	BusyHits uint32 // counter: block re-arms refused because the DMA channel was still running (never rewritten mid-block); 0 on a healthy port
 }
 
-// Stats returns the counters; reset asks the audio core to clear them (it does so at its next block). Any core.
-func (p *RP2040I2S) Stats(reset bool) I2SStats {
+// Stats returns the cumulative counters and the current window's extremes. Any core; each field is a volatile load, so the set is not one
+// instant (a block may complete between two of them).
+func (p *RP2040I2S) Stats() I2SStats {
 	st := &i2sState
-	s := I2SStats{
+	return I2SStats{
 		Blocks: volatile.LoadUint32(&st.done), Skips: volatile.LoadUint32(&st.overruns), LateMax: volatile.LoadUint32(&st.lateMax),
 		OffMin: int32(volatile.LoadUint32(&st.offMin)), OffMax: int32(volatile.LoadUint32(&st.offMax)), RXBad: volatile.LoadUint32(&st.rxBad), Words: st.words,
 		Seq: volatile.LoadUint32(&st.seq), Drops: volatile.LoadUint32(&st.drops), Resyncs: volatile.LoadUint32(&st.resyncs),
 		SkewOdd: volatile.LoadUint32(&st.skewOdd), BusyHits: volatile.LoadUint32(&st.busyHits),
 	}
-	if reset {
-		volatile.StoreUint32(&st.statReset, 1)
-	}
-	return s
+}
+
+// NewWindow starts a new window for the extremes LateMax, OffMin and OffMax: it only increments a request counter, and the audio core, the
+// only writer of the extremes, restarts them at its next block (so Stats called right after it still shows the old window for up to one block).
+// One core calls it (the increment is not atomic), once per report; the counters are not touched.
+func (p *RP2040I2S) NewWindow() {
+	st := &i2sState
+	volatile.StoreUint32(&st.windowReq, volatile.LoadUint32(&st.windowReq)+1)
 }
 
 // Overruns implements I2S.

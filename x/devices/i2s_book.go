@@ -128,3 +128,44 @@ func i2sSkewRun(run uint32, odd bool) (next uint32, counted bool) {
 	run++
 	return run, run == i2sOddRun
 }
+
+// i2sExtremes are the window extremes of the health sample: the most words the next receive channel had moved when a finished block was noticed,
+// and the smallest and largest offset (int32 kept as bits, so the port can store them as plain words). The audio core is their only writer; it
+// starts a new window when the request counter has moved (i2sNewWindow). Counters that only grow (blocks, drops, runs of odd skew...) are not
+// here: nothing resets them, a reader takes differences.
+type i2sExtremes struct {
+	lateMax uint32
+	offMin  uint32
+	offMax  uint32
+}
+
+// i2sExtremesRestart is an empty window: no lateness seen, the extremes at the far ends so that the first sample sets both.
+func i2sExtremesRestart() i2sExtremes {
+	return i2sExtremes{lateMax: 0, offMin: 0x7FFFFFFF, offMax: 0x80000000}
+}
+
+// late records how many words the next receive channel had moved at the check.
+func (e i2sExtremes) late(words uint32) i2sExtremes {
+	if words > e.lateMax {
+		e.lateMax = words
+	}
+	return e
+}
+
+// offset records one offset sample.
+func (e i2sExtremes) offset(off int32) i2sExtremes {
+	if off < int32(e.offMin) {
+		e.offMin = uint32(off)
+	}
+	if off > int32(e.offMax) {
+		e.offMax = uint32(off)
+	}
+	return e
+}
+
+// i2sNewWindow is the window request protocol: any core asks for a new window by incrementing req (a monotonic counter, never reset); the audio
+// core keeps in seen the value it last acted on. It returns the value to keep and whether the extremes restart now. Any number of requests
+// between two blocks make one restart; the counters wrap like uint32.
+func i2sNewWindow(req, seen uint32) (nextSeen uint32, restart bool) {
+	return req, req != seen
+}

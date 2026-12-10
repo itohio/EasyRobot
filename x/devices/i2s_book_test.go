@@ -287,3 +287,39 @@ func TestI2SSkewRun(t *testing.T) {
 		t.Errorf("i2sSkewRun(%d, odd) = %d, %v: a long run counts once", i2sOddRun, r, c)
 	}
 }
+
+// The window extremes: restarted only by a moved request counter, folded by the audio core; counters are not part of it.
+func TestI2SExtremesWindow(t *testing.T) {
+	e := i2sExtremesRestart()
+	if int32(e.offMin) != 0x7FFFFFFF || int32(e.offMax) != -0x80000000 || e.lateMax != 0 {
+		t.Fatalf("empty window %+v", e)
+	}
+	e = e.late(7).offset(1)
+	if e.lateMax != 7 || int32(e.offMin) != 1 || int32(e.offMax) != 1 {
+		t.Fatalf("first sample must set both extremes: %+v", e)
+	}
+	e = e.late(3).late(9).offset(-2).offset(5).offset(1)
+	if e.lateMax != 9 || int32(e.offMin) != -2 || int32(e.offMax) != 5 {
+		t.Fatalf("extremes %+v, want late 9, off -2..5", e)
+	}
+
+	// the request protocol: nothing moves, nothing restarts; any number of requests between two blocks make one restart
+	var req, seen uint32
+	if next, restart := i2sNewWindow(req, seen); restart || next != 0 {
+		t.Fatal("no request, no restart")
+	}
+	req += 3 // three NewWindow calls before the audio core looks
+	next, restart := i2sNewWindow(req, seen)
+	if !restart || next != 3 {
+		t.Fatalf("three requests: restart %v seen %d, want one restart and seen 3", restart, next)
+	}
+	seen = next
+	if _, restart := i2sNewWindow(req, seen); restart {
+		t.Fatal("a request must restart once")
+	}
+	req, seen = ^uint32(0), ^uint32(0)
+	req++ // the counter wraps
+	if _, restart := i2sNewWindow(req, seen); !restart {
+		t.Fatal("a wrapped counter is still a request")
+	}
+}
