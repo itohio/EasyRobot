@@ -51,3 +51,11 @@ func TestI2SChipsHaveRolesAndNames(t *testing.T) {
 		}
 	}
 }
+
+func TestI2SCS4344RunsTo192kHz(t *testing.T) {
+	// CS4344 datasheet DS613F2 §1 features: "Automatically Detects Sample
+	// Rates up to 192 kHz."
+	if err := I2SCheckRate(192000, I2SCS4344); err != nil {
+		t.Errorf("CS4344 at 192 kHz: %v", err)
+	}
+}

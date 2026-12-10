@@ -41,11 +41,14 @@ var (
 	// I2SPCM5102 is a 32-bit DAC that makes its own clock from BCK when its
 	// SCK pin is tied to ground.
 	I2SPCM5102 = I2SChip{Name: "PCM5102", Role: I2SRoleDAC, MCLKMultiple: 0, MaxRate: 384000}
-	// I2SMAX98357A is a class-D amplifier with an I2S input; it needs no MCLK
-	// and plays the mix of left and right (or one of them, by its SD pin).
+	// I2SMAX98357A is a class-D amplifier with an I2S input; it needs no MCLK.
+	// SD_MODE picks the channel: high plays the left word, high through a
+	// resistor the right word, high through another the (left+right)/2 mix.
+	// MAX98357A datasheet rev 7, SD_MODE and Shutdown Operation, Table 5.
 	I2SMAX98357A = I2SChip{Name: "MAX98357A", Role: I2SRoleDAC, MCLKMultiple: 0, MaxRate: 96000}
-	// I2SCS4344 is a 24-bit DAC that needs MCLK.
-	I2SCS4344 = I2SChip{Name: "CS4344", Role: I2SRoleDAC, MCLKMultiple: 256, MaxRate: 96000}
+	// I2SCS4344 is a 24-bit DAC that needs MCLK. It detects rates up to 192
+	// kHz: CS4344 datasheet DS613F2, section 1 (features).
+	I2SCS4344 = I2SChip{Name: "CS4344", Role: I2SRoleDAC, MCLKMultiple: 256, MaxRate: 192000}
 )
 
 // I2SNeedsMCLK reports whether any of the chips needs the port to drive MCLK.
