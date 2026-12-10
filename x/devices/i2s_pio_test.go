@@ -15,6 +15,7 @@ type pioSim struct {
 	sideBits            uint // number of side-set bits (no optional, no pindirs)
 	sideOut             func(side uint32)
 	outPin              func(bit uint32)
+	setPin              func(v uint32) // set pins
 	inPin               func() uint32
 	pull                func() uint32 // next TX FIFO word
 	push                func(w uint32)
@@ -84,11 +85,15 @@ func (s *pioSim) tick() {
 		if ins&0xFF != 0x42 {
 			panic("mov form not supported")
 		}
-	case 7: // set x
-		if (ins>>5)&7 != 1 {
+	case 7: // set pins or set x
+		switch (ins >> 5) & 7 {
+		case 0:
+			s.setPin(uint32(ins & 0x1F))
+		case 1:
+			s.x = uint32(ins & 0x1F)
+		default:
 			panic("set destination not supported")
 		}
-		s.x = uint32(ins & 0x1F)
 	default:
 		panic("instruction not supported")
 	}
@@ -357,6 +362,73 @@ func TestI2SPIOMCLKToggles256FsFromTheSameClock(t *testing.T) {
 	for i, v := range seq {
 		if want := uint8(1 - i%2); v != want {
 			t.Fatalf("MCLK tick %d = %d, want %d (one period per two ticks)", i, v, want)
+		}
+	}
+}
+
+func TestI2SPIOFSYNCIsATwoLRCKPulseRisingOneBCKAfterEachLRCKEdgeFromTheSameStart(t *testing.T) {
+	data, fs := i2sPIOData(), i2sPIOFSYNC()
+	var bck, lrck, fsync uint8
+	ds := &pioSim{
+		prog: data[:], wrapBottom: i2sDataWrapBottom, wrapTop: i2sDataWrapTop, sideBits: 2,
+		sideOut: func(side uint32) { bck, lrck = uint8(side&1), uint8(side>>1&1) },
+		outPin:  func(uint32) {},
+		pull:    func() uint32 { return 0 },
+		push:    func(uint32) {},
+		inPin:   func() uint32 { return 0 },
+	}
+	ds.x = i2sInitialX
+	prog := make([]uint16, i2sFSYNCOrigin+i2sFSYNCLen)
+	copy(prog[i2sFSYNCOrigin:], fs[:])
+	fsm := &pioSim{
+		prog: prog, pc: i2sFSYNCOrigin, wrapBottom: i2sFSYNCOrigin, wrapTop: i2sFSYNCOrigin + i2sFSYNCLen - 1,
+		setPin: func(v uint32) { fsync = uint8(v) },
+	}
+	fsm.x = i2sFSYNCInitialX
+	const frames = 4
+	var lr, fsy, bk []uint8
+	for range frames * 512 {
+		ds.tick()
+		fsm.tick()
+		lr, fsy, bk = append(lr, lrck), append(fsy, fsync), append(bk, bck)
+	}
+	var rises, falls []int
+	if fsy[0] == 1 { // high from the very first clock: the start is a rising edge
+		rises = append(rises, 0)
+	}
+	for i := 1; i < len(fsy); i++ {
+		switch {
+		case fsy[i-1] == 0 && fsy[i] == 1:
+			rises = append(rises, i)
+		case fsy[i-1] == 1 && fsy[i] == 0:
+			falls = append(falls, i)
+		}
+	}
+	// A pulse every 256 clocks (32 BCK = half a frame, twice the LRCK rate), 192 clocks high.
+	if len(rises) != frames*2-1 && len(rises) != frames*2 {
+		t.Fatalf("%d rising edges in %d frames, want two a frame: %v", len(rises), frames, rises)
+	}
+	for k := 1; k < len(rises); k++ {
+		if rises[k]-rises[k-1] != 256 {
+			t.Errorf("rising edges %d clocks apart, want 256", rises[k]-rises[k-1])
+		}
+	}
+	for k := 0; k < len(falls) && k < len(rises); k++ {
+		if falls[k]-rises[k] != 192 {
+			t.Errorf("FSYNC high for %d clocks, want 192 (24 BCK)", falls[k]-rises[k])
+		}
+	}
+	// One BCK (8 clocks) after each LRCK edge, within the 16 BCK the ADC allows.
+	for _, r := range rises[1:] { // the first pulse starts the run: no LRCK edge before it
+		d := -1
+		for j := r; j >= 1 && j > r-130; j-- {
+			if lr[j] != lr[j-1] {
+				d = r - j
+				break
+			}
+		}
+		if d < 8 || d > 16*8 {
+			t.Errorf("FSYNC rises %d clocks after the LRCK edge, want 8 (one BCK) and at most 128", d)
 		}
 	}
 }

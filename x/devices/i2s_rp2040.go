@@ -21,6 +21,11 @@ type RP2040I2SPins struct {
 	// MCLK is the master clock for converters that need it (256 fs), or
 	// machine.NoPin to leave it undriven.
 	MCLK machine.Pin
+	// HasFSYNC makes the port drive FSYNC on the pin FSYNC (any free GPIO), for
+	// ADCs that need a frame-sync input: a 2 x LRCK pulse rising one BCK after
+	// each LRCK edge. FSYNC is ignored while HasFSYNC is false.
+	HasFSYNC bool
+	FSYNC    machine.Pin
 }
 
 // RP2040I2S is a full-duplex I2S port in master mode: it makes MCLK, BCK and
@@ -55,8 +60,9 @@ const (
 	dmaDREQPIO0TX0 = 0
 	dmaDREQPIO0RX0 = 4
 
-	smData = 0
-	smMCLK = 1
+	smData  = 0
+	smMCLK  = 1
+	smFSYNC = 2
 )
 
 // Shared with the interrupt handler. done is written by the handler only;
@@ -198,6 +204,20 @@ func (p *RP2040I2S) Configure(cfg I2SConfig) error {
 		m.setPindirs(uint32(p.pins.MCLK), 1, true)
 	}
 
+	if p.pins.HasFSYNC {
+		fs := i2sPIOFSYNC()
+		for i, w := range fs {
+			mem[i2sFSYNCOrigin+i].Set(uint32(w))
+		}
+		p.pins.FSYNC.Configure(machine.PinConfig{Mode: machine.PinPIO0})
+		f := smRegs(smFSYNC)
+		f.clkdiv.Set(div << 8)
+		f.execctrl.Set(i2sFSYNCOrigin<<rp.PIO0_SM0_EXECCTRL_WRAP_BOTTOM_Pos | (i2sFSYNCOrigin+i2sFSYNCLen-1)<<rp.PIO0_SM0_EXECCTRL_WRAP_TOP_Pos)
+		f.shiftctrl.Set(0)
+		f.pinctrl.Set(1<<rp.PIO0_SM0_PINCTRL_SET_COUNT_Pos | uint32(p.pins.FSYNC)<<rp.PIO0_SM0_PINCTRL_SET_BASE_Pos)
+		f.setPindirs(uint32(p.pins.FSYNC), 1, true)
+	}
+
 	i2sState.words = uint32(cfg.BlockFrames * 2)
 	return nil
 }
@@ -255,6 +275,13 @@ func (p *RP2040I2S) Start() error {
 		rp.PIO0.CTRL.SetBits(1 << (4 + smMCLK))
 		smRegs(smMCLK).instr.Set(uint32(pioJmp(i2sMCLKOrigin)))
 		enable |= 1 << smMCLK
+	}
+
+	if p.pins.HasFSYNC {
+		rp.PIO0.CTRL.SetBits(1 << (4 + smFSYNC))
+		smRegs(smFSYNC).instr.Set(uint32(pioSetX(i2sFSYNCInitialX)))
+		smRegs(smFSYNC).instr.Set(uint32(pioJmp(i2sFSYNCOrigin)))
+		enable |= 1 << smFSYNC
 	}
 
 	// DMA: ping-pong TX on 0/1 and RX on 2/3, each pair chained to the other.

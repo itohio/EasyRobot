@@ -23,11 +23,17 @@ const (
 	// i2sMCLKOrigin is where the MCLK program is loaded, after the data one.
 	i2sMCLKOrigin = i2sDataLen
 	i2sMCLKLen    = 2
+	// i2sFSYNCOrigin is where the FSYNC program is loaded, after the MCLK one.
+	i2sFSYNCOrigin = i2sMCLKOrigin + i2sMCLKLen
+	i2sFSYNCLen    = 4
+	// i2sFSYNCInitialX preloads x: the high phase is a set and five passes of the loop.
+	i2sFSYNCInitialX = 4
 )
 
 func pioJmp(addr uint16) uint16     { return addr }
 func pioJmpXDec(addr uint16) uint16 { return 0x0040 | addr }
 func pioInPins(n uint16) uint16     { return 0x4000 | n&0x1F }
+func pioSetPins(v uint16) uint16    { return 0xE000 | v&0x1F }
 func pioOutPins(n uint16) uint16    { return 0x6000 | n&0x1F }
 func pioNop() uint16                { return 0xA042 } // mov y, y
 func pioSetX(v uint16) uint16       { return 0xE020 | v&0x1F }
@@ -96,5 +102,24 @@ func i2sPIOMCLK() [i2sMCLKLen]uint16 {
 	return [i2sMCLKLen]uint16{
 		pioWithSide1(pioNop(), 1, 0),
 		pioWithSide1(pioNop(), 0, 0),
+	}
+}
+
+// i2sPIOFSYNC returns the FSYNC program: the frame-sync input some ADCs (the
+// PCM1802 in slave mode, "FSYNC enables the BCK signal and the device can shift
+// out the converted data while FSYNC is HIGH", delay from the LRCK transition
+// within 16 BCKs) need alongside LRCK. FSYNC is high for 24 BCKs from the first
+// bit of each slot (192 clocks) and low for 8 (64 clocks): a pulse at twice the
+// LRCK rate, rising one BCK after each LRCK edge, from the same divider and the
+// same start as the data program, so it never drifts against it. Every
+// instruction is 32 clocks (1 + 31 delay), so the whole loop is 256 clocks: half
+// a frame. It uses set pins on one pin, wherever the pin is.
+func i2sPIOFSYNC() [i2sFSYNCLen]uint16 {
+	const d = 31 << 8 // delay 31
+	return [i2sFSYNCLen]uint16{
+		pioSetPins(1) | d,                // FSYNC high, 32 clocks
+		pioJmpXDec(i2sFSYNCOrigin+1) | d, // 5 passes of 32 clocks (x = 4)
+		pioSetPins(0) | d,                // FSYNC low, 32 clocks
+		pioSetX(i2sFSYNCInitialX) | d,    // reload x, 32 clocks: low for 64 in all
 	}
 }
