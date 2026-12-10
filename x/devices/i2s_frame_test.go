@@ -1,0 +1,147 @@
+package devices
+
+import (
+	"errors"
+	"testing"
+)
+
+func TestI2SUnpackSignExtends24Bit(t *testing.T) {
+	// A 24-bit sample sits in the top 24 bits of the 32-bit slot; the low
+	// byte is whatever the converter sends after its data bits.
+	src := []uint32{
+		0x7FFFFF00, // +max
+		0x80000000, // -max-1 (-8388608)
+		0xFFFFFF00, // -1
+		0x00000100, // +1
+		0x000000FF, // low byte only: 0
+		0x12345678, // low byte ignored
+	}
+	want := []int32{8388607, -8388608, -1, 1, 0, 0x123456}
+	dst := make([]int32, len(src))
+	if n := I2SUnpack(dst, src); n != len(src) {
+		t.Fatalf("I2SUnpack n = %d, want %d", n, len(src))
+	}
+	for i := range want {
+		if dst[i] != want[i] {
+			t.Errorf("I2SUnpack[%d] = %d, want %d", i, dst[i], want[i])
+		}
+	}
+}
+
+func TestI2SPackSaturatesAndLeavesLowByteZero(t *testing.T) {
+	src := []int32{0, 1, -1, 8388607, -8388608, 8388608, -8388609, 1 << 30, -1 << 30}
+	want := []uint32{0, 0x100, 0xFFFFFF00, 0x7FFFFF00, 0x80000000, 0x7FFFFF00, 0x80000000, 0x7FFFFF00, 0x80000000}
+	dst := make([]uint32, len(src))
+	if n := I2SPack(dst, src); n != len(src) {
+		t.Fatalf("I2SPack n = %d, want %d", n, len(src))
+	}
+	for i := range want {
+		if dst[i] != want[i] {
+			t.Errorf("I2SPack[%d] = %#08x, want %#08x", i, dst[i], want[i])
+		}
+	}
+}
+
+func TestI2SPackUnpackRoundTrip(t *testing.T) {
+	for _, v := range []int32{0, 1, -1, 12345, -12345, 8388607, -8388608} {
+		var w [1]uint32
+		var s [1]int32
+		I2SPack(w[:], []int32{v})
+		I2SUnpack(s[:], w[:])
+		if s[0] != v {
+			t.Errorf("round trip %d -> %#08x -> %d", v, w[0], s[0])
+		}
+	}
+}
+
+func TestI2SPackUnpackStopAtShorterSlice(t *testing.T) {
+	if n := I2SUnpack(make([]int32, 2), make([]uint32, 5)); n != 2 {
+		t.Errorf("I2SUnpack short dst n = %d, want 2", n)
+	}
+	if n := I2SPack(make([]uint32, 5), make([]int32, 3)); n != 3 {
+		t.Errorf("I2SPack short src n = %d, want 3", n)
+	}
+}
+
+func TestI2SSplitJoinKeepLeftFirst(t *testing.T) {
+	// Frame i is word 2i (left) then word 2i+1 (right).
+	frames := []uint32{0x11000000, 0x22000000, 0x33000000, 0x44000000, 0x55000000, 0x66000000}
+	left := make([]int32, 3)
+	right := make([]int32, 3)
+	if n := I2SSplit(left, right, frames); n != 3 {
+		t.Fatalf("I2SSplit n = %d, want 3", n)
+	}
+	wantL := []int32{0x110000, 0x330000, 0x550000}
+	wantR := []int32{0x220000, 0x440000, 0x660000}
+	for i := range wantL {
+		if left[i] != wantL[i] || right[i] != wantR[i] {
+			t.Errorf("frame %d: L,R = %#x,%#x want %#x,%#x", i, left[i], right[i], wantL[i], wantR[i])
+		}
+	}
+	out := make([]uint32, 6)
+	if n := I2SJoin(out, left, right); n != 3 {
+		t.Fatalf("I2SJoin n = %d, want 3", n)
+	}
+	for i := range frames {
+		if out[i] != frames[i] {
+			t.Errorf("I2SJoin[%d] = %#08x, want %#08x", i, out[i], frames[i])
+		}
+	}
+}
+
+func TestI2SClockDividerAt125MHz(t *testing.T) {
+	cases := []struct {
+		rate     uint32
+		wantDiv  uint32 // 16.8 fixed point: sys / (512 * rate)
+		maxErrPm uint32 // allowed rate error, parts per million
+	}{
+		{48000, 1302, 100},
+		{44100, 1417, 200},
+		{96000, 651, 200},
+	}
+	for _, c := range cases {
+		div, err := I2SClockDivider(125_000_000, c.rate)
+		if err != nil {
+			t.Fatalf("rate %d: %v", c.rate, err)
+		}
+		if div != c.wantDiv {
+			t.Errorf("rate %d: div = %d (%d.%d), want %d", c.rate, div, div>>8, div&0xFF, c.wantDiv)
+		}
+		got := I2SActualRate(125_000_000, div)
+		diff := int64(got) - int64(c.rate)
+		if diff < 0 {
+			diff = -diff
+		}
+		if ppm := uint32(diff * 1_000_000 / int64(c.rate)); ppm > c.maxErrPm {
+			t.Errorf("rate %d: actual %d Hz is %d ppm off, allowed %d", c.rate, got, ppm, c.maxErrPm)
+		}
+	}
+}
+
+func TestI2SClockDividerRejectsImpossibleRates(t *testing.T) {
+	for _, rate := range []uint32{0, 500_000, 1} {
+		if _, err := I2SClockDivider(125_000_000, rate); !errors.Is(err, ErrInvalidValue) {
+			t.Errorf("rate %d: err = %v, want ErrInvalidValue", rate, err)
+		}
+	}
+}
+
+func TestI2SConfigValidate(t *testing.T) {
+	good := DefaultI2SConfig()
+	if err := good.Validate(); err != nil {
+		t.Fatalf("default config: %v", err)
+	}
+	if good.SampleRate != 48000 {
+		t.Errorf("default rate = %d, want 48000", good.SampleRate)
+	}
+	bad := []I2SConfig{
+		{SampleRate: 0, BlockFrames: 64},
+		{SampleRate: 48000, BlockFrames: 0},
+		{SampleRate: 48000, BlockFrames: I2SMaxBlockFrames + 1},
+	}
+	for _, c := range bad {
+		if err := c.Validate(); !errors.Is(err, ErrInvalidValue) {
+			t.Errorf("%+v: err = %v, want ErrInvalidValue", c, err)
+		}
+	}
+}

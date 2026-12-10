@@ -150,6 +150,40 @@ channel.Set(0.5) // 50% duty cycle
 channel.SetMicroseconds(1500) // 1.5ms = center position
 ```
 
+### I2S Interface
+
+Full-duplex stereo audio in blocks: a port receives from an I2S ADC and transmits to an I2S DAC on one shared clock. A frame is two 32-bit slot words (left, right), each a 24-bit sample in its top 24 bits.
+
+```go
+type I2S interface {
+    Configure(cfg I2SConfig) error // SampleRate, BlockFrames (1..I2SMaxBlockFrames)
+    Start() error
+    Stop() error
+    Next() (rx, tx []uint32) // blocks until a block is received; fill tx before the next block completes
+    Overruns() uint32
+}
+```
+
+**Implementations:**
+- `RP2040I2S` (`rp2040` tag) - master mode with PIO0 and DMA channels 0-3: drives MCLK (256 fs, optional), BCK, LRCK, DOUT and reads DIN.
+
+**Helpers (any platform):** `I2SUnpack`/`I2SPack` (slot words ↔ `int32` samples, saturating), `I2SSplit`/`I2SJoin` (interleaved ↔ left and right), `I2SClockDivider`, and the chip table `I2SPCM1808`, `I2SPCM5102`, `I2SMAX98357A`, `I2SCS4344` with `I2SNeedsMCLK` and `I2SCheckRate`. The converter chips differ only in clocking, so one port serves them all.
+
+**Usage:**
+```go
+port, _ := devices.NewRP2040I2S(devices.RP2040I2SPins{BCK: machine.GPIO10, DOUT: machine.GPIO12, DIN: machine.GPIO13, MCLK: machine.GPIO14})
+port.Configure(devices.DefaultI2SConfig()) // 48 kHz, 64-frame blocks
+port.Start()
+var s [devices.I2SMaxBlockFrames * 2]int32
+for {
+    rx, tx := port.Next()
+    n := devices.I2SUnpack(s[:], rx)
+    devices.I2SPack(tx, s[:n])
+}
+```
+
+Checks run so far: the PIO programs on a host interpreter (waveform and data alignment) and a TinyGo build for the Pico. Not yet run on a board.
+
 ## Device Driver Usage
 
 Device drivers should accept these interfaces instead of `machine.*` types directly:

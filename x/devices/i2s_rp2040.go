@@ -1,0 +1,327 @@
+//go:build rp2040
+
+package devices
+
+import (
+	"device/rp"
+	"fmt"
+	"machine"
+	"runtime"
+	"runtime/interrupt"
+	"runtime/volatile"
+	"unsafe"
+)
+
+// RP2040I2SPins names the pins of the port. BCK and the pin after it (LRCK)
+// must be consecutive: the state machine drives both with one side-set.
+type RP2040I2SPins struct {
+	BCK  machine.Pin // bit clock; LRCK is BCK+1
+	DOUT machine.Pin // to the DAC's data input
+	DIN  machine.Pin // from the ADC's data output
+	// MCLK is the master clock for converters that need it (256 fs), or
+	// machine.NoPin to leave it undriven.
+	MCLK machine.Pin
+}
+
+// RP2040I2S is a full-duplex I2S port in master mode: it makes MCLK, BCK and
+// LRCK and moves 24-bit stereo samples in and out with PIO and DMA, without
+// the CPU touching a sample until Next hands over a block.
+//
+// It uses PIO0 (state machine 0 for the data and clocks, 1 for MCLK), DMA
+// channels 0 to 3 and the DMA_IRQ_0 interrupt, so there is one port per chip.
+// Transfers are ping-pong: while the CPU works on one block the DMA moves the
+// other.
+//
+// The state machines run from the system clock with a fractional divider, so
+// MCLK and BCK carry up to one system-clock period of jitter. A converter with
+// its own clock recovery (PCM5102) does not mind; one that clocks its
+// modulator from MCLK (PCM1808, CS4344) trades some noise floor for it. That
+// is a property of the divider, not measured here.
+type RP2040I2S struct {
+	pins    RP2040I2SPins
+	cfg     I2SConfig
+	div     uint32
+	started bool
+}
+
+var _ I2S = (*RP2040I2S)(nil)
+
+// DMA channels: TX ping-pong on 0 and 1, RX on 2 and 3.
+const (
+	i2sTXChan = 0
+	i2sRXChan = 2
+
+	dmaDREQPIO0TX0 = 0
+	dmaDREQPIO0RX0 = 4
+
+	smData = 0
+	smMCLK = 1
+)
+
+// Shared with the interrupt handler. done is written by the handler only;
+// taken, overruns and the other fields by the caller of Next only.
+var i2sState struct {
+	tx, rx   [2][I2SMaxBlockFrames * 2]uint32
+	words    uint32
+	done     uint32
+	taken    uint32
+	overruns uint32
+}
+
+var i2sInUse bool
+
+type dmaChannel struct {
+	readAddr   volatile.Register32
+	writeAddr  volatile.Register32
+	transCount volatile.Register32
+	ctrlTrig   volatile.Register32 // writing starts the channel
+	al1Ctrl    volatile.Register32 // same control word, no start
+}
+
+func dmaCh(n uint32) *dmaChannel {
+	return (*dmaChannel)(unsafe.Add(unsafe.Pointer(rp.DMA), uintptr(n)*0x40))
+}
+
+// dmaCtrl is a channel control word: enabled, 32-bit transfers, chained to
+// chain when done, paced by the data request treq.
+func dmaCtrl(treq, chain uint32, incrRead, incrWrite bool) uint32 {
+	v := uint32(rp.DMA_CH0_CTRL_TRIG_EN) | 2<<rp.DMA_CH0_CTRL_TRIG_DATA_SIZE_Pos |
+		chain<<rp.DMA_CH0_CTRL_TRIG_CHAIN_TO_Pos | treq<<rp.DMA_CH0_CTRL_TRIG_TREQ_SEL_Pos
+	if incrRead {
+		v |= rp.DMA_CH0_CTRL_TRIG_INCR_READ_Msk
+	}
+	if incrWrite {
+		v |= rp.DMA_CH0_CTRL_TRIG_INCR_WRITE_Msk
+	}
+	return v
+}
+
+type pioSM struct {
+	clkdiv, execctrl, shiftctrl, addr, instr, pinctrl volatile.Register32
+}
+
+func smRegs(n int) *pioSM {
+	return (*pioSM)(unsafe.Add(unsafe.Pointer(&rp.PIO0.SM0_CLKDIV), uintptr(n)*0x18))
+}
+
+// setPindirs makes count pins from base outputs or inputs, by running a set
+// instruction on the state machine.
+func (s *pioSM) setPindirs(base, count uint32, out bool) {
+	saved := s.pinctrl.Get()
+	s.pinctrl.Set(count<<rp.PIO0_SM0_PINCTRL_SET_COUNT_Pos | base<<rp.PIO0_SM0_PINCTRL_SET_BASE_Pos)
+	var v uint16
+	if out {
+		v = 1<<count - 1
+	}
+	s.instr.Set(uint32(pioSetPindirs(v)))
+	s.pinctrl.Set(saved)
+}
+
+// NewRP2040I2S returns the port on the given pins. Nothing is configured
+// until Configure.
+func NewRP2040I2S(pins RP2040I2SPins) (*RP2040I2S, error) {
+	if i2sInUse {
+		return nil, fmt.Errorf("i2s: the PIO0 port is already in use: %w", ErrInvalidState)
+	}
+	const lastPin = 29
+	for _, p := range []machine.Pin{pins.BCK + 1, pins.DOUT, pins.DIN} {
+		if p > lastPin {
+			return nil, fmt.Errorf("i2s: pin %d is not a GPIO of the chip: %w", p, ErrInvalidValue)
+		}
+	}
+	if pins.MCLK != machine.NoPin && pins.MCLK > lastPin {
+		return nil, fmt.Errorf("i2s: MCLK pin %d is not a GPIO of the chip: %w", pins.MCLK, ErrInvalidValue)
+	}
+	i2sInUse = true
+	return &RP2040I2S{pins: pins}, nil
+}
+
+// Configure loads the programs and sets the clocks and pins. The system clock
+// sets which rates are reachable; the rate the divider really gives is
+// ActualRate.
+func (p *RP2040I2S) Configure(cfg I2SConfig) error {
+	if p.started {
+		return fmt.Errorf("i2s: configure while running: %w", ErrInvalidState)
+	}
+	if err := cfg.Validate(); err != nil {
+		return err
+	}
+	div, err := I2SClockDivider(machine.CPUFrequency(), cfg.SampleRate)
+	if err != nil {
+		return err
+	}
+	p.cfg, p.div = cfg, div
+
+	// Bring PIO0 and the DMA out of reset.
+	const blocks = rp.RESETS_RESET_PIO0 | rp.RESETS_RESET_DMA
+	rp.RESETS.RESET.ClearBits(blocks)
+	for !rp.RESETS.RESET_DONE.HasBits(blocks) {
+	}
+
+	rp.PIO0.CTRL.ClearBits(0xF) // all state machines off
+
+	mem := (*[32]volatile.Register32)(unsafe.Pointer(&rp.PIO0.INSTR_MEM0))
+	data := i2sPIOData()
+	for i, w := range data {
+		mem[i].Set(uint32(w))
+	}
+	mclk := i2sPIOMCLK()
+	for i, w := range mclk {
+		mem[i2sMCLKOrigin+i].Set(uint32(w))
+	}
+
+	for _, pin := range []machine.Pin{p.pins.BCK, p.pins.BCK + 1, p.pins.DOUT, p.pins.DIN} {
+		pin.Configure(machine.PinConfig{Mode: machine.PinPIO0})
+	}
+
+	d := smRegs(smData)
+	d.clkdiv.Set(div << 8)
+	d.execctrl.Set(i2sDataWrapBottom<<rp.PIO0_SM0_EXECCTRL_WRAP_BOTTOM_Pos | i2sDataWrapTop<<rp.PIO0_SM0_EXECCTRL_WRAP_TOP_Pos)
+	d.shiftctrl.Set(1<<rp.PIO0_SM0_SHIFTCTRL_AUTOPUSH_Pos | 1<<rp.PIO0_SM0_SHIFTCTRL_AUTOPULL_Pos) // shift left, 32-bit threshold
+	d.pinctrl.Set(uint32(p.pins.DOUT)<<rp.PIO0_SM0_PINCTRL_OUT_BASE_Pos |
+		uint32(p.pins.BCK)<<rp.PIO0_SM0_PINCTRL_SIDESET_BASE_Pos |
+		uint32(p.pins.DIN)<<rp.PIO0_SM0_PINCTRL_IN_BASE_Pos |
+		1<<rp.PIO0_SM0_PINCTRL_OUT_COUNT_Pos |
+		2<<rp.PIO0_SM0_PINCTRL_SIDESET_COUNT_Pos)
+	d.setPindirs(uint32(p.pins.BCK), 2, true)
+	d.setPindirs(uint32(p.pins.DOUT), 1, true)
+	d.setPindirs(uint32(p.pins.DIN), 1, false)
+
+	m := smRegs(smMCLK)
+	if p.pins.MCLK != machine.NoPin {
+		p.pins.MCLK.Configure(machine.PinConfig{Mode: machine.PinPIO0})
+		m.clkdiv.Set(div << 8)
+		m.execctrl.Set(i2sMCLKOrigin<<rp.PIO0_SM0_EXECCTRL_WRAP_BOTTOM_Pos | (i2sMCLKOrigin+i2sMCLKLen-1)<<rp.PIO0_SM0_EXECCTRL_WRAP_TOP_Pos)
+		m.shiftctrl.Set(0)
+		m.pinctrl.Set(uint32(p.pins.MCLK)<<rp.PIO0_SM0_PINCTRL_SIDESET_BASE_Pos | 1<<rp.PIO0_SM0_PINCTRL_SIDESET_COUNT_Pos)
+		m.setPindirs(uint32(p.pins.MCLK), 1, true)
+	}
+
+	i2sState.words = uint32(cfg.BlockFrames * 2)
+	return nil
+}
+
+// ActualRate returns the sample rate the clock divider really gives, in Hz.
+// It is valid after Configure.
+func (p *RP2040I2S) ActualRate() uint32 {
+	return I2SActualRate(machine.CPUFrequency(), p.div)
+}
+
+// Start clears the transfers, arms the DMA and starts all state machines in
+// the same clock cycle. The transmitted audio is silence until the caller
+// writes a block.
+func (p *RP2040I2S) Start() error {
+	if p.started {
+		return fmt.Errorf("i2s: already running: %w", ErrInvalidState)
+	}
+	if p.div == 0 {
+		return fmt.Errorf("i2s: start before configure: %w", ErrInvalidState)
+	}
+	st := &i2sState
+	words := st.words
+	for b := range 2 {
+		clear(st.tx[b][:])
+		clear(st.rx[b][:])
+	}
+	volatile.StoreUint32(&st.done, 0)
+	st.taken, st.overruns = 0, 0
+
+	// State machines: reset the FIFOs (join twice drops their contents),
+	// restart, preload x and jump to the start.
+	useMCLK := p.pins.MCLK != machine.NoPin
+	d := smRegs(smData)
+	const fjoinRX = 1 << rp.PIO0_SM0_SHIFTCTRL_FJOIN_RX_Pos
+	d.shiftctrl.SetBits(fjoinRX)
+	d.shiftctrl.ClearBits(fjoinRX)
+	rp.PIO0.CTRL.SetBits(1 << 4) // SM_RESTART for state machine 0
+	d.instr.Set(uint32(pioSetX(i2sInitialX)))
+	d.instr.Set(uint32(pioJmp(0)))
+	enable := uint32(1 << smData)
+	if useMCLK {
+		rp.PIO0.CTRL.SetBits(1 << (4 + smMCLK))
+		smRegs(smMCLK).instr.Set(uint32(pioJmp(i2sMCLKOrigin)))
+		enable |= 1 << smMCLK
+	}
+
+	// DMA: ping-pong TX on 0/1 and RX on 2/3, each pair chained to the other.
+	txFIFO := uint32(uintptr(unsafe.Pointer(&rp.PIO0.TXF0)))
+	rxFIFO := uint32(uintptr(unsafe.Pointer(&rp.PIO0.RXF0)))
+	for b := range uint32(2) {
+		tx, rx := dmaCh(i2sTXChan+b), dmaCh(i2sRXChan+b)
+		tx.readAddr.Set(uint32(uintptr(unsafe.Pointer(&st.tx[b][0]))))
+		tx.writeAddr.Set(txFIFO)
+		tx.transCount.Set(words)
+		tx.al1Ctrl.Set(dmaCtrl(dmaDREQPIO0TX0, i2sTXChan+1-b, true, false))
+		rx.readAddr.Set(rxFIFO)
+		rx.writeAddr.Set(uint32(uintptr(unsafe.Pointer(&st.rx[b][0]))))
+		rx.transCount.Set(words)
+		rx.al1Ctrl.Set(dmaCtrl(dmaDREQPIO0RX0, i2sRXChan+1-b, false, true))
+	}
+	rp.DMA.INTR.Set(0xF) // clear stale completions
+	rp.DMA.INTE0.Set(1<<i2sRXChan | 1<<(i2sRXChan+1))
+	interrupt.New(rp.IRQ_DMA_IRQ_0, i2sDMAHandler).Enable()
+	// Trigger the first channel of each pair; the chain does the rest.
+	dmaCh(i2sRXChan).ctrlTrig.Set(dmaCtrl(dmaDREQPIO0RX0, i2sRXChan+1, false, true))
+	dmaCh(i2sTXChan).ctrlTrig.Set(dmaCtrl(dmaDREQPIO0TX0, i2sTXChan+1, true, false))
+
+	// Go: clock dividers restart and the state machines enable together.
+	rp.PIO0.CTRL.SetBits(enable | enable<<8)
+	p.started = true
+	return nil
+}
+
+// Stop halts the state machines and the DMA.
+func (p *RP2040I2S) Stop() error {
+	if !p.started {
+		return nil
+	}
+	rp.PIO0.CTRL.ClearBits(0xF)
+	interrupt.New(rp.IRQ_DMA_IRQ_0, i2sDMAHandler).Disable()
+	rp.DMA.INTE0.Set(0)
+	rp.DMA.CHAN_ABORT.Set(0xF)
+	for rp.DMA.CHAN_ABORT.Get() != 0 {
+	}
+	p.started = false
+	return nil
+}
+
+// Next implements I2S. It waits by yielding to the scheduler.
+func (p *RP2040I2S) Next() (rx, tx []uint32) {
+	st := &i2sState
+	for volatile.LoadUint32(&st.done) == st.taken {
+		runtime.Gosched()
+	}
+	done := volatile.LoadUint32(&st.done)
+	if done-st.taken > 1 { // fell behind: skip to the newest block
+		st.overruns += done - 1 - st.taken
+		st.taken = done - 1
+	}
+	b := st.taken & 1
+	st.taken++
+	return st.rx[b][:st.words], st.tx[b][:st.words]
+}
+
+// Overruns implements I2S.
+func (p *RP2040I2S) Overruns() uint32 { return i2sState.overruns }
+
+// i2sDMAHandler runs when a receive block is complete. It re-arms that
+// receive channel and the transmit channel of the same block for their next
+// turn: the other channel of each pair is running by then, and the chain
+// restarts these two without the CPU.
+func i2sDMAHandler(interrupt.Interrupt) {
+	st := &i2sState
+	ints := rp.DMA.INTS0.Get() & (1<<i2sRXChan | 1<<(i2sRXChan+1))
+	rp.DMA.INTS0.Set(ints) // write 1 to clear
+	for b := range uint32(2) {
+		if ints&(1<<(i2sRXChan+b)) == 0 {
+			continue
+		}
+		rx := dmaCh(i2sRXChan + b)
+		rx.writeAddr.Set(uint32(uintptr(unsafe.Pointer(&st.rx[b][0]))))
+		rx.transCount.Set(st.words)
+		tx := dmaCh(i2sTXChan + b)
+		tx.readAddr.Set(uint32(uintptr(unsafe.Pointer(&st.tx[b][0]))))
+		tx.transCount.Set(st.words)
+		volatile.StoreUint32(&st.done, st.done+1)
+	}
+}
