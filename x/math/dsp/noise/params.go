@@ -25,7 +25,7 @@ func NewEventParams(sampleRate, rate, care, scale, width float64) EventParams {
 	rate = math.Max(rate, 0.01)
 	c := int((care-0.5)/0.1 + 0.5)
 	return EventParams{
-		MeanQ: uint32(math.Min(sampleRate/rate, 4e5)),
+		MeanQ: uint32(math.Min(sampleRate/rate, maxMeanQ)),
 		Care:  int32(min(max(c, 0), careSteps-1)),
 		Scale: int32(math.Min(math.Max(scale, 0), 1) * Q15One),
 		Width: int32(math.Min(math.Max(width, 0), 1) * Q15One),
@@ -39,16 +39,17 @@ func (p EventParams) WithCluster(sampleRate float64, level int, windowSec float6
 	level = min(max(level, 0), ClusterMax)
 	p.Cluster = int32(level)
 	p.Win = int32(math.Min(math.Max(windowSec, 0)*sampleRate, 1<<30))
-	p.MeanQ = uint32(math.Min(float64(p.MeanQ)*(1+ClusterMeanKids(level)), 4e5))
+	p.MeanQ = uint32(math.Min(float64(p.MeanQ)*(1+ClusterMeanKids(level)), maxMeanQ))
 	return p
 }
 
-// Limits on what a parameter block may say, so a corrupt word cannot make the gap multiply overflow 32 bits (6388 x MeanQ must fit) or
-// flood the effect with an event a sample: the mean gap between parents is 100 samples (480 /s) to 400,000, and a cluster window is
-// at most 2^20 samples (22 s).
+// Limits on what a parameter block may say, so a corrupt word cannot flood the effect with an event a sample or make the gap absurd: the
+// mean gap between parents is 100 samples (480 /s) to 2^26 (23 minutes at 48 kHz; the slowest Rate of 0.01 /s with Cluster 10, whose
+// parents are 7 times rarer, is 33.6 million), and a cluster window is at most 2^20 samples (22 s). The gap multiply is 64-bit:
+// 2^26 x 6388 (expTab's largest) = 4.3e11 does not fit 32 bits.
 const (
 	minMeanQ = 100
-	maxMeanQ = 400000
+	maxMeanQ = 1 << 26
 	maxWin   = 1 << 20
 )
 

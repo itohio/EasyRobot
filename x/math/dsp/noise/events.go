@@ -48,7 +48,7 @@ func (e *events) setRate(perSecond, sampleRate float64) {
 	if perSecond < 0.01 {
 		perSecond = 0.01
 	}
-	e.meanQ = uint32(min(sampleRate/perSecond, 4e5))
+	e.meanQ = uint32(min(sampleRate/perSecond, maxMeanQ))
 	e.until = e.gap()
 }
 
@@ -70,7 +70,7 @@ func (e *events) setWidth(w float64) {
 
 // gap is the next Poisson gap: the mean times an exponential from the table.
 func (e *events) gap() int32 {
-	g := (e.meanQ * uint32(expTab[e.rng.Next()>>24])) >> 10
+	g := (uint64(e.meanQ) * uint64(expTab[e.rng.Next()>>24])) >> 10 // worst case 2^26 x 6388 = 4.3e11: 64 bits
 	return int32(min(max(g, 1), 1<<30))
 }
 
