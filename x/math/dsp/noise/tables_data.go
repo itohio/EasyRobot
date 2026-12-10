@@ -212,14 +212,6 @@ var weibullTab = [careSteps][quantiles]uint16{
 		1098, 1108, 1119, 1130, 1141, 1153, 1165, 1178, 1193, 1208, 1225, 1245, 1268, 1296, 1334, 1404},
 }
 
-// scratchRevs[q] is a scratch's number of revolutions: 2 to 40, log-uniform.
-var scratchRevs = [quantiles]uint8{
-	2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4,
-	4, 5, 5, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9,
-	9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 15, 15, 16, 17, 18, 18,
-	19, 20, 21, 22, 23, 24, 26, 27, 28, 30, 31, 32, 34, 36, 37, 39,
-}
-
 // depthProfile[p][k] is the depth shape across a scratch's hits, in Q15.
 var depthProfile = [profiles][profilePts]uint16{
 	{32767, 32767, 32767, 32767, 32767, 32767, 32767, 32767, 32767, 32767, 32767, 32767, 32767, 32767, 32767, 32767,

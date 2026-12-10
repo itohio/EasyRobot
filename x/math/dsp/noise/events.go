@@ -28,44 +28,12 @@ type events struct {
 	prevOff   int32                 // the offset of the last scheduled child
 	parentGap int32                 // the gap from this parent to the next one
 	inKid     bool                  // the event running now is a child
-	maxKids   uint16                // the most children a parent has had and the highest clusterOff row read: health counters
-	maxRow    uint16
 }
-
-// MaxCluster returns the most children any parent has had (the limit is clusterMaxKids) and the highest clusterOff row read (the
-// limit is clusterMaxKids * clusterRows): an index at or over its limit would be an out-of-range read.
-func (e *events) MaxCluster() (kids, row uint16) { return e.maxKids, e.maxRow }
 
 func (e *events) init(seed uint32) {
 	e.rng = NewRand(seed)
 	e.care = 15
 	e.until = 1
-}
-
-// setRate sets the mean events per second at sampleRate Hz and draws the first
-// gap again (a rate change takes effect now, not after the old gap).
-func (e *events) setRate(perSecond, sampleRate float64) {
-	if perSecond < 0.01 {
-		perSecond = 0.01
-	}
-	e.meanQ = uint32(min(sampleRate/perSecond, maxMeanQ))
-	e.until = e.gap()
-}
-
-// setCare picks the Weibull table row for care (shape) 0.5 to 5.
-func (e *events) setCare(care float64) {
-	c := int((care-0.5)/0.1 + 0.5)
-	e.care = min(max(c, 0), careSteps-1)
-}
-
-// setScale sets the Weibull scale as a share of full scale.
-func (e *events) setScale(scale float64) {
-	e.scale = int32(min(max(scale, 0), 1) * Q15One)
-}
-
-// setWidth sets the stereo width 0 (mono) to 1.
-func (e *events) setWidth(w float64) {
-	e.width = int32(min(max(w, 0), 1) * Q15One)
 }
 
 // gap is the next Poisson gap: the mean times an exponential from the table.

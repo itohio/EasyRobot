@@ -98,8 +98,7 @@ func TestWeibullSeverityFollowsCare(t *testing.T) {
 	for _, care := range []float64{0.5, 1.5, 5} {
 		e := &events{}
 		e.init(31)
-		e.setCare(care)
-		e.setScale(0.5)
+		e.apply(NewEventParams(sr, 1, care, 0.5, 0))
 		var sum float64
 		const n = 200000
 		for range n {
@@ -198,9 +197,22 @@ func TestWidthZeroIsMonoAndTheDefaultWidthIsSmallAndBounded(t *testing.T) {
 		name string
 		make func(w float64) Effect
 	}{
-		{"pops", func(w float64) Effect { p := NewPops(sr, 61, 20, 1.5, 0.5); p.SetWidth(w); return p }},
-		{"dust", func(w float64) Effect { d := NewDust(sr, 62, 200, 2, 0.3); d.SetWidth(w); return d }},
-		{"scratch", func(w float64) Effect { s := handScratch(63, 0.5, RPM78, 0); s.SetWidth(w); s.handBorn(3); return s }},
+		{"pops", func(w float64) Effect {
+			p := NewPops(sr, 61, 20, 1.5, 0.5)
+			p.Apply(NewEventParams(sr, 20, 1.5, 0.5, w))
+			return p
+		}},
+		{"dust", func(w float64) Effect {
+			d := NewDust(sr, 62, 200, 2, 0.3)
+			d.Apply(NewEventParams(sr, 200, 2, 0.3, w))
+			return d
+		}},
+		{"scratch", func(w float64) Effect {
+			s := handScratch(63, 0.5, RPM78, 0)
+			s.Apply(NewScratchParams(sr, 2, 3, 22, 6, 0.5, w, RPM78, 0, 0))
+			s.handBorn(3)
+			return s
+		}},
 	} {
 		l, r := run(mk.make(0), 20)
 		if peak(l) == 0 {

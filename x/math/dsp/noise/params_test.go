@@ -33,27 +33,6 @@ func stats(v []float64) (mean, sd float64) {
 	return mean, math.Sqrt(sd / float64(len(v)))
 }
 
-func TestApplyLeavesEveryEffectAsSetDoes(t *testing.T) {
-	const n = sr * 20
-	pa, pb := NewPops(sr, 5, 1, 1.5, 0.5), NewPops(sr, 5, 1, 1.5, 0.5)
-	pa.Set(sr, 7, 2.5, 0.6)
-	pa.SetWidth(0.4)
-	pb.Apply(NewEventParams(sr, 7, 2.5, 0.6, 0.4))
-	da, db := NewDust(sr, 6, 1, 1.5, 0.5), NewDust(sr, 6, 1, 1.5, 0.5)
-	da.Set(sr, 50, 3, 0.2)
-	da.SetWidth(0.9)
-	db.Apply(NewEventParams(sr, 50, 3, 0.2, 0.9))
-	ha, hb := NewHiss(sr, 8, HissVinyl, 0.01), NewHiss(sr, 8, HissTape, 0.02)
-	hb.Apply(NewHissParams(sr, hissCutoffHz, HissVinyl, 0.01))
-	for name, p := range map[string][2]Effect{"pops": {pa, pb}, "dust": {da, db}, "hiss": {ha, hb}} {
-		al, ar := render(p[0], n)
-		bl, br := render(p[1], n)
-		if !same(al, bl) || !same(ar, br) {
-			t.Errorf("%s: Apply and Set leave different sounds", name)
-		}
-	}
-}
-
 func TestRateSetsHowManyEventsHappen(t *testing.T) {
 	count := func(e interface {
 		Effect

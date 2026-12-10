@@ -28,34 +28,17 @@ type Dust struct {
 	aHP    int32 // high-pass coefficient, Q13
 	nbank  *[dustLen + 1]int16
 	hp     int32
-	maxIdx uint16 // the largest bank index read, for the health counters (must stay under dustLen)
 }
 
-// MaxIndex returns the largest bank index a dust tick has read; the limit is dustLen (an index must stay below it).
-func (d *Dust) MaxIndex() uint16 { return d.maxIdx }
-
-// NewDust returns the dust effect at sampleRate Hz.
+// NewDust returns the dust effect at sampleRate Hz. A running effect takes its settings from Apply(NewEventParams(...)).
 func NewDust(sampleRate float64, seed uint32, rate, care, scale float64) *Dust {
 	d := &Dust{gate: newGate()}
 	d.events.init(seed)
 	d.noise = dustNoiseMin + dustNoiseSpan/2
 	d.aHP = int32(math.Round((1 - math.Exp(-2*math.Pi*dustHPFHz/sampleRate)) * (1 << 13)))
-	d.setScale(scale)
-	d.setCare(care)
-	d.setRate(rate, sampleRate)
+	d.Apply(NewEventParams(sampleRate, rate, care, scale, 0))
 	return d
 }
-
-// Set changes the settings of the running effect.
-func (d *Dust) Set(sampleRate, rate, care, scale float64) {
-	d.setScale(scale)
-	d.setCare(care)
-	d.setRate(rate, sampleRate)
-}
-
-// SetWidth sets the stereo width, 0 (mono) to 1. Dust has no time offset, only
-// the gain difference.
-func (d *Dust) SetWidth(w float64) { d.setWidth(w) }
 
 func (d *Dust) start() {
 	d.beginEvent()
@@ -89,9 +72,6 @@ func (d *Dust) Process(l, r []int32) {
 		}
 		// the tick is read at its own rate (a pitch change, linear interpolation), the click and its noise together
 		j := d.ph >> 16
-		if uint16(j) > d.maxIdx {
-			d.maxIdx = uint16(j)
-		}
 		f := int32(d.ph >> 4 & 0xFFF)
 		a, b := int32(d.bank[j]), int32(d.bank[j+1])
 		na, nb := int32(d.nbank[j]), int32(d.nbank[j+1])

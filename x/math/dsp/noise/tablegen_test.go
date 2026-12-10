@@ -25,7 +25,6 @@ var writeTables = flag.Bool("write", false, "rewrite tables_data_<rate>.go from 
 type tableSet struct {
 	expTab       [256]uint16
 	weibullTab   [careSteps][quantiles]uint16
-	scratchRevs  [quantiles]uint8
 	depthProfile [profiles][profilePts]uint16
 	popBank      [popVariants][popLen + 1]int16
 	dustBank     [dustVariants][dustLen + 1]int16
@@ -40,7 +39,7 @@ type tableSet struct {
 
 func buildTables() *tableSet {
 	t := new(tableSet)
-	expTab, weibullTab, scratchRevs, depthProfile := &t.expTab, &t.weibullTab, &t.scratchRevs, &t.depthProfile
+	expTab, weibullTab, depthProfile := &t.expTab, &t.weibullTab, &t.depthProfile
 	popBank, dustBank, scratchBank := &t.popBank, &t.dustBank, &t.scratchBank
 	for i := range expTab {
 		expTab[i] = uint16(math.Round(-math.Log((float64(i)+0.5)/256) * 1024))
@@ -52,10 +51,6 @@ func buildTables() *tableSet {
 			v := math.Pow(-math.Log(1-u), 1/shape) * 1024
 			weibullTab[c][q] = uint16(math.Min(math.Round(v), 65535))
 		}
-	}
-	for q := range scratchRevs {
-		u := (float64(q) + 0.5) / quantiles
-		scratchRevs[q] = uint8(math.Round(2 * math.Exp(u*math.Log(20))))
 	}
 	for k := range profilePts {
 		x := float64(k) / (profilePts - 1)
@@ -325,8 +320,6 @@ func (t *tableSet) source() string {
 		rows = append(rows, flat(t.weibullTab[c][:]))
 	}
 	sb.WriteString("var weibullTab = " + goArray("[careSteps][quantiles]uint16", rows, true) + "\n\n")
-	sb.WriteString("// scratchRevs[q] is a scratch's number of revolutions: 2 to 40, log-uniform.\n")
-	sb.WriteString("var scratchRevs = " + goArray("[quantiles]uint8", [][]int64{flat(t.scratchRevs[:])}, false) + "\n\n")
 	sb.WriteString("// depthProfile[p][k] is the depth shape across a scratch's hits, in Q15.\n")
 	rows = nil
 	for p := range t.depthProfile {
@@ -406,13 +399,128 @@ func TestGenerateTables(t *testing.T) {
 	}
 }
 
-// TestCommittedTablesAreWhatTheGeneratorMakes catches a generator change that
-// was not followed by go generate (or a hand edit of the data).
-func TestCommittedTablesAreWhatTheGeneratorMakes(t *testing.T) {
-	got := tableSet{expTab, weibullTab, scratchRevs, depthProfile, popBank, dustBank, dustNoise, scratchBank, thumpBank, crackBank, mixTab, clusterN, clusterOff}
-	if want := buildTables(); got != *want {
-		t.Fatalf("the committed tables differ from the generator's: run go generate ./x/math/dsp/noise")
+// checkTables holds a table set to what the effects rely on, as properties (not as a copy of the generator's output): the tables that
+// ship and the ones the generator makes now must both have them. A generator change that breaks one is caught; one that only moves the
+// numbers is not a bug.
+func checkTables(t *testing.T, ts *tableSet) {
+	t.Helper()
+	// expTab: the exponential gap factor, falling from about 6.4 (x 1024) to about 0, with a mean of 1
+	var sum float64
+	for i, v := range ts.expTab {
+		if i > 0 && v > ts.expTab[i-1] {
+			t.Fatalf("expTab rises at %d", i)
+		}
+		sum += float64(v)
 	}
+	if m := sum / 256 / 1024; m < 0.99 || m > 1.01 || ts.expTab[0] < 6000 || ts.expTab[255] > 8 {
+		t.Errorf("expTab mean %.4f, runs %d to %d: want mean 1 and 6390 to 2", m, ts.expTab[0], ts.expTab[255])
+	}
+	// weibullTab[c]: the quantiles of a Weibull of shape 0.5 + 0.1 c, scale 1 (Q10), rising
+	for c := range ts.weibullTab {
+		shape := 0.5 + 0.1*float64(c)
+		for q := range ts.weibullTab[c] {
+			if q > 0 && ts.weibullTab[c][q] < ts.weibullTab[c][q-1] {
+				t.Fatalf("weibullTab[%d] falls at %d", c, q)
+			}
+			want := math.Pow(-math.Log(1-(float64(q)+0.5)/quantiles), 1/shape) * 1024
+			if got := float64(ts.weibullTab[c][q]); math.Abs(got-want) > 1+0.01*want && want < 65535 {
+				t.Errorf("weibullTab[%d][%d] = %.0f, a Weibull of shape %.1f has %.0f", c, q, got, shape, want)
+			}
+		}
+	}
+	// depthProfile: flat, rising 0.4 to 1, falling 1 to 0.4, a bump 0.4 - 1 - 0.4 (Q15)
+	p := ts.depthProfile
+	n := profilePts - 1
+	for k := range profilePts {
+		if p[0][k] < 32700 || p[1][k] > 32767 || p[2][k] > 32767 || p[3][k] > 32767 {
+			t.Fatalf("depthProfile out of range at %d", k)
+		}
+		if k > 0 && (p[1][k] < p[1][k-1] || p[2][k] > p[2][k-1]) {
+			t.Fatalf("depthProfile rising/falling not monotonic at %d", k)
+		}
+	}
+	if a, b := float64(p[1][0])/32767, float64(p[2][n])/32767; math.Abs(a-0.4) > 0.01 || math.Abs(b-0.4) > 0.01 || p[1][n] < 32700 || p[2][0] < 32700 {
+		t.Errorf("rising/falling profiles run %.2f to %d and %d to %.2f, want 0.4 to 1 and 1 to 0.4", a, p[1][n], p[2][0], b)
+	}
+	if p[3][0] > 14000 || p[3][n] > 14000 || p[3][n/2] < 32000 {
+		t.Errorf("the bump runs %d - %d - %d, want 0.4 - 1 - 0.4", p[3][0], p[3][n/2], p[3][n])
+	}
+	// the banks: a usable level, a start and an end that do not click
+	bank := func(name string, row []int16, minPeak int) {
+		var pk int
+		for _, v := range row {
+			pk = max(pk, int(v), -int(v))
+		}
+		if pk < minPeak || pk > 32767 {
+			t.Errorf("%s: peak %d, want %d to 32767", name, pk, minPeak)
+		}
+		if e := max(int(row[len(row)-1]), -int(row[len(row)-1])); e > pk/50 {
+			t.Errorf("%s: ends at %d against a peak of %d (a click)", name, e, pk)
+		}
+	}
+	for v := range ts.popBank {
+		bank("popBank", ts.popBank[v][:], 8000)
+	}
+	for v := range ts.thumpBank {
+		bank("thumpBank", ts.thumpBank[v][:], 8000)
+	}
+	for v := range ts.crackBank {
+		bank("crackBank", ts.crackBank[v][:], 8000)
+	}
+	for v := range ts.dustBank {
+		bank("dustBank", ts.dustBank[v][:], 8000)
+		bank("dustNoise", ts.dustNoise[v][:], 4000)
+	}
+	for v := range ts.scratchBank {
+		bank("scratchBank", ts.scratchBank[v][:], 8000)
+	}
+	// mixTab: the crack share of an event (0 to 256) rises with the severity class
+	var prev float64
+	for b := range ts.mixTab {
+		var m float64
+		for _, v := range ts.mixTab[b] {
+			if v > 256 {
+				t.Fatalf("mixTab[%d] has %d over 256", b, v)
+			}
+			m += float64(v) / quantiles
+		}
+		if b > 0 && m <= prev {
+			t.Errorf("mixTab class %d has a mean crack share %.1f, not above class %d's %.1f", b, m, b-1, prev)
+		}
+		prev = m
+	}
+	// clusterN: step 0 has no children, step s has a mean of 0.6 s, at most clusterMaxKids
+	for s := range ts.clusterN {
+		var m float64
+		for _, v := range ts.clusterN[s] {
+			if v > clusterMaxKids {
+				t.Fatalf("clusterN[%d] has %d children, at most %d", s, v, clusterMaxKids)
+			}
+			m += float64(v) / quantiles
+		}
+		if want := 0.6 * float64(s); math.Abs(m-want) > 0.1+0.1*want {
+			t.Errorf("clusterN[%d] has a mean of %.2f children, want about %.1f", s, m, want)
+		}
+	}
+	// clusterOff: for a row of n children, the first n offsets (Q15 of the window) rise and stay inside it
+	for row := range ts.clusterOff {
+		kids := row/clusterRows + 1
+		for k := 0; k < kids; k++ {
+			v := ts.clusterOff[row][k]
+			if v == 0 || v > 32767 || k > 0 && v < ts.clusterOff[row][k-1] {
+				t.Fatalf("clusterOff row %d (%d children) offset %d is %d after %d", row, kids, k, v, ts.clusterOff[row][max(k-1, 0)])
+			}
+		}
+	}
+}
+
+func TestTheShippedTablesHaveTheirProperties(t *testing.T) {
+	checkTables(t, &tableSet{expTab: expTab, weibullTab: weibullTab, depthProfile: depthProfile, popBank: popBank, dustBank: dustBank, dustNoise: dustNoise,
+		scratchBank: scratchBank, thumpBank: thumpBank, crackBank: crackBank, mixTab: mixTab, clusterN: clusterN, clusterOff: clusterOff})
+}
+
+func TestTheGeneratorMakesTablesWithTheSameProperties(t *testing.T) {
+	checkTables(t, buildTables())
 }
 
 // BenchmarkBuildTables is what start-up used to cost on the host: the reason
