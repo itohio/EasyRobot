@@ -55,7 +55,12 @@ type I2SConfig struct {
 	// The latency of a pass-through is about two blocks.
 	BlockFrames int
 	// RXFormat is the format the converter sends the received data in. The
-	// zero value is I2S, which the port reads natively.
+	// zero value is I2S, which the port reads natively. I2SLeftJustified
+	// makes the port realign the words in software (I2SRealignLeftJustified);
+	// it exists for the lofi pedal's PCM1802 board, whose FMT0 pin is open
+	// (left-justified): with FMT0 strapped high the converter sends I2S, this
+	// option and the realignment go away. That strap is for the board's owner
+	// to decide, and has not been made.
 	RXFormat I2SFormat
 }
 
@@ -67,7 +72,8 @@ const (
 	// comes one BCK after the LRCK edge.
 	I2SStandard I2SFormat = iota
 	// I2SLeftJustified has the MSB on the LRCK edge and LRCK high is the left
-	// channel (a PCM1802 with FMT1:0 = 00).
+	// channel (a PCM1802 with FMT1:0 = 00). The port samples I2S-timed, one
+	// BCK late, so it needs I2SRealignLeftJustified for this format.
 	I2SLeftJustified
 )
 

@@ -92,10 +92,19 @@ func I2SActualRate(sysHz, div uint32) uint32 {
 }
 
 // I2SRealignLeftJustified turns a block of receive words read with I2S timing from a
-// left-justified converter into the frames I2S would have delivered. The port samples
-// one BCK after the LRCK edge, so each word lacks its first bit and ends in the
-// first bit of the next slot; the word is rebuilt from the last bit of the word before
-// it. Left is LRCK high, the odd slot, so the block is also shifted by one word:
+// left-justified converter into the frames I2S would have delivered.
+//
+// Why it exists: the lofi pedal's PCM1802 board has its FMT0 pin open, which selects
+// left-justified output (the MSB on the LRCK edge, LRCK high for the left channel),
+// while the port's PIO program samples I2S-timed, one BCK after the LRCK edge. Read that
+// way each word is one bit late. Strapping the board's FMT0 high would make the PCM1802
+// send I2S and this function would not be needed (RXFormat I2SStandard); that strap is
+// an offer to the board's owner and has not been done, so the port still realigns in
+// software.
+//
+// What it does: sampled one BCK after the LRCK edge, each word lacks its first bit and
+// ends in the first bit of the next slot; the word is rebuilt from the last bit of the
+// word before it. Left is LRCK high, the odd slot, so the block is also shifted by one word:
 // frame i is (left, right) of the ADC frame whose left word was the one before the
 // right word. carry holds the two last raw words of the previous block (zero at the
 // start) and is updated; the block is rewritten in place.
