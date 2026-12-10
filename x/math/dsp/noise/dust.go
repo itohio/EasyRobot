@@ -3,8 +3,7 @@ package noise
 import "math"
 
 const (
-	dustHPFHz   = 500
-	maxDustGain = 30000 // keeps (x>>1)*gain inside 32 bits
+	dustHPFHz = 500
 	// A tick carries noise at 0.2 to 0.5 of the click (Q15), drawn per tick.
 	dustNoiseMin  = 6554
 	dustNoiseSpan = 9830
@@ -67,7 +66,7 @@ func (d *Dust) start() {
 	d.noise = dustNoiseMin + int32(d.rng.Next()>>17)*dustNoiseSpan>>15 // each tick carries its own share of noise
 	gl, gr, _, _ := d.spread(g)
 	s := d.rng.Next() // and its own polarity
-	d.gl, d.gr = sign(min(gl, maxDustGain), s), sign(min(gr, maxDustGain), s)
+	d.gl, d.gr = sign(gl, s), sign(gr, s)
 	d.step = uint32(65536 + d.rng.White()*dustPitch>>15) // each tick's pitch: +-25 %, as the pops do with theirs
 	d.ph, d.live = 0, true
 	d.until = d.nextGap()
@@ -99,8 +98,8 @@ func (d *Dust) Process(l, r []int32) {
 		x := a + (b-a)*f>>12 + (na+(nb-na)*f>>12)*d.noise>>15
 		y := x - d.hp
 		d.hp += (y * d.aHP) >> 13
-		l[i] = AddSat(l[i], d.limit((y>>1)*d.gl>>6))
-		r[i] = AddSat(r[i], d.limit((y>>1)*d.gr>>6))
+		l[i] = AddSat(l[i], d.limit((y>>2)*d.gl>>5)) // |y| <= 98,300 (|x| <= 49,150 and |hp| <= max|x|), so |y>>2| * gl <= 24,575 * 40,958 = 1.01e9, under 2^31
+		r[i] = AddSat(r[i], d.limit((y>>2)*d.gr>>5))
 		if d.ph += d.step; d.ph>>16 >= dustLen {
 			d.live = false
 		}
