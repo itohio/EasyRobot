@@ -25,7 +25,7 @@ func NewEventParams(sampleRate, rate, care, scale, width float64) EventParams {
 	rate = math.Max(rate, 0.01)
 	c := int((care-0.5)/0.1 + 0.5)
 	return EventParams{
-		MeanQ: uint32(math.Min(sampleRate/rate, 4e5)),
+		MeanQ: uint32(math.Min(sampleRate/rate, maxMeanQ)),
 		Care:  int32(min(max(c, 0), careSteps-1)),
 		Scale: int32(math.Min(math.Max(scale, 0), 1) * Q15One),
 		Width: int32(math.Min(math.Max(width, 0), 1) * Q15One),
@@ -39,16 +39,17 @@ func (p EventParams) WithCluster(sampleRate float64, level int, windowSec float6
 	level = min(max(level, 0), ClusterMax)
 	p.Cluster = int32(level)
 	p.Win = int32(math.Min(math.Max(windowSec, 0)*sampleRate, 1<<30))
-	p.MeanQ = uint32(math.Min(float64(p.MeanQ)*(1+ClusterMeanKids(level)), 4e5))
+	p.MeanQ = uint32(math.Min(float64(p.MeanQ)*(1+ClusterMeanKids(level)), maxMeanQ))
 	return p
 }
 
-// Limits on what a parameter block may say, so a corrupt word cannot make the gap multiply overflow 32 bits (6388 x MeanQ must fit) or
-// flood the effect with an event a sample: the mean gap between parents is 100 samples (480 /s) to 400,000, and a cluster window is
-// at most 2^20 samples (22 s).
+// Limits on what a parameter block may say, so a corrupt word cannot flood the effect with an event a sample or make the gap absurd: the
+// mean gap between parents is 100 samples (480 /s) to 2^26 (23 minutes at 48 kHz; the slowest Rate of 0.01 /s with Cluster 10, whose
+// parents are 7 times rarer, is 33.6 million), and a cluster window is at most 2^20 samples (22 s). The gap multiply is 64-bit:
+// 2^26 x 6388 (expTab's largest) = 4.3e11 does not fit 32 bits.
 const (
 	minMeanQ = 100
-	maxMeanQ = 400000
+	maxMeanQ = 1 << 26
 	maxWin   = 1 << 20
 )
 
@@ -71,38 +72,50 @@ func (p *Pops) Apply(e EventParams) { p.events.apply(e) }
 // Apply stores p. It calls no math and allocates nothing.
 func (d *Dust) Apply(e EventParams) { d.events.apply(e) }
 
-// The scratch's length is drawn from scratchRevs by a 6-bit quantile; ScratchParams narrows or moves the window of the table it
-// draws from, so a scratch is always random and the setting only shapes its distribution. A span under MinLenSpan is raised to it:
-// the length never becomes one fixed number.
-const (
-	MinLenSpan = 8
-	MaxLenSpan = quantiles
-)
+// maxSide is the longest record side or scratch the integers allow: 2^30 samples is 6.2 hours at 48 kHz, and the planning arithmetic
+// (a start, a duration, their sum) stays inside int32.
+const maxSide = 1 << 30
 
-// ScratchParams are the integers behind a scratch's own settings, next to its EventParams.
+// ScratchParams are the integers behind the scratch's settings: its strength and width, the record's speed and the record side.
 type ScratchParams struct {
-	Events    EventParams
+	Scale     int32    // the definitive scratch's depth, Q15 (a share of full scale)
+	Width     int32    // stereo width, Q15
 	Period    int32    // samples per revolution
-	LenLo     int32    // first scratchRevs index the length is drawn from
-	LenSpan   int32    // how many indices from LenLo, MinLenSpan to MaxLenSpan
+	InvPeriod int32    // 2^32 / Period: a scratch's revolutions are its duration times this >> 32
 	ProfMap   [4]uint8 // the profile a draw of 0 to 3 picks: {0,1,2,3} is random over all four
-	DepthVary int32    // Q15: each scratch's depth is cut by up to this share, at random, on top of its Weibull draw
+	DepthVary int32    // Q15: each scratch's depth is cut by up to this share, at random
+	Max       int32    // the most scratches a side holds, 0 to MaxScratches
+	LenMean   int32    // the median scratch duration, samples
+	MinDur    int32    // the shortest, samples (a minute)
+	Side      int32    // samples per record side
+	Decay     int32    // Q15: each later scratch is this much of the one before
+	AmpJitter int32    // Q15: each scratch's amplitude varies by up to this share (+-), at random
 }
 
-// NewScratchParams converts rate, care, scale, width, rpm and the length window. lenCentre (0 to 1) places the window on the
-// log-spaced table of 2 to 40 revolutions, lenSpread (0 to 1) widens it from MinLenSpan to the whole table; profiles is a mask
-// of the allowed depth profiles (bit k for profile k; 0 or an empty mask means all four); depthVary is 0 to 1.
-func NewScratchParams(sampleRate, rate, care, scale, width float64, rpm RPM, lenCentre, lenSpread float64, profiles uint8, depthVary float64) ScratchParams {
-	span := int32(math.Round(MinLenSpan + (MaxLenSpan-MinLenSpan)*math.Min(math.Max(lenSpread, 0), 1)))
-	lo := int32(math.Round(math.Min(math.Max(lenCentre, 0), 1)*(quantiles-1))) - span/2
-	p := ScratchParams{
-		Events:    NewEventParams(sampleRate, rate, care, scale, width),
-		Period:    int32(math.Round(sampleRate * 60 / rpm.value())),
-		LenLo:     min(max(lo, 0), quantiles-span),
-		LenSpan:   span,
+// NewScratchParams converts the settings at sampleRate Hz: max scratches a side (the count is random up to it), the median scratch
+// length and the side's length in minutes, the decay in dB per further scratch (0 is all equal), scale (the definitive scratch's depth
+// as a share of full scale), width, rpm, profiles (a mask of the allowed depth profiles, bit k for profile k; 0 means all four) and
+// depthVary (0 to 1). A scratch lasts at least a minute.
+func NewScratchParams(sampleRate float64, maxCount int, lengthMin, sideMin, decayDB, scale, width float64, rpm RPM, profiles uint8, depthVary float64) ScratchParams {
+	period := int32(math.Round(sampleRate * 60 / rpm.value()))
+	return ScratchParams{
+		Scale:     int32(math.Min(math.Max(scale, 0), 1) * Q15One),
+		Width:     int32(math.Min(math.Max(width, 0), 1) * Q15One),
+		Period:    period,
+		InvPeriod: int32(uint32(math.Round(float64(1<<32) / float64(period)))),
 		ProfMap:   profileMap(profiles),
 		DepthVary: int32(math.Min(math.Max(depthVary, 0), 1) * Q15One),
+		Max:       int32(min(maxCount, MaxScratches)),
+		LenMean:   int32(math.Min(math.Max(lengthMin, 0)*60*sampleRate, maxSide)),
+		MinDur:    int32(60 * sampleRate),
+		Side:      int32(math.Min(math.Max(sideMin, 0)*60*sampleRate, maxSide)),
+		Decay:     int32(math.Round(math.Pow(10, -math.Max(decayDB, 0)/20) * Q15One)),
 	}
+}
+
+// WithJitter sets the share (0 to 1) each scratch's amplitude varies by at random, on top of the decay order: 0.2 is +-20 %.
+func (p ScratchParams) WithJitter(share float64) ScratchParams {
+	p.AmpJitter = int32(math.Min(math.Max(share, 0), 1) * Q15One)
 	return p
 }
 
@@ -125,16 +138,28 @@ func profileMap(mask uint8) (m [4]uint8) {
 	return m
 }
 
-// Apply stores p. It calls no math and allocates nothing.
+// Apply stores p. It calls no math and allocates nothing. A change of the count, the lengths, the side or the decay begins a new
+// record side at once (the scratches already sounding play out), so a turned control is heard without waiting out the side.
 func (s *Scratch) Apply(p ScratchParams) {
-	s.events.apply(p.Events)
+	s.scale = min(max(p.Scale, 0), Q15One)
+	s.width = min(max(p.Width, 0), Q15One)
 	s.period = max(p.Period, 1)
-	s.lenSpan = min(max(p.LenSpan, MinLenSpan), MaxLenSpan)
-	s.lenLo = min(max(p.LenLo, 0), quantiles-s.lenSpan)
+	s.invPeriod = max(p.InvPeriod, 1)
 	for i, v := range p.ProfMap {
 		s.profMap[i] = min(v, profiles-1)
 	}
 	s.depthVary = min(max(p.DepthVary, 0), Q15One)
+	s.ampJitter = min(max(p.AmpJitter, 0), Q15One)
+	maxN := min(max(p.Max, 0), MaxScratches)
+	minDur := min(max(p.MinDur, 1), maxSide)
+	lenMean := min(max(p.LenMean, 1), maxSide)
+	side := min(max(p.Side, minDur), maxSide)
+	decay := min(max(p.Decay, 0), Q15One)
+	if maxN != s.maxN || minDur != s.minDur || lenMean != s.lenMean || side != s.side || decay != s.decay {
+		s.maxN, s.minDur, s.lenMean, s.side, s.decay = maxN, minDur, lenMean, side, decay
+		s.replan = true
+		s.until = 1
+	}
 }
 
 // HissParams are the integers behind the hiss's tone, kind and level.

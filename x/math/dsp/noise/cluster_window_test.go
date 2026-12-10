@@ -2,13 +2,13 @@ package noise
 
 import "testing"
 
-// The scratch births' cluster window is 1.5 s (72,000 samples at 48 kHz): a child offset is a Q15 fraction (up to 32767) times the window,
-// which does not fit 32 bits (32767 x 72000 = 2.36e9 > 2^31). The offsets must still come out sorted and inside the window.
+// A long cluster window (the dust's is 40 ms, the old scratch births' was 1.5 s = 72,000 samples at 48 kHz): a child offset is a Q15
+// fraction (up to 32767) times the window, which does not fit 32 bits (32767 x 72000 = 2.36e9 > 2^31). The offsets must still come out
+// sorted and inside the window.
 func TestClusterOffsetsDoNotOverflowOnALongWindow(t *testing.T) {
 	for _, win := range []float64{0.06, 0.5, 1.5, 4, 20} {
-		e := NewScratch(sr, 3, 1, 2, 0.5, RPM33)
-		e.Apply(NewScratchParams(sr, 1, 2, 0.5, 0, RPM33, 0.5, 1, 0, 0))
-		e.Apply(ScratchParams{Events: NewEventParams(sr, 1, 2, 0.5, 0).WithCluster(sr, 10, win), Period: int32(sr * 60 / 33), LenSpan: 64, ProfMap: [4]uint8{0, 1, 2, 3}})
+		e := NewDust(sr, 3, 1, 2, 0.5)
+		e.Apply(NewEventParams(sr, 1, 2, 0.5, 0).WithCluster(sr, 10, win))
 		limit := int32(win*sr) + 8
 		for range 5000 {
 			e.beginEvent()

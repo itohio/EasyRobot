@@ -24,9 +24,7 @@ type Pops struct {
 	chead     [2]popHead
 	live      bool
 	crackLive bool
-	balance   int32  // 0..PopBalanceMax
-	maxThump  uint16 // the largest bank index read, for the health counters
-	maxCrack  uint16
+	balance   int32 // 0..PopBalanceMax
 }
 
 // popBaseStep is the phase step that plays the bank (stored at popRate) at
@@ -52,25 +50,13 @@ const (
 func (p *Pops) SetBalance(b int) { p.balance = int32(min(max(b, 0), PopBalanceMax)) }
 
 // NewPops returns the pops effect at sampleRate Hz: rate events per second,
-// Weibull care and scale (a share of full scale).
+// Weibull care and scale (a share of full scale). A running effect takes its settings from Apply(NewEventParams(...)).
 func NewPops(sampleRate float64, seed uint32, rate, care, scale float64) *Pops {
 	p := &Pops{gate: newGate(), balance: PopBalanceDefault}
 	p.events.init(seed)
-	p.setScale(scale)
-	p.setCare(care)
-	p.setRate(rate, sampleRate)
+	p.Apply(NewEventParams(sampleRate, rate, care, scale, 0))
 	return p
 }
-
-// Set changes the settings of the running effect.
-func (p *Pops) Set(sampleRate, rate, care, scale float64) {
-	p.setScale(scale)
-	p.setCare(care)
-	p.setRate(rate, sampleRate)
-}
-
-// SetWidth sets the stereo width, 0 (mono) to 1.
-func (p *Pops) SetWidth(w float64) { p.setWidth(w) }
 
 // sign applies a random polarity bit to a gain.
 func sign(g int32, bit uint32) int32 {
@@ -124,9 +110,8 @@ func (p *Pops) start() {
 	p.until = p.nextGap()
 }
 
-// read returns the next sample of one channel's read of a bank row of n+1 samples, 0 once it has ended. *mx keeps the largest index
-// read so far (the health counter: it must stay under n).
-func read(b []int16, n uint32, h *popHead, step uint32, mx *uint16) int32 {
+// read returns the next sample of one channel's read of a bank row of n+1 samples, 0 once it has ended.
+func read(b []int16, n uint32, h *popHead, step uint32) int32 {
 	if h.wait > 0 {
 		h.wait--
 		return 0
@@ -135,18 +120,11 @@ func read(b []int16, n uint32, h *popHead, step uint32, mx *uint16) int32 {
 	if i >= n {
 		return 0
 	}
-	if uint16(i) > *mx {
-		*mx = uint16(i)
-	}
 	a, c := int32(b[i]), int32(b[i+1])
 	v := a + (c-a)*int32((h.pos>>4)&0xFFF)>>12
 	h.pos += step
 	return v * h.gain >> 7
 }
-
-// MaxIndex returns the largest bank index the thump and the crack have read; the limits are popLen and crackLen (an index must stay
-// below them: a bank row has one more sample than its length).
-func (p *Pops) MaxIndex() (thump, crack uint16) { return p.maxThump, p.maxCrack }
 
 // Process implements Effect.
 func (p *Pops) Process(l, r []int32) {
@@ -162,13 +140,13 @@ func (p *Pops) Process(l, r []int32) {
 		}
 		var sl, sr int32 // the thump and the crack add before the cap, so the cap limits the pop, not each part
 		if p.live {
-			sl, sr = read(p.bank[:], popLen, &p.head[0], p.step, &p.maxThump), read(p.bank[:], popLen, &p.head[1], p.step, &p.maxThump)
+			sl, sr = read(p.bank[:], popLen, &p.head[0], p.step), read(p.bank[:], popLen, &p.head[1], p.step)
 			if p.head[0].pos>>16 >= popLen && p.head[1].pos>>16 >= popLen {
 				p.live = false
 			}
 		}
 		if p.crackLive {
-			sl, sr = sl+read(p.crack[:], crackLen, &p.chead[0], p.cstep, &p.maxCrack), sr+read(p.crack[:], crackLen, &p.chead[1], p.cstep, &p.maxCrack)
+			sl, sr = sl+read(p.crack[:], crackLen, &p.chead[0], p.cstep), sr+read(p.crack[:], crackLen, &p.chead[1], p.cstep)
 			if p.chead[0].pos>>16 >= crackLen && p.chead[1].pos>>16 >= crackLen {
 				p.crackLive = false
 			}

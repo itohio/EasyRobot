@@ -33,31 +33,6 @@ func stats(v []float64) (mean, sd float64) {
 	return mean, math.Sqrt(sd / float64(len(v)))
 }
 
-func TestApplyLeavesEveryEffectAsSetDoes(t *testing.T) {
-	const n = sr * 20
-	pa, pb := NewPops(sr, 5, 1, 1.5, 0.5), NewPops(sr, 5, 1, 1.5, 0.5)
-	pa.Set(sr, 7, 2.5, 0.6)
-	pa.SetWidth(0.4)
-	pb.Apply(NewEventParams(sr, 7, 2.5, 0.6, 0.4))
-	da, db := NewDust(sr, 6, 1, 1.5, 0.5), NewDust(sr, 6, 1, 1.5, 0.5)
-	da.Set(sr, 50, 3, 0.2)
-	da.SetWidth(0.9)
-	db.Apply(NewEventParams(sr, 50, 3, 0.2, 0.9))
-	sa, sb := NewScratch(sr, 7, 1, 1.5, 0.5, RPM33), NewScratch(sr, 7, 1, 1.5, 0.5, RPM33)
-	sa.Set(sr, 3, 2, 0.5, RPM45)
-	sa.SetWidth(0.3)
-	sb.Apply(NewScratchParams(sr, 3, 2, 0.5, 0.3, RPM45, 0.5, 1, 0, 0)) // the whole table, all profiles: the defaults
-	ha, hb := NewHiss(sr, 8, HissVinyl, 0.01), NewHiss(sr, 8, HissTape, 0.02)
-	hb.Apply(NewHissParams(sr, hissCutoffHz, HissVinyl, 0.01))
-	for name, p := range map[string][2]Effect{"pops": {pa, pb}, "dust": {da, db}, "scratch": {sa, sb}, "hiss": {ha, hb}} {
-		al, ar := render(p[0], n)
-		bl, br := render(p[1], n)
-		if !same(al, bl) || !same(ar, br) {
-			t.Errorf("%s: Apply and Set leave different sounds", name)
-		}
-	}
-}
-
 func TestRateSetsHowManyEventsHappen(t *testing.T) {
 	count := func(e interface {
 		Effect
@@ -111,8 +86,9 @@ func TestWidthSeparatesTheChannelsAndZeroKeepsThemEqual(t *testing.T) {
 			return d
 		},
 		"scratch": func(w float64) Effect {
-			s := NewScratch(sr, 11, 5, 1.5, 0.5, RPM78)
-			s.Apply(NewScratchParams(sr, 5, 1.5, 0.5, w, RPM78, 0.5, 1, 0, 0))
+			s := handScratch(11, 0.5, RPM78, 0)
+			s.Apply(NewScratchParams(sr, 2, 3, 22, 6, 0.5, w, RPM78, 0, 0))
+			s.handBorn(3) // after the width, which a scratch takes at its birth
 			return s
 		},
 	} {
@@ -158,7 +134,7 @@ func TestToneMovesTheHissSpectrumAndKeepsItsLevel(t *testing.T) {
 func births(s *Scratch, n int) (revs, depth []float64, prof map[uint8]bool) {
 	prof = map[uint8]bool{}
 	for range n {
-		s.born()
+		s.born(PlannedScratch{Dur: 100 * sr, Gain: Q15One})
 		for k := range s.slots {
 			if sl := &s.slots[k]; sl.live {
 				revs = append(revs, float64(sl.left))
@@ -172,51 +148,25 @@ func births(s *Scratch, n int) (revs, depth []float64, prof map[uint8]bool) {
 	return
 }
 
-func TestLengthMovesTheScratchesAndAlwaysKeepsASpread(t *testing.T) {
-	var prev float64
-	for _, c := range []float64{0, 0.25, 0.5, 0.75, 1} {
-		for _, spread := range []float64{0, 0.5, 1} {
-			s := NewScratch(sr, 13, 1, 2, 0.5, RPM33)
-			s.Apply(NewScratchParams(sr, 1, 2, 0.5, 0, RPM33, c, spread, 0, 0))
-			revs, _, _ := births(s, 600)
-			m, sd := stats(revs)
-			if sd == 0 {
-				t.Errorf("centre %.2f spread %.1f: every scratch has %.0f revolutions: the length is pinned", c, spread, m)
-			}
-			if spread == 0 {
-				if m <= prev {
-					t.Errorf("centre %.2f: mean %.1f revolutions, not above the last centre's %.1f", c, m, prev)
-				}
-				prev = m
-			}
-		}
-	}
-	wide := NewScratch(sr, 13, 1, 2, 0.5, RPM33)
-	narrow := NewScratch(sr, 13, 1, 2, 0.5, RPM33)
-	narrow.Apply(NewScratchParams(sr, 1, 2, 0.5, 0, RPM33, 0.5, 0, 0, 0))
-	rw, _, _ := births(wide, 600)
-	rn, _, _ := births(narrow, 600)
-	if _, w := stats(rw); w < 3*func() float64 { _, n := stats(rn); return n }() {
-		t.Error("the whole table is not far wider than the narrowest window")
-	}
-}
-
 func TestDepthProfilesAndVariation(t *testing.T) {
-	s := NewScratch(sr, 14, 1, 2, 0.5, RPM33)
+	s := handScratch(14, 0.5, RPM33, 0)
 	if _, _, prof := births(s, 300); len(prof) != 4 {
 		t.Errorf("the default draws %d of the 4 profiles, want all (random over all)", len(prof))
 	}
-	s.Apply(NewScratchParams(sr, 1, 2, 0.5, 0, RPM33, 0.5, 1, 1<<2, 0))
+	sp := func(mask uint8, vary float64) ScratchParams {
+		return NewScratchParams(sr, 2, 3, 22, 6, 0.5, 0.3, RPM33, mask, vary)
+	}
+	s.Apply(sp(1<<2, 0))
 	if _, _, prof := births(s, 300); len(prof) != 1 || !prof[2] {
 		t.Errorf("a mask of profile 2 drew %v", prof)
 	}
-	s.Apply(NewScratchParams(sr, 1, 2, 0.5, 0, RPM33, 0.5, 1, 1<<0|1<<3, 0))
+	s.Apply(sp(1<<0|1<<3, 0))
 	if _, _, prof := births(s, 300); len(prof) != 2 || !prof[0] || !prof[3] {
 		t.Errorf("a mask of profiles 0 and 3 drew %v", prof)
 	}
 	mean := func(vary float64) (m, sd float64) {
-		x := NewScratch(sr, 15, 1, 3, 0.5, RPM33)
-		x.Apply(NewScratchParams(sr, 1, 3, 0.5, 0, RPM33, 0.5, 1, 0, vary))
+		x := handScratch(15, 0.5, RPM33, 0)
+		x.Apply(sp(0, vary))
 		_, depth, _ := births(x, 1500)
 		return stats(depth)
 	}
@@ -242,8 +192,8 @@ func TestDifferentSeedsDifferAtEverySetting(t *testing.T) {
 
 func TestApplyAllocatesNothingAndCallsNoMath(t *testing.T) {
 	p, d := NewPops(sr, 1, 1, 1.5, 0.5), NewDust(sr, 1, 1, 1.5, 0.5)
-	s, h := NewScratch(sr, 1, 1, 1.5, 0.5, RPM33), NewHiss(sr, 1, HissTape, 0.02)
-	ev, sp, hp := NewEventParams(sr, 9, 2, 0.5, 0.5), NewScratchParams(sr, 2, 2, 0.5, 0.5, RPM78, 0.3, 0.4, 5, 0.2), NewHissParams(sr, 3000, HissVinyl, 0.02)
+	s, h := NewScratch(sr, 1, 0.5, RPM33), NewHiss(sr, 1, HissTape, 0.02)
+	ev, sp, hp := NewEventParams(sr, 9, 2, 0.5, 0.5), NewScratchParams(sr, 3, 2, 20, 4, 0.5, 0.5, RPM78, 5, 0.2), NewHissParams(sr, 3000, HissVinyl, 0.02)
 	if n := testing.AllocsPerRun(100, func() { p.Apply(ev); d.Apply(ev); s.Apply(sp); h.Apply(hp) }); n != 0 {
 		t.Fatalf("Apply allocated %v times", n)
 	}

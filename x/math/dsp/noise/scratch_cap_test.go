@@ -34,10 +34,9 @@ const scratchTestCap = 20000 // far under one hit's peak, so every sounding slot
 
 // SetCap caps the peak of what the effect adds: with several scratches sounding at once their sum, not each one, stays under it.
 func TestScratchCapLimitsTheSumOfOverlappingSlots(t *testing.T) {
-	s := NewScratch(sr, 5, 0.001, 2, 1, RPM33) // one birth in about 1000 s: only the forced ones sound
+	s := handScratch(5, 1, RPM33, scratchSlots) // only the forced ones sound
 	s.SetCap(scratchTestCap)
 	for k := range scratchSlots {
-		s.born()
 		s.slots[k].count = int32(1 + 100*k) // the first hits within 12 ms of each other
 	}
 	peak, most := runScratch(s, 30)
@@ -54,9 +53,8 @@ func TestScratchCapLimitsTheSumOfOverlappingSlots(t *testing.T) {
 
 // One slot alone is capped as before: it reaches the cap and not past it.
 func TestScratchCapOnOneSlotAlone(t *testing.T) {
-	s := NewScratch(sr, 5, 0.001, 2, 1, RPM33) // one birth in about 1000 s: only the forced one sounds
+	s := handScratch(5, 1, RPM33, 1) // only the forced one sounds
 	s.SetCap(scratchTestCap)
-	s.born()
 	peak, most := runScratch(s, 20)
 	if most != 1 {
 		t.Fatalf("%d slots sounded together, want exactly 1", most)

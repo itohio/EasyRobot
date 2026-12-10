@@ -16,7 +16,7 @@
 // needle hits once per revolution, for a few to tens of revolutions, at a
 // slightly different moment and depth each time, and mostly centred in the
 // stereo image.
-//go:generate sh -c "go test -run TestGenerateTables -write . && go test -tags gen24k -run TestGenerateTables -write ."
+//go:generate go test -run TestGenerateTables -write .
 
 package noise
 
@@ -24,12 +24,9 @@ package noise
 // that are stored at "48 kHz" are stored at.
 const LinkRate = 48000
 
-// GenRate is the rate the noise generators run at: LinkRate, or half of it
-// with -tags gen24k. Construct the effects with this sample rate; at the half
-// rate they compute every other link frame and the pedal interpolates linearly
-// up to the link rate. Events, scratch periods and pop sweeps are in real time
-// at both.
-const GenRate = LinkRate >> genShift
+// GenRate is the rate the noise generators run at: LinkRate. Construct the effects with this sample rate. Events, scratch periods
+// and pop sweeps are in real time.
+const GenRate = LinkRate
 
 // FullScale is 2^23: the 24-bit audio range is -FullScale to FullScale-1.
 const FullScale = 1 << 23
