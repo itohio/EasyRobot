@@ -119,3 +119,80 @@ func I2SRealignLeftJustified(block []uint32, carry *[2]uint32) {
 	block[0] = carry[0]<<31 | carry[1]>>1
 	carry[0], carry[1] = last2, last1
 }
+
+// i2sBusy reports whether a DMA channel is still running, from its control word (bit 24 BUSY). A channel must never be re-armed while
+// it is: writing its read/write address and count restarts the block at an arbitrary word (an odd one swaps the channels). The service
+// leaves a busy channel alone and counts the fault; Next then takes the drop path. In RAM because the flash-write loop uses it.
+//
+//go:section .ramfuncs
+//go:noinline
+func i2sBusy(ctrl uint32) bool { return ctrl&(1<<24) != 0 }
+
+// i2sPassBlock is the pass-through the audio core's RAM loop runs while the flash is written: one received block, realigned like Next
+// does (when lj) with the same carry, becomes the transmit block, frame for frame, so left stays left and the word offset stays even. The
+// transmit words are the realigned receive words with the low byte cleared: the formats are the same, because I2SRealignLeftJustified
+// delivers "the frames I2S would have delivered" and the PCM5102A takes I2S, which is what Next's callers already rely on (they split
+// rx and join tx with I2SSplit/I2SJoin, no other conversion). gain is the clean signal's output gain, Q15; unity copies exactly, lower
+// scales the sample at 16-bit resolution. It is for the RAM loop: no calls, no bounds-check failure paths (scripts/check-ramfuncs.sh).
+//
+//go:section .ramfuncs
+//go:noinline
+func i2sPassBlock(rx, tx *[I2SMaxBlockFrames * 2]uint32, carry *[2]uint32, words uint32, lj bool, gain int32) {
+	if rx == nil || tx == nil || carry == nil { // explicit, so the compiler adds no nil-check panic call (a call into flash)
+		return
+	}
+	n := int(words) &^ 1 // whole frames
+	p2, p1 := carry[0], carry[1]
+	for i := 0; i < n && i < len(rx) && i < len(tx); i++ { // the length tests leave no bounds-check panic call either
+		cur := rx[i]
+		w := cur
+		if lj {
+			w = p2<<31 | p1>>1 // what I2SRealignLeftJustified makes of the raw words i-2 and i-1
+			p2, p1 = p1, cur
+		}
+		w &^= 0xFF
+		if gain != 1<<15 {
+			w = uint32(int32(w)>>16*gain>>15) << 16 // 16-bit resolution: the product must fit 32 bits
+		}
+		tx[i] = w
+	}
+	if lj && n >= 2 {
+		carry[0], carry[1] = p2, p1
+	}
+}
+
+// I2STXLead is the transmit-minus-receive DMA progress (in words) of a port whose two directions are in step: the transmit FIFO is kept
+// full by its DMA (4 words) and the state machine holds one more in its shift register. Observed on the board as OffMin..OffMax = 5..5.
+const I2STXLead = 5
+
+// I2SSkew is how many words the transmit stream is ahead of (positive) or behind the receive stream, given the measured offset (transmit
+// progress minus receive progress). Zero when the directions are in step.
+func I2SSkew(off int32) int32 { return off - I2STXLead }
+
+// I2SSkewOdd reports an odd word skew: frames are L,R word pairs, so with an odd skew the transmit stream pairs the right word of one
+// frame with the left word of the next, and the channels swap or mix.
+func I2SSkewOdd(off int32) bool { return I2SSkew(off)&1 != 0 }
+
+// i2sRecover is the late-core recovery: blocks are numbered by the DMA completion count, taken is the next to return and done-1 the newest
+// finished one; it returns the block number to return next (done-1) and how many blocks were dropped. Whole blocks only, and a block is an
+// even number of words, so the recovery cannot change the word parity of either stream; next&1 is the DMA channel of the newest block.
+func i2sRecover(taken, done uint32) (next, dropped uint32) {
+	if done-taken <= 1 {
+		return taken, 0
+	}
+	return done - 1, done - 1 - taken
+}
+
+// i2sDropMissed is the recovery for a late audio core. Blocks are numbered by the DMA completion count: taken is the next one to
+// return and done-1 the newest finished one. Every block before the newest is dropped as a pair: its receive words are not
+// processed and its transmit twin (tx[j&1]) is cleared so the DMA does not replay what was written two blocks ago. It returns how many
+// pairs were dropped (0 when the core is on time). The counters wrap like uint32.
+func i2sDropMissed(tx *[2][I2SMaxBlockFrames * 2]uint32, words, taken, done uint32) (missed uint32) {
+	if done-taken <= 1 {
+		return 0
+	}
+	for j := taken; j != done-1; j++ {
+		clear(tx[j&1][:words])
+	}
+	return done - 1 - taken
+}

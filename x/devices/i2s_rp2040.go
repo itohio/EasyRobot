@@ -48,7 +48,6 @@ type RP2040I2S struct {
 	div     uint32
 	started bool
 	polled  bool
-	rxCarry [2]uint32 // the last two raw receive words, for I2SRealignLeftJustified
 }
 
 var _ I2S = (*RP2040I2S)(nil)
@@ -68,7 +67,7 @@ const (
 
 // Shared with the interrupt handler. done is written by the handler only;
 // taken, overruns and the other fields by the caller of Next only.
-var i2sState struct {
+type i2sStateType struct {
 	guardBeforeTX [i2sGuardWords]uint32
 	tx            [2][I2SMaxBlockFrames * 2]uint32
 	guardBetween  [i2sGuardWords]uint32
@@ -78,7 +77,24 @@ var i2sState struct {
 	done          uint32
 	taken         uint32
 	overruns      uint32
+	// Health counters: written by Next (the audio core) only, read by Stats (any core) through volatile loads.
+	statReset uint32 // set by Stats(true); Next clears the counters and this word
+	lateMax   uint32 // the most words the next receive channel had moved when Next noticed a finished block
+	offMin    uint32 // the smallest (an int32 kept as bits) transmit-minus-receive progress of that channel, in words
+	offMax    uint32 // the largest (an int32 kept as bits)
+	rxBad     uint32 // blocks whose received words had bits set in their low byte (a misaligned or slipped frame)
+	seq       uint32 // the sequence number (the DMA completion count, from 0 at Start) of the block Next returned last
+	drops     uint32 // block pairs dropped because the audio core was late (their transmit twins were cleared, not replayed)
+	resyncs   uint32 // late events (each drops one or more pairs)
+	skewOdd   uint32 // blocks sampled with an odd word skew between transmit and receive (see I2SSkew)
+	busyHits  uint32 // re-arms skipped because the channel was still running (a fault: see i2sRearm); written by the service, either core
+	busySeen  uint32 // busyHits as Next last handled it
+	// The left-justified realignment's state, shared by Next and I2SServeInRAM, so the stream stays continuous across a flash write.
+	rxCarry [2]uint32 // the last two raw receive words
+	rxLJ    uint32    // 1 when the receive words need I2SRealignLeftJustified
 }
+
+var i2sState i2sStateType
 
 var i2sInUse bool
 
@@ -259,6 +275,10 @@ func (p *RP2040I2S) Configure(cfg I2SConfig) error {
 		i2sState.guardAfterRX[i] = i2sGuardPattern
 	}
 	i2sState.words = uint32(cfg.BlockFrames * 2)
+	i2sState.rxLJ = 0
+	if cfg.RXFormat == I2SLeftJustified {
+		i2sState.rxLJ = 1
+	}
 	return nil
 }
 
@@ -299,7 +319,10 @@ func (p *RP2040I2S) Start() error {
 	}
 	volatile.StoreUint32(&st.done, 0)
 	st.taken, st.overruns = 0, 0
-	p.rxCarry = [2]uint32{}
+	st.lateMax, st.offMin, st.offMax, st.rxBad = 0, 0x7FFFFFFF, 0x80000000, 0
+	st.seq, st.drops, st.resyncs = 0, 0, 0
+	st.skewOdd, st.busyHits, st.busySeen = 0, 0, 0
+	st.rxCarry = [2]uint32{}
 
 	// State machines: reset the FIFOs (join twice drops their contents),
 	// restart, preload x and jump to the start.
@@ -382,17 +405,106 @@ func (p *RP2040I2S) Next() (rx, tx []uint32) {
 		runtime.Gosched()
 	}
 	done := volatile.LoadUint32(&st.done)
-	if done-st.taken > 1 { // fell behind: skip to the newest block
-		st.overruns += done - 1 - st.taken
-		st.taken = done - 1
+	if hits := volatile.LoadUint32(&st.busyHits); hits != st.busySeen { // a re-arm was refused: the transmit chain is off its block; take the drop path
+		st.busySeen = hits
+		clear(st.tx[0][:st.words]) // silence, not a replay
+		clear(st.tx[1][:st.words])
+		volatile.StoreUint32(&st.drops, volatile.LoadUint32(&st.drops)+1)
+		volatile.StoreUint32(&st.resyncs, volatile.LoadUint32(&st.resyncs)+1)
+		st.rxCarry = [2]uint32{}
+		st.taken, _ = i2sRecover(st.taken, done)
 	}
+	if done-st.taken > 1 { // fell behind: drop the blocks that are too late, resync, and say so
+		// The recovery, defined: every block is numbered (st.taken is its sequence number; the next one to return is taken, the newest finished
+		// one is done-1). The blocks before the newest are dropped as PAIRS: their received words are not processed and their transmit twins
+		// are cleared, because the DMA is about to play them and would otherwise replay what was written two blocks ago (a stale repeat, which
+		// sounds like a garble). The left-justified realignment restarts (its carry belongs to a block that is no longer the one before this).
+		// Each drop is counted (overruns, drops, resyncs); nothing is replayed silently.
+		missed := i2sDropMissed(&st.tx, st.words, st.taken, done)
+		st.overruns += missed
+		volatile.StoreUint32(&st.drops, volatile.LoadUint32(&st.drops)+missed)
+		volatile.StoreUint32(&st.resyncs, volatile.LoadUint32(&st.resyncs)+1)
+		st.taken, _ = i2sRecover(st.taken, done)
+		st.rxCarry = [2]uint32{}
+	}
+	volatile.StoreUint32(&st.seq, st.taken) // the sequence number of the block returned now
 	b := st.taken & 1
 	st.taken++
 	rx = st.rx[b][:st.words]
 	if p.cfg.RXFormat == I2SLeftJustified {
-		I2SRealignLeftJustified(rx, &p.rxCarry)
+		I2SRealignLeftJustified(rx, &st.rxCarry)
 	}
+	st.health(b, rx)
 	return rx, st.tx[b][:st.words]
+}
+
+// health samples the DMA at the moment a finished block is noticed: how far the other receive channel has already got
+// (the lateness: it must stay well under a block, or a re-arm can come after the chain fired), the offset between its
+// transmit twin's progress and its own (constant while the two stay in step), and whether the received words look like
+// whole 24-bit samples (the low byte must be zero). A few loads and a loop; Next calls it, so the audio core only.
+func (st *i2sStateType) health(b uint32, rx []uint32) {
+	if volatile.LoadUint32(&st.statReset) != 0 {
+		volatile.StoreUint32(&st.lateMax, 0)
+		volatile.StoreUint32(&st.offMin, 0x7FFFFFFF)
+		volatile.StoreUint32(&st.offMax, 0x80000000)
+		volatile.StoreUint32(&st.rxBad, 0)
+		volatile.StoreUint32(&st.skewOdd, 0)
+		volatile.StoreUint32(&st.statReset, 0)
+	}
+	o := 1 - b
+	pr := int32(st.words) - int32(dmaCh(i2sRXChan+o).transCount.Get())
+	pt := int32(st.words) - int32(dmaCh(i2sTXChan+o).transCount.Get())
+	if uint32(pr) > volatile.LoadUint32(&st.lateMax) {
+		volatile.StoreUint32(&st.lateMax, uint32(pr))
+	}
+	off := pt - pr
+	if off < int32(volatile.LoadUint32(&st.offMin)) {
+		volatile.StoreUint32(&st.offMin, uint32(off))
+	}
+	if off > int32(volatile.LoadUint32(&st.offMax)) {
+		volatile.StoreUint32(&st.offMax, uint32(off))
+	}
+	if I2SSkewOdd(off) {
+		volatile.StoreUint32(&st.skewOdd, volatile.LoadUint32(&st.skewOdd)+1)
+	}
+	var or uint32
+	for _, w := range rx {
+		or |= w
+	}
+	if or&0xFF != 0 {
+		volatile.StoreUint32(&st.rxBad, volatile.LoadUint32(&st.rxBad)+1)
+	}
+}
+
+// I2SStats are the port's health counters since the last Stats(true).
+type I2SStats struct {
+	Blocks   uint32 // receive blocks completed since Start
+	Skips    uint32 // blocks the audio core was too late for (it skipped them)
+	LateMax  uint32 // the most words (of 2 x block frames) the next receive channel had moved when a finished block was noticed
+	OffMin   int32  // the transmit channel's progress minus the receive channel's, smallest, in words
+	OffMax   int32  // and largest: a constant pair means the two directions stay in step
+	RXBad    uint32 // blocks whose received words had a non-zero low byte
+	Words    uint32 // the block length in words
+	Seq      uint32 // the sequence number of the last block the audio core took (it counts every block since Start: a jump of more than one is a drop)
+	Drops    uint32 // block pairs dropped (late audio core), with their transmit twins cleared
+	Resyncs  uint32 // recovery events
+	SkewOdd  uint32 // blocks sampled with an odd transmit/receive word skew (the channels swap or mix); 0 on a healthy port
+	BusyHits uint32 // block re-arms refused because the DMA channel was still running (never rewritten mid-block); 0 on a healthy port
+}
+
+// Stats returns the counters; reset asks the audio core to clear them (it does so at its next block). Any core.
+func (p *RP2040I2S) Stats(reset bool) I2SStats {
+	st := &i2sState
+	s := I2SStats{
+		Blocks: volatile.LoadUint32(&st.done), Skips: volatile.LoadUint32(&st.overruns), LateMax: volatile.LoadUint32(&st.lateMax),
+		OffMin: int32(volatile.LoadUint32(&st.offMin)), OffMax: int32(volatile.LoadUint32(&st.offMax)), RXBad: volatile.LoadUint32(&st.rxBad), Words: st.words,
+		Seq: volatile.LoadUint32(&st.seq), Drops: volatile.LoadUint32(&st.drops), Resyncs: volatile.LoadUint32(&st.resyncs),
+		SkewOdd: volatile.LoadUint32(&st.skewOdd), BusyHits: volatile.LoadUint32(&st.busyHits),
+	}
+	if reset {
+		volatile.StoreUint32(&st.statReset, 1)
+	}
+	return s
 }
 
 // Overruns implements I2S.
@@ -419,11 +531,16 @@ func i2sService(ints uint32) {
 			continue
 		}
 		rx := dmaCh(i2sRXChan + b)
-		rx.writeAddr.Set(uint32(uintptr(unsafe.Pointer(&st.rx[b][0]))))
-		rx.transCount.Set(st.words)
 		tx := dmaCh(i2sTXChan + b)
-		tx.readAddr.Set(uint32(uintptr(unsafe.Pointer(&st.tx[b][0]))))
-		tx.transCount.Set(st.words)
+		// Never write a running channel: its block would restart at an arbitrary word. A busy channel is a fault, counted and left alone.
+		if i2sBusy(rx.al1Ctrl.Get()) || i2sBusy(tx.al1Ctrl.Get()) {
+			volatile.StoreUint32(&st.busyHits, volatile.LoadUint32(&st.busyHits)+1)
+		} else {
+			rx.writeAddr.Set(uint32(uintptr(unsafe.Pointer(&st.rx[b][0]))))
+			rx.transCount.Set(st.words)
+			tx.readAddr.Set(uint32(uintptr(unsafe.Pointer(&st.tx[b][0]))))
+			tx.transCount.Set(st.words)
+		}
 		volatile.StoreUint32(&st.done, st.done+1)
 	}
 }
