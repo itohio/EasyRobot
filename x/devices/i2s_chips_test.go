@@ -59,3 +59,25 @@ func TestI2SCS4344RunsTo192kHz(t *testing.T) {
 		t.Errorf("CS4344 at 192 kHz: %v", err)
 	}
 }
+
+func TestI2SPCM1802IsA96kHzADCThatTakesMCLKAt256fs(t *testing.T) {
+	// PCM1802 datasheet SLES023D: sampling 16 to 96 kHz (§6.5), system clock
+	// 256, 384, 512 or 768 fs auto-detected in slave mode (§7.3.3). The port
+	// can drive 256.
+	c := I2SPCM1802
+	if c.Name != "PCM1802" || c.Role != I2SRoleADC || c.MCLKMultiple != 256 || c.MaxRate != 96000 {
+		t.Errorf("PCM1802 = %+v", c)
+	}
+	if err := I2SCheckRate(48000, I2SPCM1802, I2SCS4344); err != nil {
+		t.Errorf("48 kHz PCM1802 + CS4344: %v", err)
+	}
+	if err := I2SCheckRate(96000, I2SPCM1802); err != nil {
+		t.Errorf("96 kHz PCM1802: %v", err)
+	}
+	if err := I2SCheckRate(96001, I2SPCM1802); !errors.Is(err, ErrInvalidValue) {
+		t.Errorf("96001 Hz with PCM1802: err = %v, want ErrInvalidValue", err)
+	}
+	if !I2SNeedsMCLK(I2SPCM1802, I2SPCM5102) {
+		t.Error("PCM1802 + PCM5102 must drive MCLK: the ADC needs SCKI")
+	}
+}

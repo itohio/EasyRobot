@@ -38,6 +38,14 @@ var (
 	// I2SPCM1808 is a 24-bit ADC. Slave mode: it takes BCK and LRCK from the
 	// port and needs SCKI (MCLK) at 256, 384 or 512 fs.
 	I2SPCM1808 = I2SChip{Name: "PCM1808", Role: I2SRoleADC, MCLKMultiple: 256, MaxRate: 96000}
+	// I2SPCM1802 is a 24-bit ADC with a single-ended 3 Vp-p input. Slave mode
+	// (MODE1:0 = 00): it takes BCK and LRCK from the port, detects SCKI at 256,
+	// 384, 512 or 768 fs by itself, and runs 16 to 96 kHz. PCM1802 datasheet
+	// SLES023D, §6.5, §7.3.3 and Table 9. The PCM1808 values fit it too; the
+	// chip has its own entry because its pins and boards differ: it has an
+	// FSYNC input, and it wants LRCK locked to SCKI (§7.4.2.3), which the
+	// port's shared divider gives.
+	I2SPCM1802 = I2SChip{Name: "PCM1802", Role: I2SRoleADC, MCLKMultiple: 256, MaxRate: 96000}
 	// I2SPCM5102 is a 32-bit DAC that makes its own clock from BCK when its
 	// SCK pin is tied to ground.
 	I2SPCM5102 = I2SChip{Name: "PCM5102", Role: I2SRoleDAC, MCLKMultiple: 0, MaxRate: 384000}
