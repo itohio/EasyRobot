@@ -87,6 +87,10 @@ type i2sStateType struct {
 	seq       uint32 // the sequence number (the DMA completion count, from 0 at Start) of the block Next returned last
 	drops     uint32 // block pairs dropped because the audio core was late (their transmit twins were cleared, not replayed)
 	resyncs   uint32 // late events (each drops one or more pairs)
+	skewOdd   uint32 // blocks sampled with an odd word skew between transmit and receive (see I2SSkew)
+	oddRun    uint32 // consecutive odd samples
+	nudges    uint32 // words pushed into the transmit FIFO to put an odd skew right
+	nudgeAt   uint32 // the block (done) of the last nudge
 }
 
 var i2sState i2sStateType
@@ -312,6 +316,7 @@ func (p *RP2040I2S) Start() error {
 	st.taken, st.overruns = 0, 0
 	st.lateMax, st.offMin, st.offMax, st.rxBad = 0, 0x7FFFFFFF, 0x80000000, 0
 	st.seq, st.drops, st.resyncs = 0, 0, 0
+	st.skewOdd, st.oddRun, st.nudges, st.nudgeAt = 0, 0, 0, 0
 	p.rxCarry = [2]uint32{}
 
 	// State machines: reset the FIFOs (join twice drops their contents),
@@ -405,7 +410,7 @@ func (p *RP2040I2S) Next() (rx, tx []uint32) {
 		st.overruns += missed
 		volatile.StoreUint32(&st.drops, volatile.LoadUint32(&st.drops)+missed)
 		volatile.StoreUint32(&st.resyncs, volatile.LoadUint32(&st.resyncs)+1)
-		st.taken = done - 1
+		st.taken, _ = i2sRecover(st.taken, done)
 		p.rxCarry = [2]uint32{}
 	}
 	volatile.StoreUint32(&st.seq, st.taken) // the sequence number of the block returned now
@@ -429,6 +434,7 @@ func (st *i2sStateType) health(b uint32, rx []uint32) {
 		volatile.StoreUint32(&st.offMin, 0x7FFFFFFF)
 		volatile.StoreUint32(&st.offMax, 0x80000000)
 		volatile.StoreUint32(&st.rxBad, 0)
+		volatile.StoreUint32(&st.skewOdd, 0)
 		volatile.StoreUint32(&st.statReset, 0)
 	}
 	o := 1 - b
@@ -443,6 +449,20 @@ func (st *i2sStateType) health(b uint32, rx []uint32) {
 	}
 	if off > int32(volatile.LoadUint32(&st.offMax)) {
 		volatile.StoreUint32(&st.offMax, uint32(off))
+	}
+	if I2SSkewOdd(off) {
+		volatile.StoreUint32(&st.skewOdd, volatile.LoadUint32(&st.skewOdd)+1)
+		st.oddRun++
+		// Odd three blocks running (a single sample can catch the FIFO mid-move): push one word into the transmit FIFO. That moves the whole
+		// transmit stream by one word and makes the skew even; at most once in 256 blocks, so a wrong reading cannot make it a habit.
+		if st.oddRun >= 3 && st.done-st.nudgeAt >= 256 && rp.PIO0.FSTAT.Get()&(1<<rp.PIO0_FSTAT_TXFULL_Pos) == 0 {
+			rp.PIO0.TXF0.Set(0)
+			st.nudgeAt = st.done
+			volatile.StoreUint32(&st.nudges, volatile.LoadUint32(&st.nudges)+1)
+			st.oddRun = 0
+		}
+	} else {
+		st.oddRun = 0
 	}
 	var or uint32
 	for _, w := range rx {
@@ -465,6 +485,8 @@ type I2SStats struct {
 	Seq     uint32 // the sequence number of the last block the audio core took (it counts every block since Start: a jump of more than one is a drop)
 	Drops   uint32 // block pairs dropped (late audio core), with their transmit twins cleared
 	Resyncs uint32 // recovery events
+	SkewOdd uint32 // blocks sampled with an odd transmit/receive word skew (the channels swap or mix); 0 on a healthy port
+	Nudges  uint32 // one-word corrections made to the transmit stream after an odd skew
 }
 
 // Stats returns the counters; reset asks the audio core to clear them (it does so at its next block). Any core.
@@ -474,6 +496,7 @@ func (p *RP2040I2S) Stats(reset bool) I2SStats {
 		Blocks: volatile.LoadUint32(&st.done), Skips: volatile.LoadUint32(&st.overruns), LateMax: volatile.LoadUint32(&st.lateMax),
 		OffMin: int32(volatile.LoadUint32(&st.offMin)), OffMax: int32(volatile.LoadUint32(&st.offMax)), RXBad: volatile.LoadUint32(&st.rxBad), Words: st.words,
 		Seq: volatile.LoadUint32(&st.seq), Drops: volatile.LoadUint32(&st.drops), Resyncs: volatile.LoadUint32(&st.resyncs),
+		SkewOdd: volatile.LoadUint32(&st.skewOdd), Nudges: volatile.LoadUint32(&st.nudges),
 	}
 	if reset {
 		volatile.StoreUint32(&st.statReset, 1)

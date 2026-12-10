@@ -236,3 +236,41 @@ func TestADroppedBlockPairHasItsTransmitTwinClearedNotReplayed(t *testing.T) {
 		t.Error("cleared past the block length")
 	}
 }
+
+// Recovery drops whole blocks only: the next block returned is the newest finished one, its DMA channel parity matches, and the words
+// skipped are a multiple of the (even) block length, so the transmit/receive word parity never changes.
+func TestI2SRecoverKeepsWordParity(t *testing.T) {
+	const words = 128
+	for _, taken := range []uint32{0, 1, 5, 0xFFFFFFFE, 0xFFFFFFFF} {
+		for d := uint32(0); d < 9; d++ {
+			done := taken + d
+			next, dropped := i2sRecover(taken, done)
+			if d <= 1 {
+				if next != taken || dropped != 0 {
+					t.Fatalf("on time (taken %d done %d): got next %d dropped %d", taken, done, next, dropped)
+				}
+				continue
+			}
+			if next != done-1 || dropped != d-1 {
+				t.Fatalf("taken %d done %d: next %d dropped %d", taken, done, next, dropped)
+			}
+			if next&1 != (done-1)&1 {
+				t.Fatalf("returned block %d is not on the newest block's DMA channel", next)
+			}
+			if (dropped*words)%2 != 0 || (next-taken)*words%2 != 0 {
+				t.Fatalf("odd number of words skipped")
+			}
+		}
+	}
+}
+
+func TestI2SSkewParity(t *testing.T) {
+	for off, odd := range map[int32]bool{I2STXLead: false, I2STXLead + 1: true, I2STXLead - 1: true, I2STXLead + 128: false, I2STXLead - 2: false, 123: false, 124: true} {
+		if got := I2SSkewOdd(off); got != odd {
+			t.Errorf("offset %d: odd = %v, want %v", off, got, odd)
+		}
+	}
+	if I2SSkew(I2STXLead) != 0 {
+		t.Error("in-step port must have skew 0")
+	}
+}

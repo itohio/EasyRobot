@@ -120,6 +120,28 @@ func I2SRealignLeftJustified(block []uint32, carry *[2]uint32) {
 	carry[0], carry[1] = last2, last1
 }
 
+// I2STXLead is the transmit-minus-receive DMA progress (in words) of a port whose two directions are in step: the transmit FIFO is kept
+// full by its DMA (4 words) and the state machine holds one more in its shift register. Observed on the board as OffMin..OffMax = 5..5.
+const I2STXLead = 5
+
+// I2SSkew is how many words the transmit stream is ahead of (positive) or behind the receive stream, given the measured offset (transmit
+// progress minus receive progress). Zero when the directions are in step.
+func I2SSkew(off int32) int32 { return off - I2STXLead }
+
+// I2SSkewOdd reports an odd word skew: frames are L,R word pairs, so with an odd skew the transmit stream pairs the right word of one
+// frame with the left word of the next, and the channels swap or mix.
+func I2SSkewOdd(off int32) bool { return I2SSkew(off)&1 != 0 }
+
+// i2sRecover is the late-core recovery: blocks are numbered by the DMA completion count, taken is the next to return and done-1 the newest
+// finished one; it returns the block number to return next (done-1) and how many blocks were dropped. Whole blocks only, and a block is an
+// even number of words, so the recovery cannot change the word parity of either stream; next&1 is the DMA channel of the newest block.
+func i2sRecover(taken, done uint32) (next, dropped uint32) {
+	if done-taken <= 1 {
+		return taken, 0
+	}
+	return done - 1, done - 1 - taken
+}
+
 // i2sDropMissed is the recovery for a late audio core. Blocks are numbered by the DMA completion count: taken is the next one to
 // return and done-1 the newest finished one. Every block before the newest is dropped as a pair: its receive words are not
 // processed and its transmit twin (tx[j&1]) is cleared so the DMA does not replay what was written two blocks ago. It returns how many
