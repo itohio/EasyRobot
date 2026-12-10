@@ -24,7 +24,10 @@ type I2S interface {
 	// Next blocks until the next received block is complete. rx is the block
 	// just received and tx is the block to fill for transmission, each
 	// BlockFrames*2 words; both are valid until the following call to Next.
-	// tx must be written before the next block completes.
+	// The transmitter plays tx right after the block now in flight, so tx
+	// must be written, whole, before that block ends: a little earlier, by
+	// the depth of the port's transmit FIFO. A word not rewritten in time is
+	// played again as it was two blocks ago. The port documents its figure.
 	Next() (rx, tx []uint32)
 	// Overruns counts blocks the caller skipped because it was too slow.
 	Overruns() uint32

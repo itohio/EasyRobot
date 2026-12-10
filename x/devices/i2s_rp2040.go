@@ -357,6 +357,18 @@ func (p *RP2040I2S) Stop() error {
 }
 
 // Next implements I2S. It waits by yielding to the scheduler.
+//
+// The block returned in tx is the twin of the receive block just finished, and the DMA plays it after the block now in flight (the other half).
+// The deadline for writing it is when the DMA reads its words, not when the next block completes: the transmit FIFO is 4 words deep and the
+// DMA keeps it full, so the DMA reads transmit word X of that run 4 words before the state machine pulls it. At the instant the receive block
+// completes the state machine has just pulled the first word of the block in flight (and the DMA has read its first five words: four in the FIFO,
+// one in the state machine's shift register), so tx[0] is read 2*BlockFrames - 4 word times after that instant, and tx[w] w word times later
+// than tx[0], one word time being 1/(2 x sample rate). At 48 kHz and 64-frame blocks (128 words) that is 124 word times = 62 frames = 1.29 ms
+// for the first word (the block lasts 1.33 ms), and the last word is read 2.6 ms after the completion. From that budget subtract what passed
+// before Next returned (the wake-up after the DMA completion, I2SStats.LateMax shows it in words); a caller that writes tx front to back faster
+// than one word per word time (any caller) is safe as long as it starts inside the budget. The port does not count words that were not
+// rewritten in time: the DMA replays what the half held two blocks ago, and nothing in the port detects it. (Derived from the DMA/PIO FIFO
+// arithmetic, not measured on the board.)
 func (p *RP2040I2S) Next() (rx, tx []uint32) {
 	st := &i2sState
 	for volatile.LoadUint32(&st.done) == st.taken {
