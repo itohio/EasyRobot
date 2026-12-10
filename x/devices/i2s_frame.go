@@ -120,6 +120,39 @@ func I2SRealignLeftJustified(block []uint32, carry *[2]uint32) {
 	carry[0], carry[1] = last2, last1
 }
 
+// i2sPassBlock is the pass-through the audio core's RAM loop runs while the flash is written: one received block, realigned like Next
+// does (when lj) with the same carry, becomes the transmit block, frame for frame, so left stays left and the word offset stays even. The
+// transmit words are the realigned receive words with the low byte cleared: the formats are the same, because I2SRealignLeftJustified
+// delivers "the frames I2S would have delivered" and the PCM5102A takes I2S, which is what Next's callers already rely on (they split
+// rx and join tx with I2SSplit/I2SJoin, no other conversion). gain is the clean signal's output gain, Q15; unity copies exactly, lower
+// scales the sample at 16-bit resolution. It is for the RAM loop: no calls, no bounds-check failure paths (scripts/check-ramfuncs.sh).
+//
+//go:section .ramfuncs
+//go:noinline
+func i2sPassBlock(rx, tx *[I2SMaxBlockFrames * 2]uint32, carry *[2]uint32, words uint32, lj bool, gain int32) {
+	if rx == nil || tx == nil || carry == nil { // explicit, so the compiler adds no nil-check panic call (a call into flash)
+		return
+	}
+	n := int(words) &^ 1 // whole frames
+	p2, p1 := carry[0], carry[1]
+	for i := 0; i < n && i < len(rx) && i < len(tx); i++ { // the length tests leave no bounds-check panic call either
+		cur := rx[i]
+		w := cur
+		if lj {
+			w = p2<<31 | p1>>1 // what I2SRealignLeftJustified makes of the raw words i-2 and i-1
+			p2, p1 = p1, cur
+		}
+		w &^= 0xFF
+		if gain != 1<<15 {
+			w = uint32(int32(w)>>16*gain>>15) << 16 // 16-bit resolution: the product must fit 32 bits
+		}
+		tx[i] = w
+	}
+	if lj && n >= 2 {
+		carry[0], carry[1] = p2, p1
+	}
+}
+
 // I2STXLead is the transmit-minus-receive DMA progress (in words) of a port whose two directions are in step: the transmit FIFO is kept
 // full by its DMA (4 words) and the state machine holds one more in its shift register. Observed on the board as OffMin..OffMax = 5..5.
 const I2STXLead = 5

@@ -20,10 +20,15 @@ const (
 // I2SServeInRAM itself, the acknowledgement core 0 waits for). Core 0 writes 0 to release it. Access it with volatile loads and stores.
 var I2SParkWord uint32
 
+// I2SPassGain is the output gain, Q15, the RAM loop applies to the dry signal it passes through (1<<15 is unity). The audio core sets it
+// before it parks, to the clean signal's gain.
+var I2SPassGain uint32 = 1 << 15
+
 // I2SServeInRAM parks the audio core in RAM and keeps the port streaming. It stores 2 in I2SParkWord (the acknowledgement core 0 waits for:
-// from then on this core fetches nothing from flash) and returns when I2SParkWord is no longer 2. While it runs, each finished receive block is
-// dropped as a whole and its transmit twin is cleared (silence), the DMA channels are re-armed exactly as Next does, and the block
-// counters advance and count as consumed, so Next resumes without a resync. It calls nothing: every instruction, constant and
+// from then on this core fetches nothing from flash) and returns when I2SParkWord is no longer 2. While it runs, each finished receive block
+// is passed through dry (i2sPassBlock: realigned with the same carry Next uses, copied frame for frame into its transmit twin, at gain
+// I2SPassGain), the DMA channels are re-armed exactly as Next does, and the block counters advance and count as consumed, so Next resumes
+// without a resync or a break in the stream. It calls only i2sPassBlock, also in RAM: every instruction, constant and
 // buffer it touches is in RAM (scripts/check-ramfuncs.sh checks the map).
 //
 //go:section .ramfuncs
@@ -48,17 +53,10 @@ func I2SServeInRAM() {
 			volatile.StoreUint32((*uint32)(unsafe.Pointer(rx+0x08)), words)                                         // transfer count
 			volatile.StoreUint32((*uint32)(unsafe.Pointer(tx+0x00)), uint32(uintptr(unsafe.Pointer(&st.tx[b][0])))) // read address
 			volatile.StoreUint32((*uint32)(unsafe.Pointer(tx+0x08)), words)
-			twin := &st.tx[b]
-			for i := 0; i < len(twin); i++ { // the whole buffer, silence; volatile stores (no memset call) on a fixed length (no bounds check: its failure path is a call into flash)
-				volatile.StoreUint32(&twin[i], 0)
-			}
+			i2sPassBlock(&st.rx[b], &st.tx[b], &st.rxCarry, words, volatile.LoadUint32(&st.rxLJ) != 0, int32(volatile.LoadUint32(&I2SPassGain)))
 			n := volatile.LoadUint32(&st.done) + 1
 			volatile.StoreUint32(&st.done, n)
 			volatile.StoreUint32(&st.taken, n)
 		}
 	}
 }
-
-// Resume tells the port the audio core is back from I2SServeInRAM: the left-justified realignment restarts, since the words it carried
-// belong to a block that is no longer the one before the next.
-func (p *RP2040I2S) Resume() { p.rxCarry = [2]uint32{} }

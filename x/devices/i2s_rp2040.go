@@ -48,7 +48,6 @@ type RP2040I2S struct {
 	div     uint32
 	started bool
 	polled  bool
-	rxCarry [2]uint32 // the last two raw receive words, for I2SRealignLeftJustified
 }
 
 var _ I2S = (*RP2040I2S)(nil)
@@ -91,6 +90,9 @@ type i2sStateType struct {
 	oddRun    uint32 // consecutive odd samples
 	nudges    uint32 // words pushed into the transmit FIFO to put an odd skew right
 	nudgeAt   uint32 // the block (done) of the last nudge
+	// The left-justified realignment's state, shared by Next and I2SServeInRAM, so the stream stays continuous across a flash write.
+	rxCarry [2]uint32 // the last two raw receive words
+	rxLJ    uint32    // 1 when the receive words need I2SRealignLeftJustified
 }
 
 var i2sState i2sStateType
@@ -274,6 +276,10 @@ func (p *RP2040I2S) Configure(cfg I2SConfig) error {
 		i2sState.guardAfterRX[i] = i2sGuardPattern
 	}
 	i2sState.words = uint32(cfg.BlockFrames * 2)
+	i2sState.rxLJ = 0
+	if cfg.RXFormat == I2SLeftJustified {
+		i2sState.rxLJ = 1
+	}
 	return nil
 }
 
@@ -317,7 +323,7 @@ func (p *RP2040I2S) Start() error {
 	st.lateMax, st.offMin, st.offMax, st.rxBad = 0, 0x7FFFFFFF, 0x80000000, 0
 	st.seq, st.drops, st.resyncs = 0, 0, 0
 	st.skewOdd, st.oddRun, st.nudges, st.nudgeAt = 0, 0, 0, 0
-	p.rxCarry = [2]uint32{}
+	st.rxCarry = [2]uint32{}
 
 	// State machines: reset the FIFOs (join twice drops their contents),
 	// restart, preload x and jump to the start.
@@ -411,14 +417,14 @@ func (p *RP2040I2S) Next() (rx, tx []uint32) {
 		volatile.StoreUint32(&st.drops, volatile.LoadUint32(&st.drops)+missed)
 		volatile.StoreUint32(&st.resyncs, volatile.LoadUint32(&st.resyncs)+1)
 		st.taken, _ = i2sRecover(st.taken, done)
-		p.rxCarry = [2]uint32{}
+		st.rxCarry = [2]uint32{}
 	}
 	volatile.StoreUint32(&st.seq, st.taken) // the sequence number of the block returned now
 	b := st.taken & 1
 	st.taken++
 	rx = st.rx[b][:st.words]
 	if p.cfg.RXFormat == I2SLeftJustified {
-		I2SRealignLeftJustified(rx, &p.rxCarry)
+		I2SRealignLeftJustified(rx, &st.rxCarry)
 	}
 	st.health(b, rx)
 	return rx, st.tx[b][:st.words]

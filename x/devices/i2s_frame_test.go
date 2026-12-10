@@ -274,3 +274,71 @@ func TestI2SSkewParity(t *testing.T) {
 		t.Error("in-step port must have skew 0")
 	}
 }
+
+// The RAM loop's pass-through: a known L/R pattern in, the same pattern out, frame for frame; the left-justified path matches
+// I2SRealignLeftJustified exactly (same carry, across blocks), so a flash write neither swaps nor shifts the channels.
+func TestI2SPassBlockKeepsLeftAndRight(t *testing.T) {
+	const words = 128
+	slot := func(v int32) uint32 { return uint32(v) << 8 }
+	frames := 3 * words / 2
+	left := make([]int32, frames)
+	right := make([]int32, frames)
+	for i := range left {
+		left[i] = int32(1000000 + 17*i) // distinct, positive: left
+		right[i] = int32(-2000000 - 13*i)
+	}
+	// raw left-justified stream as in the realign test: [right of the frame before, left0, right0, left1, ...]
+	slots := []uint32{0}
+	for k := range left {
+		slots = append(slots, slot(left[k]), slot(right[k]))
+	}
+	slots = append(slots, 0)
+	raw := make([]uint32, len(slots)-1)
+	for j := range raw {
+		raw[j] = slots[j]<<1 | slots[j+1]>>31
+	}
+	var carryRef, carryGot [2]uint32
+	var rx, tx [I2SMaxBlockFrames * 2]uint32
+	for blk := 0; blk < 3; blk++ {
+		ref := append([]uint32(nil), raw[blk*words:(blk+1)*words]...)
+		I2SRealignLeftJustified(ref, &carryRef)
+		copy(rx[:], raw[blk*words:(blk+1)*words])
+		i2sPassBlock(&rx, &tx, &carryGot, words, true, 1<<15)
+		for i := 0; i < words; i++ {
+			if tx[i] != ref[i]&^0xFF {
+				t.Fatalf("block %d word %d: got %08x, realign gives %08x", blk, i, tx[i], ref[i])
+			}
+		}
+		if carryGot != carryRef {
+			t.Fatalf("block %d: carry %v, realign leaves %v", blk, carryGot, carryRef)
+		}
+		for i := 0; i+1 < words; i += 2 { // even words are left, odd right, in every block
+			f := blk*words/2 + i/2
+			if f == 0 {
+				continue // the frame before the first: no history
+			}
+			if l, r := int32(tx[i])>>8, int32(tx[i+1])>>8; l != left[f-1] || r != right[f-1] {
+				t.Fatalf("block %d frame %d: (%d, %d), want (%d, %d)", blk, f, l, r, left[f-1], right[f-1])
+			}
+		}
+	}
+	// standard I2S receive: a plain copy, low byte cleared
+	for i := 0; i < words; i += 2 {
+		rx[i], rx[i+1] = slot(left[i]), slot(right[i])|0x5A
+	}
+	i2sPassBlock(&rx, &tx, &carryGot, words, false, 1<<15)
+	for i := 0; i < words; i += 2 {
+		if int32(tx[i])>>8 != left[i] || int32(tx[i+1])>>8 != right[i] || tx[i]&0xFF != 0 || tx[i+1]&0xFF != 0 {
+			t.Fatalf("plain copy, frame %d: %08x %08x", i/2, tx[i], tx[i+1])
+		}
+	}
+	// half gain halves both channels, signs kept (16-bit resolution)
+	i2sPassBlock(&rx, &tx, &carryGot, words, false, 1<<14)
+	for i := 0; i < words; i += 2 {
+		for k, want := range []int32{left[i] / 2, right[i] / 2} {
+			if d := int32(tx[i+k])>>8 - want; d < -300 || d > 300 {
+				t.Fatalf("half gain, word %d: got %d want about %d", i+k, int32(tx[i+k])>>8, want)
+			}
+		}
+	}
+}
