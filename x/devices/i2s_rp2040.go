@@ -42,6 +42,7 @@ type RP2040I2S struct {
 	cfg     I2SConfig
 	div     uint32
 	started bool
+	polled  bool
 }
 
 var _ I2S = (*RP2040I2S)(nil)
@@ -201,6 +202,19 @@ func (p *RP2040I2S) Configure(cfg I2SConfig) error {
 	return nil
 }
 
+// SetPolled selects polled mode, before Start: the DMA completion interrupt
+// is not enabled, and Next services the DMA itself while it waits. Use it to
+// run the port on the second core: Start (any core) and Next (the audio core
+// only) then need no interrupt on that core. In polled mode only one core may
+// call Next.
+func (p *RP2040I2S) SetPolled(on bool) error {
+	if p.started {
+		return fmt.Errorf("i2s: set polled while running: %w", ErrInvalidState)
+	}
+	p.polled = on
+	return nil
+}
+
 // ActualRate returns the sample rate the clock divider really gives, in Hz.
 // It is valid after Configure.
 func (p *RP2040I2S) ActualRate() uint32 {
@@ -258,8 +272,10 @@ func (p *RP2040I2S) Start() error {
 		rx.al1Ctrl.Set(dmaCtrl(dmaDREQPIO0RX0, i2sRXChan+1-b, false, true))
 	}
 	rp.DMA.INTR.Set(0xF) // clear stale completions
-	rp.DMA.INTE0.Set(1<<i2sRXChan | 1<<(i2sRXChan+1))
-	interrupt.New(rp.IRQ_DMA_IRQ_0, i2sDMAHandler).Enable()
+	if !p.polled {
+		rp.DMA.INTE0.Set(1<<i2sRXChan | 1<<(i2sRXChan+1))
+		interrupt.New(rp.IRQ_DMA_IRQ_0, i2sDMAHandler).Enable()
+	}
 	// Trigger the first channel of each pair; the chain does the rest.
 	dmaCh(i2sRXChan).ctrlTrig.Set(dmaCtrl(dmaDREQPIO0RX0, i2sRXChan+1, false, true))
 	dmaCh(i2sTXChan).ctrlTrig.Set(dmaCtrl(dmaDREQPIO0TX0, i2sTXChan+1, true, false))
@@ -276,7 +292,9 @@ func (p *RP2040I2S) Stop() error {
 		return nil
 	}
 	rp.PIO0.CTRL.ClearBits(0xF)
-	interrupt.New(rp.IRQ_DMA_IRQ_0, i2sDMAHandler).Disable()
+	if !p.polled {
+		interrupt.New(rp.IRQ_DMA_IRQ_0, i2sDMAHandler).Disable()
+	}
 	rp.DMA.INTE0.Set(0)
 	rp.DMA.CHAN_ABORT.Set(0xF)
 	for rp.DMA.CHAN_ABORT.Get() != 0 {
@@ -289,6 +307,10 @@ func (p *RP2040I2S) Stop() error {
 func (p *RP2040I2S) Next() (rx, tx []uint32) {
 	st := &i2sState
 	for volatile.LoadUint32(&st.done) == st.taken {
+		if p.polled {
+			i2sService(rp.DMA.INTR.Get() & (1<<i2sRXChan | 1<<(i2sRXChan+1)))
+			continue
+		}
 		runtime.Gosched()
 	}
 	done := volatile.LoadUint32(&st.done)
@@ -309,9 +331,17 @@ func (p *RP2040I2S) Overruns() uint32 { return i2sState.overruns }
 // turn: the other channel of each pair is running by then, and the chain
 // restarts these two without the CPU.
 func i2sDMAHandler(interrupt.Interrupt) {
-	st := &i2sState
 	ints := rp.DMA.INTS0.Get() & (1<<i2sRXChan | 1<<(i2sRXChan+1))
 	rp.DMA.INTS0.Set(ints) // write 1 to clear
+	i2sService(ints)
+}
+
+// i2sService re-arms the channels of each completed receive block in ints
+// (bits for the receive channels) and counts the block. In polled mode ints is
+// the raw status, and the bits are cleared here.
+func i2sService(ints uint32) {
+	st := &i2sState
+	rp.DMA.INTR.Set(ints) // write 1 to clear the raw bits (INTS0 already cleared them in interrupt mode)
 	for b := range uint32(2) {
 		if ints&(1<<(i2sRXChan+b)) == 0 {
 			continue
