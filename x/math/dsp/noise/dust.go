@@ -8,7 +8,7 @@ const (
 	// A tick carries noise at 0.2 to 0.5 of the click (Q15), drawn per tick.
 	dustNoiseMin  = 6554
 	dustNoiseSpan = 9830
-	dustPitch     = 9830 // the read-rate change of a tick: +-9830 of 65536 (+-15 %), so the 0.8-2.4 kHz bank rings at 0.7 to 2.8 kHz
+	dustPitch     = 18350 // the read-rate change of a tick: +-18350 of 65536 (+-28 %), so the 0.8-2.4 kHz bank rings at 0.58 to 3.1 kHz
 )
 
 // Dust plays small, short clicks from a small bank of the same family as the
