@@ -265,3 +265,58 @@ func TestEachScratchHasItsOwnAmplitudeWithinTheJitter(t *testing.T) {
 		}
 	}
 }
+
+// The record keeps turning while the scratch is muted: the side clock advances by the muted samples, nothing is heard, and unmuting
+// lands in the middle of the side, in the middle of a scratch that is still running.
+func TestTheRecordKeepsTurningWhileMuted(t *testing.T) {
+	s := sideScratch(21, 2, 3, 22, 6)
+	s.BeginSide([]PlannedScratch{{Start: 10 * sr, Dur: 120 * sr, Gain: Q15One}})
+	l, r := make([]int32, 64), make([]int32, 64)
+	for i := 0; i < 5*sr; i += 64 { // 5 s in: the scratch has not begun
+		s.Process(l, r)
+	}
+	before := s.SidePos()
+	s.SetMute(true)
+	blocks := 40 * sr / 64 // 40 s muted: the scratch began at 10 s and is 45 s into its 120
+	for range blocks {
+		clear(l)
+		clear(r)
+		s.Process(l, r)
+		if peak(l) != 0 || s.Active() != 0 {
+			t.Fatal("a muted scratch made a sound or held a slot")
+		}
+	}
+	if got, want := s.SidePos()-before, int32(blocks*64); got < want-64 || got > want+64 {
+		t.Errorf("the side moved %d samples while muted for %d, want %d", got, blocks*64, want)
+	}
+	s.SetMute(false)
+	s.Process(l, r)
+	if s.Active() != 1 {
+		t.Fatalf("%d scratches sounding after unmuting in the middle of one, want 1", s.Active())
+	}
+	if rest, want := s.slots[0].left, (120*sr-(s.SidePos()-10*sr))/s.period; rest < want-1 || rest > want+1 {
+		t.Errorf("the scratch resumed with %d revolutions left, want about %d (what is left of its 120 s)", rest, want)
+	}
+}
+
+// A side that ends while muted begins a new random plan, and the clock is where the record would be.
+func TestASideEndingWhileMutedBeginsANewPlan(t *testing.T) {
+	const sideMin = 5
+	s := sideScratch(22, 2, 1, sideMin, 6)
+	l, r := make([]int32, 64), make([]int32, 64)
+	s.Process(l, r) // the first side begins
+	s.SetMute(true)
+	blocks := 7 * 60 * sr / 64 // 7 minutes: 2 minutes into the second side
+	for range blocks {
+		s.Process(l, r)
+	}
+	if s.Sides() != 2 {
+		t.Fatalf("%d sides began, want 2 (one at the start, one while muted)", s.Sides())
+	}
+	if got, want := s.SidePos(), int32((64+blocks*64)-sideMin*60*sr); got < want-64 || got > want+64 {
+		t.Errorf("the side position is %d, want %d (2 minutes into the new side)", got, want)
+	}
+	if _, n := s.Plan(); n < 1 {
+		t.Errorf("the new side has %d scratches", n)
+	}
+}

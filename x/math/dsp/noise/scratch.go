@@ -82,6 +82,7 @@ type Scratch struct {
 	side              int32 // samples per side
 	decay             int32 // Q15: each later scratch is this much of the one before
 	replan            bool  // a setting changed: begin a new side at once
+	resume            bool  // the effect was skipped: start the scratches still running when it plays again
 	sidePos           int32 // samples into the side at the last scheduled moment
 	nextAt            int32 // the side position of the next scheduled moment (a scratch start, or the side's end)
 	nplan, next       int
@@ -190,13 +191,15 @@ func (s *Scratch) startSide() {
 
 // schedule runs when a planned moment arrives: it starts the next scratch, or the next side when this one has ended, and returns the
 // samples to the moment after.
-func (s *Scratch) schedule() int32 {
+func (s *Scratch) schedule(start bool) int32 {
 	if s.replan || s.sides == 0 || s.sidePos >= s.side && s.nextAt >= s.side {
 		s.startSide()
 	} else {
 		s.sidePos = s.nextAt
 		if s.next < s.nplan {
-			s.born(s.plan[s.next])
+			if start {
+				s.born(s.plan[s.next])
+			}
 			s.next++
 		}
 		if s.next < s.nplan {
@@ -206,6 +209,42 @@ func (s *Scratch) schedule() int32 {
 		}
 	}
 	return max(s.nextAt-s.sidePos, 1)
+}
+
+// SidePos returns how many samples into the current record side the effect is.
+func (s *Scratch) SidePos() int32 { return s.nextAt - s.until }
+
+// Skip lets the record keep turning for n samples without playing: the side clock and the plan advance (a new side begins when one
+// ends) and nothing is heard, so unmuting, or turning the level up from zero, lands in the middle of the side like a real record. It
+// is a counter add per planned moment, no audio work; whoever skips Process (the mixer at gain 0, a mute) must call it. Scratches
+// sounding are dropped and the ones still running when the effect runs again are started from where they have got to.
+func (s *Scratch) Skip(n int) {
+	s.pos += uint64(n)
+	if s.active > 0 {
+		for k := range s.slots {
+			s.slots[k].live, s.slots[k].play = false, false
+		}
+		s.active = 0
+	}
+	s.resume = true
+	for n > 0 {
+		if int(s.until) > n {
+			s.until -= int32(n)
+			return
+		}
+		n -= int(s.until)
+		s.until = s.schedule(false)
+	}
+}
+
+// resumeRunning starts, from where they have got to, the scratches of the side that began before now and have not ended.
+func (s *Scratch) resumeRunning() {
+	now := s.SidePos()
+	for i := 0; i < s.next; i++ {
+		if rest := s.plan[i].Start + s.plan[i].Dur - now; rest > 0 {
+			s.born(PlannedScratch{Dur: rest, Gain: s.plan[i].Gain})
+		}
+	}
 }
 
 // born starts planned scratch p in a free slot, if there is one.
@@ -297,13 +336,17 @@ func (s *Scratch) MaxIndex() (hit, profile, length uint16) { return s.maxHit, s.
 func (s *Scratch) Process(l, r []int32) {
 	n := min(len(l), len(r))
 	if s.mute {
-		s.pos += uint64(n)
+		s.Skip(n)
 		return
+	}
+	if s.resume {
+		s.resume = false
+		s.resumeRunning()
 	}
 	for i := range n {
 		s.until--
 		if s.until <= 0 {
-			s.until = s.schedule()
+			s.until = s.schedule(true)
 		}
 		if s.active == 0 {
 			continue
