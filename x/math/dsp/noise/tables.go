@@ -2,7 +2,7 @@ package noise
 
 // The banks and tables are generated at build time by `go generate` (see
 // tablegen_test.go: the only float code that makes them) into
-// tables_data_48k.go and tables_data_24k.go, one per generator rate, as
+// tables_data.go as
 // package-level array literals that nothing writes. They are only read; no
 // start-up work, no heap. This file holds their sizes.
 
@@ -23,7 +23,7 @@ const (
 
 	// The crack bank is the pop's sharp edge: a burst of 1 to 8 samples through a high-Q resonator at 2 to 9 kHz that dies
 	// in 0.3 to 3 ms. It is stored at GenRate and played at a phase step near 1.
-	crackLen      = 288 >> genShift // 6 ms
+	crackLen      = 288 // 6 ms
 	crackVariants = 16
 
 	// Clustering (cluster.go): at most clusterMaxKids children per parent; clusterOff has clusterRows sorted offset sets for each
@@ -34,7 +34,7 @@ const (
 	// mixBuckets are the severity classes of mixTab, the crack share of an event (Q8, 0 = a pure thump, 256 = a pure crack).
 	mixBuckets = 4
 
-	dustLen      = 160 >> genShift // 3.3 ms at GenRate
+	dustLen      = 160 // 3.3 ms at GenRate
 	dustVariants = 8
 
 	scratchLen      = 480 // 10 ms at 48 kHz: the bank is stored at the link rate and read with a phase step

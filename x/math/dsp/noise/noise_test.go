@@ -294,7 +294,7 @@ func TestHissLevelToneAndVinylRumble(t *testing.T) {
 		d := float64(l[i] - l[i-1])
 		dsum += d * d
 	}
-	if ratio := math.Sqrt(dsum/float64(len(l))) / rms(l); ratio > 1.0+0.2*genShift { // the same cutoff is a smaller share of the band at the half rate
+	if ratio := math.Sqrt(dsum/float64(len(l))) / rms(l); ratio > 1.0 {
 		t.Errorf("difference to RMS ratio %.2f: the hiss is not low-passed (white would be 1.41)", ratio)
 	}
 	v, _ := run(NewHiss(sr, 91, HissVinyl, 0.01), 5)

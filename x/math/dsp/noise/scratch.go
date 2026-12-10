@@ -4,9 +4,9 @@ const (
 	// scratchSlots is the most scratches sounding at once: the most a side holds (5), so the pool never runs dry on a normal side.
 	scratchSlots = 5
 	// scratchStep is the unvaried phase step: the bank is stored at the link rate.
-	scratchStep   = 65536 << genShift
-	scratchDrift  = 96 >> genShift // a scratch's fixed drift per revolution, up to +-96 samples (2 ms)
-	scratchJitter = 8 >> genShift  // per-hit jitter, +-8 samples
+	scratchStep   = 65536
+	scratchDrift  = 96 // a scratch's fixed drift per revolution, up to +-96 samples (2 ms)
+	scratchJitter = 8  // per-hit jitter, +-8 samples
 )
 
 // MaxScratches is the most scratches a record side can hold, the top of the Scratches control.
@@ -296,7 +296,7 @@ func (s *Scratch) hit(sl *slot) {
 		sl.live = false
 		return
 	}
-	jitter := int32(s.rng.Next()>>(28+genShift)) - scratchJitter
+	jitter := int32(s.rng.Next()>>28) - scratchJitter
 	sl.count = max(s.period+sl.drift+jitter, 1)
 }
 
