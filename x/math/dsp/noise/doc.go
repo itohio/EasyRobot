@@ -43,15 +43,18 @@ func Scale(x, g int32) int32 {
 	return (x>>12)*g>>3 + (x&0xFFF)*g>>15
 }
 
-// Rand is an xorshift32 generator. Seed 0 is replaced by a fixed non-zero seed.
+// Rand is an xorshift32 generator.
 type Rand struct{ s uint32 }
 
-// NewRand returns a generator seeded with seed.
+// NewRand returns a generator seeded with seed. The seed is spread by a
+// multiply and the first outputs are dropped: xorshift32 starts weakly from a
+// small seed such as 1 or 3.
 func NewRand(seed uint32) Rand {
-	if seed == 0 {
-		seed = 0x9E3779B9
+	r := Rand{s: seed*2654435761 | 1}
+	for range 16 {
+		r.Next()
 	}
-	return Rand{s: seed}
+	return r
 }
 
 // Next returns the next 32 random bits.

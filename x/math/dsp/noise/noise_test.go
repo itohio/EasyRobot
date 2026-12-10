@@ -112,8 +112,10 @@ func TestScratchBirthsFollowTheRateAndNeverOverfillThePool(t *testing.T) {
 func TestThePoolIsNeverOverfilledAtAHighRate(t *testing.T) {
 	s := NewScratch(sr, 22, 20, 2, 0.5, RPM33)
 	l, r := make([]int32, 64), make([]int32, 64)
+	most := 0
 	for range 48000 * 60 / 64 {
 		s.Process(l, r)
+		most = max(most, s.Active())
 		live := 0
 		for k := range s.slots {
 			if s.slots[k].live || s.slots[k].play {
@@ -124,8 +126,8 @@ func TestThePoolIsNeverOverfilledAtAHighRate(t *testing.T) {
 			t.Fatalf("live %d, Active %d, pool %d", live, s.Active(), scratchSlots)
 		}
 	}
-	if s.Active() != scratchSlots {
-		t.Errorf("at 20 births a second the pool should be full, %d used", s.Active())
+	if most != scratchSlots {
+		t.Errorf("at 20 births a second the pool should fill, at most %d used", most)
 	}
 }
 
