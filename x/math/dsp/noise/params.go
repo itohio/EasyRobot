@@ -170,10 +170,10 @@ func (s *Scratch) Apply(p ScratchParams) {
 
 // HissParams are the integers behind the hiss's tone, kind and level.
 type HissParams struct {
-	A       int32    // tape low-pass coefficient, Q14
-	RumA    int32    // rumble low-pass coefficient, Q14
-	Gain    int32    // out = (lp * Gain) >> 7
-	RumGain int32    // the rumble's gain
+	A       int32 // tape low-pass coefficient, Q14
+	RumA    int32 // rumble low-pass coefficient, Q14
+	Gain    int32 // out = (lp * Gain) >> 7
+	RumGain int32 // the rumble's gain
 	Kind    int32 // HissTape or HissVinyl (a whole word, so a parameter block is a plain run of 32-bit words)
 }
 
