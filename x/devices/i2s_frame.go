@@ -90,3 +90,32 @@ func I2SActualRate(sysHz, div uint32) uint32 {
 	}
 	return uint32(uint64(sysHz) * 256 / (uint64(div) * i2sClocksPerFrame))
 }
+
+// I2SRealignLeftJustified turns a block of receive words read with I2S timing from a
+// left-justified converter into the frames I2S would have delivered. The port samples
+// one BCK after the LRCK edge, so each word lacks its first bit and ends in the
+// first bit of the next slot; the word is rebuilt from the last bit of the word before
+// it. Left is LRCK high, the odd slot, so the block is also shifted by one word:
+// frame i is (left, right) of the ADC frame whose left word was the one before the
+// right word. carry holds the two last raw words of the previous block (zero at the
+// start) and is updated; the block is rewritten in place.
+func I2SRealignLeftJustified(block []uint32, carry *[2]uint32) {
+	n := len(block)
+	if n == 0 {
+		return
+	}
+	last2, last1 := carry[1], block[n-1]
+	if n >= 2 {
+		last2 = block[n-2]
+	}
+	raw := func(k int) uint32 { // the raw word k (may be -1 or -2 before the block)
+		if k >= 0 {
+			return block[k]
+		}
+		return carry[2+k]
+	}
+	for j := n - 1; j >= 0; j-- {
+		block[j] = raw(j-2)<<31 | raw(j-1)>>1
+	}
+	carry[0], carry[1] = last2, last1
+}

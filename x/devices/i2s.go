@@ -51,7 +51,22 @@ type I2SConfig struct {
 	// BlockFrames is the number of frames per block, 1 to I2SMaxBlockFrames.
 	// The latency of a pass-through is about two blocks.
 	BlockFrames int
+	// RXFormat is the format the converter sends the received data in. The
+	// zero value is I2S, which the port reads natively.
+	RXFormat I2SFormat
 }
+
+// I2SFormat is the framing of a converter's serial data.
+type I2SFormat uint8
+
+const (
+	// I2SStandard is Philips I2S: LRCK low is the left channel and the MSB
+	// comes one BCK after the LRCK edge.
+	I2SStandard I2SFormat = iota
+	// I2SLeftJustified has the MSB on the LRCK edge and LRCK high is the left
+	// channel (a PCM1802 with FMT1:0 = 00).
+	I2SLeftJustified
+)
 
 // DefaultI2SConfig returns 48 kHz with 64-frame blocks.
 func DefaultI2SConfig() I2SConfig {
@@ -65,6 +80,9 @@ func (c I2SConfig) Validate() error {
 	}
 	if c.BlockFrames < 1 || c.BlockFrames > I2SMaxBlockFrames {
 		return fmt.Errorf("i2s: block of %d frames, want 1 to %d: %w", c.BlockFrames, I2SMaxBlockFrames, ErrInvalidValue)
+	}
+	if c.RXFormat > I2SLeftJustified {
+		return fmt.Errorf("i2s: receive format %d: %w", c.RXFormat, ErrInvalidValue)
 	}
 	return nil
 }

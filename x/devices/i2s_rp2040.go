@@ -48,6 +48,7 @@ type RP2040I2S struct {
 	div     uint32
 	started bool
 	polled  bool
+	rxCarry [2]uint32 // the last two raw receive words, for I2SRealignLeftJustified
 }
 
 var _ I2S = (*RP2040I2S)(nil)
@@ -298,6 +299,7 @@ func (p *RP2040I2S) Start() error {
 	}
 	volatile.StoreUint32(&st.done, 0)
 	st.taken, st.overruns = 0, 0
+	p.rxCarry = [2]uint32{}
 
 	// State machines: reset the FIFOs (join twice drops their contents),
 	// restart, preload x and jump to the start.
@@ -386,7 +388,11 @@ func (p *RP2040I2S) Next() (rx, tx []uint32) {
 	}
 	b := st.taken & 1
 	st.taken++
-	return st.rx[b][:st.words], st.tx[b][:st.words]
+	rx := st.rx[b][:st.words]
+	if p.cfg.RXFormat == I2SLeftJustified {
+		I2SRealignLeftJustified(rx, &p.rxCarry)
+	}
+	return rx, st.tx[b][:st.words]
 }
 
 // Overruns implements I2S.

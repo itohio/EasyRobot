@@ -145,3 +145,40 @@ func TestI2SConfigValidate(t *testing.T) {
 		}
 	}
 }
+
+func TestI2SRealignLeftJustifiedRecoversTheSamplesAcrossBlocks(t *testing.T) {
+	// A left-justified ADC sends 24 bits MSB first from the LRCK edge, left on LRCK high, then
+	// zeros. The port reads with I2S timing, one BCK late: each raw word is the slot's bits 1..31
+	// plus the first bit of the next slot.
+	left := []int32{100000, -200000, 300000, -4000000, 5000000, -6, 7, -8388608}
+	right := []int32{-1, 2, -3, 4, -5, 6000000, -7000000, 8388607}
+	slot := func(v int32) uint32 { return uint32(v) << 8 } // the 32 bits of one slot
+	// The stream: frame k is [low slot (right of the previous ADC frame), high slot (left)].
+	var slots []uint32
+	slots = append(slots, 0) // the right word of an ADC frame before the first
+	for k := range left {
+		slots = append(slots, slot(left[k]), slot(right[k])) // high (left) then the next low (right)
+	}
+	slots = append(slots, 0) // padding so the raw words below have a next slot
+	raw := make([]uint32, len(slots)-1)
+	for j := range raw {
+		raw[j] = slots[j]<<1 | slots[j+1]>>31
+	}
+	// raw[0] is the low slot, raw[1] left(0), raw[2] right(0), ...: 2 blocks of 8 words.
+	var carry [2]uint32
+	var got []int32
+	for blk := 0; blk < 2; blk++ {
+		b := append([]uint32(nil), raw[blk*8:blk*8+8]...)
+		I2SRealignLeftJustified(b, &carry)
+		for _, w := range b {
+			got = append(got, int32(w)>>8)
+		}
+	}
+	// got[2i], got[2i+1] = left, right of ADC frame i-1 shifted by the first block's missing history:
+	// frame i of the output is (left[i-1], right[i-1]) for i >= 1.
+	for i := 1; i < 8; i++ {
+		if got[2*i] != left[i-1] || got[2*i+1] != right[i-1] {
+			t.Errorf("frame %d = (%d, %d), want (%d, %d)", i, got[2*i], got[2*i+1], left[i-1], right[i-1])
+		}
+	}
+}
