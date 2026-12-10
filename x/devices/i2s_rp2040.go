@@ -68,14 +68,48 @@ const (
 // Shared with the interrupt handler. done is written by the handler only;
 // taken, overruns and the other fields by the caller of Next only.
 var i2sState struct {
-	tx, rx   [2][I2SMaxBlockFrames * 2]uint32
-	words    uint32
-	done     uint32
-	taken    uint32
-	overruns uint32
+	guardBeforeTX [i2sGuardWords]uint32
+	tx            [2][I2SMaxBlockFrames * 2]uint32
+	guardBetween  [i2sGuardWords]uint32
+	rx            [2][I2SMaxBlockFrames * 2]uint32
+	guardAfterRX  [i2sGuardWords]uint32
+	words         uint32
+	done          uint32
+	taken         uint32
+	overruns      uint32
 }
 
 var i2sInUse bool
+
+const (
+	i2sGuardWords   = 4
+	i2sGuardPattern = 0xC0DEF00D
+)
+
+// Guard areas that CheckGuards returns.
+const (
+	GuardBeforeTX = 1 << iota // the words in front of the transmit buffers
+	GuardBetween              // between the transmit and the receive buffers
+	GuardAfterRX              // behind the receive buffers
+)
+
+// CheckGuards returns which of the guard words around the DMA buffers were
+// overwritten since Configure (a bit set of Guard...; 0 = all intact). A DMA
+// transfer longer than its buffer, or a stray write, shows here.
+func (p *RP2040I2S) CheckGuards() (hit int) {
+	for i := range i2sGuardWords {
+		if i2sState.guardBeforeTX[i] != i2sGuardPattern {
+			hit |= GuardBeforeTX
+		}
+		if i2sState.guardBetween[i] != i2sGuardPattern {
+			hit |= GuardBetween
+		}
+		if i2sState.guardAfterRX[i] != i2sGuardPattern {
+			hit |= GuardAfterRX
+		}
+	}
+	return hit
+}
 
 type dmaChannel struct {
 	readAddr   volatile.Register32
@@ -218,6 +252,11 @@ func (p *RP2040I2S) Configure(cfg I2SConfig) error {
 		f.setPindirs(uint32(p.pins.FSYNC), 1, true)
 	}
 
+	for i := range i2sGuardWords {
+		i2sState.guardBeforeTX[i] = i2sGuardPattern
+		i2sState.guardBetween[i] = i2sGuardPattern
+		i2sState.guardAfterRX[i] = i2sGuardPattern
+	}
 	i2sState.words = uint32(cfg.BlockFrames * 2)
 	return nil
 }
