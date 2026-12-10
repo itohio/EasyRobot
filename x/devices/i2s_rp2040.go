@@ -388,7 +388,7 @@ func (p *RP2040I2S) Next() (rx, tx []uint32) {
 	}
 	b := st.taken & 1
 	st.taken++
-	rx := st.rx[b][:st.words]
+	rx = st.rx[b][:st.words]
 	if p.cfg.RXFormat == I2SLeftJustified {
 		I2SRealignLeftJustified(rx, &p.rxCarry)
 	}
