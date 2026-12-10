@@ -17,18 +17,6 @@ const (
 	popLen      = 1200 // 100 ms
 	popVariants = 12
 
-	// The thump bank is the same shape (stored at popRate, popLen long) with higher low resonators, about 80 to 400 Hz,
-	// excited by a short step: the body of a pop that is not a deep one.
-	thumpVariants = 8
-
-	// The crack bank is the pop's sharp edge: a burst of 1 to 8 samples through a high-Q resonator at 2 to 9 kHz that dies
-	// in 0.3 to 3 ms. It is stored at GenRate and played at a phase step near 1.
-	crackLen      = 288 >> genShift // 6 ms
-	crackVariants = 16
-
-	// mixBuckets are the severity classes of mixTab, the crack share of an event (Q8, 0 = a pure thump, 256 = a pure crack).
-	mixBuckets = 4
-
 	dustLen      = 160 >> genShift // 3.3 ms at GenRate
 	dustVariants = 8
 
