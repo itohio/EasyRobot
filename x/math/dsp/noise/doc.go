@@ -4,7 +4,8 @@
 //
 // The per-sample path has no float, no libm and no division, and allocates
 // nothing: the sounds are precomputed into static banks and tables when the
-// package starts (the generators in tables.go use float, once), the random
+// package is built, by `go generate` (the generator in tablegen_test.go uses
+// float; its output is committed as tables_data_*.go), the random
 // numbers are an xorshift32, and timing is a countdown in samples. A
 // precomputed pop or scratch hit is played back by a fixed-point phase step
 // with linear interpolation.
@@ -15,6 +16,8 @@
 // needle hits once per revolution, for a few to tens of revolutions, at a
 // slightly different moment and depth each time, and mostly centred in the
 // stereo image.
+//go:generate sh -c "go test -run TestGenerateTables -write . && go test -tags gen24k -run TestGenerateTables -write ."
+
 package noise
 
 // LinkRate is the I2S sample rate the pedal runs at, and the rate the banks
