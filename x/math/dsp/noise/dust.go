@@ -12,7 +12,7 @@ const (
 
 // Dust plays small, short clicks from a small bank of the same family as the
 // pops, much quieter. Each click has xorshift noise mixed in under a decaying
-// envelope, and the whole is high-passed by a one-pole near 2 kHz. Idle, it is
+// envelope, and the whole is high-passed by a one-pole at dustHPFHz (500 Hz). Idle, it is
 // a countdown and a compare per sample; during a click, per sample: one table
 // read, a noise multiply and an envelope multiply, the high-pass, and one gain
 // multiply per channel (the second is the stereo width: 2 operations).
@@ -34,12 +34,14 @@ type Dust struct {
 func NewDust(sampleRate float64, seed uint32, rate, care, scale float64) *Dust {
 	d := &Dust{gate: newGate()}
 	d.events.init(seed)
-	d.noise = dustNoiseMin + dustNoiseSpan/2
 	d.aHP = int32(math.Round((1 - math.Exp(-2*math.Pi*dustHPFHz/sampleRate)) * (1 << 13)))
 	d.Apply(NewEventParams(sampleRate, rate, care, scale, 0))
 	return d
 }
 
+// start begins a tick. There is one voice: a tick that starts while the last one still sounds (a cluster child can start a sample after
+// its parent) takes over the bank, the read position and the gains, so the old tail is cut mid-waveform. That is the intended sound
+// (clicks that land on each other make a sharper crackle, as on a record) and it costs no second voice's cycles.
 func (d *Dust) start() {
 	d.beginEvent()
 	g := d.severity()
@@ -47,10 +49,10 @@ func (d *Dust) start() {
 	k := d.rng.Next() >> 8 % dustVariants
 	d.bank, d.nbank = &dustBank[k], &dustNoise[k]
 	d.noise = dustNoiseMin + int32(d.rng.Next()>>17)*dustNoiseSpan>>15 // each tick carries its own share of noise
-	gl, gr, _, _ := d.spread(g)
+	gl, gr, _, _ := d.spread(g, d.width)
 	s := d.rng.Next() // and its own polarity
 	d.gl, d.gr = sign(gl, s), sign(gr, s)
-	d.step = uint32(65536 + d.rng.White()*dustPitch>>15) // each tick's pitch: +-25 %, as the pops do with theirs
+	d.step = uint32(65536 + d.rng.White()*dustPitch>>15) // each tick's pitch: within dustPitch of the bank's own rate, a wider spread than the pops' +-10 %
 	d.ph, d.live = 0, true
 	d.until = d.nextGap()
 }

@@ -27,7 +27,6 @@ type Hiss struct {
 	gate
 	kind    HissKind
 	rng     Rand
-	sr      float64
 	a       int32 // tape low-pass coefficient, Q14
 	rumA    int32 // rumble low-pass coefficient, Q14, on a Q8 state
 	gain    int32 // out = (lp * gain) >> 7
@@ -38,7 +37,7 @@ type Hiss struct {
 
 // NewHiss returns a hiss at sampleRate Hz with RMS rms (a share of full scale).
 func NewHiss(sampleRate float64, seed uint32, kind HissKind, rms float64) *Hiss {
-	h := &Hiss{gate: newGate(), kind: kind, rng: NewRand(seed), sr: sampleRate}
+	h := &Hiss{gate: newGate(), kind: kind, rng: NewRand(seed)}
 	h.a = coeffQ14(hissCutoffHz, sampleRate)
 	h.rumA = coeffQ14(rumbleCutoff, sampleRate)
 	h.SetLevel(rms)

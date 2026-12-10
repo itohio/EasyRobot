@@ -278,7 +278,7 @@ func (s *Scratch) hit(sl *slot) {
 	d += d * (s.rng.White() * 3932 >> 15) >> 15 // +-12 % per hit
 	d = min(max(d, 0), 32767)
 	s.note(d)
-	gl, gr, wl, wr := s.spreadAt(d, sl.width)
+	gl, gr, wl, wr := s.spread(d, sl.width)
 	sl.gain = [2]int32{gl, gr}
 	sl.wait = [2]int32{wl, wr}
 	sl.pos = [2]uint32{}
@@ -290,15 +290,6 @@ func (s *Scratch) hit(sl *slot) {
 	}
 	jitter := int32(s.rng.Next()>>28) - scratchJitter
 	sl.count = max(s.period+sl.drift+jitter, 1)
-}
-
-// spreadAt is spread with the slot's width.
-func (s *Scratch) spreadAt(g, width int32) (gl, gr, wl, wr int32) {
-	w := s.width
-	s.width = width
-	gl, gr, wl, wr = s.spread(g)
-	s.width = w
-	return
 }
 
 // read returns one channel's next sample of slot sl's hit.
