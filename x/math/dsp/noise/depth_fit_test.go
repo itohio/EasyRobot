@@ -39,12 +39,12 @@ func fitError(depth []float64, p int) float64 {
 // The spec's depth-profile measure on the generator, with no detector in the way: every scratch of 8 or more revolutions has hit depths
 // that fit the profile it drew with an RMS error of at most 0.15 (the per-hit +-12 % is the floor, about 0.07), and all four occur.
 func TestEveryScratchOfEightRevolutionsFollowsItsDepthProfile(t *testing.T) {
-	s := NewScratch(sr, 21, 1, 2, 0.5, RPM33)
+	s := handScratch(21, 0.5, RPM33, 0)
 	seen := map[uint8]int{}
 	var worst float64
 	tested := 0
-	for range 3000 {
-		s.born()
+	for i := range 3000 {
+		s.born(PlannedScratch{Dur: int32((8 + i%90) * int(s.period)), Gain: Q15One}) // 8 to 97 revolutions
 		var sl *slot
 		for k := range s.slots {
 			if s.slots[k].live {

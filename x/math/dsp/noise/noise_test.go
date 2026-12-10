@@ -61,7 +61,7 @@ func TestEffectsSaturateAtFullScaleOnALoudSignal(t *testing.T) {
 	h := NewHiss(sr, 1, HissVinyl, 0.2)
 	d := NewDust(sr, 2, 500, 2, 1)
 	p := NewPops(sr, 3, 500, 1, 1)
-	s := NewScratch(sr, 4, 50, 1, 1, RPM78)
+	s := NewScratch(sr, 4, 1, RPM78)
 	for range 50 {
 		Chain{h, d, p, s}.Process(l, r)
 		for i := range l {
@@ -90,44 +90,6 @@ func TestEventRatesMatchTheRateSetting(t *testing.T) {
 		if !within(got, c.rate, 0.10) {
 			t.Errorf("%s: %.2f events per second, want %.2f +-10 %%", c.name, got, c.rate)
 		}
-	}
-}
-
-func TestScratchBirthsFollowTheRateAndNeverOverfillThePool(t *testing.T) {
-	s := NewScratch(sr, 21, 0.2, 2, 0.5, RPM78)
-	n := 600 * sr
-	l, r := make([]int32, 64), make([]int32, 64)
-	for i := 0; i < n; i += 64 {
-		s.Process(l, r)
-		if s.Active() > scratchSlots {
-			t.Fatalf("%d slots in use, the pool has %d", s.Active(), scratchSlots)
-		}
-	}
-	got := float64(s.Births()) / 600
-	if !within(got, 0.2, 0.2) {
-		t.Errorf("%.3f scratches born per second, want 0.2 +-20 %%", got)
-	}
-}
-
-func TestThePoolIsNeverOverfilledAtAHighRate(t *testing.T) {
-	s := NewScratch(sr, 22, 20, 2, 0.5, RPM33)
-	l, r := make([]int32, 64), make([]int32, 64)
-	most := 0
-	for range GenRate * 60 / 64 {
-		s.Process(l, r)
-		most = max(most, s.Active())
-		live := 0
-		for k := range s.slots {
-			if s.slots[k].live || s.slots[k].play {
-				live++
-			}
-		}
-		if live > scratchSlots || live != s.Active() {
-			t.Fatalf("live %d, Active %d, pool %d", live, s.Active(), scratchSlots)
-		}
-	}
-	if most != scratchSlots {
-		t.Errorf("at 20 births a second the pool should fill, at most %d used", most)
 	}
 }
 
@@ -184,10 +146,13 @@ func TestEveryBankSoundIsUsedAndTheTablesAreSane(t *testing.T) {
 	p := NewPops(sr, 41, 50, 1.5, 0.5)
 	p.SetBalance(PopBalanceMid) // all 12 low and 8 thump variants are in the draw once the balance leaves 0
 	d := NewDust(sr, 42, 200, 2, 0.1)
-	s := NewScratch(sr, 43, 2, 2, 0.5, RPM78)
+	s := handScratch(43, 0.5, RPM78, 0)
 	pops, dust, scratch := map[*[popLen + 1]int16]bool{}, map[*[dustLen + 1]int16]bool{}, map[*[scratchLen + 1]int16]bool{}
 	l, r := make([]int32, 64), make([]int32, 64)
-	for range GenRate * 120 / 64 {
+	for i := range GenRate * 120 / 64 {
+		if i%100 == 0 {
+			s.born(PlannedScratch{Dur: 2 * sr, Gain: Q15One}) // a scratch by hand every 130 ms or so, each from one of the bank's variants
+		}
 		p.Process(l, r)
 		d.Process(l, r)
 		s.Process(l, r)
@@ -207,14 +172,13 @@ func TestEveryBankSoundIsUsedAndTheTablesAreSane(t *testing.T) {
 		t.Errorf("variants used: pops %d/%d, dust %d/%d, scratch %d/%d",
 			len(pops), popVariants+thumpVariants, len(dust), dustVariants, len(scratch), scratchVariants)
 	}
-	lo, hi := scratchRevs[0], scratchRevs[quantiles-1]
-	if lo < 2 || lo > 3 || hi < 30 || hi > 40 {
-		t.Errorf("revolutions span %d to %d, want a few to tens (2..3 to 30..40)", lo, hi)
-	}
 	for q := 1; q < quantiles; q++ {
-		if scratchRevs[q] < scratchRevs[q-1] {
-			t.Fatal("revolution table is not increasing")
+		if scratchDurFactor[q] < scratchDurFactor[q-1] {
+			t.Fatal("scratch duration table is not increasing")
 		}
+	}
+	if m := int(scratchDurFactor[quantiles/2-1]) + int(scratchDurFactor[quantiles/2]); m < 2*1000 || m > 2*1048 {
+		t.Errorf("scratch duration table's median is %d/2 in Q10, want 1024", m)
 	}
 	if expTab[0] < 6000 || expTab[255] > 8 {
 		t.Errorf("exponential table runs %d..%d, want about 6390..2", expTab[0], expTab[255])
@@ -236,7 +200,7 @@ func TestWidthZeroIsMonoAndTheDefaultWidthIsSmallAndBounded(t *testing.T) {
 	}{
 		{"pops", func(w float64) Effect { p := NewPops(sr, 61, 20, 1.5, 0.5); p.SetWidth(w); return p }},
 		{"dust", func(w float64) Effect { d := NewDust(sr, 62, 200, 2, 0.3); d.SetWidth(w); return d }},
-		{"scratch", func(w float64) Effect { s := NewScratch(sr, 63, 5, 2, 0.5, RPM78); s.SetWidth(w); return s }},
+		{"scratch", func(w float64) Effect { s := handScratch(63, 0.5, RPM78, 0); s.SetWidth(w); s.handBorn(3); return s }},
 	} {
 		l, r := run(mk.make(0), 20)
 		if peak(l) == 0 {
@@ -263,13 +227,12 @@ func TestWidthZeroIsMonoAndTheDefaultWidthIsSmallAndBounded(t *testing.T) {
 }
 
 func TestAScratchHitsItsRevolutionsAtThePeriodPlusDriftThenFreesItsSlot(t *testing.T) {
-	s := NewScratch(sr, 71, 0.001, 2, 0.5, RPM78) // births by hand
-	s.until = 1 << 30
-	s.born()
+	s := handScratch(71, 0.5, RPM78, 0)
+	s.born(PlannedScratch{Dur: 20 * sr, Gain: Q15One}) // 20 s at 78 rpm: 26 revolutions
 	sl := &s.slots[0]
 	revs, drift, period := sl.left, sl.drift, s.period
-	if revs < 2 || revs > 40 || s.Active() != 1 {
-		t.Fatalf("born with %d revolutions, %d active", revs, s.Active())
+	if want := int32(20 * sr / int(period)); revs < want-1 || revs > want+1 || s.Active() != 1 {
+		t.Fatalf("born with %d revolutions, want about %d (20 s at period %d), %d active", revs, want, period, s.Active())
 	}
 	var times []int
 	last := s.count
@@ -297,9 +260,8 @@ func TestAScratchHitsItsRevolutionsAtThePeriodPlusDriftThenFreesItsSlot(t *testi
 
 func TestAScratchsDepthFollowsItsProfileWithinThePerHitVariation(t *testing.T) {
 	for prof := range profiles {
-		s := NewScratch(sr, 81+uint32(prof), 0.001, 2, 0.5, RPM78)
-		s.until = 1 << 30
-		s.born()
+		s := handScratch(81+uint32(prof), 0.5, RPM78, 0)
+		s.born(PlannedScratch{Dur: 15 * sr, Gain: Q15One})
 		sl := &s.slots[0]
 		sl.prof = uint8(prof)
 		sl.profStep = uint32((profilePts - 1) << 16 / max(sl.left-1, 1))
@@ -364,7 +326,7 @@ func TestNothingAllocatesWhileProcessing(t *testing.T) {
 	h := NewHiss(sr, 1, HissVinyl, 0.01)
 	d := NewDust(sr, 2, 500, 2, 0.3)
 	p := NewPops(sr, 3, 100, 1, 0.5)
-	s := NewScratch(sr, 4, 20, 1, 0.5, RPM45)
+	s := NewScratch(sr, 4, 0.5, RPM45)
 	chain := Chain{h, d, p, s}
 	l, r := make([]int32, 64), make([]int32, 64)
 	if n := testing.AllocsPerRun(2000, func() { chain.Process(l, r) }); n != 0 {
@@ -373,7 +335,7 @@ func TestNothingAllocatesWhileProcessing(t *testing.T) {
 }
 
 func BenchmarkChainBlock64(b *testing.B) {
-	chain := Chain{NewHiss(sr, 1, HissVinyl, 0.01), NewDust(sr, 2, 100, 2, 0.1), NewPops(sr, 3, 2, 1.5, 0.5), NewScratch(sr, 4, 10, 2, 0.5, RPM78)}
+	chain := Chain{NewHiss(sr, 1, HissVinyl, 0.01), NewDust(sr, 2, 100, 2, 0.1), NewPops(sr, 3, 2, 1.5, 0.5), NewScratch(sr, 4, 0.5, RPM78)}
 	l, r := make([]int32, 64), make([]int32, 64)
 	for range b.N {
 		chain.Process(l, r)

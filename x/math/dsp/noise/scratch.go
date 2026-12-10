@@ -1,14 +1,30 @@
 package noise
 
-import "math"
-
 const (
-	scratchSlots = 6
+	// scratchSlots is the most scratches sounding at once: the most a side holds (5), so the pool never runs dry on a normal side.
+	scratchSlots = 5
 	// scratchStep is the unvaried phase step: the bank is stored at the link rate.
 	scratchStep   = 65536 << genShift
 	scratchDrift  = 96 >> genShift // a scratch's fixed drift per revolution, up to +-96 samples (2 ms)
 	scratchJitter = 8 >> genShift  // per-hit jitter, +-8 samples
 )
+
+// MaxScratches is the most scratches a record side can hold, the top of the Scratches control.
+const MaxScratches = scratchSlots
+
+// scratchCountCum is the cumulative weight of a side's scratch count, out of 1000: 1 scratch 80 %, 2 17 %, 3 2.5 %, 4 0.4 %, 5 0.1 %.
+// The owner: "usually there is 1 or two scratches. usually one ... highly unlikely more than two." With a maximum of M the count is
+// drawn from the first M weights, so a maximum of 2 gives 82 % one and 18 % two. The weights are a stated choice, not a measurement.
+var scratchCountCum = [MaxScratches]uint16{800, 970, 995, 999, 1000}
+
+// scratchDurFactor[q] is the q-th of 64 quantiles of a log-normal (sigma 0.4, median 1) in Q10: a scratch lasts the Length control times
+// this, so the Length is the median and the durations spread from 0.38x to 2.6x. (Generated: exp(0.4 x normal quantile) x 1024.)
+var scratchDurFactor = [quantiles]uint16{
+	389, 462, 506, 540, 568, 593, 615, 636, 656, 675, 693, 710, 726, 743, 759, 774,
+	790, 805, 820, 835, 850, 864, 879, 894, 909, 924, 939, 954, 969, 985, 1000, 1016,
+	1032, 1048, 1065, 1082, 1099, 1117, 1135, 1154, 1173, 1193, 1213, 1234, 1256, 1279, 1303, 1328,
+	1354, 1382, 1412, 1444, 1477, 1514, 1554, 1598, 1648, 1704, 1769, 1846, 1943, 2072, 2268, 2693,
+}
 
 // RPM is the record speed.
 type RPM uint8
@@ -29,7 +45,7 @@ type slot struct {
 	left, k  int32  // hits left, hit index
 	count    int32  // samples to the next hit
 	drift    int32  // per revolution, samples
-	depth    int32  // Q15, the scratch's depth (Weibull)
+	depth    int32  // Q15, the scratch's depth: the effect's scale times its decay share
 	prof     uint8  // depth profile
 	profStep uint32 // Q16 step through the profile per hit
 	bank     *[scratchLen + 1]int16
@@ -41,40 +57,49 @@ type slot struct {
 	gain     [2]int32
 }
 
-// Scratch is the fourth effect: a pool of slots, each a scratch with its own
-// length (a few to tens of revolutions), angle (a fixed drift in where in the
-// turn it hits, plus jitter), depth profile and hit sound, mostly centred in
-// the stereo image. New scratches are born by a Poisson process at the Rate
-// setting, only when a slot is free.
+// PlannedScratch is one scratch of the current record side: when it starts and how long it lasts in samples from the side's start, and
+// its gain (Q15, 32768 for the definitive one, the first in time; each later one is the previous times the Decay).
+type PlannedScratch struct {
+	Start, Dur, Gain int32
+}
+
+// Scratch is the fourth effect: scratches placed per virtual record side. A side lasts Side minutes; at power-up and after each side
+// a new random one begins: a random count up to the Scratches maximum (mostly 1), each starting at a random moment, lasting at least a
+// minute (the Length control is the median), the first the definitive one and each later one smaller by the Decay. The stylus hits a
+// scratch once per revolution for as many revolutions as it spans (hundreds, minutes at 33 1/3 rpm); each has its own drift, depth
+// profile across the hits and hit sound, and sits mostly in the centre of the stereo image.
 type Scratch struct {
 	gate
 	events
 	slots  [scratchSlots]slot
-	active int   // slots that are live or sounding
-	period int32 // samples per revolution
-	births uint32
+	active int    // slots that are live or sounding
+	births uint32 // scratches started
 
-	lenLo, lenSpan          int32    // the window of scratchRevs a length is drawn from (the whole table by default)
+	// the record side (integers; the settings arrive from core 0 through Apply)
+	period, invPeriod int32 // samples per revolution; 2^32 / period, so revolutions = duration x invPeriod >> 32 with no division
+	maxN              int32 // the Scratches control: the most scratches a side holds
+	lenMean, minDur   int32 // the median duration and the shortest, samples
+	side              int32 // samples per side
+	decay             int32 // Q15: each later scratch is this much of the one before
+	replan            bool  // a setting changed: begin a new side at once
+	sidePos           int32 // samples into the side at the last scheduled moment
+	nextAt            int32 // the side position of the next scheduled moment (a scratch start, or the side's end)
+	nplan, next       int
+	plan              [scratchSlots]PlannedScratch // sorted by start
+	sides             uint32                       // sides begun
+
 	profMap                 [4]uint8 // the depth profile a 2-bit draw picks (all four by default)
 	depthVary               int32    // Q15, see ScratchParams
-	maxHit, maxProf, maxLen uint16   // the largest table indexes read, for the health counters
+	maxHit, maxProf, maxDur uint16   // the largest table indexes read, for the health counters
 }
 
-// NewScratch returns the scratch effect at sampleRate Hz: rate births per
-// second, Weibull care and scale for its depth, at rpm.
-func NewScratch(sampleRate float64, seed uint32, rate, care, scale float64, rpm RPM) *Scratch {
-	s := &Scratch{gate: newGate(), lenSpan: quantiles, profMap: [4]uint8{0, 1, 2, 3}}
+// NewScratch returns the scratch effect at sampleRate Hz with the defaults of NewScratchParams (2 scratches a side, 3 minutes, 22
+// minute sides) at the Weibull-free depth scale (a share of full scale) and rpm. A running effect takes its settings from Apply.
+func NewScratch(sampleRate float64, seed uint32, scale float64, rpm RPM) *Scratch {
+	s := &Scratch{gate: newGate(), profMap: [4]uint8{0, 1, 2, 3}}
 	s.events.init(seed)
-	s.Set(sampleRate, rate, care, scale, rpm)
+	s.Apply(NewScratchParams(sampleRate, 2, 3, 22, 6, scale, 0.3, rpm, 0, 0))
 	return s
-}
-
-// Set changes the settings of the running effect.
-func (s *Scratch) Set(sampleRate, rate, care, scale float64, rpm RPM) {
-	s.setScale(scale)
-	s.setCare(care)
-	s.setRate(rate, sampleRate)
-	s.period = int32(math.Round(sampleRate * 60 / rpm.value()))
 }
 
 // SetWidth sets the stereo width, 0 (mono) to 1.
@@ -83,33 +108,126 @@ func (s *Scratch) SetWidth(w float64) { s.setWidth(w) }
 // Active returns how many slots are in use.
 func (s *Scratch) Active() int { return s.active }
 
-// Births returns how many scratches have been born (a birth at a full pool is
-// not counted).
+// Births returns how many scratches have been started.
 func (s *Scratch) Births() uint32 { return s.births }
 
-// born starts a scratch in a free slot, if there is one.
-func (s *Scratch) born() {
+// Sides returns how many record sides have begun (the first at power-up).
+func (s *Scratch) Sides() uint32 { return s.sides }
+
+// Plan returns the current side's scratches, sorted by start, and how many there are.
+func (s *Scratch) Plan() (plan [MaxScratches]PlannedScratch, n int) { return s.plan, s.nplan }
+
+// BeginSide starts a record side now with the given scratches instead of a random plan (at most MaxScratches, sorted by start; each
+// Start and Dur in samples from now, inside the side). It is for tests and demonstrations; the running effect plans its own sides.
+func (s *Scratch) BeginSide(plan []PlannedScratch) {
+	s.replan = false
+	s.sides++
+	s.sidePos, s.next = 0, 0
+	s.nplan = copy(s.plan[:], plan)
+	s.nextAt = s.side
+	if s.nplan > 0 {
+		s.nextAt = s.plan[0].Start
+	}
+	s.until = max(s.nextAt, 1)
+}
+
+// draw returns a number in [0, n) from one random word, without a division.
+func (s *Scratch) draw(n int32) int32 {
+	return int32(uint64(s.rng.Next()) * uint64(max(n, 1)) >> 32)
+}
+
+// startSide begins a new random record side: it draws the count, then each scratch's duration and start (a start that lands in an
+// earlier scratch is drawn again, up to three times, so overlaps are rare), and sorts them by start.
+func (s *Scratch) startSide() {
+	s.replan = false
+	s.sides++
+	s.sidePos, s.next, s.nplan = 0, 0, 0
+	s.nextAt = s.side
+	if s.maxN <= 0 {
+		return
+	}
+	m := min(int(s.maxN), MaxScratches)
+	u := int32(s.rng.Next()>>22) * int32(scratchCountCum[m-1]) >> 10 // 0 to the cumulative weight of M
+	n := 1
+	for n < m && u >= int32(scratchCountCum[n-1]) {
+		n++
+	}
+	room := max(s.side-s.minDur, 0) // the latest a scratch can start and still last the minimum
+	for j := 0; j < n; j++ {
+		q := s.rng.Next() >> 26
+		s.maxDur = max(s.maxDur, uint16(q))
+		dur := int32(min(max(int64(s.lenMean)*int64(scratchDurFactor[q])>>10, int64(s.minDur)), int64(s.side)))
+		var start int32
+		for try := 0; try < 4; try++ {
+			start = s.draw(room + 1)
+			clash := false
+			for i := 0; i < s.nplan; i++ {
+				if start < s.plan[i].Start+s.plan[i].Dur && start+dur > s.plan[i].Start {
+					clash = true
+				}
+			}
+			if !clash {
+				break
+			}
+		}
+		dur = min(dur, s.side-start) // the side ends the scratch
+		i := s.nplan
+		for i > 0 && s.plan[i-1].Start > start { // insertion, sorted by start
+			s.plan[i] = s.plan[i-1]
+			i--
+		}
+		s.plan[i] = PlannedScratch{Start: start, Dur: dur}
+		s.nplan++
+	}
+	g := int32(Q15One)
+	for i := 0; i < s.nplan; i++ { // the first in time is the definitive one
+		s.plan[i].Gain = g
+		g = g * s.decay >> 15
+	}
+	s.nextAt = s.plan[0].Start
+}
+
+// schedule runs when a planned moment arrives: it starts the next scratch, or the next side when this one has ended, and returns the
+// samples to the moment after.
+func (s *Scratch) schedule() int32 {
+	if s.replan || s.sides == 0 || s.sidePos >= s.side && s.nextAt >= s.side {
+		s.startSide()
+	} else {
+		s.sidePos = s.nextAt
+		if s.next < s.nplan {
+			s.born(s.plan[s.next])
+			s.next++
+		}
+		if s.next < s.nplan {
+			s.nextAt = s.plan[s.next].Start
+		} else {
+			s.nextAt = s.side
+		}
+	}
+	return max(s.nextAt-s.sidePos, 1)
+}
+
+// born starts planned scratch p in a free slot, if there is one.
+func (s *Scratch) born(p PlannedScratch) {
 	for k := range s.slots {
 		sl := &s.slots[k]
 		if sl.live || sl.play {
 			continue
 		}
 		q := s.rng.Next()
-		li := s.lenLo + int32(q>>26)*s.lenSpan>>6
-		s.maxLen = max(s.maxLen, uint16(li))
-		sl.left = int32(scratchRevs[li])
+		sl.left = max(int32(uint64(p.Dur)*uint64(s.invPeriod)>>32), 1) // one hit per revolution
 		sl.k = 0
 		sl.prof = s.profMap[q>>8&3]
 		sl.profStep = uint32((profilePts - 1) << 16 / max(sl.left-1, 1))
 		sl.bank = &scratchBank[q>>12&7]
 		sl.step = uint32(int32(scratchStep) + (s.rng.White()*(scratchStep/20))>>15)
 		sl.drift = s.rng.White() * scratchDrift >> 15
-		sl.depth = s.severity()
+		sl.depth = s.scale * p.Gain >> 15
 		if s.depthVary > 0 { // a random cut of each scratch's depth, so the depth spreads wider
 			sl.depth -= sl.depth * (int32(s.rng.Next()>>17) * s.depthVary >> 15) >> 15
 		}
 		sl.width = s.width
-		sl.count = int32(s.rng.Next() % uint32(s.period)) // the needle first meets it at a random angle
+		sl.count = int32(uint64(s.rng.Next()) * uint64(s.period) >> 32) // the needle first meets it at a random angle
 		sl.live = true
 		s.active++
 		s.births++
@@ -170,8 +288,8 @@ func (sl *slot) read(c int, mx *uint16) int32 {
 }
 
 // MaxIndex returns the largest index each table has been read at: the scratch hit bank (limit scratchLen), the depth profile
-// (limit profilePts) and the revolutions table (limit quantiles). An index at or over its limit would be an out-of-range read.
-func (s *Scratch) MaxIndex() (hit, profile, length uint16) { return s.maxHit, s.maxProf, s.maxLen }
+// (limit profilePts) and the duration table (limit quantiles). An index at or over its limit would be an out-of-range read.
+func (s *Scratch) MaxIndex() (hit, profile, length uint16) { return s.maxHit, s.maxProf, s.maxDur }
 
 // Process implements Effect.
 func (s *Scratch) Process(l, r []int32) {
@@ -183,9 +301,7 @@ func (s *Scratch) Process(l, r []int32) {
 	for i := range n {
 		s.until--
 		if s.until <= 0 {
-			s.beginEvent()
-			s.born()
-			s.until = s.nextGap()
+			s.until = s.schedule()
 		}
 		if s.active == 0 {
 			continue
