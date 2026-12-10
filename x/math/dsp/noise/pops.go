@@ -24,6 +24,7 @@ type Pops struct {
 	chead     [2]popHead
 	live      bool
 	crackLive bool
+	balance   int32 // 0..PopBalanceMax
 }
 
 // popBaseStep is the phase step that plays the bank (stored at popRate) at
@@ -33,10 +34,22 @@ const popBaseStep = popRate * 65536 / GenRate
 // crackBaseStep plays the crack bank, stored at GenRate, as it is.
 const crackBaseStep = 65536
 
+// The pop/crack balance runs 0 (every pop a low thump) to PopBalanceMax (every pop a crack); PopBalanceMid leaves each event's crack
+// share as its severity class draws it.
+const (
+	PopBalanceMax = 10
+	PopBalanceMid = 5
+)
+
+// SetBalance sets the pop/crack balance, 0 to PopBalanceMax (default PopBalanceMid). Rate and Care apply to cracks as to pops: an
+// event is one pop with a thump, a crack or both, so the balance only shifts how its severity is shared between the two. It is one
+// integer write, safe to call from another core between blocks.
+func (p *Pops) SetBalance(b int) { p.balance = int32(min(max(b, 0), PopBalanceMax)) }
+
 // NewPops returns the pops effect at sampleRate Hz: rate events per second,
 // Weibull care and scale (a share of full scale).
 func NewPops(sampleRate float64, seed uint32, rate, care, scale float64) *Pops {
-	p := &Pops{gate: newGate()}
+	p := &Pops{gate: newGate(), balance: PopBalanceMid}
 	p.events.init(seed)
 	p.setScale(scale)
 	p.setCare(care)
@@ -66,6 +79,12 @@ func (p *Pops) start() {
 	g := p.severity()
 	p.note(g)
 	crackShare := int32(mixTab[min(g>>13, mixBuckets-1)][p.rng.Next()>>26]) // Q8, 0..256
+	switch {                                                                // the balance moves the share: 0 all thumps, 5 the table as it is, 10 all cracks
+	case p.balance < PopBalanceMid:
+		crackShare = crackShare * p.balance / PopBalanceMid
+	case p.balance > PopBalanceMid:
+		crackShare += (256 - crackShare) * (p.balance - PopBalanceMid) / (PopBalanceMax - PopBalanceMid)
+	}
 	gt, gc := g*(256-crackShare)>>8, g*crackShare>>8
 	p.live, p.crackLive = false, false
 	if gt > 0 {
