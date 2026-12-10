@@ -13,7 +13,7 @@ const (
 const MaxScratches = scratchSlots
 
 // scratchCountCum is the cumulative weight of a side's scratch count, out of 1000: 1 scratch 80 %, 2 17 %, 3 2.5 %, 4 0.4 %, 5 0.1 %.
-// The owner: "usually there is 1 or two scratches. usually one ... highly unlikely more than two." With a maximum of M the count is
+// The brief: "usually there is 1 or two scratches. usually one ... highly unlikely more than two." With a maximum of M the count is
 // drawn from the first M weights, so a maximum of 2 gives 82 % one and 18 % two. The weights are a stated choice, not a measurement.
 var scratchCountCum = [MaxScratches]uint16{800, 970, 995, 999, 1000}
 

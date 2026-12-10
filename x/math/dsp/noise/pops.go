@@ -39,7 +39,7 @@ const crackBaseStep = 65536
 const (
 	PopBalanceMax = 10
 	PopBalanceMid = 5
-	// PopBalanceDefault: cracks are part of the pops by default (PRO-2): about 90 % of the events carry a crack and, on average, a
+	// PopBalanceDefault: cracks are part of the pops by default: about 90 % of the events carry a crack and, on average, a
 	// little over half of an event's gain is the crack's (measured on the host: 0.42 at 3, 0.71 at 5).
 	PopBalanceDefault = 4
 )

@@ -4,8 +4,8 @@ import "math"
 
 // Run-time settings for the effects, split the way a two-core pedal needs: the New...Params functions do the float work (logs,
 // exponentials, rounding) and return plain integers; the Apply methods take those integers and only store them, so the core that runs
-// the audio can apply a setting without calling math or allocating. Every Apply is add-only next to the Set methods, and a test
-// checks that Apply(New...Params(x)) leaves an effect exactly as Set(x) does.
+// the audio can apply a setting without calling math or allocating. Apply is the only way to change an effect's distribution after
+// New (which itself calls New...Params and Apply).
 
 // EventParams are the integers behind the Rate, Care, strength and stereo Width of an effect of random events.
 type EventParams struct {
