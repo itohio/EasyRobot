@@ -210,7 +210,12 @@ func TestANewSideBeginsAtPowerUpAndAfterTheSideMinutes(t *testing.T) {
 
 // Whatever the settings, the pool of slots never runs over, scratches end with their side, and nothing is heard from Scratches 0.
 func TestASideNeverOverfillsThePoolAndZeroScratchesIsSilent(t *testing.T) {
-	s := sideScratch(13, 5, 10, 12, 0) // five long scratches in a short side: they overlap a lot
+	s := sideScratch(13, 5, 10, 12, 0)
+	var five []PlannedScratch // five scratches of 6 minutes starting 10 s apart: all overlap
+	for k := range 5 {
+		five = append(five, PlannedScratch{Start: int32(k * 10 * sr), Dur: 6 * 60 * sr, Gain: Q15One})
+	}
+	s.BeginSide(five)
 	l, r := make([]int32, 64), make([]int32, 64)
 	most := 0
 	for i := 0; i < 40*60*sr; i += 64 {
@@ -222,8 +227,8 @@ func TestASideNeverOverfillsThePoolAndZeroScratchesIsSilent(t *testing.T) {
 			t.Fatalf("%d slots in use of %d", s.Active(), scratchSlots)
 		}
 	}
-	if most < 2 {
-		t.Errorf("five 10-minute scratches a 12-minute side never overlapped (most %d)", most)
+	if most < 5 {
+		t.Errorf("five overlapping 6-minute scratches never sounded together (most %d)", most)
 	}
 	z := sideScratch(14, 0, 3, 22, 6)
 	for i := 0; i < 30*60*sr; i += 64 {
@@ -236,5 +241,27 @@ func TestASideNeverOverfillsThePoolAndZeroScratchesIsSilent(t *testing.T) {
 	}
 	if z.Births() != 0 {
 		t.Errorf("Scratches 0 started %d scratches", z.Births())
+	}
+}
+
+// Each scratch has a small amplitude of its own, +-20 % at the pedal's setting, on top of the decay order ("they vary in amplitude").
+func TestEachScratchHasItsOwnAmplitudeWithinTheJitter(t *testing.T) {
+	for _, j := range []float64{0, 0.2} {
+		s := handScratch(31, 0.5, RPM33, 0)
+		s.Apply(NewScratchParams(sr, 2, 3, 22, 6, 0.5, 0.3, RPM33, 0, 0).WithJitter(j))
+		_, depth, _ := births(s, 5000)
+		base := 0.5 * Q15One
+		lo, hi := math.Inf(1), math.Inf(-1)
+		for _, d := range depth {
+			lo, hi = math.Min(lo, d/base), math.Max(hi, d/base)
+		}
+		_, sd := stats(depth)
+		t.Logf("jitter %.1f: depth %.3f to %.3f of the definitive, sd %.3f", j, lo, hi, sd/base)
+		if j == 0 && (lo != 1 || hi != 1) {
+			t.Errorf("no jitter: depths %.3f to %.3f, want exactly 1", lo, hi)
+		}
+		if j > 0 && (lo < 1-j-0.01 || hi > 1+j+0.01 || sd/base < 0.5*j/math.Sqrt(3) || hi-lo < 0.8*2*j) {
+			t.Errorf("jitter %.1f: depths %.3f to %.3f, sd %.3f: want within +-%.0f %% and spread over it", j, lo, hi, sd/base, 100*j)
+		}
 	}
 }

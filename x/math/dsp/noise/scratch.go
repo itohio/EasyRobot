@@ -90,6 +90,7 @@ type Scratch struct {
 
 	profMap                 [4]uint8 // the depth profile a 2-bit draw picks (all four by default)
 	depthVary               int32    // Q15, see ScratchParams
+	ampJitter               int32    // Q15, see ScratchParams
 	maxHit, maxProf, maxDur uint16   // the largest table indexes read, for the health counters
 }
 
@@ -223,7 +224,8 @@ func (s *Scratch) born(p PlannedScratch) {
 		sl.step = uint32(int32(scratchStep) + (s.rng.White()*(scratchStep/20))>>15)
 		sl.drift = s.rng.White() * scratchDrift >> 15
 		sl.depth = s.scale * p.Gain >> 15
-		if s.depthVary > 0 { // a random cut of each scratch's depth, so the depth spreads wider
+		sl.depth += sl.depth * (s.rng.White() * s.ampJitter >> 15) >> 15 // each scratch's own amplitude, +-ampJitter
+		if s.depthVary > 0 {                                             // a random cut of each scratch's depth, so the depth spreads wider
 			sl.depth -= sl.depth * (int32(s.rng.Next()>>17) * s.depthVary >> 15) >> 15
 		}
 		sl.width = s.width

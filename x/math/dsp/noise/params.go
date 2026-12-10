@@ -89,6 +89,7 @@ type ScratchParams struct {
 	MinDur    int32    // the shortest, samples (a minute)
 	Side      int32    // samples per record side
 	Decay     int32    // Q15: each later scratch is this much of the one before
+	AmpJitter int32    // Q15: each scratch's amplitude varies by up to this share (+-), at random
 }
 
 // NewScratchParams converts the settings at sampleRate Hz: max scratches a side (the count is random up to it), the median scratch
@@ -110,6 +111,12 @@ func NewScratchParams(sampleRate float64, maxCount int, lengthMin, sideMin, deca
 		Side:      int32(math.Min(math.Max(sideMin, 0)*60*sampleRate, maxSide)),
 		Decay:     int32(math.Round(math.Pow(10, -math.Max(decayDB, 0)/20) * Q15One)),
 	}
+}
+
+// WithJitter sets the share (0 to 1) each scratch's amplitude varies by at random, on top of the decay order: 0.2 is +-20 %.
+func (p ScratchParams) WithJitter(share float64) ScratchParams {
+	p.AmpJitter = int32(math.Min(math.Max(share, 0), 1) * Q15One)
+	return p
 }
 
 // profileMap spreads the allowed profiles over the four values of a 2-bit draw, in order and repeating: {1,3} gives {1,3,1,3}.
@@ -142,6 +149,7 @@ func (s *Scratch) Apply(p ScratchParams) {
 		s.profMap[i] = min(v, profiles-1)
 	}
 	s.depthVary = min(max(p.DepthVary, 0), Q15One)
+	s.ampJitter = min(max(p.AmpJitter, 0), Q15One)
 	maxN := min(max(p.Max, 0), MaxScratches)
 	minDur := min(max(p.MinDur, 1), maxSide)
 	lenMean := min(max(p.LenMean, 1), maxSide)
