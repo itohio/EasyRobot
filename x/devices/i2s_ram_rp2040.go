@@ -49,10 +49,15 @@ func I2SServeInRAM() {
 			}
 			rx := uintptr(dmaBase) + uintptr(i2sRXChan+b)*0x40
 			tx := uintptr(dmaBase) + uintptr(i2sTXChan+b)*0x40
-			volatile.StoreUint32((*uint32)(unsafe.Pointer(rx+0x04)), uint32(uintptr(unsafe.Pointer(&st.rx[b][0])))) // write address
-			volatile.StoreUint32((*uint32)(unsafe.Pointer(rx+0x08)), words)                                         // transfer count
-			volatile.StoreUint32((*uint32)(unsafe.Pointer(tx+0x00)), uint32(uintptr(unsafe.Pointer(&st.tx[b][0])))) // read address
-			volatile.StoreUint32((*uint32)(unsafe.Pointer(tx+0x08)), words)
+			// as i2sService: a running channel is never rewritten (it is a fault, counted; Next takes the drop path)
+			if i2sBusy(volatile.LoadUint32((*uint32)(unsafe.Pointer(rx+0x10)))) || i2sBusy(volatile.LoadUint32((*uint32)(unsafe.Pointer(tx+0x10)))) {
+				volatile.StoreUint32(&st.busyHits, volatile.LoadUint32(&st.busyHits)+1)
+			} else {
+				volatile.StoreUint32((*uint32)(unsafe.Pointer(rx+0x04)), uint32(uintptr(unsafe.Pointer(&st.rx[b][0])))) // write address
+				volatile.StoreUint32((*uint32)(unsafe.Pointer(rx+0x08)), words)                                         // transfer count
+				volatile.StoreUint32((*uint32)(unsafe.Pointer(tx+0x00)), uint32(uintptr(unsafe.Pointer(&st.tx[b][0])))) // read address
+				volatile.StoreUint32((*uint32)(unsafe.Pointer(tx+0x08)), words)
+			}
 			i2sPassBlock(&st.rx[b], &st.tx[b], &st.rxCarry, words, volatile.LoadUint32(&st.rxLJ) != 0, int32(volatile.LoadUint32(&I2SPassGain)))
 			n := volatile.LoadUint32(&st.done) + 1
 			volatile.StoreUint32(&st.done, n)

@@ -120,6 +120,14 @@ func I2SRealignLeftJustified(block []uint32, carry *[2]uint32) {
 	carry[0], carry[1] = last2, last1
 }
 
+// i2sBusy reports whether a DMA channel is still running, from its control word (bit 24 BUSY). A channel must never be re-armed while
+// it is: writing its read/write address and count restarts the block at an arbitrary word (an odd one swaps the channels). The service
+// leaves a busy channel alone and counts the fault; Next then takes the drop path. In RAM because the flash-write loop uses it.
+//
+//go:section .ramfuncs
+//go:noinline
+func i2sBusy(ctrl uint32) bool { return ctrl&(1<<24) != 0 }
+
 // i2sPassBlock is the pass-through the audio core's RAM loop runs while the flash is written: one received block, realigned like Next
 // does (when lj) with the same carry, becomes the transmit block, frame for frame, so left stays left and the word offset stays even. The
 // transmit words are the realigned receive words with the low byte cleared: the formats are the same, because I2SRealignLeftJustified

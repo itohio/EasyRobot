@@ -342,3 +342,12 @@ func TestI2SPassBlockKeepsLeftAndRight(t *testing.T) {
 		}
 	}
 }
+
+func TestI2SBusyDecidesTheRearm(t *testing.T) {
+	// CTRL bit 24 is BUSY: a running channel must not be re-armed.
+	for ctrl, busy := range map[uint32]bool{0: false, 1 << 24: true, 1<<24 | 1: true, 1<<23 | 1<<25: false, 0xFEFFFFFF: false} {
+		if got := i2sBusy(ctrl); got != busy {
+			t.Errorf("ctrl %08x: busy = %v, want %v", ctrl, got, busy)
+		}
+	}
+}
