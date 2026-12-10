@@ -66,6 +66,10 @@ func sign(g int32, bit uint32) int32 {
 	return g
 }
 
+// start begins a pop. The thump and the crack each have one voice: an event that starts while the previous one still sounds (a cluster
+// child can start a sample after its parent, a thump lasts 100 ms) takes over that voice, bank, read position and gains, so the old
+// tail is cut mid-waveform. That is the intended sound (pops that land on each other are a harder pop, as on a record) and it costs
+// no second voice's cycles; the scratch, whose hits are meant to overlap, has a slot for each.
 func (p *Pops) start() {
 	p.beginEvent()
 	g := p.severity()
@@ -94,7 +98,7 @@ func (p *Pops) start() {
 			p.bank = &thumpBank[k-popVariants]
 		}
 		p.step = uint32(int32(popBaseStep) + (p.rng.White()*(popBaseStep/10))>>15)
-		gl, gr, wl, wr := p.spread(gt)
+		gl, gr, wl, wr := p.spread(gt, p.width)
 		s := p.rng.Next()
 		p.head = [2]popHead{{gain: sign(gl, s), wait: wl}, {gain: sign(gr, s), wait: wr}}
 		p.live = true
@@ -102,7 +106,7 @@ func (p *Pops) start() {
 	if gc > 0 {
 		p.crack = &crackBank[p.rng.Next()>>8%crackVariants]
 		p.cstep = uint32(int32(crackBaseStep) + (p.rng.White()*(crackBaseStep/10))>>15)
-		gl, gr, wl, wr := p.spread(gc)
+		gl, gr, wl, wr := p.spread(gc, p.width)
 		s := p.rng.Next()
 		p.chead = [2]popHead{{gain: sign(gl, s), wait: wl}, {gain: sign(gr, s), wait: wr}}
 		p.crackLive = true

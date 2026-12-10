@@ -43,7 +43,7 @@ func (p EventParams) WithCluster(sampleRate float64, level int, windowSec float6
 	return p
 }
 
-// Limits on what a parameter block may say, so a corrupt word cannot flood the effect with an event a sample or make the gap absurd: the
+// Limits that keep the arithmetic of an event effect safe whatever a parameter block says, so a corrupt word cannot flood the effect with an event a sample or make the gap absurd: the
 // mean gap between parents is 100 samples (480 /s) to 2^26 (23 minutes at 48 kHz; the slowest Rate of 0.01 /s with Cluster 10, whose
 // parents are 7 times rarer, is 33.6 million), and a cluster window is at most 2^20 samples (22 s). The gap multiply is 64-bit:
 // 2^26 x 6388 (expTab's largest) = 4.3e11 does not fit 32 bits.
@@ -53,7 +53,13 @@ const (
 	maxWin   = 1 << 20
 )
 
-// apply stores p. A changed rate draws the first gap again, as setRate does; the other fields leave the running gap alone.
+// apply stores p. A changed rate draws the first gap again; the other fields leave the running gap alone.
+//
+// A settings block that is wrong (a corrupt flash record, a bad word) is the LOADER's to reject (a version and a CRC, defaults on
+// failure, in ctl): these clamps are not validation, they only keep the arithmetic safe whatever arrives. Each stays because one
+// out-of-range value would be unsafe: care and cluster index tables (an out-of-range row reads past the table); scale and width are
+// multiplied by Q15 and Q10 numbers (a value over Q15One overflows 32 bits); MeanQ under 100 floods the effect with an event a sample
+// and over 2^26 breaks the gap's range; the window is multiplied by a Q15 offset (an absurd window overflows).
 func (e *events) apply(p EventParams) {
 	if m := min(max(p.MeanQ, minMeanQ), maxMeanQ); m != e.meanQ {
 		e.meanQ = m
@@ -168,17 +174,17 @@ type HissParams struct {
 	RumA    int32    // rumble low-pass coefficient, Q14
 	Gain    int32    // out = (lp * Gain) >> 7
 	RumGain int32    // the rumble's gain
-	Kind    HissKind // HissTape or HissVinyl
+	Kind    int32 // HissTape or HissVinyl (a whole word, so a parameter block is a plain run of 32-bit words)
 }
 
 // NewHissParams converts the low-pass cutoff toneHz (the hiss's tone: higher is brighter), the kind and the RMS (a share of full
 // scale) at sampleRate Hz. The gains come from the one-pole's variance, so the RMS holds as the tone moves.
 func NewHissParams(sampleRate, toneHz float64, kind HissKind, rms float64) HissParams {
-	h := Hiss{sr: sampleRate, kind: kind}
+	h := Hiss{kind: kind}
 	h.a = coeffQ14(toneHz, sampleRate)
 	h.rumA = coeffQ14(rumbleCutoff, sampleRate)
 	h.SetLevel(rms)
-	return HissParams{A: h.a, RumA: h.rumA, Gain: h.gain, RumGain: h.rumGain, Kind: kind}
+	return HissParams{A: h.a, RumA: h.rumA, Gain: h.gain, RumGain: h.rumGain, Kind: int32(kind)}
 }
 
 // Apply stores p. It calls no math and allocates nothing. The filter state carries on, so a tone change has no click.
@@ -187,5 +193,5 @@ func (h *Hiss) Apply(p HissParams) {
 	h.rumA = min(max(p.RumA, 1), 1<<14)
 	h.gain = min(max(p.Gain, 0), maxHissGain)
 	h.rumGain = min(max(p.RumGain, 0), maxHissGain)
-	h.kind = p.Kind
+	h.kind = HissKind(min(max(p.Kind, 0), int32(HissVinyl))) // a kind is an index: anything else is the nearest
 }

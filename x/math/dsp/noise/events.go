@@ -48,15 +48,15 @@ func (e *events) severity() int32 {
 	return min(e.scale*t>>10, 32767)
 }
 
-// spread draws the stereo offsets of one event with severity g: the left and
+// spread draws the stereo offsets of one event with severity g at stereo width width (Q15): the left and
 // right gains (each within 25 % of g at full width) and which channel waits,
 // by up to 3 samples at full width.
-func (e *events) spread(g int32) (gl, gr, waitL, waitR int32) {
+func (e *events) spread(g, width int32) (gl, gr, waitL, waitR int32) {
 	r := int32(e.rng.Next()>>16) - 32768
-	dev := ((r * e.width) >> 15) >> 2 // up to +-8192
+	dev := ((r * width) >> 15) >> 2 // up to +-8192
 	gl = g * (32768 + dev) >> 15
 	gr = g * (32768 - dev) >> 15
-	d := (int32(e.rng.Next()>>30) * e.width) >> 15
+	d := (int32(e.rng.Next()>>30) * width) >> 15
 	if e.rng.Next()&1 == 0 {
 		return gl, gr, 0, d
 	}
