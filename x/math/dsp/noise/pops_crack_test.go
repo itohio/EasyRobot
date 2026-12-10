@@ -1,5 +1,7 @@
 package noise
 
+import "math"
+
 import "testing"
 
 // crossings counts the sign changes of b over [0, n).
@@ -12,28 +14,64 @@ func crossings(b []int16, n int) (c int) {
 	return c
 }
 
-func TestEveryCrackIsBrightAndDiesFast(t *testing.T) {
+func TestEveryCrackIsBroadbandAndDiesWithin3ms(t *testing.T) {
+	// decay: the 0.1 ms RMS envelope is 40 dB under its peak by 3 ms and stays there
+	win := GenRate / 10000
 	for v := range crackBank {
-		b := crackBank[v][:]
-		// the first 3 ms hold the sound: the zero-crossing rate gives its frequency, 2 to 9 kHz (a margin each way)
-		n := GenRate * 3 / 1000
-		hz := float64(crossings(b, n)) / 2 / (float64(n) / GenRate)
-		if hz < 1500 || hz > 10500 {
-			t.Errorf("crack %d rings at about %.0f Hz, want 2 to 9 kHz", v, hz)
-		}
-		var peak, tail int32
-		for i := range crackLen {
-			a := int32(b[i])
-			if a < 0 {
-				a = -a
+		var env []float64
+		for i := 0; i+win <= crackLen; i += win {
+			var s float64
+			for _, x := range crackBank[v][i : i+win] {
+				s += float64(x) * float64(x)
 			}
-			peak = max(peak, a)
-			if i >= crackLen-crackLen/8 {
-				tail = max(tail, a)
+			env = append(env, math.Sqrt(s/float64(win)))
+		}
+		var peak float64
+		for _, e := range env {
+			peak = math.Max(peak, e)
+		}
+		for k, e := range env {
+			if k*win >= GenRate*3/1000 && e > peak*0.01 {
+				t.Errorf("crack %d: at %.1f ms the envelope is %.1f dB under its peak, want 40 dB under by 3 ms", v, float64(k*win)/GenRate*1000, 20*math.Log10(peak/e))
+				break
 			}
 		}
-		if peak < 30000 || tail > peak/4 {
-			t.Errorf("crack %d: peak %d, last eighth %d: not normalised or not dying", v, peak, tail)
+	}
+	// spectrum: the average over the variants, in third-octave bands from 800 Hz to 8 kHz: no band more than 6 dB above the mean of
+	// its two neighbours (no ringing resonance, nothing pitched)
+	const nfft = 1024
+	power := make([]float64, nfft/2)
+	for v := range crackBank {
+		for k := range power {
+			var re, im float64
+			for n, x := range crackBank[v][:crackLen] {
+				a := 2 * math.Pi * float64(k) * float64(n) / nfft
+				re += float64(x) * math.Cos(a)
+				im -= float64(x) * math.Sin(a)
+			}
+			power[k] += re*re + im*im
+		}
+	}
+	var centres []float64
+	for c := 500.0; c < 12000; c *= math.Pow(2, 1.0/3) {
+		centres = append(centres, c)
+	}
+	band := make([]float64, len(centres))
+	for i, c := range centres {
+		lo, hi := c/math.Pow(2, 1.0/6), c*math.Pow(2, 1.0/6)
+		for k, p := range power {
+			if f := float64(k) * GenRate / nfft; f >= lo && f < hi {
+				band[i] += p
+			}
+		}
+	}
+	for i := 1; i+1 < len(centres); i++ {
+		if centres[i] < 800 || centres[i] > 8000 {
+			continue
+		}
+		nb := (band[i-1] + band[i+1]) / 2
+		if d := 10 * math.Log10(band[i]/nb); d > 6 {
+			t.Errorf("the band at %.0f Hz is %.1f dB above its neighbours: a peak, the crack must be broadband", centres[i], d)
 		}
 	}
 }

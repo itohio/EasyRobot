@@ -149,30 +149,17 @@ func genThump(dst *[popLen + 1]int16, v int, r *Rand) {
 	normalise(dst[:], raw[:], popLen, 128)
 }
 
-// genCrack fills a crack: a burst of 1 to 8 samples of random sign (the first positive) into a two-pole resonator at 2 to 9 kHz
-// (variant v takes its own slice of that range, log-spaced) whose amplitude falls with a time constant of 0.3 to 3 ms, plus half
-// the burst itself: a sharp edge.
+// genCrack fills a crack (PRO-2: the owner heard the old 2-9 kHz resonator as a pitched ping, "not a sharp crack like a scratch played
+// once"): the scratch hit's own transient, sharpened. The same noise-burst recipe as the scratch bank (band-limited noise under an
+// attack and a decay) but broadband (high-pass 0.5 to 1.5 kHz, two one-poles at 5 to 9 kHz), a 0.1 ms attack, a decay of 0.3 to 0.5 ms
+// (stratified over the variants, so it is under -40 dB by 3 ms) and no thump. Nothing rings: there is no resonator.
 func genCrack(dst *[crackLen + 1]int16, v int, r *Rand) {
 	const fs = GenRate
-	f := 2000 * math.Pow(4.5, (float64(v)+unit(r))/crackVariants)
-	tau := 0.0003 * math.Pow(10, unit(r))
-	rho := math.Exp(-1 / (tau * fs))
-	a1, a2 := 2*rho*math.Cos(2*math.Pi*f/fs), -rho*rho
-	burst := 1 + int(unit(r)*8)
-	var y1, y2 float64
+	hp := 500 + 1000*unit(r)
+	lp := 5000 + 4000*unit(r)
+	tau := 0.0003 * math.Pow(5.0/3, (float64(v)+unit(r))/crackVariants)
 	var raw [crackLen + 1]float64
-	for n := range crackLen {
-		x := 0.0
-		if n < burst {
-			x = 1
-			if n > 0 && r.Next()&1 == 0 {
-				x = -1
-			}
-		}
-		y := x + a1*y1 + a2*y2
-		raw[n] = y + 0.5*x
-		y2, y1 = y1, y
-	}
+	noiseBurst(raw[:], crackLen, fs, hp, lp, 2, 0.0001, tau, r)
 	normalise(dst[:], raw[:], crackLen, 64)
 }
 
@@ -233,24 +220,38 @@ func genDust(dst, noise *[dustLen + 1]int16, r *Rand) {
 	normalise(noise[:], nz[:], dustLen, 32)
 }
 
-// genScratch fills a scratch hit: band-limited noise (high-passed near 1 kHz, then three one-poles near 3.5 kHz, so little is left
-// above 8 kHz) under a 0.3 ms attack and a decay of 2 to 4 ms (one time constant per hit), plus a thump at 120 Hz that dies in 8 ms.
-func genScratch(dst *[scratchLen + 1]int16, r *Rand) {
-	const fs = 48000
-	aHP := 1 - math.Exp(-2*math.Pi*1000/fs)
-	aLP := 1 - math.Exp(-2*math.Pi*3500/fs)
+// noiseBurst fills raw[:n] with the scratch hit's own recipe: white noise, high-passed at hpHz, then 2 or 3 one-poles at lpHz, under an
+// attack and an exponential decay of time constant tau. The caller draws tau first, so the random stream stays what it was.
+func noiseBurst(raw []float64, n int, fs, hpHz, lpHz float64, poles int, attack, tau float64, r *Rand) {
+	aHP := 1 - math.Exp(-2*math.Pi*hpHz/fs)
+	aLP := 1 - math.Exp(-2*math.Pi*lpHz/fs)
 	var hp, l1, l2, l3 float64
-	var raw [scratchLen + 1]float64
-	tau := 0.003 * (0.7 + 0.6*unit(r))
-	for n := range scratchLen {
-		t := float64(n) / fs
-		env := (1 - math.Exp(-t/0.0003)) * math.Exp(-t/tau)
+	for i := range n {
+		t := float64(i) / fs
+		env := (1 - math.Exp(-t/attack)) * math.Exp(-t/tau)
 		w := 2*unit(r) - 1
 		hp += (w - hp) * aHP
 		l1 += (w - hp - l1) * aLP
 		l2 += (l1 - l2) * aLP
 		l3 += (l2 - l3) * aLP
-		raw[n] = l3*env*3 + 0.1*math.Sin(2*math.Pi*120*t)*math.Exp(-t/0.008)
+		out := l3
+		if poles == 2 {
+			out = l2
+		}
+		raw[i] = out * env * 3
+	}
+}
+
+// genScratch fills a scratch hit: band-limited noise (high-passed near 1 kHz, then three one-poles near 3.5 kHz, so little is left
+// above 8 kHz) under a 0.3 ms attack and a decay of 2 to 4 ms (one time constant per hit), plus a thump at 120 Hz that dies in 8 ms.
+func genScratch(dst *[scratchLen + 1]int16, r *Rand) {
+	const fs = 48000
+	var raw [scratchLen + 1]float64
+	tau := 0.003 * (0.7 + 0.6*unit(r))
+	noiseBurst(raw[:], scratchLen, fs, 1000, 3500, 3, 0.0003, tau, r)
+	for n := range scratchLen {
+		t := float64(n) / fs
+		raw[n] += 0.1 * math.Sin(2*math.Pi*120*t) * math.Exp(-t/0.008)
 	}
 	normalise(dst[:], raw[:], scratchLen, 64)
 }
