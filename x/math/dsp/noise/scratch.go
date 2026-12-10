@@ -54,9 +54,10 @@ type Scratch struct {
 	period int32 // samples per revolution
 	births uint32
 
-	lenLo, lenSpan int32    // the window of scratchRevs a length is drawn from (the whole table by default)
-	profMap        [4]uint8 // the depth profile a 2-bit draw picks (all four by default)
-	depthVary      int32    // Q15, see ScratchParams
+	lenLo, lenSpan          int32    // the window of scratchRevs a length is drawn from (the whole table by default)
+	profMap                 [4]uint8 // the depth profile a 2-bit draw picks (all four by default)
+	depthVary               int32    // Q15, see ScratchParams
+	maxHit, maxProf, maxLen uint16   // the largest table indexes read, for the health counters
 }
 
 // NewScratch returns the scratch effect at sampleRate Hz: rate births per
@@ -94,7 +95,9 @@ func (s *Scratch) born() {
 			continue
 		}
 		q := s.rng.Next()
-		sl.left = int32(scratchRevs[s.lenLo+int32(q>>26)*s.lenSpan>>6])
+		li := s.lenLo + int32(q>>26)*s.lenSpan>>6
+		s.maxLen = max(s.maxLen, uint16(li))
+		sl.left = int32(scratchRevs[li])
 		sl.k = 0
 		sl.prof = s.profMap[q>>8&3]
 		sl.profStep = uint32((profilePts - 1) << 16 / max(sl.left-1, 1))
@@ -116,7 +119,11 @@ func (s *Scratch) born() {
 
 // hit starts slot sl's next hit and schedules the one after.
 func (s *Scratch) hit(sl *slot) {
-	d := sl.depth * int32(depthProfile[sl.prof][(uint32(sl.k)*sl.profStep)>>16]) >> 15
+	pi := (uint32(sl.k) * sl.profStep) >> 16
+	if uint16(pi) > s.maxProf {
+		s.maxProf = uint16(pi)
+	}
+	d := sl.depth * int32(depthProfile[sl.prof][pi]) >> 15
 	d += d * (s.rng.White() * 3932 >> 15) >> 15 // +-12 % per hit
 	d = min(max(d, 0), 32767)
 	s.note(d)
@@ -143,8 +150,8 @@ func (s *Scratch) spreadAt(g, width int32) (gl, gr, wl, wr int32) {
 	return
 }
 
-// read returns one channel's next sample of slot sl's hit.
-func (sl *slot) read(c int) int32 {
+// read returns one channel's next sample of slot sl's hit. *mx keeps the largest bank index read (the health counter).
+func (sl *slot) read(c int, mx *uint16) int32 {
 	if sl.wait[c] > 0 {
 		sl.wait[c]--
 		return 0
@@ -153,11 +160,18 @@ func (sl *slot) read(c int) int32 {
 	if i >= scratchLen {
 		return 0
 	}
+	if uint16(i) > *mx {
+		*mx = uint16(i)
+	}
 	a, b := int32(sl.bank[i]), int32(sl.bank[i+1])
 	v := a + (b-a)*int32((sl.pos[c]>>4)&0xFFF)>>12
 	sl.pos[c] += sl.step
 	return v * sl.gain[c] >> 7
 }
+
+// MaxIndex returns the largest index each table has been read at: the scratch hit bank (limit scratchLen), the depth profile
+// (limit profilePts) and the revolutions table (limit quantiles). An index at or over its limit would be an out-of-range read.
+func (s *Scratch) MaxIndex() (hit, profile, length uint16) { return s.maxHit, s.maxProf, s.maxLen }
 
 // Process implements Effect.
 func (s *Scratch) Process(l, r []int32) {
@@ -187,8 +201,8 @@ func (s *Scratch) Process(l, r []int32) {
 				}
 			}
 			if sl.play {
-				l[i] = AddSat(l[i], s.limit(sl.read(0)))
-				r[i] = AddSat(r[i], s.limit(sl.read(1)))
+				l[i] = AddSat(l[i], s.limit(sl.read(0, &s.maxHit)))
+				r[i] = AddSat(r[i], s.limit(sl.read(1, &s.maxHit)))
 				if sl.pos[0]>>16 >= scratchLen && sl.pos[1]>>16 >= scratchLen {
 					sl.play = false
 					if !sl.live {

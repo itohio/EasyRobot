@@ -29,7 +29,11 @@ type Dust struct {
 	aHP    int32 // high-pass coefficient, Q13
 	nbank  *[dustLen + 1]int16
 	hp     int32
+	maxIdx uint16 // the largest bank index read, for the health counters (must stay under dustLen)
 }
+
+// MaxIndex returns the largest bank index a dust tick has read; the limit is dustLen (an index must stay below it).
+func (d *Dust) MaxIndex() uint16 { return d.maxIdx }
 
 // NewDust returns the dust effect at sampleRate Hz.
 func NewDust(sampleRate float64, seed uint32, rate, care, scale float64) *Dust {
@@ -86,6 +90,9 @@ func (d *Dust) Process(l, r []int32) {
 		}
 		// the tick is read at its own rate (a pitch change, linear interpolation), the click and its noise together
 		j := d.ph >> 16
+		if uint16(j) > d.maxIdx {
+			d.maxIdx = uint16(j)
+		}
 		f := int32(d.ph >> 4 & 0xFFF)
 		a, b := int32(d.bank[j]), int32(d.bank[j+1])
 		na, nb := int32(d.nbank[j]), int32(d.nbank[j+1])

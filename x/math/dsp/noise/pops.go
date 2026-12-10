@@ -24,7 +24,9 @@ type Pops struct {
 	chead     [2]popHead
 	live      bool
 	crackLive bool
-	balance   int32 // 0..PopBalanceMax
+	balance   int32  // 0..PopBalanceMax
+	maxThump  uint16 // the largest bank index read, for the health counters
+	maxCrack  uint16
 }
 
 // popBaseStep is the phase step that plays the bank (stored at popRate) at
@@ -119,8 +121,9 @@ func (p *Pops) start() {
 	p.until = p.nextGap()
 }
 
-// read returns the next sample of one channel's read of a bank row of n+1 samples, 0 once it has ended.
-func read(b []int16, n uint32, h *popHead, step uint32) int32 {
+// read returns the next sample of one channel's read of a bank row of n+1 samples, 0 once it has ended. *mx keeps the largest index
+// read so far (the health counter: it must stay under n).
+func read(b []int16, n uint32, h *popHead, step uint32, mx *uint16) int32 {
 	if h.wait > 0 {
 		h.wait--
 		return 0
@@ -129,11 +132,18 @@ func read(b []int16, n uint32, h *popHead, step uint32) int32 {
 	if i >= n {
 		return 0
 	}
+	if uint16(i) > *mx {
+		*mx = uint16(i)
+	}
 	a, c := int32(b[i]), int32(b[i+1])
 	v := a + (c-a)*int32((h.pos>>4)&0xFFF)>>12
 	h.pos += step
 	return v * h.gain >> 7
 }
+
+// MaxIndex returns the largest bank index the thump and the crack have read; the limits are popLen and crackLen (an index must stay
+// below them: a bank row has one more sample than its length).
+func (p *Pops) MaxIndex() (thump, crack uint16) { return p.maxThump, p.maxCrack }
 
 // Process implements Effect.
 func (p *Pops) Process(l, r []int32) {
@@ -149,13 +159,13 @@ func (p *Pops) Process(l, r []int32) {
 		}
 		var sl, sr int32 // the thump and the crack add before the cap, so the cap limits the pop, not each part
 		if p.live {
-			sl, sr = read(p.bank[:], popLen, &p.head[0], p.step), read(p.bank[:], popLen, &p.head[1], p.step)
+			sl, sr = read(p.bank[:], popLen, &p.head[0], p.step, &p.maxThump), read(p.bank[:], popLen, &p.head[1], p.step, &p.maxThump)
 			if p.head[0].pos>>16 >= popLen && p.head[1].pos>>16 >= popLen {
 				p.live = false
 			}
 		}
 		if p.crackLive {
-			sl, sr = sl+read(p.crack[:], crackLen, &p.chead[0], p.cstep), sr+read(p.crack[:], crackLen, &p.chead[1], p.cstep)
+			sl, sr = sl+read(p.crack[:], crackLen, &p.chead[0], p.cstep, &p.maxCrack), sr+read(p.crack[:], crackLen, &p.chead[1], p.cstep, &p.maxCrack)
 			if p.chead[0].pos>>16 >= crackLen && p.chead[1].pos>>16 >= crackLen {
 				p.crackLive = false
 			}
