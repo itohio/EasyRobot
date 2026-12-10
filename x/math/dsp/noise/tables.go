@@ -11,16 +11,16 @@ const (
 	quantiles = 64 // Weibull and revolution tables are read by 6 random bits
 
 	// The pop bank is stored at popRate, well above the pops' own frequencies
-	// (about 20 to 140 Hz), and played back at 48 kHz by a phase step of
-	// popRate/48000 with linear interpolation: a quarter of the memory.
+	// (about 20 to 140 Hz), and played back at GenRate by a phase step of
+	// popRate/GenRate with linear interpolation: a quarter of the memory.
 	popRate     = 12000
 	popLen      = 1200 // 100 ms
 	popVariants = 12
 
-	dustLen      = 160 // 3.3 ms at 48 kHz
+	dustLen      = 160 >> genShift // 3.3 ms at GenRate
 	dustVariants = 8
 
-	scratchLen      = 480 // 10 ms at 48 kHz
+	scratchLen      = 480 // 10 ms at 48 kHz: the bank is stored at the link rate and read with a phase step
 	scratchVariants = 8
 
 	profiles   = 4
@@ -84,7 +84,7 @@ func buildTables() {
 		genDust(&dustBank[v], &r)
 	}
 	for n := range dustEnv {
-		dustEnv[n] = int16(math.Round(math.Exp(-float64(n)/(0.0012*48000)) * 32767))
+		dustEnv[n] = int16(math.Round(math.Exp(-float64(n)/(0.0012*GenRate)) * 32767))
 	}
 	for v := range scratchBank {
 		genScratch(&scratchBank[v], &r)
@@ -128,7 +128,7 @@ func genPop(dst *[popLen + 1]int16, r *Rand) {
 
 // genDust fills a dust click: an impulse through a resonator at 1.5 to 3.5 kHz.
 func genDust(dst *[dustLen + 1]int16, r *Rand) {
-	const fs = 48000
+	const fs = GenRate
 	f := 1500 + 2000*unit(r)
 	rho := math.Exp(-math.Pi * f / (3 * fs))
 	a1, a2 := 2*rho*math.Cos(2*math.Pi*f/fs), -rho*rho

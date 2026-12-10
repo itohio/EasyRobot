@@ -21,8 +21,8 @@ type Pops struct {
 }
 
 // popBaseStep is the phase step that plays the bank (stored at popRate) at
-// 48 kHz, in Q16; the pitch variation is within a tenth of it.
-const popBaseStep = popRate * 65536 / 48000
+// GenRate, in Q16; the pitch variation is within a tenth of it.
+const popBaseStep = popRate * 65536 / GenRate
 
 // NewPops returns the pops effect at sampleRate Hz: rate events per second,
 // Weibull care and scale (a share of full scale).

@@ -4,10 +4,10 @@ import "math"
 
 const (
 	scratchSlots = 6
-	// scratchStep is the unvaried phase step: the bank is stored at 48 kHz.
-	scratchStep   = 65536
-	scratchDrift  = 96 // a scratch's fixed drift per revolution, up to +-96 samples (2 ms)
-	scratchJitter = 8  // per-hit jitter, +-8 samples
+	// scratchStep is the unvaried phase step: the bank is stored at the link rate.
+	scratchStep   = 65536 << genShift
+	scratchDrift  = 96 >> genShift // a scratch's fixed drift per revolution, up to +-96 samples (2 ms)
+	scratchJitter = 8 >> genShift  // per-hit jitter, +-8 samples
 )
 
 // RPM is the record speed.
@@ -123,7 +123,7 @@ func (s *Scratch) hit(sl *slot) {
 		sl.live = false
 		return
 	}
-	jitter := int32(s.rng.Next()>>28) - scratchJitter
+	jitter := int32(s.rng.Next()>>(28+genShift)) - scratchJitter
 	sl.count = max(s.period+sl.drift+jitter, 1)
 }
 

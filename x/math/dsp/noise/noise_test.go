@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-const sr = 48000
+const sr = GenRate
 
 // run processes seconds of silence through e in blocks of 64 and returns the
 // two channels.
@@ -113,7 +113,7 @@ func TestThePoolIsNeverOverfilledAtAHighRate(t *testing.T) {
 	s := NewScratch(sr, 22, 20, 2, 0.5, RPM33)
 	l, r := make([]int32, 64), make([]int32, 64)
 	most := 0
-	for range 48000 * 60 / 64 {
+	for range GenRate * 60 / 64 {
 		s.Process(l, r)
 		most = max(most, s.Active())
 		live := 0
@@ -186,7 +186,7 @@ func TestEveryBankSoundIsUsedAndTheTablesAreSane(t *testing.T) {
 	s := NewScratch(sr, 43, 2, 2, 0.5, RPM78)
 	pops, dust, scratch := map[*[popLen + 1]int16]bool{}, map[*[dustLen + 1]int16]bool{}, map[*[scratchLen + 1]int16]bool{}
 	l, r := make([]int32, 64), make([]int32, 64)
-	for range 48000 * 120 / 64 {
+	for range GenRate * 120 / 64 {
 		p.Process(l, r)
 		d.Process(l, r)
 		s.Process(l, r)
@@ -273,7 +273,7 @@ func TestAScratchHitsItsRevolutionsAtThePeriodPlusDriftThenFreesItsSlot(t *testi
 	var times []int
 	last := s.count
 	l, r := make([]int32, 1), make([]int32, 1)
-	for i := 0; i < 48000*60 && s.Active() > 0; i++ {
+	for i := 0; i < GenRate*60 && s.Active() > 0; i++ {
 		s.Process(l, r)
 		if s.count != last {
 			last = s.count
@@ -305,7 +305,7 @@ func TestAScratchsDepthFollowsItsProfileWithinThePerHitVariation(t *testing.T) {
 		sl.depth = 20000
 		revs := int(sl.left)
 		l, r := make([]int32, 1), make([]int32, 1)
-		for i := 0; i < 48000*60 && s.Active() > 0; i++ {
+		for i := 0; i < GenRate*60 && s.Active() > 0; i++ {
 			s.Process(l, r)
 		}
 		got := make([]float32, recentEvents)
@@ -331,7 +331,7 @@ func TestHissLevelToneAndVinylRumble(t *testing.T) {
 		d := float64(l[i] - l[i-1])
 		dsum += d * d
 	}
-	if ratio := math.Sqrt(dsum/float64(len(l))) / rms(l); ratio > 1.0 {
+	if ratio := math.Sqrt(dsum/float64(len(l))) / rms(l); ratio > 1.0+0.2*genShift { // the same cutoff is a smaller share of the band at the half rate
 		t.Errorf("difference to RMS ratio %.2f: the hiss is not low-passed (white would be 1.41)", ratio)
 	}
 	v, _ := run(NewHiss(sr, 91, HissVinyl, 0.01), 5)

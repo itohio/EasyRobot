@@ -17,6 +17,17 @@
 // stereo image.
 package noise
 
+// LinkRate is the I2S sample rate the pedal runs at, and the rate the banks
+// that are stored at "48 kHz" are stored at.
+const LinkRate = 48000
+
+// GenRate is the rate the noise generators run at: LinkRate, or half of it
+// with -tags gen24k. Construct the effects with this sample rate; at the half
+// rate they compute every other link frame and the pedal interpolates linearly
+// up to the link rate. Events, scratch periods and pop sweeps are in real time
+// at both.
+const GenRate = LinkRate >> genShift
+
 // FullScale is 2^23: the 24-bit audio range is -FullScale to FullScale-1.
 const FullScale = 1 << 23
 
