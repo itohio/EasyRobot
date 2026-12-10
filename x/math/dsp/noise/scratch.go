@@ -190,26 +190,31 @@ func (s *Scratch) Process(l, r []int32) {
 		if s.active == 0 {
 			continue
 		}
+		var sl, sr int32 // the slots add before the cap, so the cap limits what the scratch adds, not each slot (as the pops do)
 		for k := range s.slots {
-			sl := &s.slots[k]
-			if !sl.live && !sl.play {
+			c := &s.slots[k]
+			if !c.live && !c.play {
 				continue
 			}
-			if sl.live {
-				if sl.count--; sl.count <= 0 && !sl.play {
-					s.hit(sl)
+			if c.live {
+				if c.count--; c.count <= 0 && !c.play {
+					s.hit(c)
 				}
 			}
-			if sl.play {
-				l[i] = AddSat(l[i], s.limit(sl.read(0, &s.maxHit)))
-				r[i] = AddSat(r[i], s.limit(sl.read(1, &s.maxHit)))
-				if sl.pos[0]>>16 >= scratchLen && sl.pos[1]>>16 >= scratchLen {
-					sl.play = false
-					if !sl.live {
+			if c.play {
+				sl += c.read(0, &s.maxHit)
+				sr += c.read(1, &s.maxHit)
+				if c.pos[0]>>16 >= scratchLen && c.pos[1]>>16 >= scratchLen {
+					c.play = false
+					if !c.live {
 						s.active--
 					}
 				}
 			}
+		}
+		if sl != 0 || sr != 0 {
+			l[i] = AddSat(l[i], s.limit(sl))
+			r[i] = AddSat(r[i], s.limit(sr))
 		}
 	}
 	s.pos += uint64(n)
