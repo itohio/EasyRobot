@@ -43,17 +43,26 @@ func (p EventParams) WithCluster(sampleRate float64, level int, windowSec float6
 	return p
 }
 
+// Limits on what a parameter block may say, so a corrupt word cannot make the gap multiply overflow 32 bits (6388 x MeanQ must fit) or
+// flood the effect with an event a sample: the mean gap between parents is 100 samples (480 /s) to 400,000, and a cluster window is
+// at most 2^20 samples (22 s).
+const (
+	minMeanQ = 100
+	maxMeanQ = 400000
+	maxWin   = 1 << 20
+)
+
 // apply stores p. A changed rate draws the first gap again, as setRate does; the other fields leave the running gap alone.
 func (e *events) apply(p EventParams) {
-	if p.MeanQ != e.meanQ {
-		e.meanQ = p.MeanQ
+	if m := min(max(p.MeanQ, minMeanQ), maxMeanQ); m != e.meanQ {
+		e.meanQ = m
 		e.until = e.gap()
 	}
 	e.care = int(min(max(p.Care, 0), careSteps-1))
 	e.scale = min(max(p.Scale, 0), Q15One)
 	e.width = min(max(p.Width, 0), Q15One)
 	e.cluster = int(min(max(p.Cluster, 0), ClusterMax))
-	e.clWin = max(p.Win, 0)
+	e.clWin = min(max(p.Win, 0), maxWin)
 }
 
 // Apply stores p. It calls no math and allocates nothing.
