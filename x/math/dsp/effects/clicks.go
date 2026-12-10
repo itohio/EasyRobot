@@ -56,7 +56,17 @@ type Clicks struct {
 	rng    Rand
 	ch     [2]clickChannel
 	events uint64
+
+	// For the UI: the frame count processed so far (muted frames count), the
+	// frame of the latest event, and a fixed ring of recent strengths.
+	pos      uint64
+	lastAt   uint64
+	recent   [recentEvents]float32
+	recorded uint64 // events written into recent; the newest is recent[(recorded-1)%recentEvents]
 }
+
+// recentEvents is how many event strengths Recent keeps.
+const recentEvents = 16
 
 type clickChannel struct {
 	untilEvent   int     // samples to the next event
@@ -96,22 +106,48 @@ func NewPops(sampleRate float64, seed uint64, cfg ClickConfig) *Clicks {
 // Events returns how many events have started, on both channels.
 func (c *Clicks) Events() uint64 { return c.events }
 
-// Process implements Effect.
-func (c *Clicks) Process(l, r []float32) {
-	if c.mute {
-		return
-	}
-	for i := range min(len(l), len(r)) {
-		l[i] += c.limit(c.next(&c.ch[0]))
-		r[i] += c.limit(c.next(&c.ch[1]))
-	}
+// Position returns how many frames the effect has been run for, muted ones
+// included: the clock of LastEvent.
+func (c *Clicks) Position() uint64 { return c.pos }
+
+// LastEvent returns the frame at which the latest event started, on either
+// channel. ok is false until an event has started.
+func (c *Clicks) LastEvent() (frame uint64, ok bool) {
+	return c.lastAt, c.events > 0
 }
 
-// next returns one channel's sample of clicks.
-func (c *Clicks) next(s *clickChannel) float32 {
+// Recent copies the strengths of the latest events into dst, oldest first,
+// and returns how many it wrote: at most recentEvents, and at most len(dst).
+// A strength is an event's peak before the level cap.
+func (c *Clicks) Recent(dst []float32) int {
+	n := min(c.recorded, recentEvents, uint64(len(dst)))
+	first := c.recorded - n
+	for k := range int(n) {
+		dst[k] = c.recent[(first+uint64(k))%recentEvents]
+	}
+	return int(n)
+}
+
+// Process implements Effect. Its frames advance the clock even when muted.
+func (c *Clicks) Process(l, r []float32) {
+	n := min(len(l), len(r))
+	if c.mute {
+		c.pos += uint64(n)
+		return
+	}
+	for i := range n {
+		at := c.pos + uint64(i)
+		l[i] += c.limit(c.next(&c.ch[0], at))
+		r[i] += c.limit(c.next(&c.ch[1], at))
+	}
+	c.pos += uint64(n)
+}
+
+// next returns one channel's sample of clicks; at is the frame it is in.
+func (c *Clicks) next(s *clickChannel, at uint64) float32 {
 	s.untilEvent--
 	if s.untilEvent <= 0 {
-		c.startEvent(s)
+		c.startEvent(s, at)
 	}
 	y := s.tail
 	s.tail *= c.decay
@@ -135,9 +171,12 @@ func (c *Clicks) next(s *clickChannel) float32 {
 
 // startEvent starts an event on one channel: its strength, its crackle burst,
 // and the time to the next one.
-func (c *Clicks) startEvent(s *clickChannel) {
+func (c *Clicks) startEvent(s *clickChannel, at uint64) {
 	c.events++
+	c.lastAt = at
 	s.tail = float32(c.cfg.Strength.Sample(&c.rng))
+	c.recent[c.recorded%recentEvents] = s.tail
+	c.recorded++
 	s.crackleAmp = crackleLevel * s.tail
 	s.crackleLeft = c.cfg.CrackleMin
 	if c.cfg.CrackleMax > c.cfg.CrackleMin {
@@ -164,4 +203,4 @@ func (c *Clicks) samples(d Distribution) int {
 }
 
 // fire starts an event on channel ch now. It is for tests.
-func (c *Clicks) fire(ch int) { c.startEvent(&c.ch[ch]) }
+func (c *Clicks) fire(ch int) { c.startEvent(&c.ch[ch], c.pos) }
