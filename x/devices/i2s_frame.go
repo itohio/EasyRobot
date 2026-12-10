@@ -104,18 +104,18 @@ func I2SRealignLeftJustified(block []uint32, carry *[2]uint32) {
 	if n == 0 {
 		return
 	}
+	// No closure here: it ran on the audio core, and a closure that escapes allocates on
+	// the heap, which that core must never touch.
 	last2, last1 := carry[1], block[n-1]
 	if n >= 2 {
 		last2 = block[n-2]
 	}
-	raw := func(k int) uint32 { // the raw word k (may be -1 or -2 before the block)
-		if k >= 0 {
-			return block[k]
-		}
-		return carry[2+k]
+	for j := n - 1; j >= 2; j-- {
+		block[j] = block[j-2]<<31 | block[j-1]>>1
 	}
-	for j := n - 1; j >= 0; j-- {
-		block[j] = raw(j-2)<<31 | raw(j-1)>>1
+	if n >= 2 {
+		block[1] = carry[1]<<31 | block[0]>>1
 	}
+	block[0] = carry[0]<<31 | carry[1]>>1
 	carry[0], carry[1] = last2, last1
 }

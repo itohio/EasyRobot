@@ -182,3 +182,13 @@ func TestI2SRealignLeftJustifiedRecoversTheSamplesAcrossBlocks(t *testing.T) {
 		}
 	}
 }
+
+func TestI2SRealignLeftJustifiedDoesNotAllocate(t *testing.T) {
+	// It runs on the audio core, which must never allocate (a heap allocation there
+	// ends in a garbage collection on the wrong core's stack: a hard fault).
+	block := make([]uint32, 128)
+	var carry [2]uint32
+	if n := testing.AllocsPerRun(100, func() { I2SRealignLeftJustified(block, &carry) }); n != 0 {
+		t.Errorf("%v allocations per call, want 0", n)
+	}
+}
