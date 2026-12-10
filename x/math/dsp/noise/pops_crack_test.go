@@ -67,6 +67,7 @@ func TestTheCrackShareLeansToCracksAtHigherSeverity(t *testing.T) {
 
 func TestPopsAreThumpsCracksAndMixesOfBothPolarities(t *testing.T) {
 	p := NewPops(sr, 77, 30, 1.5, 0.8)
+	p.SetBalance(PopBalanceMid) // the default is all thumps
 	var thump, crack, mix, pos, neg int
 	l, r := make([]int32, 1), make([]int32, 1)
 	for events := uint32(0); events < 400; {

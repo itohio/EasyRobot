@@ -182,6 +182,7 @@ func TestEveryBankPopFallsInFrequencyOverItsLength(t *testing.T) {
 
 func TestEveryBankSoundIsUsedAndTheTablesAreSane(t *testing.T) {
 	p := NewPops(sr, 41, 50, 1.5, 0.5)
+	p.SetBalance(PopBalanceMid) // all 12 low and 8 thump variants are in the draw once the balance leaves 0
 	d := NewDust(sr, 42, 200, 2, 0.1)
 	s := NewScratch(sr, 43, 2, 2, 0.5, RPM78)
 	pops, dust, scratch := map[*[popLen + 1]int16]bool{}, map[*[dustLen + 1]int16]bool{}, map[*[scratchLen + 1]int16]bool{}

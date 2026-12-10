@@ -29,7 +29,7 @@ type tableSet struct {
 	depthProfile [profiles][profilePts]uint16
 	popBank      [popVariants][popLen + 1]int16
 	dustBank     [dustVariants][dustLen + 1]int16
-	dustEnv      [dustLen + 1]int16
+	dustNoise    [dustVariants][dustLen + 1]int16
 	scratchBank  [scratchVariants][scratchLen + 1]int16
 	thumpBank    [thumpVariants][popLen + 1]int16
 	crackBank    [crackVariants][crackLen + 1]int16
@@ -39,7 +39,7 @@ type tableSet struct {
 func buildTables() *tableSet {
 	t := new(tableSet)
 	expTab, weibullTab, scratchRevs, depthProfile := &t.expTab, &t.weibullTab, &t.scratchRevs, &t.depthProfile
-	popBank, dustBank, dustEnv, scratchBank := &t.popBank, &t.dustBank, &t.dustEnv, &t.scratchBank
+	popBank, dustBank, scratchBank := &t.popBank, &t.dustBank, &t.scratchBank
 	for i := range expTab {
 		expTab[i] = uint16(math.Round(-math.Log((float64(i)+0.5)/256) * 1024))
 	}
@@ -66,10 +66,7 @@ func buildTables() *tableSet {
 		genPop(&popBank[v], &r)
 	}
 	for v := range dustBank {
-		genDust(&dustBank[v], &r)
-	}
-	for n := range dustEnv {
-		dustEnv[n] = int16(math.Round(math.Exp(-float64(n)/(0.0012*GenRate)) * 32767))
+		genDust(&dustBank[v], &t.dustNoise[v], &r)
 	}
 	for v := range scratchBank {
 		genScratch(&scratchBank[v], &r)
@@ -195,42 +192,62 @@ func genMix(dst *[mixBuckets][quantiles]uint16) {
 	}
 }
 
-// genDust fills a dust click: an impulse through a resonator at 1.5 to 3.5 kHz.
-func genDust(dst *[dustLen + 1]int16, r *Rand) {
+// genDust fills a dust tick and its noise: the tick is a raised-cosine pulse of 0.1 to 0.3 ms (the soft edge) through a two-pole
+// resonator at 1 to 3 kHz whose amplitude decays with a time constant of 0.5 to 2 ms; the noise is white noise through a 800 Hz
+// high-pass and three one-poles near 3 kHz (so almost nothing is left above 8 kHz), under the same attack and an envelope with a
+// time constant of 0.8 to 1.6 ms.
+func genDust(dst, noise *[dustLen + 1]int16, r *Rand) {
 	const fs = GenRate
-	f := 1500 + 2000*unit(r)
-	rho := math.Exp(-math.Pi * f / (3 * fs))
+	f := 1000 + 2000*unit(r)
+	tau := 0.0005 * math.Pow(4, unit(r))
+	rho := math.Exp(-1 / (tau * fs))
 	a1, a2 := 2*rho*math.Cos(2*math.Pi*f/fs), -rho*rho
+	attack := max(int(math.Round((0.0001+0.0002*unit(r))*fs)), 2)
 	var y1, y2 float64
-	var raw [dustLen + 1]float64
+	var raw, nz [dustLen + 1]float64
+	envTau := 0.0008 * (1 + unit(r))
+	aHP := 1 - math.Exp(-2*math.Pi*800/fs)
+	aLP := 1 - math.Exp(-2*math.Pi*2500/fs)
+	var hp, l1, l2, l3 float64
 	for n := range dustLen {
+		ramp := 1.0
 		x := 0.0
-		if n == 0 {
-			x = 1
+		if n < attack { // the soft edge: the pulse and the noise's ramp are raised cosines
+			ramp = 0.5 * (1 - math.Cos(math.Pi*float64(n+1)/float64(attack+1)))
+			x = math.Sin(math.Pi * float64(n+1) / float64(attack+1))
 		}
 		y := x + a1*y1 + a2*y2
 		raw[n] = y
 		y2, y1 = y1, y
+		w := 2*unit(r) - 1
+		hp += (w - hp) * aHP
+		l1 += (w - hp - l1) * aLP
+		l2 += (l1 - l2) * aLP
+		l3 += (l2 - l3) * aLP
+		nz[n] = l3 * ramp * math.Exp(-float64(n)/(envTau*fs))
 	}
 	normalise(dst[:], raw[:], dustLen, 32)
+	normalise(noise[:], nz[:], dustLen, 32)
 }
 
-// genScratch fills a scratch hit: band-limited noise (high-passed near 1 kHz,
-// low-passed near 6 kHz) under a 0.3 ms attack and a 3 ms decay, plus a thump
-// at 120 Hz that dies in 8 ms.
+// genScratch fills a scratch hit: band-limited noise (high-passed near 1 kHz, then three one-poles near 3.5 kHz, so little is left
+// above 8 kHz) under a 0.3 ms attack and a decay of 2 to 4 ms (one time constant per hit), plus a thump at 120 Hz that dies in 8 ms.
 func genScratch(dst *[scratchLen + 1]int16, r *Rand) {
 	const fs = 48000
 	aHP := 1 - math.Exp(-2*math.Pi*1000/fs)
-	aLP := 1 - math.Exp(-2*math.Pi*6000/fs)
-	var hp, lp float64
+	aLP := 1 - math.Exp(-2*math.Pi*3500/fs)
+	var hp, l1, l2, l3 float64
 	var raw [scratchLen + 1]float64
+	tau := 0.003 * (0.7 + 0.6*unit(r))
 	for n := range scratchLen {
 		t := float64(n) / fs
-		env := (1 - math.Exp(-t/0.0003)) * math.Exp(-t/0.003*(0.7+0.6*unit(r)))
+		env := (1 - math.Exp(-t/0.0003)) * math.Exp(-t/tau)
 		w := 2*unit(r) - 1
 		hp += (w - hp) * aHP
-		lp += (w - hp - lp) * aLP
-		raw[n] = lp*env*3 + 0.25*math.Sin(2*math.Pi*120*t)*math.Exp(-t/0.008)
+		l1 += (w - hp - l1) * aLP
+		l2 += (l1 - l2) * aLP
+		l3 += (l2 - l3) * aLP
+		raw[n] = l3*env*3 + 0.1*math.Sin(2*math.Pi*120*t)*math.Exp(-t/0.008)
 	}
 	normalise(dst[:], raw[:], scratchLen, 64)
 }
@@ -346,8 +363,12 @@ func (t *tableSet) source() string {
 		rows = append(rows, flat(t.dustBank[p][:]))
 	}
 	sb.WriteString("var dustBank = " + goArray("[dustVariants][dustLen + 1]int16", rows, true) + "\n\n")
-	sb.WriteString("// dustEnv is the decay of the noise mixed into a dust click, Q15.\n")
-	sb.WriteString("var dustEnv = " + goArray("[dustLen + 1]int16", [][]int64{flat(t.dustEnv[:])}, false) + "\n\n")
+	sb.WriteString("// dustNoise holds the noise each dust tick carries under its click: white noise band-limited to about 800 Hz to 4 kHz, with the\n// tick's attack and decay baked in. A tick mixes it at a share drawn per event.\n")
+	rows = nil
+	for p := range t.dustNoise {
+		rows = append(rows, flat(t.dustNoise[p][:]))
+	}
+	sb.WriteString("var dustNoise = " + goArray("[dustVariants][dustLen + 1]int16", rows, true) + "\n\n")
 	sb.WriteString("// scratchBank holds the scratch hits: a tick of band-limited noise with a\n// small low thump.\n")
 	rows = nil
 	for p := range t.scratchBank {
@@ -382,7 +403,7 @@ func TestGenerateTables(t *testing.T) {
 // TestCommittedTablesAreWhatTheGeneratorMakes catches a generator change that
 // was not followed by go generate (or a hand edit of the data).
 func TestCommittedTablesAreWhatTheGeneratorMakes(t *testing.T) {
-	got := tableSet{expTab, weibullTab, scratchRevs, depthProfile, popBank, dustBank, dustEnv, scratchBank, thumpBank, crackBank, mixTab}
+	got := tableSet{expTab, weibullTab, scratchRevs, depthProfile, popBank, dustBank, dustNoise, scratchBank, thumpBank, crackBank, mixTab}
 	if want := buildTables(); got != *want {
 		t.Fatalf("the committed tables differ from the generator's: run go generate ./x/math/dsp/noise")
 	}

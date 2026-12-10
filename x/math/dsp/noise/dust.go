@@ -3,9 +3,11 @@ package noise
 import "math"
 
 const (
-	dustHPFHz    = 2000
-	maxDustGain  = 30000 // keeps (x>>1)*gain inside 32 bits
-	defaultNoise = 19661 // 0.6 in Q15: noise mixed into a click, relative to the click
+	dustHPFHz   = 800
+	maxDustGain = 30000 // keeps (x>>1)*gain inside 32 bits
+	// A tick carries noise at 0.2 to 0.5 of the click (Q15), drawn per tick.
+	dustNoiseMin  = 6554
+	dustNoiseSpan = 9830
 )
 
 // Dust plays small, short clicks from a small bank of the same family as the
@@ -23,6 +25,7 @@ type Dust struct {
 	gl, gr int32 // channel gains, Q15
 	noise  int32 // noise amount, Q15
 	aHP    int32 // high-pass coefficient, Q13
+	nbank  *[dustLen + 1]int16
 	hp     int32
 }
 
@@ -30,7 +33,7 @@ type Dust struct {
 func NewDust(sampleRate float64, seed uint32, rate, care, scale float64) *Dust {
 	d := &Dust{gate: newGate()}
 	d.events.init(seed)
-	d.noise = defaultNoise
+	d.noise = dustNoiseMin + dustNoiseSpan/2
 	d.aHP = int32(math.Round((1 - math.Exp(-2*math.Pi*dustHPFHz/sampleRate)) * (1 << 13)))
 	d.setScale(scale)
 	d.setCare(care)
@@ -52,9 +55,12 @@ func (d *Dust) SetWidth(w float64) { d.setWidth(w) }
 func (d *Dust) start() {
 	g := d.severity()
 	d.note(g)
-	d.bank = &dustBank[d.rng.Next()>>8%dustVariants]
+	k := d.rng.Next() >> 8 % dustVariants
+	d.bank, d.nbank = &dustBank[k], &dustNoise[k]
+	d.noise = dustNoiseMin + int32(d.rng.Next()>>17)*dustNoiseSpan>>15 // each tick carries its own share of noise
 	gl, gr, _, _ := d.spread(g)
-	d.gl, d.gr = min(gl, maxDustGain), min(gr, maxDustGain)
+	s := d.rng.Next() // and its own polarity
+	d.gl, d.gr = sign(min(gl, maxDustGain), s), sign(min(gr, maxDustGain), s)
 	d.n, d.live = 0, true
 	d.until = d.gap()
 }
@@ -74,7 +80,7 @@ func (d *Dust) Process(l, r []int32) {
 		if !d.live {
 			continue
 		}
-		x := int32(d.bank[d.n]) + (d.rng.White()*d.noise>>15)*int32(dustEnv[d.n])>>15
+		x := int32(d.bank[d.n]) + int32(d.nbank[d.n])*d.noise>>15
 		y := x - d.hp
 		d.hp += (y * d.aHP) >> 13
 		l[i] = AddSat(l[i], d.limit((y>>1)*d.gl>>6))

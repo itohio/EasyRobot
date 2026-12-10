@@ -39,9 +39,11 @@ const crackBaseStep = 65536
 const (
 	PopBalanceMax = 10
 	PopBalanceMid = 5
+	// PopBalanceDefault: a pop is the low thump of the spec; the cracks are for the Crack control.
+	PopBalanceDefault = 0
 )
 
-// SetBalance sets the pop/crack balance, 0 to PopBalanceMax (default PopBalanceMid). Rate and Care apply to cracks as to pops: an
+// SetBalance sets the pop/crack balance, 0 to PopBalanceMax (default PopBalanceDefault, all thumps). Rate and Care apply to cracks as to pops: an
 // event is one pop with a thump, a crack or both, so the balance only shifts how its severity is shared between the two. It is one
 // integer write, safe to call from another core between blocks.
 func (p *Pops) SetBalance(b int) { p.balance = int32(min(max(b, 0), PopBalanceMax)) }
@@ -49,7 +51,7 @@ func (p *Pops) SetBalance(b int) { p.balance = int32(min(max(b, 0), PopBalanceMa
 // NewPops returns the pops effect at sampleRate Hz: rate events per second,
 // Weibull care and scale (a share of full scale).
 func NewPops(sampleRate float64, seed uint32, rate, care, scale float64) *Pops {
-	p := &Pops{gate: newGate(), balance: PopBalanceMid}
+	p := &Pops{gate: newGate(), balance: PopBalanceDefault}
 	p.events.init(seed)
 	p.setScale(scale)
 	p.setCare(care)
@@ -88,7 +90,11 @@ func (p *Pops) start() {
 	gt, gc := g*(256-crackShare)>>8, g*crackShare>>8
 	p.live, p.crackLive = false, false
 	if gt > 0 {
-		k := int(p.rng.Next()>>8) % (popVariants + thumpVariants)
+		variants := popVariants // the 80-400 Hz thumps join the draw only once the balance leaves 0: at 0 a pop is the original low thump
+		if p.balance > 0 {
+			variants += thumpVariants
+		}
+		k := int(p.rng.Next()>>8) % variants
 		if k < popVariants {
 			p.bank = &popBank[k]
 		} else {
