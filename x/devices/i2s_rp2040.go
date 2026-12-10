@@ -84,6 +84,9 @@ type i2sStateType struct {
 	offMin    uint32 // the smallest (an int32 kept as bits) transmit-minus-receive progress of that channel, in words
 	offMax    uint32 // the largest (an int32 kept as bits)
 	rxBad     uint32 // blocks whose received words had bits set in their low byte (a misaligned or slipped frame)
+	seq       uint32 // the sequence number (the DMA completion count, from 0 at Start) of the block Next returned last
+	drops     uint32 // block pairs dropped because the audio core was late (their transmit twins were cleared, not replayed)
+	resyncs   uint32 // late events (each drops one or more pairs)
 }
 
 var i2sState i2sStateType
@@ -308,6 +311,7 @@ func (p *RP2040I2S) Start() error {
 	volatile.StoreUint32(&st.done, 0)
 	st.taken, st.overruns = 0, 0
 	st.lateMax, st.offMin, st.offMax, st.rxBad = 0, 0x7FFFFFFF, 0x80000000, 0
+	st.seq, st.drops, st.resyncs = 0, 0, 0
 	p.rxCarry = [2]uint32{}
 
 	// State machines: reset the FIFOs (join twice drops their contents),
@@ -391,10 +395,20 @@ func (p *RP2040I2S) Next() (rx, tx []uint32) {
 		runtime.Gosched()
 	}
 	done := volatile.LoadUint32(&st.done)
-	if done-st.taken > 1 { // fell behind: skip to the newest block
-		st.overruns += done - 1 - st.taken
+	if done-st.taken > 1 { // fell behind: drop the blocks that are too late, resync, and say so
+		// The recovery, defined: every block is numbered (st.taken is its sequence number; the next one to return is taken, the newest finished
+		// one is done-1). The blocks before the newest are dropped as PAIRS: their received words are not processed and their transmit twins
+		// are cleared, because the DMA is about to play them and would otherwise replay what was written two blocks ago (a stale repeat, which
+		// sounds like a garble). The left-justified realignment restarts (its carry belongs to a block that is no longer the one before this).
+		// Each drop is counted (overruns, drops, resyncs); nothing is replayed silently.
+		missed := i2sDropMissed(&st.tx, st.words, st.taken, done)
+		st.overruns += missed
+		volatile.StoreUint32(&st.drops, volatile.LoadUint32(&st.drops)+missed)
+		volatile.StoreUint32(&st.resyncs, volatile.LoadUint32(&st.resyncs)+1)
 		st.taken = done - 1
+		p.rxCarry = [2]uint32{}
 	}
+	volatile.StoreUint32(&st.seq, st.taken) // the sequence number of the block returned now
 	b := st.taken & 1
 	st.taken++
 	rx = st.rx[b][:st.words]
@@ -448,6 +462,9 @@ type I2SStats struct {
 	OffMax  int32  // and largest: a constant pair means the two directions stay in step
 	RXBad   uint32 // blocks whose received words had a non-zero low byte
 	Words   uint32 // the block length in words
+	Seq     uint32 // the sequence number of the last block the audio core took (it counts every block since Start: a jump of more than one is a drop)
+	Drops   uint32 // block pairs dropped (late audio core), with their transmit twins cleared
+	Resyncs uint32 // recovery events
 }
 
 // Stats returns the counters; reset asks the audio core to clear them (it does so at its next block). Any core.
@@ -456,6 +473,7 @@ func (p *RP2040I2S) Stats(reset bool) I2SStats {
 	s := I2SStats{
 		Blocks: volatile.LoadUint32(&st.done), Skips: volatile.LoadUint32(&st.overruns), LateMax: volatile.LoadUint32(&st.lateMax),
 		OffMin: int32(volatile.LoadUint32(&st.offMin)), OffMax: int32(volatile.LoadUint32(&st.offMax)), RXBad: volatile.LoadUint32(&st.rxBad), Words: st.words,
+		Seq: volatile.LoadUint32(&st.seq), Drops: volatile.LoadUint32(&st.drops), Resyncs: volatile.LoadUint32(&st.resyncs),
 	}
 	if reset {
 		volatile.StoreUint32(&st.statReset, 1)

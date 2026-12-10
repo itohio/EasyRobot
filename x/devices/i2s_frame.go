@@ -119,3 +119,17 @@ func I2SRealignLeftJustified(block []uint32, carry *[2]uint32) {
 	block[0] = carry[0]<<31 | carry[1]>>1
 	carry[0], carry[1] = last2, last1
 }
+
+// i2sDropMissed is the recovery for a late audio core. Blocks are numbered by the DMA completion count: taken is the next one to
+// return and done-1 the newest finished one. Every block before the newest is dropped as a pair: its receive words are not
+// processed and its transmit twin (tx[j&1]) is cleared so the DMA does not replay what was written two blocks ago. It returns how many
+// pairs were dropped (0 when the core is on time). The counters wrap like uint32.
+func i2sDropMissed(tx *[2][I2SMaxBlockFrames * 2]uint32, words, taken, done uint32) (missed uint32) {
+	if done-taken <= 1 {
+		return 0
+	}
+	for j := taken; j != done-1; j++ {
+		clear(tx[j&1][:words])
+	}
+	return done - 1 - taken
+}

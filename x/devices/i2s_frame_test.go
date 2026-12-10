@@ -192,3 +192,47 @@ func TestI2SRealignLeftJustifiedDoesNotAllocate(t *testing.T) {
 		t.Errorf("%v allocations per call, want 0", n)
 	}
 }
+
+func TestADroppedBlockPairHasItsTransmitTwinClearedNotReplayed(t *testing.T) {
+	var tx [2][I2SMaxBlockFrames * 2]uint32
+	fill := func() {
+		for b := range tx {
+			for i := range tx[b][:128] {
+				tx[b][i] = 0xAAAAAA00 + uint32(b)
+			}
+		}
+	}
+	// on time: the newest block is the next one (done-taken == 1), or none is waiting: nothing dropped
+	fill()
+	if n := i2sDropMissed(&tx, 128, 7, 8); n != 0 || tx[0][0] != 0xAAAAAA00 || tx[1][0] != 0xAAAAAA01 {
+		t.Errorf("on time: dropped %d", n)
+	}
+	// late by one block: blocks 7 and 8 finished, 9 is the newest done-1 == 8: block 7 is dropped, its twin (7&1 = 1) is cleared
+	fill()
+	if n := i2sDropMissed(&tx, 128, 7, 9); n != 1 {
+		t.Fatalf("dropped %d pairs, want exactly 1", n)
+	}
+	for _, w := range tx[1][:128] {
+		if w != 0 {
+			t.Fatal("the dropped block's transmit twin was not cleared")
+		}
+	}
+	if tx[0][0] != 0xAAAAAA00 {
+		t.Error("the newest block's twin must be left for the caller to fill, not touched here")
+	}
+	// late by three: three pairs dropped, both buffers cleared; the counter wraps
+	fill()
+	if n := i2sDropMissed(&tx, 128, 0xFFFFFFFF, 3); n != 3 {
+		t.Errorf("wrapped: dropped %d, want 3", n)
+	}
+	if tx[0][0] != 0 || tx[1][0] != 0 {
+		t.Error("wrapped: twins not cleared")
+	}
+	// the words past the block length are never touched
+	fill()
+	tx[0][200], tx[1][200] = 7, 7
+	i2sDropMissed(&tx, 128, 0, 4)
+	if tx[0][200] != 7 || tx[1][200] != 7 {
+		t.Error("cleared past the block length")
+	}
+}
