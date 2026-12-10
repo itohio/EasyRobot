@@ -53,12 +53,16 @@ type Scratch struct {
 	active int   // slots that are live or sounding
 	period int32 // samples per revolution
 	births uint32
+
+	lenLo, lenSpan int32    // the window of scratchRevs a length is drawn from (the whole table by default)
+	profMap        [4]uint8 // the depth profile a 2-bit draw picks (all four by default)
+	depthVary      int32    // Q15, see ScratchParams
 }
 
 // NewScratch returns the scratch effect at sampleRate Hz: rate births per
 // second, Weibull care and scale for its depth, at rpm.
 func NewScratch(sampleRate float64, seed uint32, rate, care, scale float64, rpm RPM) *Scratch {
-	s := &Scratch{gate: newGate()}
+	s := &Scratch{gate: newGate(), lenSpan: quantiles, profMap: [4]uint8{0, 1, 2, 3}}
 	s.events.init(seed)
 	s.Set(sampleRate, rate, care, scale, rpm)
 	return s
@@ -90,14 +94,17 @@ func (s *Scratch) born() {
 			continue
 		}
 		q := s.rng.Next()
-		sl.left = int32(scratchRevs[q>>26])
+		sl.left = int32(scratchRevs[s.lenLo+int32(q>>26)*s.lenSpan>>6])
 		sl.k = 0
-		sl.prof = uint8(q >> 8 & 3)
+		sl.prof = s.profMap[q>>8&3]
 		sl.profStep = uint32((profilePts - 1) << 16 / max(sl.left-1, 1))
 		sl.bank = &scratchBank[q>>12&7]
 		sl.step = uint32(int32(scratchStep) + (s.rng.White()*(scratchStep/20))>>15)
 		sl.drift = s.rng.White() * scratchDrift >> 15
 		sl.depth = s.severity()
+		if s.depthVary > 0 { // a random cut of each scratch's depth, so the depth spreads wider
+			sl.depth -= sl.depth * (int32(s.rng.Next()>>17) * s.depthVary >> 15) >> 15
+		}
 		sl.width = s.width
 		sl.count = int32(s.rng.Next() % uint32(s.period)) // the needle first meets it at a random angle
 		sl.live = true
