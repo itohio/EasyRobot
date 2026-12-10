@@ -170,12 +170,25 @@ func i2sPassBlock(rx, tx *[I2SMaxBlockFrames * 2]uint32, carry *[2]uint32, words
 	}
 }
 
-// I2STXLead is the transmit-minus-receive DMA progress (in words) of a port whose two directions are in step: the transmit FIFO is kept
-// full by its DMA (4 words) and the state machine holds one more in its shift register. Observed on the board as OffMin..OffMax = 5..5.
-const I2STXLead = 5
+// I2STXLead is the offset, in words, of a port whose two directions are in step, measured as the words the data state machine has taken from the
+// transmit FIFO minus the words it has put into the receive FIFO (the port's OffMin and OffMax; i2sProgress.offset makes it from the DMA
+// progress and the FIFO levels). It is a constant of the program, derived here, not measured:
+//
+// The state machine pulls the next transmit word into its shift register (OSR) as the last bit of the word before leaves it (autopull), so
+// while a word is on the wire the OSR holds it and the FIFO pop has already counted it. The matching receive word is pushed only when its
+// last bit has been shifted in, which is after the pull of the next transmit word (the last OUT of a word is at clock 0 of its last BCK
+// period, the last IN at clock 6). So at any instant after a word's last IN the machine has pulled exactly one transmit word more than it has
+// pushed: I2STXLead = 1. For the 6 state-machine clocks (0.25 microseconds at the 24.6 MHz of 48 kHz) between the pull and the push the count is 2; a sample that lands there
+// reads one word more, which is why an odd skew counts only once it persists (i2sSkewRun). The FIFO depth (4 words) is not in it: the old
+// measure (DMA progress words, not FIFO pops) added the transmit FIFO level (3 or 4) and the receive FIFO level (0 or 1) and so read 5 or 6,
+// the 5..5 and 5..6 seen on the board, with no real skew.
+//
+// If the board shows a constant other than this at rest (OffMin = OffMax = c), the DMA's in-flight word is counted differently from this
+// derivation: c is then the in-step value and this constant is the one place to change. Only its parity matters for I2SSkewOdd.
+const I2STXLead = 1
 
-// I2SSkew is how many words the transmit stream is ahead of (positive) or behind the receive stream, given the measured offset (transmit
-// progress minus receive progress). Zero when the directions are in step.
+// I2SSkew is how many words the transmit stream is ahead of (positive) or behind the receive stream, given the measured offset (the port's
+// OffMin or OffMax: words taken from the transmit FIFO minus words pushed into the receive FIFO). Zero when the directions are in step.
 func I2SSkew(off int32) int32 { return off - I2STXLead }
 
 // I2SSkewOdd reports an odd word skew: frames are L,R word pairs, so with an odd skew the transmit stream pairs the right word of one

@@ -78,10 +78,11 @@ type i2sStateType struct {
 	// Health counters: written by Next (the audio core) only, read by Stats (any core) through volatile loads.
 	statReset uint32 // set by Stats(true); Next clears the counters and this word
 	lateMax   uint32 // the most words the next receive channel had moved when Next noticed a finished block
-	offMin    uint32 // the smallest (an int32 kept as bits) transmit-minus-receive progress of that channel, in words
+	offMin    uint32 // the smallest (an int32 kept as bits) words taken from the transmit FIFO minus words put into the receive FIFO (i2sProgress.offset)
 	offMax    uint32 // the largest (an int32 kept as bits)
 	rxBad     uint32 // blocks whose received words had bits set in their low byte (a misaligned or slipped frame)
-	skewOdd   uint32 // blocks sampled with an odd word skew between transmit and receive (see I2SSkew)
+	skewOdd   uint32 // runs of i2sOddRun blocks in a row sampled with an odd word skew between transmit and receive (see I2SSkew, i2sSkewRun)
+	oddRun    uint32 // the odd-skew blocks in a row so far (i2sSkewRun); written by Next only
 	// rxLJ is 1 when the receive words need I2SRealignLeftJustified; the carry it uses (i2sBook.rxCarry) is shared by Next and I2SServeInRAM, so
 	// the stream stays continuous across a flash write.
 	rxLJ uint32
@@ -305,7 +306,7 @@ func (p *RP2040I2S) Start() error {
 	}
 	st.restart(words) // the bookkeeping: every count zero, the first block is block 0, the carry clear
 	st.lateMax, st.offMin, st.offMax, st.rxBad = 0, 0x7FFFFFFF, 0x80000000, 0
-	st.skewOdd = 0
+	st.skewOdd, st.oddRun = 0, 0
 
 	// State machines: reset the FIFOs (join twice drops their contents),
 	// restart, preload x and jump to the start.
@@ -415,9 +416,12 @@ func (p *RP2040I2S) Next() (rx, tx []uint32) {
 }
 
 // health samples the DMA at the moment a finished block is noticed: how far the other receive channel has already got
-// (the lateness: it must stay well under a block, or a re-arm can come after the chain fired), the offset between its
-// transmit twin's progress and its own (constant while the two stay in step), and whether the received words look like
-// whole 24-bit samples (the low byte must be zero). A few loads and a loop; Next calls it, so the audio core only.
+// (the lateness: it must stay well under a block, or a re-arm can come after the chain fired), the offset between the words
+// the state machine has taken from the transmit FIFO and the words it has pushed into the receive FIFO (I2STXLead while the two stay in
+// step: see i2sProgress.offset), and whether the received words look like whole 24-bit samples (the low byte must be zero). The offset is
+// read as the DMA progress, the FIFO levels, and the progress again, retried (at most i2sSampleTries times) until no word moved between the
+// reads; a sample that never settles is dropped, not counted. A few register reads and a loop, no allocation; Next calls it, so the audio core
+// only.
 func (st *i2sStateType) health(b uint32, rx []uint32) {
 	if volatile.LoadUint32(&st.statReset) != 0 {
 		volatile.StoreUint32(&st.lateMax, 0)
@@ -425,23 +429,32 @@ func (st *i2sStateType) health(b uint32, rx []uint32) {
 		volatile.StoreUint32(&st.offMax, 0x80000000)
 		volatile.StoreUint32(&st.rxBad, 0)
 		volatile.StoreUint32(&st.skewOdd, 0)
+		st.oddRun = 0
 		volatile.StoreUint32(&st.statReset, 0)
 	}
 	o := 1 - b
-	pr := int32(st.words) - int32(dmaCh(i2sRXChan+o).transCount.Get())
-	pt := int32(st.words) - int32(dmaCh(i2sTXChan+o).transCount.Get())
-	if uint32(pr) > volatile.LoadUint32(&st.lateMax) {
-		volatile.StoreUint32(&st.lateMax, uint32(pr))
+	var s i2sProgress
+	for try := 0; try < i2sSampleTries; try++ {
+		s = i2sReadProgress(o, int32(st.words))
+		if s.stable() {
+			break
+		}
 	}
-	off := pt - pr
-	if off < int32(volatile.LoadUint32(&st.offMin)) {
-		volatile.StoreUint32(&st.offMin, uint32(off))
+	if uint32(s.pr0) > volatile.LoadUint32(&st.lateMax) {
+		volatile.StoreUint32(&st.lateMax, uint32(s.pr0))
 	}
-	if off > int32(volatile.LoadUint32(&st.offMax)) {
-		volatile.StoreUint32(&st.offMax, uint32(off))
-	}
-	if I2SSkewOdd(off) {
-		volatile.StoreUint32(&st.skewOdd, volatile.LoadUint32(&st.skewOdd)+1)
+	if s.stable() {
+		off := s.offset()
+		if off < int32(volatile.LoadUint32(&st.offMin)) {
+			volatile.StoreUint32(&st.offMin, uint32(off))
+		}
+		if off > int32(volatile.LoadUint32(&st.offMax)) {
+			volatile.StoreUint32(&st.offMax, uint32(off))
+		}
+		var counted bool
+		if st.oddRun, counted = i2sSkewRun(st.oddRun, I2SSkewOdd(off)); counted {
+			volatile.StoreUint32(&st.skewOdd, volatile.LoadUint32(&st.skewOdd)+1)
+		}
 	}
 	var or uint32
 	for _, w := range rx {
@@ -452,19 +465,33 @@ func (st *i2sStateType) health(b uint32, rx []uint32) {
 	}
 }
 
+// i2sReadProgress reads the progress of the DMA channels of half o (transmit, receive), the FIFO levels of the data state machine, and the
+// progress again, for i2sProgress. words is the block length.
+func i2sReadProgress(o uint32, words int32) (s i2sProgress) {
+	tx, rx := dmaCh(i2sTXChan+o), dmaCh(i2sRXChan+o)
+	s.pt0 = words - int32(tx.transCount.Get())
+	s.pr0 = words - int32(rx.transCount.Get())
+	fl := rp.PIO0.FLEVEL.Get() // levels of the data state machine: TX0 bits 3:0, RX0 bits 7:4
+	s.txLevel = int32(fl & rp.PIO0_FLEVEL_TX0_Msk >> rp.PIO0_FLEVEL_TX0_Pos)
+	s.rxLevel = int32(fl & rp.PIO0_FLEVEL_RX0_Msk >> rp.PIO0_FLEVEL_RX0_Pos)
+	s.pt1 = words - int32(tx.transCount.Get())
+	s.pr1 = words - int32(rx.transCount.Get())
+	return s
+}
+
 // I2SStats are the port's health counters since the last Stats(true).
 type I2SStats struct {
 	Blocks   uint32 // receive blocks completed since Start
 	Skips    uint32 // blocks the audio core was too late for (it skipped them)
 	LateMax  uint32 // the most words (of 2 x block frames) the next receive channel had moved when a finished block was noticed
-	OffMin   int32  // the transmit channel's progress minus the receive channel's, smallest, in words
-	OffMax   int32  // and largest: a constant pair means the two directions stay in step
+	OffMin   int32  // words the state machine has taken from the transmit FIFO minus words it has pushed into the receive FIFO, smallest, sampled once per block
+	OffMax   int32  // and largest: both are I2STXLead (a constant) while the two directions stay in step, whatever the FIFO levels
 	RXBad    uint32 // blocks whose received words had a non-zero low byte
 	Words    uint32 // the block length in words
 	Seq      uint32 // the sequence number of the last block the audio core took (it counts every block since Start: a jump of more than one is a drop)
 	Drops    uint32 // block pairs dropped (late audio core), with their transmit twins cleared
 	Resyncs  uint32 // recovery events
-	SkewOdd  uint32 // blocks sampled with an odd transmit/receive word skew (the channels swap or mix); 0 on a healthy port
+	SkewOdd  uint32 // runs of 3 blocks in a row sampled with an odd transmit/receive word skew (the channels swap or mix): a run counts once, one bad sample never; 0 on a healthy port
 	BusyHits uint32 // block re-arms refused because the DMA channel was still running (never rewritten mid-block); 0 on a healthy port
 }
 

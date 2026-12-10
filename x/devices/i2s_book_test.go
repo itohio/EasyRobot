@@ -185,3 +185,105 @@ func TestI2SClaim(t *testing.T) {
 		t.Fatal("the same port value must be able to Configure/Start again after Stop")
 	}
 }
+
+// The offset is consumed minus produced words: the FIFO levels cancel, so any fill of the FIFOs in step gives I2STXLead. The old measure (DMA
+// progress alone, pt - pr) read I2STXLead + txLevel + rxLevel, which flipped between 5 and 6 with the levels and counted odd blocks at rest.
+func TestI2SProgressOffset(t *testing.T) {
+	for _, c := range []struct{ txLevel, rxLevel int32 }{{4, 0}, {3, 0}, {4, 1}, {3, 1}, {2, 0}, {0, 0}} {
+		for _, pr := range []int32{0, 3, 17, 100} {
+			// in step: the machine has taken I2STXLead more words than it pushed; the DMA fed the transmit FIFO txLevel ahead of that and
+			// has not yet drained rxLevel of the pushed words
+			pushed := pr + c.rxLevel
+			taken := pushed + I2STXLead
+			s := i2sProgress{pt0: taken + c.txLevel, pr0: pr, pt1: taken + c.txLevel, pr1: pr, txLevel: c.txLevel, rxLevel: c.rxLevel}
+			if !s.stable() {
+				t.Fatalf("%+v not stable", s)
+			}
+			if got := s.offset(); got != I2STXLead {
+				t.Errorf("levels %+v pr %d: offset %d, want %d", c, pr, got, I2STXLead)
+			}
+			if I2SSkewOdd(s.offset()) {
+				t.Errorf("levels %+v pr %d: in-step offset is odd skew", c, pr)
+			}
+		}
+	}
+	// one word of real skew shows, and it is odd
+	s := i2sProgress{pt0: 20, pt1: 20, pr0: 10, pr1: 10, txLevel: 4, rxLevel: 0}
+	if s.offset() != 6 || !I2SSkewOdd(s.offset()) || I2SSkew(s.offset()) != 5 {
+		t.Errorf("offset %d skew %d", s.offset(), I2SSkew(s.offset()))
+	}
+	// two words skew is even (the frames stay whole, but the transmit is shifted by a frame)
+	s.pt0, s.pt1 = 21, 21
+	if I2SSkewOdd(s.offset()) || I2SSkew(s.offset()) != 6 {
+		t.Errorf("offset %d skew %d", s.offset(), I2SSkew(s.offset()))
+	}
+}
+
+// A word that crosses between the reads makes the sample unstable (retried), in either direction.
+func TestI2SProgressStable(t *testing.T) {
+	base := i2sProgress{pt0: 9, pt1: 9, pr0: 4, pr1: 4, txLevel: 4, rxLevel: 1}
+	if !base.stable() {
+		t.Fatal("equal reads must be stable")
+	}
+	s := base
+	s.pt1++
+	if s.stable() {
+		t.Error("a transmit word between the reads is unstable")
+	}
+	s = base
+	s.pr1++
+	if s.stable() {
+		t.Error("a receive word between the reads is unstable")
+	}
+	// the false offset such a sample would give: the level read before the DMA moved a word, the progress after
+	s = base
+	s.pt0, s.pt1 = 10, 10 // the DMA wrote one more word into the FIFO after the level was read
+	if s.offset() == base.offset() {
+		t.Error("test setup: the stale level must change the offset")
+	}
+}
+
+// Odd skew counts once per run of i2sOddRun blocks in a row; one or two odd blocks never count, an in-step block ends a run.
+func TestI2SSkewRun(t *testing.T) {
+	run := uint32(0)
+	counted := 0
+	feed := func(odd bool) {
+		var c bool
+		run, c = i2sSkewRun(run, odd)
+		if c {
+			counted++
+		}
+	}
+	// one bad sample, in step, two bad, in step: nothing counts
+	for _, odd := range []bool{true, false, true, true, false, true, false, false} {
+		feed(odd)
+	}
+	if counted != 0 || run != 0 {
+		t.Fatalf("counted %d run %d after isolated odd samples, want 0 and 0", counted, run)
+	}
+	// three in a row count once, and a longer run still counts once
+	for range 10 {
+		feed(true)
+	}
+	if counted != 1 || run != i2sOddRun {
+		t.Fatalf("counted %d run %d after a run of 10, want 1 and %d", counted, run, i2sOddRun)
+	}
+	// it is over when a block is in step; the next run counts again
+	feed(false)
+	feed(true)
+	feed(true)
+	if counted != 1 {
+		t.Fatalf("two odd blocks after a clean one counted (%d)", counted)
+	}
+	feed(true)
+	if counted != 2 {
+		t.Fatalf("counted %d, want 2 after the second run", counted)
+	}
+	// the run the third odd block completes is the one that counts
+	if r, c := i2sSkewRun(2, true); r != i2sOddRun || !c {
+		t.Errorf("i2sSkewRun(2, odd) = %d, %v", r, c)
+	}
+	if r, c := i2sSkewRun(i2sOddRun, true); r != i2sOddRun || c {
+		t.Errorf("i2sSkewRun(%d, odd) = %d, %v: a long run counts once", i2sOddRun, r, c)
+	}
+}

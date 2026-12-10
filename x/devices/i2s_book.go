@@ -87,3 +87,44 @@ func i2sRelease(inUse, owns *bool) {
 		*inUse, *owns = false, false
 	}
 }
+
+// i2sProgress is one sample of the transmit and receive DMA progress of a block's other half and of the data state machine's FIFO levels, in
+// words. The registers cannot be read at one instant, so the DMA progress is read before and after the levels (pt0/pr0 and pt1/pr1): a word that
+// crossed between the reads (a FIFO word moved by the DMA, which changes the level and the progress together) shows as a difference, and the
+// sample is read again.
+type i2sProgress struct {
+	pt0, pr0 int32 // transmit and receive DMA words moved, read before the levels
+	pt1, pr1 int32 // the same, read after
+	txLevel  int32 // words in the transmit FIFO of the data state machine
+	rxLevel  int32 // words in its receive FIFO
+}
+
+// i2sSampleTries bounds the re-reads of a sample that was not stable: the audio core cannot wait for a quiet bus, and a word crosses between the
+// registers only once every 5 microseconds or so, so a few tries are enough.
+const i2sSampleTries = 4
+
+// stable reports whether no DMA word moved while the levels were read.
+func (s *i2sProgress) stable() bool { return s.pt0 == s.pt1 && s.pr0 == s.pr1 }
+
+// offset is the consumed-minus-produced word count: the words the state machine has taken from the transmit FIFO (the DMA has written pt of them
+// into it, txLevel are still there) minus the words it has put into the receive FIFO (the DMA has taken pr of them out, rxLevel are still there).
+// It is I2STXLead while the directions are in step, whatever the FIFO levels are (they cancel), which the DMA progress alone was not (it adds
+// both levels).
+func (s *i2sProgress) offset() int32 { return (s.pt0 - s.txLevel) - (s.pr0 + s.rxLevel) }
+
+// i2sOddRun is how many blocks in a row must show an odd skew for it to count: one bad sample never does.
+const i2sOddRun = 3
+
+// i2sSkewRun is the rule that counts odd skews: run is how many blocks in a row showed an odd skew before this one, odd whether this one does.
+// It returns the new run (saturating at i2sOddRun) and whether this block completes a run (the run just reached i2sOddRun: a run counts once,
+// however long it lasts; an in-step block ends it).
+func i2sSkewRun(run uint32, odd bool) (next uint32, counted bool) {
+	if !odd {
+		return 0, false
+	}
+	if run >= i2sOddRun {
+		return i2sOddRun, false
+	}
+	run++
+	return run, run == i2sOddRun
+}
