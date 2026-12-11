@@ -32,12 +32,13 @@ It starts with the filter on at 20 kHz (nearly transparent).
   the next sample (without that, a 100 Hz cutoff sticks in a limit cycle). The float32 `iir.IIR` costs about 2700 cycles a sample on this
   chip (no FPU; measured: 349,469 cycles a block average against 266,666 budget at 200 MHz), so it cannot run on core 1.
 - **RAM-resident core 1** (audio on core 1 only, the UI on core 0 only): `audio` itself, the port's `Ready`, `Take` and `Release` with the
-  functions they call (`service`, `rearm`, `health`, the block book, `i2sReadProgress`), `Filter.Block`, `Q30.Process`, `Q30.Follow`,
-  `mul32`, `Meter.Block`, `Meter.add` and `square` are in RAM (`//go:section .ramfuncs`), and the scope's counter is `runtime/volatile`
-  (no `__atomic` libcall), so the audio core fetches no instruction from flash in its loop while core 0 draws, talks I2C or prints: the
-  16 KB flash cache is core 0's. What is left in flash is called only on failure (`runtime` panics), on a step change (`Filter.set`,
-  5 words) or once a second (`memclr` for the REPORT window); the error paths of `Take` hold the address of an error's type, which is not
-  read. Check: `llvm-nm`/`llvm-objdump` on the ELF, the callees of the RAM functions.
+  functions they call (`service`, `rearm`, `health`, `handOut`, the block book, `i2sReadProgress`), `Filter.Block` and `Filter.set`,
+  `Scope.Feed`, `Q30.Process`, `Q30.Follow`, `mul32`, `Meter.Block`, `Meter.add`, `Meter.Reset`, `Meter.CopyFrom` and `square` are in RAM
+  (`//go:section .ramfuncs`), and the scope's counter is `runtime/volatile` (no `__atomic` libcall), so the audio core fetches no
+  instruction from flash in its loop while core 0 draws, talks I2C or prints: the 16 KB flash cache is core 0's. None of them calls into
+  flash: no runtime panic (the bounds and nil checks are written so that none is emitted), no `Gosched`, no `memclr` (the REPORT window is
+  reset and copied with volatile word stores), no `memmove`; the only flash address left is an error's type word, which `Take` returns and
+  never reads. Check: `scripts/check-ramfuncs.sh drivers/i2slpf` builds the image and fails when a RAM function calls into flash.
 - **Core 1 never waits on core 0**: no lock or channel; `ctl` and `req` are single-writer volatile words, the scope ring is lock-free, and its
   only wait is the poll of the DMA block counter in `Ready`. Core 0 can still slow it through the shared bus and SRAM; `display off` shows how much.
 

@@ -23,15 +23,21 @@ type Meter struct {
 //go:section .ramfuncs
 //go:noinline
 func (m *Meter) Block(rx, tx []uint32) {
-	for i := 0; i+1 < len(rx) && i+1 < len(tx); i += 2 {
-		for ch := 0; ch < 2; ch++ {
-			a, b := rx[i+ch], tx[i+ch]
-			if a != b {
-				m.Mismatch++
-			}
-			m.add(0, ch, int32(a)>>8)
-			m.add(1, ch, int32(b)>>8)
+	if m == nil { // explicit, so the compiler adds no nil-check panic call (a call into flash)
+		return
+	}
+	for i := uint(0); i+1 < uint(len(rx)) && i+1 < uint(len(tx)); i += 2 { // unsigned, the tests are the bounds tests: no panic call (a call into flash)
+		a0, a1, b0, b1 := rx[i], rx[i+1], tx[i], tx[i+1]
+		if a0 != b0 {
+			m.Mismatch++
 		}
+		if a1 != b1 {
+			m.Mismatch++
+		}
+		m.add(0, 0, int32(a0)>>8)
+		m.add(1, 0, int32(b0)>>8)
+		m.add(0, 1, int32(a1)>>8)
+		m.add(1, 1, int32(b1)>>8)
 		m.Frames++
 	}
 }

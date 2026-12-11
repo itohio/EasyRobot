@@ -70,6 +70,7 @@ var (
 	filter                  *i2slpf.Filter // built on core 0 before core 1 starts, core 1's after
 	scope                   i2slpf.Scope   // core 1 feeds it, core 0 copies it
 	win                     window         // core 1 writes it before done shows the request; core 0 reads it after
+	cur                     window         // core 1's own window, in the data section so that starting it is no call to memclr
 )
 
 // ctl: bits 0..7 the cutoff step, bit 8 the filter on.
@@ -84,9 +85,10 @@ type window struct {
 }
 
 // audio is core 1's whole program and is RAM-resident, as are the port's Ready, Take and Release (with what they call: the DMA re-arm, the
-// health sample, the block book), Filter.Block, Q30.Process and the meter: the core fetches nothing from flash in its loop, so core 0's
-// use of the flash cache (OLED, I2C, USB, REPORT) cannot slow it. The calls out of it into flash are the runtime's panics, Filter.set (a
-// step change) and memclr (the window reset once a second, and the start).
+// health sample, the block book), Filter.Block and set, Q30.Process, the scope's Feed and the meter: the core fetches nothing from flash in
+// its loop, so core 0's use of the flash cache (OLED, I2C, USB, REPORT) cannot slow it, and it keeps running while core 0 erases or programs
+// the flash. It calls nothing in flash (scripts/check-ramfuncs.sh fails the image when it does): no runtime panic (every bounds and nil check
+// is written so that none is emitted), no Gosched, no memclr (the window is reset with volatile stores), no memmove.
 //
 // The cycles counted are the whole path of a block: from the start of the poll that finds it (the port's re-arm is in that poll) through
 // Take, the filter, the scope, the meter and Release.
@@ -99,7 +101,6 @@ func audio() {
 	arm.SYST.SYST_CVR.Set(0)
 	arm.SYST.SYST_CSR.Set(arm.SYST_CSR_CLKSOURCE | arm.SYST_CSR_ENABLE)
 
-	var cur window
 	var served uint32
 	for !port.Ready() {
 	}
@@ -128,8 +129,10 @@ func audio() {
 			cur.cycMax = cyc
 		}
 		if r := req.Get(); r != served {
-			win = cur
-			cur = window{} // a call to memclr in flash, once a second
+			win.meter.CopyFrom(&cur.meter) // volatile word copies: a plain struct copy is a call to memcpy, in flash
+			win.blocks, win.cycSum, win.cycMax = cur.blocks, cur.cycSum, cur.cycMax
+			cur.meter.Reset() // volatile stores: a plain clear is a call to memclr, in flash
+			cur.blocks, cur.cycSum, cur.cycMax = 0, 0, 0
 			served = r
 			done.Set(r) // last: win is complete
 		}

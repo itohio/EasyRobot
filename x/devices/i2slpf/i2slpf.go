@@ -59,11 +59,21 @@ func NewFilter(bank *Bank) *Filter {
 	return f
 }
 
+// set loads the coefficients of step (clamped to the steps there are) into both channels, keeping their state. It runs on the audio core
+// when the cutoff moves, so it is RAM-resident too.
+//
+//go:section .ramfuncs
+//go:noinline
 func (f *Filter) set(step int) {
-	for i := range f.ch {
-		f.ch[i].Set(f.bank.q[step])
+	if f == nil || f.bank == nil { // explicit, so the compiler adds no nil-check panic call (a call into flash)
+		return
 	}
-	f.step = step
+	s := uint(min(max(step, 0), Steps-1)) & (Steps - 1) // Steps is a power of two: the mask is the bounds proof, no panic call
+	q := f.bank.q[s]
+	for i := range f.ch {
+		f.ch[i].Set(q)
+	}
+	f.step = int(s)
 }
 
 // Block takes the words received (24-bit samples in the top 24 bits of each word, left and right interleaved) and fills tx with the
@@ -74,10 +84,13 @@ func (f *Filter) set(step int) {
 //go:section .ramfuncs
 //go:noinline
 func (f *Filter) Block(step int, on bool, rx, tx []uint32) {
-	if step != f.step {
-		f.set(min(max(step, 0), Steps-1))
+	if f == nil { // explicit, so the compiler adds no nil-check panic call (a call into flash)
+		return
 	}
-	for i := 0; i+1 < len(rx) && i+1 < len(tx); i += 2 {
+	if step != f.step {
+		f.set(step)
+	}
+	for i := uint(0); i+1 < uint(len(rx)) && i+1 < uint(len(tx)); i += 2 { // unsigned, the tests are the bounds tests: no panic call
 		xl, xr := int32(rx[i])>>8, int32(rx[i+1])>>8
 		if on {
 			tx[i], tx[i+1] = uint32(f.ch[0].Process(xl))<<8, uint32(f.ch[1].Process(xr))<<8
@@ -110,10 +123,16 @@ type Scope struct {
 }
 
 // Feed takes a block of sent words (interleaved) and keeps every Decimate-th left sample, 16 bits. BlockFrames is a multiple of
-// Decimate, so the phase is the same every block.
+// Decimate, so the phase is the same every block. It runs on the audio core, so it is RAM-resident and calls nothing in flash.
+//
+//go:section .ramfuncs
+//go:noinline
 func (s *Scope) Feed(tx []uint32) {
+	if s == nil { // explicit, so the compiler adds no nil-check panic call (a call into flash)
+		return
+	}
 	n := s.n.Load()
-	for i := 0; i < len(tx); i += 2 * Decimate {
+	for i := uint(0); i < uint(len(tx)); i += 2 * Decimate { // unsigned, the test is the bounds test: no panic call
 		s.ring[n%RingSize] = int16(int32(tx[i]) >> 16)
 		n++
 	}
