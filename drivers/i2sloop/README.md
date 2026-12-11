@@ -17,7 +17,7 @@ With `-tags digitalloop` the port reads its own data pin (GP12) back, in I2S fra
 
     tinygo build -target=waveshare-rp2040-zero -tags digitalloop -o i2sloop-digital.uf2 ./drivers/i2sloop
 
-`REPORT lat=<frames>f/<µs>us wordoff=<words> swap=<0|1> L <fields> R <fields> | skips= drops= skewodd= rxbad= late=`, per channel:
+`REPORT lat=<frames>f/<µs>us wordoff=<words> swap=<0|1> L <fields> R <fields> | skips= drops= skewodd= rxbad= lag=`, per channel:
 `tx`/`rx` the tone's peak in dBFS, `gain` dB, `shift` the nearest whole bits of gain, `thdn` dB (everything but the tone against it; about -90 is a
 clean pair), `dc` 24-bit counts, `sign` samples with the wrong sign against the sent sine, `glitch` sample steps beyond the tone's slope,
 `step` block-to-block phase jumps (a block lost or repeated). `skips drops skewodd rxbad` are the port's own counters over the second.

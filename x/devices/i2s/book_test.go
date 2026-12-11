@@ -339,16 +339,16 @@ func TestSkewRun(t *testing.T) {
 // The window extremes: restarted only by a moved request counter, folded by the audio core; counters are not part of it.
 func TestExtremesWindow(t *testing.T) {
 	e := i2sExtremesRestart()
-	if int32(e.offMin) != 0x7FFFFFFF || int32(e.offMax) != -0x80000000 || e.lateMax != 0 {
+	if int32(e.offMin) != 0x7FFFFFFF || int32(e.offMax) != -0x80000000 || e.lagMax != 0 {
 		t.Fatalf("empty window %+v", e)
 	}
-	e = e.late(7).offset(1)
-	if e.lateMax != 7 || int32(e.offMin) != 1 || int32(e.offMax) != 1 {
+	e = e.lag(7).offset(1)
+	if e.lagMax != 7 || int32(e.offMin) != 1 || int32(e.offMax) != 1 {
 		t.Fatalf("first sample must set both extremes: %+v", e)
 	}
-	e = e.late(3).late(9).offset(-2).offset(5).offset(1)
-	if e.lateMax != 9 || int32(e.offMin) != -2 || int32(e.offMax) != 5 {
-		t.Fatalf("extremes %+v, want late 9, off -2..5", e)
+	e = e.lag(3).lag(9).offset(-2).offset(5).offset(1)
+	if e.lagMax != 9 || int32(e.offMin) != -2 || int32(e.offMax) != 5 {
+		t.Fatalf("extremes %+v, want lag 9, off -2..5", e)
 	}
 
 	// the request protocol: nothing moves, nothing restarts; any number of requests between two blocks make one restart

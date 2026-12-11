@@ -21,15 +21,17 @@
 // Serial, 115200 baud (any), one line a second:
 //
 //	REPORT hz=<cutoff> step=<0..63> on=<0|1> sweep=<0|1> disp=<0|1> in L|R rms=<dBFS> pk=<dBFS> ... out L|R rms=<dBFS> pk=<dBFS> ... | outeq=<n>
-//	       | core1 avg=<cycles> max=<cycles> budget=<cycles> blocks=<n> | skips=<n> drops=<n> resyncs=<n> skewodd=<n> busy=<n> rxbad=<n>
-//	       late=<words> txstall=<n> rxstall=<n> lrel=<n> | i2cerr=<n> heap=<n>
+//	       | core1 avg=<cycles> max=<cycles> budget=<cycles> blocks=<n> | hazards=<n> skips=<n> drops=<n> resyncs=<n> skewodd=<n> busy=<n> rxbad=<n>
+//	       lag=<words> txstall=<n> rxstall=<n> lrel=<n> | i2cerr=<n> heap=<n>
 //
 // levels are over the second, '-inf' for silence; outeq is the word pairs where the sent word differs from the received one (0 for the
 // whole of a second means the signal passed bit-exact: it is 0 with the filter off); core1 cycles are of one block's whole path (the poll
 // that found it, Take, filter, scope, meter, Release) against the budget, the system clock cycles one block's time holds (64 frames at
-// 196.8 MHz / 48,046.875 Hz: 262,144); skips, drops, resyncs, skewodd, busy, rxbad, txstall (the state machine ran out of transmit
-// words), rxstall (the receive FIFO was full) and lrel (a block released after the DMA restarted on it) are the port's own counters over
-// the second, late its worst lateness in words; i2cerr is the failed OLED transfers since start, heap the heap allocations since the
+// 196.8 MHz / 48,046.875 Hz: 262,144); hazards is the port's Stats.Hazards over the second (skips, busy, lrel, txstall and rxstall added:
+// every block repeated, released after the DMA restarted on it, underrun or overrun) and must be 0, as must skewodd; skips, drops, resyncs,
+// busy, rxbad, txstall (the state machine ran out of transmit words), rxstall (the receive FIFO was full) and lrel (a block released after
+// the DMA restarted on it) are the port's own counters over the second, lag how many words the next receive channel had moved when a
+// finished block was noticed, the worst of the second (not an error); i2cerr is the failed OLED transfers since start, heap the heap allocations since the
 // program finished starting up (REPORT itself and the display allocate nothing, so it stays 0).
 //
 // Commands, one per line, on the same port:
@@ -194,13 +196,14 @@ func report(w *window, c, budget uint32, sweeping, displayOn bool, st, prev i2s.
 	b = counter(b, "max=", w.cycMax)
 	b = counter(b, "budget=", budget)
 	b = counter(b, "blocks=", w.blocks)
-	b = counter(append(b, " |"...), "skips=", st.Skips-prev.Skips)
+	b = counter(append(b, " |"...), "hazards=", st.Hazards()-prev.Hazards())
+	b = counter(b, "skips=", st.Skips-prev.Skips)
 	b = counter(b, "drops=", st.Drops-prev.Drops)
 	b = counter(b, "resyncs=", st.Resyncs-prev.Resyncs)
 	b = counter(b, "skewodd=", st.SkewOdd-prev.SkewOdd)
 	b = counter(b, "busy=", st.BusyHits-prev.BusyHits)
 	b = counter(b, "rxbad=", st.RXBad-prev.RXBad)
-	b = counter(b, "late=", st.LateMax)
+	b = counter(b, "lag=", st.NoticeLagMax)
 	b = counter(b, "txstall=", st.TXStall-prev.TXStall)
 	b = counter(b, "rxstall=", st.RXStall-prev.RXStall)
 	b = counter(b, "lrel=", st.LateReleases-prev.LateReleases)

@@ -62,20 +62,20 @@ type bufs struct {
 	guardAfterRX  i2sGuard
 	book
 	// Health counters: written by Take (the audio core) only, read by Stats (any core) through volatile loads. The counters (rxBad,
-	// skewOdd, and in book the others) only grow: nothing resets them, a reader takes differences. The window extremes (lateMax, offMin,
+	// skewOdd, and in book the others) only grow: nothing resets them, a reader takes differences. The window extremes (noticeLagMax, offMin,
 	// offMax) are restarted by the audio core when windowReq has moved (NewWindow), and by nobody else.
-	windowReq  uint32 // incremented by NewWindow (any one core); never reset
-	windowSeen uint32 // the windowReq value the audio core last acted on
-	lateMax    uint32 // the most words the next receive channel had moved when Take noticed a finished block, this window
-	offMin     uint32 // the smallest (an int32 kept as bits) words taken from the transmit FIFO minus words put into the receive FIFO, this window
-	offMax     uint32 // the largest (an int32 kept as bits)
-	rxBad      uint32 // blocks whose received words had bits set in their low byte
-	rxBadWord  uint32 // the first such word of the latest block that had any
-	rxBadIndex uint32 // its index in the block (even: left, odd: right)
-	txStall    uint32 // blocks in which the data state machine stalled on an empty transmit FIFO (the DMA did not keep it filled: an underrun)
-	rxStall    uint32 // blocks in which it stalled on a full receive FIFO (the DMA did not empty it: an overrun)
-	skewOdd    uint32 // runs of i2sOddRun blocks in a row sampled with an odd word skew between transmit and receive
-	oddRun     uint32 // the odd-skew blocks in a row so far; written by Take only
+	windowReq    uint32 // incremented by NewWindow (any one core); never reset
+	windowSeen   uint32 // the windowReq value the audio core last acted on
+	noticeLagMax uint32 // the most words the next receive channel had moved when Take noticed a finished block, this window
+	offMin       uint32 // the smallest (an int32 kept as bits) words taken from the transmit FIFO minus words put into the receive FIFO, this window
+	offMax       uint32 // the largest (an int32 kept as bits)
+	rxBad        uint32 // blocks whose received words had bits set in their low byte
+	rxBadWord    uint32 // the first such word of the latest block that had any
+	rxBadIndex   uint32 // its index in the block (even: left, odd: right)
+	txStall      uint32 // blocks in which the data state machine stalled on an empty transmit FIFO (the DMA did not keep it filled: an underrun)
+	rxStall      uint32 // blocks in which it stalled on a full receive FIFO (the DMA did not empty it: an overrun)
+	skewOdd      uint32 // runs of i2sOddRun blocks in a row sampled with an odd word skew between transmit and receive
+	oddRun       uint32 // the odd-skew blocks in a row so far; written by Take only
 }
 
 // active is the port whose DMA is running: the root that keeps its buffers alive, the claim on PIO0 and the DMA channels, and the way the
@@ -340,7 +340,7 @@ func (p *RP2040) Start() error {
 	}
 	p.restart(words) // the bookkeeping: every count zero, the first block is block 0, nothing held
 	e := i2sExtremesRestart()
-	p.lateMax, p.offMin, p.offMax = e.lateMax, e.offMin, e.offMax
+	p.noticeLagMax, p.offMin, p.offMax = e.lagMax, e.offMin, e.offMax
 	p.windowSeen = volatile.LoadUint32(&p.windowReq)
 	p.rxBad, p.rxBadWord, p.rxBadIndex, p.skewOdd, p.oddRun, p.txStall, p.rxStall = 0, 0, 0, 0, 0, 0, 0
 	volatile.StoreUint32(&p.park, 0)
@@ -489,7 +489,7 @@ func (p *RP2040) Release(b Block) error {
 //go:section .ramfuncs
 //go:noinline
 func (p *RP2040) health(b uint32, rx []uint32) {
-	e := i2sExtremes{volatile.LoadUint32(&p.lateMax), volatile.LoadUint32(&p.offMin), volatile.LoadUint32(&p.offMax)}
+	e := i2sExtremes{volatile.LoadUint32(&p.noticeLagMax), volatile.LoadUint32(&p.offMin), volatile.LoadUint32(&p.offMax)}
 	var restart bool
 	if p.windowSeen, restart = i2sNewWindow(volatile.LoadUint32(&p.windowReq), p.windowSeen); restart {
 		e = i2sExtremesRestart()
@@ -502,7 +502,7 @@ func (p *RP2040) health(b uint32, rx []uint32) {
 			break
 		}
 	}
-	e = e.late(uint32(s.pr0))
+	e = e.lag(uint32(s.pr0))
 	if s.stable() {
 		off := s.offset()
 		e = e.offset(off)
@@ -511,7 +511,7 @@ func (p *RP2040) health(b uint32, rx []uint32) {
 			volatile.StoreUint32(&p.skewOdd, volatile.LoadUint32(&p.skewOdd)+1)
 		}
 	}
-	volatile.StoreUint32(&p.lateMax, e.lateMax)
+	volatile.StoreUint32(&p.noticeLagMax, e.lagMax)
 	volatile.StoreUint32(&p.offMin, e.offMin)
 	volatile.StoreUint32(&p.offMax, e.offMax)
 	if i, w, bad := firstLowByteWord(rx); bad {
@@ -553,30 +553,6 @@ func i2sReadProgress(o uint32, words int32) (s i2sProgress) {
 	return s
 }
 
-// Stats are the port's health figures. The counters only grow from Start: nothing resets them, so a reader that wants a rate keeps the last
-// value and takes the difference (uint32 arithmetic, so a wrap is harmless). LateMax, OffMin and OffMax are window extremes instead: they
-// cover the blocks since the last NewWindow (or Start), and the audio core restarts them when it sees that NewWindow was called.
-type Stats struct {
-	Blocks       uint32 // counter: receive blocks completed since Start
-	Skips        uint32 // counter: blocks the audio core was too late for (it skipped them)
-	Drops        uint32 // counter: blocks lost: skipped, or in flight when a re-arm was refused
-	Resyncs      uint32 // counter: recovery events
-	BusyHits     uint32 // counter: block re-arms refused because the DMA channel was still running (never rewritten mid-block); 0 on a healthy port
-	LateReleases uint32 // counter: blocks released after the DMA had started on their halves again
-	RXBad        uint32 // counter: blocks whose received words had a non-zero low byte (the 8 bits under a 24-bit sample)
-	RXBadWord    uint32 // the first such word of the latest block that had any (0 until one does)
-	RXBadIndex   uint32 // its index in that block: even is the left channel, odd the right
-	TXStall      uint32 // counter: blocks in which the state machine ran out of transmit words (a DMA underrun: the DAC was fed late); 0 on a healthy port
-	RXStall      uint32 // counter: blocks in which the receive FIFO was full when the state machine had a word (a DMA overrun: a word was held up); 0 on a healthy port
-	SkewOdd      uint32 // counter: runs of 3 blocks in a row sampled with an odd transmit/receive word skew (the channels swap or mix): a run counts once, one bad sample never; 0 on a healthy port
-	LateMax      uint32 // window: the most words (of 2 x block frames) the next receive channel had moved when a finished block was noticed
-	OffMin       int32  // window: words the state machine has taken from the transmit FIFO minus words it has pushed into the receive FIFO, smallest, sampled once per block (0x7FFFFFFF before the first sample of the window)
-	OffMax       int32  // window: and largest: both are Lead while the two directions stay in step, whatever the FIFO levels (0x80000000 before the first sample)
-	Lead         int32  // the offset of a port in step (derived from the formats, not measured)
-	Words        uint32 // the block length in words
-	Seq          uint32 // the sequence number of the last block taken (it counts every block since Start: a jump of more than one is a skip)
-}
-
 // Stats returns the cumulative counters and the current window's extremes. Any core; each field is a volatile load, so the set is not one
 // instant (a block may complete between two of them).
 func (p *RP2040) Stats() Stats {
@@ -585,12 +561,12 @@ func (p *RP2040) Stats() Stats {
 		Resyncs: volatile.LoadUint32(&p.resyncs), BusyHits: volatile.LoadUint32(&p.busyHits), LateReleases: volatile.LoadUint32(&p.late),
 		RXBad: volatile.LoadUint32(&p.rxBad), RXBadWord: volatile.LoadUint32(&p.rxBadWord), RXBadIndex: volatile.LoadUint32(&p.rxBadIndex),
 		SkewOdd: volatile.LoadUint32(&p.skewOdd), TXStall: volatile.LoadUint32(&p.txStall), RXStall: volatile.LoadUint32(&p.rxStall),
-		LateMax: volatile.LoadUint32(&p.lateMax), OffMin: int32(volatile.LoadUint32(&p.offMin)), OffMax: int32(volatile.LoadUint32(&p.offMax)),
+		NoticeLagMax: volatile.LoadUint32(&p.noticeLagMax), OffMin: int32(volatile.LoadUint32(&p.offMin)), OffMax: int32(volatile.LoadUint32(&p.offMax)),
 		Lead: p.lead, Words: p.words, Seq: volatile.LoadUint32(&p.seq),
 	}
 }
 
-// NewWindow starts a new window for the extremes LateMax, OffMin and OffMax: it only increments a request counter, and the audio core, the
+// NewWindow starts a new window for the extremes NoticeLagMax, OffMin and OffMax: it only increments a request counter, and the audio core, the
 // only writer of the extremes, restarts them at its next block (so Stats called right after it still shows the old window for up to one block).
 // One core calls it (the increment is not atomic), once per report; the counters are not touched.
 func (p *RP2040) NewWindow() {

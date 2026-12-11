@@ -17,7 +17,7 @@
 // Serial, 115200 baud (any), lines:
 //
 //	REPORT lat=<frames>f/<µs>us wordoff=<words> swap=<0|1> [L|R tx=<dBFS> rx=<dBFS> gain=<dB> shift=<bits> thdn=<dB> dc=<counts> sign=<n>
-//	       glitch=<n> step=<n>]x2 | skips=<n> drops=<n> skewodd=<n> rxbad=<n> late=<words>
+//	       glitch=<n> step=<n>]x2 | skips=<n> drops=<n> skewodd=<n> rxbad=<n> lag=<words>
 //	DUMP N frames, then 'D <frame> <txL> <txR> <rxL> <rxR>' (8 hex digits each: the slot words, frame 0 is the marker's), then 'DUMP end'
 //
 // Build: tinygo build -target=waveshare-rp2040-zero -o i2sloop.uf2 ./drivers/i2sloop
@@ -86,7 +86,7 @@ func report(r i2sloop.Report, st, prev i2s.Stats) string {
 	}
 	return "REPORT lat=" + lat + " wordoff=" + n(r.LatencyWords) + " swap=" + swap + " " + channel("L", r.Ch[0]) + " " + channel("R", r.Ch[1]) +
 		" | skips=" + u(st.Skips-prev.Skips) + " drops=" + u(st.Drops-prev.Drops) + " skewodd=" + u(st.SkewOdd-prev.SkewOdd) +
-		" rxbad=" + u(st.RXBad-prev.RXBad) + " late=" + u(st.LateMax)
+		" rxbad=" + u(st.RXBad-prev.RXBad) + " lag=" + u(st.NoticeLagMax)
 }
 
 const hexDigits = "0123456789abcdef"

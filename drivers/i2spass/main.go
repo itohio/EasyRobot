@@ -12,15 +12,17 @@
 //
 // Serial, 115200 baud (any), one line a second:
 //
-//	REPORT in L|R rms=<dBFS> pk=<dBFS> ... out L|R rms=<dBFS> pk=<dBFS> ... | mismatch=<words> skips=<n> drops=<n> late=<words> rxbad=<n> [rxword=0x<hex> at=<index>] txstall=<n> rxstall=<n> busy=<n> lrel=<n>
+//	REPORT in L|R rms=<dBFS> pk=<dBFS> ... out L|R rms=<dBFS> pk=<dBFS> ... | mismatch=<words> hazards=<n> skips=<n> drops=<n> busy=<n> lrel=<n> txstall=<n> rxstall=<n>
+//	       skewodd=<n> rxbad=<n> [rxword=0x<hex> at=<index>] lag=<words>
 //
-// mismatch is the word pairs of the second where the sent word differs from the received one; skips, drops, rxbad, txstall, rxstall, busy
-// and lrel are the port's own counters over the second. late is the worst lateness of the second: the most words the next receive channel had
-// moved when a finished block was noticed (a word is 10.24 us at 48,828 Hz; a block is 128 words; 0 is under 10 us). rxbad counts blocks with
-// bits set in the 8 bits under the 24-bit sample; when there were any, rxword is the first such word of the latest one and at its index in
-// the block. txstall is blocks in which the state machine ran out of transmit words (an underrun), rxstall blocks in which the receive FIFO
-// was full when it had a word (an overrun), busy the re-arms refused because a DMA channel was still running, lrel the blocks released
-// after the DMA had restarted on them. All of these are 0 on a healthy port.
+// mismatch is the word pairs of the second where the sent word differs from the received one. hazards is the port's Stats.Hazards over the
+// second: every block repeated (skips, busy: the re-arm was refused), every block released after the DMA had restarted on it (lrel), every
+// underrun (txstall: the state machine ran out of transmit words) and overrun (rxstall: the receive FIFO was full when it had a word); it is
+// the sum of those five and must be 0. drops is skips plus the blocks given up after a refused re-arm. skewodd counts runs of blocks with
+// the channels offset by an odd number of words (left and right swapped) and must be 0. rxbad counts blocks with bits set in the 8 bits under
+// the 24-bit sample (below -144 dBFS, a reason to look at the line, not a hazard); when there were any, rxword is the first such word of the
+// latest one and at its index in the block. lag is not an error: the most words the next receive channel had moved when a finished block was
+// noticed, the worst of the second (a word is 10.24 us at 48,828 Hz; a block is 128 words; 0 is under 10 us).
 //
 // Build: tinygo build -target=waveshare-rp2040-zero -o i2spass.uf2 ./drivers/i2spass
 package main
@@ -145,10 +147,10 @@ func main() {
 		if n := st.RXBad - prev.RXBad; n != 0 {
 			bad = " rxword=0x" + strconv.FormatUint(uint64(st.RXBadWord), 16) + " at=" + u(st.RXBadIndex)
 		}
-		say("REPORT in " + levels(w, 0) + " out " + levels(w, 1) + " | mismatch=" + u(w.Mismatch) + " skips=" + u(st.Skips-prev.Skips) +
-			" drops=" + u(st.Drops-prev.Drops) + " late=" + u(st.LateMax) + " rxbad=" + u(st.RXBad-prev.RXBad) + bad +
-			" txstall=" + u(st.TXStall-prev.TXStall) + " rxstall=" + u(st.RXStall-prev.RXStall) + " busy=" + u(st.BusyHits-prev.BusyHits) +
-			" lrel=" + u(st.LateReleases-prev.LateReleases))
+		say("REPORT in " + levels(w, 0) + " out " + levels(w, 1) + " | mismatch=" + u(w.Mismatch) + " hazards=" + u(st.Hazards()-prev.Hazards()) +
+			" skips=" + u(st.Skips-prev.Skips) + " drops=" + u(st.Drops-prev.Drops) + " busy=" + u(st.BusyHits-prev.BusyHits) +
+			" lrel=" + u(st.LateReleases-prev.LateReleases) + " txstall=" + u(st.TXStall-prev.TXStall) + " rxstall=" + u(st.RXStall-prev.RXStall) +
+			" skewodd=" + u(st.SkewOdd-prev.SkewOdd) + " rxbad=" + u(st.RXBad-prev.RXBad) + bad + " lag=" + u(st.NoticeLagMax))
 		prev = st
 		port.NewWindow()
 	}

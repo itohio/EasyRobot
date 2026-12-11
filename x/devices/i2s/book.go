@@ -155,20 +155,20 @@ func i2sSkewRun(run uint32, odd bool) (next uint32, counted bool) {
 // starts a new window when the request counter has moved (i2sNewWindow). Counters that only grow (blocks, drops, runs of odd skew...) are not
 // here: nothing resets them, a reader takes differences.
 type i2sExtremes struct {
-	lateMax uint32
-	offMin  uint32
-	offMax  uint32
+	lagMax uint32
+	offMin uint32
+	offMax uint32
 }
 
-// i2sExtremesRestart is an empty window: no lateness seen, the extremes at the far ends so that the first sample sets both.
+// i2sExtremesRestart is an empty window: no lag seen, the extremes at the far ends so that the first sample sets both.
 func i2sExtremesRestart() i2sExtremes {
-	return i2sExtremes{lateMax: 0, offMin: 0x7FFFFFFF, offMax: 0x80000000}
+	return i2sExtremes{lagMax: 0, offMin: 0x7FFFFFFF, offMax: 0x80000000}
 }
 
-// late records how many words the next receive channel had moved at the check.
-func (e i2sExtremes) late(words uint32) i2sExtremes {
-	if words > e.lateMax {
-		e.lateMax = words
+// lag records how many words the next receive channel had moved at the check.
+func (e i2sExtremes) lag(words uint32) i2sExtremes {
+	if words > e.lagMax {
+		e.lagMax = words
 	}
 	return e
 }

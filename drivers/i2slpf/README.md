@@ -50,12 +50,12 @@ free-runs from the middle of the window. The right channel is on the DAC and in 
 
 ## REPORT, once a second
 
-    REPORT hz=<cutoff> step=<0..63> on=<0|1> sweep=<0|1> disp=<0|1> in L rms=<dBFS> pk=<dBFS> R rms= pk= out L rms= pk= R rms= pk= | outeq=<n> | core1 avg=<cycles> max=<cycles> budget=<cycles> blocks=<n> | skips= drops= resyncs= skewodd= busy= rxbad= late= txstall= rxstall= lrel= | i2cerr=<n> heap=<n>
+    REPORT hz=<cutoff> step=<0..63> on=<0|1> sweep=<0|1> disp=<0|1> in L rms=<dBFS> pk=<dBFS> R rms= pk= out L rms= pk= R rms= pk= | outeq=<n> | core1 avg=<cycles> max=<cycles> budget=<cycles> blocks=<n> | hazards= skips= drops= resyncs= skewodd= busy= rxbad= lag= txstall= rxstall= lrel= | i2cerr=<n> heap=<n>
 
 - `rms` and `pk`: over the second, dBFS (`-inf` for silence).
 - `outeq`: word pairs where the sent word differs from the received one. 0 for a whole second means the signal passed bit-exact; it is 0 with the filter off (on, it is of course not).
 - `core1`: the cycles of one block's whole path (the poll that finds it, the port's `Take` and `Release`, the filter, scope and meter), counted with core 1's own SysTick, against `budget`, the system clock cycles of one block's time (64 frames at 196.8 MHz and 48,046.875 Hz: 262,144). Acceptance is `max` at most half of `budget`, over the whole run.
-- `skips drops resyncs skewodd busy rxbad late txstall rxstall lrel`: the port's counters over the second (`late` its worst lateness), as in i2spass. `busy` is block re-arms the DMA refused, `txstall` blocks in which the state machine ran out of transmit words, `rxstall` blocks in which the receive FIFO was full, `lrel` blocks released after the DMA had restarted on them.
+- `hazards`: the port's `Stats.Hazards` over the second: `skips` (blocks repeated because the core was a block late), `busy` (re-arms the DMA refused: a block repeats), `lrel` (blocks released after the DMA had restarted on them: a half played or overwritten while held), `txstall` (the state machine ran out of transmit words: an underrun) and `rxstall` (the receive FIFO was full: an overrun), added. All of them can be heard as a click and all must be 0, as must `skewodd` (channels swapped by an odd word offset). `drops` is `skips` plus blocks given up after a refused re-arm; `resyncs` the recoveries; `rxbad` blocks with bits set in the 8 bits under the 24-bit sample (below -144 dBFS; a reason to look at the line). `lag` is not an error and not audible: the most words the next receive channel had moved when a finished block was noticed (a word is 10.4 us), the core's lateness in noticing.
 - `i2cerr`: failed OLED transfers since start. `heap`: heap allocations since start-up finished; REPORT and the display allocate nothing, so it stays 0.
 
 ## Serial commands (so the cutoff can be stepped without the knob)
@@ -70,4 +70,4 @@ One per line on the same serial port:
 | `step N` | the cutoff step, 0 to 63 |
 | `display off` / `display on` | core 0 stops (starts) drawing and sending to the OLED: no I2C traffic while off, `REPORT` shows `disp=0`. Compare `core1 avg/max` over 30 s each way: a difference is the other core's use of the flash cache and bus |
 
-An unknown line is answered with the list. A ten-minute acceptance run is `sweep`, then every `REPORT` line read for `skips drops resyncs skewodd busy rxbad txstall rxstall lrel`, `i2cerr` and `heap` all 0 and `core1 max` at most `budget/2`; the bypass run is `sweep off`, `filter off`, then 60 s of `outeq=0`.
+An unknown line is answered with the list. A ten-minute acceptance run is `sweep`, then every `REPORT` line read for `hazards skips drops busy lrel txstall rxstall skewodd`, `i2cerr` and `heap` all 0 and `core1 max` at most `budget/2`; the bypass run is `sweep off`, `filter off`, then 60 s of `outeq=0`.
