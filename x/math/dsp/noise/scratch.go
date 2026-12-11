@@ -10,6 +10,10 @@ const (
 const (
 	// scratchDefaultRevs is how many revolutions a scratch lasts at the defaults.
 	scratchDefaultRevs = 8
+	// MaxScratches is the most scratches on the record at once: the top of the Count control.
+	MaxScratches = 4
+	// scratchDefaultDecay is the share of a scratch's revolutions that fades, at the defaults.
+	scratchDefaultDecay = 0.25
 	// MaxScratchRevs is the longest a scratch may last, in revolutions: the top of the Length control.
 	MaxScratchRevs = 1000
 )
@@ -44,25 +48,36 @@ const (
 
 func (r RPM) value() float64 { return [...]float64{100.0 / 3, 45, 78}[r%3] }
 
-// Scratch is the fourth effect: one defect on the record that the needle hits once per revolution, for as long as the effect is on. The
-// hit is the same every revolution (the scratch's own bank, pitch, stereo placement and the depth the level sets); it first meets the
-// needle at a random angle, so the first hit is less than a revolution after the effect starts (or is unmuted: Skip lets the record
-// keep turning meanwhile, so the angle is where the record has got to). A change of the settings is heard at the next hit: the depth and
-// width are read when it starts, the period when the next one is scheduled. A hit costs a countdown and a table read.
+// Scratch is the fourth effect: up to Count defects on the record, each hit by the needle once per revolution for as long as the effect is
+// on. A scratch's hit is the same every revolution (its own bank, pitch, stereo placement and the depth the level sets, spread by the
+// depth variation); it first meets the needle at its own random angle of the record, so the first hit is less than a revolution after the
+// effect starts (or is unmuted: Skip lets the record keep turning meanwhile). A scratch lasts Length revolutions, fades over the Decay
+// share of them, and is replaced at once. A change of the settings is heard at the next hit and restarts nothing: the depth, variation
+// and width are read when a hit starts, the period and Length when the next is scheduled, Count when a scratch's next hit is due (a
+// scratch above it ends there; one below it that is not on the record starts at once, at its own angle).
 type Scratch struct {
 	gate
 	events
-	period int32 // samples per revolution; events.until is the countdown to the next hit
+	period int32 // samples per revolution
 	revs   int32 // the Length control: revolutions a scratch lasts
+	count  int32 // the Count control: scratches on the record
+	decay  int32 // the share of a scratch's revolutions that fades, Q15
+	vary   int32 // the hit-to-hit depth variation, Q15
+	sl     [MaxScratches]slot
+}
 
-	// the scratch, drawn when it is born (born)
+// slot is one scratch: what was drawn when it was born, and where it is.
+type slot struct {
+	live  bool
+	until int32 // samples to its next hit
+	renew bool  // it has had its last hit: the next hit is a new scratch
+	k     int32 // hits so far
+
 	bank   *[scratchLen + 1]int16
 	base   uint32 // phase step before the angle: the scratch's pitch
 	step   uint32 // phase step: base x cos(theta)
 	ang    int32  // the peak factor of the angle, Q15
 	drift  int32  // samples a revolution the hit moves by
-	k      int32  // hits so far
-	renew  bool   // the scratch has had its last hit: the next hit is a new scratch
 	pan    int32  // the stereo placement, a draw of -32768 to 32767: the gains deviate by pan x width
 	delay  int32  // the channel delay, a draw of 0 to 3: the wait is delay x width
 	delayL bool   // the left channel waits
@@ -73,15 +88,13 @@ type Scratch struct {
 	gain [2]int32
 }
 
-// NewScratch returns the scratch effect at sampleRate Hz with the defaults of NewScratchParams (width 0.3, 8 revolutions a scratch) at
-// depth scale (a share of full scale) and rpm. It is born at once (see born), and first meets the needle at a random angle. A running
-// effect takes its settings from Apply.
+// NewScratch returns the scratch effect at sampleRate Hz with the defaults of NewScratchParams (width 0.3, 8 revolutions a scratch, one
+// scratch, a fade over the last quarter, no depth variation) at depth scale (a share of full scale) and rpm. It draws its scratches from
+// seed. A running effect takes its settings from Apply.
 func NewScratch(sampleRate float64, seed uint32, scale float64, rpm RPM) *Scratch {
 	s := &Scratch{gate: newGate()}
 	s.events.init(seed)
-	s.Apply(NewScratchParams(sampleRate, scale, 0.3, rpm, scratchDefaultRevs))
-	s.born()
-	s.until = s.draw()
+	s.Apply(NewScratchParams(sampleRate, scale, 0.3, rpm, scratchDefaultRevs, 1, scratchDefaultDecay, 0))
 	return s
 }
 
@@ -89,102 +102,153 @@ func NewScratch(sampleRate float64, seed uint32, scale float64, rpm RPM) *Scratc
 // is over before the next starts, so one never cuts the other off.
 const scratchApart = 1024
 
-// draw returns a random moment within a revolution, in [scratchApart, period] (the period if that is shorter).
-func (s *Scratch) draw() int32 {
+// draw returns a random moment within a revolution, in [scratchApart, period] (the period if that is shorter). With apart set it tries
+// (a few times, no more) for a moment at least a sixteenth of a revolution from the next hit of every other scratch on the record, so that
+// the scratches are at distinct angles.
+func (s *Scratch) draw(self *slot, apart bool) int32 {
 	lo := min(scratchApart, s.period)
-	return lo + int32(uint64(s.rng.Next())*uint64(s.period-lo+1)>>32)
+	var c int32
+	for try := 0; try < 8; try++ {
+		c = lo + int32(uint64(s.rng.Next())*uint64(s.period-lo+1)>>32)
+		if !apart {
+			break
+		}
+		ok := true
+		for j := range s.sl {
+			o := &s.sl[j]
+			if o == self || !o.live {
+				continue
+			}
+			d := c - o.until
+			d = d % s.period
+			if d < 0 {
+				d += s.period
+			}
+			if min(d, s.period-d) < s.period/16 {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			break
+		}
+	}
+	return c
+}
+
+// start puts a new scratch on the record in q, first meeting the needle at a random angle.
+func (s *Scratch) start(q *slot) {
+	q.live, q.renew = true, false
+	s.born(q)
+	q.until = s.draw(q, true)
 }
 
 // born draws a new scratch: which of the banks, its pitch (within 5 % of the bank's), its stereo placement, and its angle to the radius.
-func (s *Scratch) born() {
-	s.bank = &scratchBank[s.rng.Next()>>12&7]
-	s.base = uint32(int32(scratchStep) + (s.rng.White()*scratchPitch)>>15)
-	s.pan = int32(s.rng.Next()>>16) - 32768
-	s.delay = int32(s.rng.Next() >> 30)
-	s.delayL = s.rng.Next()&1 == 1
-	s.setAngle(int(uint64(s.rng.Next()) * uint64(len(scratchAngle)) >> 32))
-	s.k = 0
+func (s *Scratch) born(q *slot) {
+	q.bank = &scratchBank[s.rng.Next()>>12&7]
+	q.base = uint32(int32(scratchStep) + (s.rng.White()*scratchPitch)>>15)
+	q.pan = int32(s.rng.Next()>>16) - 32768
+	q.delay = int32(s.rng.Next() >> 30)
+	q.delayL = s.rng.Next()&1 == 1
+	q.setAngle(int(uint64(s.rng.Next()) * uint64(len(scratchAngle)) >> 32))
+	q.k = 0
 }
 
 // setAngle gives the scratch the angle scratchAngle[i].
-func (s *Scratch) setAngle(i int) {
+func (q *slot) setAngle(i int) {
 	a := scratchAngle[i]
-	s.step = uint32(uint64(s.base) * uint64(a.step) >> 16)
-	s.ang = a.gain
-	s.drift = a.drift
+	q.step = uint32(uint64(q.base) * uint64(a.step) >> 16)
+	q.ang = a.gain
+	q.drift = a.drift
 }
 
-// Skip lets the record keep turning for n samples without playing: nothing is heard and the next hit stays at its angle, so unmuting, or
-// turning the level up from zero, hears the next hit within a revolution like a real record. It is a subtraction per hit passed, no audio
-// work; whoever skips Process (the mixer at gain 0, a mute) must call it.
+// Skip lets the record keep turning for n samples without playing: nothing is heard and the next hit of each scratch stays at its angle,
+// so unmuting, or turning the level up from zero, hears a hit within a revolution like a real record. It is a subtraction per hit
+// passed, no audio work; whoever skips Process (the mixer at gain 0, a mute) must call it.
 func (s *Scratch) Skip(n int) {
 	s.pos += uint64(n)
-	s.play = false
-	for n >= int(s.until) {
-		n -= int(s.until)
-		if s.renew {
-			s.born()
-			s.renew = false
+	for j := range s.sl {
+		q := &s.sl[j]
+		q.play = false
+		m := n
+		for q.live {
+			if m < int(q.until) {
+				q.until -= int32(m)
+				break
+			}
+			m -= int(q.until)
+			if j >= int(s.count) { // not on the record any more
+				q.live = false
+				break
+			}
+			s.hit(q, false)
 		}
-		s.next()
 	}
-	s.until -= int32(n)
 }
 
 // next counts the hit that has just started or passed, and schedules the one after: a revolution and the drift later, or, after the
 // scratch's last, at a random moment within a revolution for the new scratch's first, so there is no gap of a revolution or more.
-func (s *Scratch) next() {
-	s.k++
-	if s.k >= max(s.revs, 1) {
-		s.renew = true
-		s.until = s.draw()
+func (s *Scratch) next(q *slot, apart bool) {
+	q.k++
+	if q.k >= max(s.revs, 1) {
+		q.renew = true
+		q.until = s.draw(q, apart)
 		return
 	}
-	s.until = max(s.period+s.drift, 1)
+	q.until = max(s.period+q.drift, 1)
 }
 
-// hit starts the next hit: at the depth and width as they are now, faded over the scratch's last revolutions, at the angle's peak
-// factor.
-func (s *Scratch) hit() {
-	if s.renew {
-		s.born()
-		s.renew = false
+// hit starts q's next hit (or, with sound false, lets it pass): at the depth, variation and width as they are now, faded over the
+// scratch's last revolutions, at the angle's peak factor.
+func (s *Scratch) hit(q *slot, sound bool) {
+	if q.renew {
+		s.born(q)
+		q.renew = false
 	}
-	d := min(max(s.scale, 0), 32767)
-	d = d * s.ang >> 15
-	if fade := max(s.revs/4, 1); s.revs-s.k < fade { // the last quarter of the scratch's revolutions fades to 1/fade
-		d = d * max(s.revs-s.k, 1) / fade
+	if sound {
+		d := min(max(s.scale, 0), 32767)
+		d = d * q.ang >> 15
+		if s.vary > 0 { // a hit-to-hit spread of +-vary/2 around the depth
+			u := int32(s.rng.Next()>>17)*2 - 32768
+			d = d * (32768 + (u*s.vary)>>16) >> 15
+		}
+		d = min(d, 32767)
+		if s.decay > 0 { // the last Decay share of the revolutions fades: the hit with left revolutions to go has left/fade of the depth
+			fade := max(s.revs*s.decay>>15, 1)
+			if left := s.revs - q.k; left < fade {
+				d = d * max(left, 1) / fade
+			}
+		}
+		s.note(d)
+		dev := ((q.pan * s.width) >> 15) >> 2 // up to +-8192 at full width, as events.spread
+		q.gain = [2]int32{d * (32768 + dev) >> 15, d * (32768 - dev) >> 15}
+		w := (q.delay * s.width) >> 15
+		q.wait = [2]int32{}
+		if q.delayL {
+			q.wait[0] = w
+		} else {
+			q.wait[1] = w
+		}
+		q.ph = [2]uint32{}
+		q.play = true
 	}
-	s.note(d)
-	dev := ((s.pan * s.width) >> 15) >> 2 // up to +-8192 at full width, as events.spread
-	gl, gr := d*(32768+dev)>>15, d*(32768-dev)>>15
-	w := (s.delay * s.width) >> 15
-	s.gain = [2]int32{gl, gr}
-	s.wait = [2]int32{}
-	if s.delayL {
-		s.wait[0] = w
-	} else {
-		s.wait[1] = w
-	}
-	s.ph = [2]uint32{}
-	s.play = true
-	s.next()
+	s.next(q, sound)
 }
 
-// read returns one channel's next sample of the hit.
-func (s *Scratch) read(c int) int32 {
-	if s.wait[c] > 0 {
-		s.wait[c]--
+// read returns one channel's next sample of q's hit.
+func (q *slot) read(c int) int32 {
+	if q.wait[c] > 0 {
+		q.wait[c]--
 		return 0
 	}
-	i := s.ph[c] >> 16
+	i := q.ph[c] >> 16
 	if i >= scratchLen {
 		return 0
 	}
-	a, b := int32(s.bank[i]), int32(s.bank[i+1])
-	v := a + (b-a)*int32((s.ph[c]>>4)&0xFFF)>>12
-	s.ph[c] += s.step
-	return v * s.gain[c] >> 7
+	a, b := int32(q.bank[i]), int32(q.bank[i+1])
+	v := a + (b-a)*int32((q.ph[c]>>4)&0xFFF)>>12
+	q.ph[c] += q.step
+	return v * q.gain[c] >> 7
 }
 
 // Process implements Effect.
@@ -195,15 +259,27 @@ func (s *Scratch) Process(l, r []int32) {
 		return
 	}
 	for i := range n {
-		if s.until--; s.until <= 0 {
-			s.hit()
-		}
-		if !s.play {
-			continue
-		}
-		sl, sr := s.read(0), s.read(1)
-		if s.ph[0]>>16 >= scratchLen && s.ph[1]>>16 >= scratchLen {
-			s.play = false
+		var sl, sr int32
+		for j := range s.sl {
+			q := &s.sl[j]
+			if !q.live {
+				continue
+			}
+			if q.until--; q.until <= 0 {
+				if j >= int(s.count) { // not on the record any more
+					q.live = false
+					continue
+				}
+				s.hit(q, true)
+			}
+			if !q.play {
+				continue
+			}
+			sl += q.read(0)
+			sr += q.read(1)
+			if q.ph[0]>>16 >= scratchLen && q.ph[1]>>16 >= scratchLen {
+				q.play = false
+			}
 		}
 		if sl != 0 || sr != 0 {
 			l[i] = AddSat(l[i], s.limit(sl))
