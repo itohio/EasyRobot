@@ -57,8 +57,7 @@ func run(f *Filter, step int, on bool, hz, amp float64) (rx, tx []uint32) {
 
 // Off passes the words unchanged, whatever the step; on, a tone far above the cutoff is cut and one far below it is not, on both channels.
 func TestFilterBlock(t *testing.T) {
-	bank := NewBank()
-	f := NewFilter(bank)
+	f := NewFilter(NewBank())
 	rx, tx := run(f, 20, false, 1000, 3e6)
 	for i := range rx {
 		if rx[i] != tx[i] {

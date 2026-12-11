@@ -1,12 +1,14 @@
-// Package i2slpf is the glue of the I2S low-pass test (drivers/i2slpf): the cutoff steps, the low-pass made of EasyRobot's IIR filter
-// (x/math/filter/iir) for the audio core, and the scope ring the audio core feeds and the display core reads. The filter is not
-// rewritten here: Bank builds every step's coefficients with iir.NewButterworthLowPass, once, on the core that may allocate; the audio
-// core only calls iir.Process and iir.SetCoeffs, which do not allocate.
+// Package i2slpf is the glue of the I2S low-pass test (drivers/i2slpf): the cutoff steps, the low-pass for the audio core, and the scope
+// ring the audio core feeds and the display core reads. The filter is EasyRobot's (x/math/filter/iir): Bank designs every step with
+// iir.NewButterworthLowPass once, on the core that may use float and allocate, and turns each design into integers (iir.DesignQ30); the
+// audio core runs them with iir.Q30, which uses no float and allocates nothing (a float32 section costs about 2700 cycles a sample on the
+// RP2040, which has no FPU, more than a block's time allows).
 package i2slpf
 
 import (
 	"math"
 	"sync/atomic"
+	_ "unsafe" // TinyGo honours //go:section only in a package that imports unsafe
 
 	"github.com/itohio/EasyRobot/x/math/filter/iir"
 )
@@ -29,84 +31,62 @@ func Cutoff(step int) int {
 	return int(math.Round(MinHz * math.Pow(float64(MaxHz)/MinHz, float64(step)/(Steps-1))))
 }
 
-// Bank holds the coefficients of every step, built once.
+// Bank holds the integer coefficients of every step, built once.
 type Bank struct {
-	b, a [Steps][]float32
+	q [Steps]iir.Q30Coeffs
 }
 
-// NewBank designs every step with iir.NewButterworthLowPass. It allocates: call it before the audio core starts.
+// NewBank designs every step with iir.NewButterworthLowPass and converts it with iir.DesignQ30. It uses float and allocates: call it before
+// the audio core starts.
 func NewBank() *Bank {
 	k := new(Bank)
-	for i := range k.b {
-		k.b[i], k.a[i] = iir.NewButterworthLowPass(2, float32(Cutoff(i)), SampleRate).GetCoeffs()
+	for i := range k.q {
+		b, a := iir.NewButterworthLowPass(2, float32(Cutoff(i)), SampleRate).GetCoeffs()
+		k.q[i] = iir.DesignQ30(b, a)
 	}
 	return k
 }
 
-const (
-	sampleMax = 1<<23 - 1
-	sampleMin = -1 << 23
-	fullScale = 1 << 23
-)
-
-// Filter is the stereo low-pass of the audio core: two iir.IIR, one per channel, that run on every block, filter in or out, so that
-// switching it in has no start-up transient and the audio core's cost is the same either way.
+// Filter is the stereo low-pass of the audio core: two iir.Q30 sections, one per channel, that run on every block, filter in or out
+// (out, they follow the signal), so that switching it in has no start-up transient and the audio core's cost is the same either way.
 type Filter struct {
 	bank *Bank
-	ch   [2]*iir.IIR
+	ch   [2]iir.Q30
 	step int
 }
 
 // NewFilter returns a filter at the highest cutoff. It allocates.
 func NewFilter(bank *Bank) *Filter {
-	f := &Filter{bank: bank, step: Steps - 1}
-	for i := range f.ch {
-		f.ch[i] = iir.NewButterworthLowPass(2, MaxHz, SampleRate)
-	}
+	f := &Filter{bank: bank}
+	f.set(Steps - 1)
 	return f
 }
 
 func (f *Filter) set(step int) {
-	for _, c := range f.ch {
-		c.SetCoeffs(f.bank.b[step], f.bank.a[step])
+	for i := range f.ch {
+		f.ch[i].Set(f.bank.q[step])
 	}
 	f.step = step
 }
 
-// sample filters one 24-bit sample with c and returns it rounded and saturated to 24 bits.
-func sample(c *iir.IIR, x int32) int32 {
-	y := c.Process(float32(x)) // the samples keep their 24-bit scale: the filter's gain is 1 at DC whatever the scale
-	if y != y {                // NaN: the state is lost, start again
-		c.Reset()
-		return 0
-	}
-	if y >= 0 {
-		y += 0.5
-	} else {
-		y -= 0.5
-	}
-	switch {
-	case y >= sampleMax:
-		return sampleMax
-	case y <= sampleMin:
-		return sampleMin
-	}
-	return int32(y)
-}
-
 // Block takes the words received (24-bit samples in the top 24 bits of each word, left and right interleaved) and fills tx with the
 // words to send: filtered at step when on, the received words unchanged when off. A change of step applies to this block as a whole.
-// It does not allocate.
+// It does not allocate and is RAM-resident on the RP2040 with the iir code it calls, so the audio core fetches nothing from flash while it
+// runs (the soft-float-free integer path is what makes that possible).
+//
+//go:section .ramfuncs
+//go:noinline
 func (f *Filter) Block(step int, on bool, rx, tx []uint32) {
 	if step != f.step {
 		f.set(min(max(step, 0), Steps-1))
 	}
 	for i := 0; i+1 < len(rx) && i+1 < len(tx); i += 2 {
-		l := sample(f.ch[0], int32(rx[i])>>8)
-		r := sample(f.ch[1], int32(rx[i+1])>>8)
+		xl, xr := int32(rx[i])>>8, int32(rx[i+1])>>8
 		if on {
-			tx[i], tx[i+1] = uint32(l)<<8, uint32(r)<<8
+			tx[i], tx[i+1] = uint32(f.ch[0].Process(xl))<<8, uint32(f.ch[1].Process(xr))<<8
 		} else {
+			f.ch[0].Follow(xl)
+			f.ch[1].Follow(xr)
 			tx[i], tx[i+1] = rx[i], rx[i+1]
 		}
 	}

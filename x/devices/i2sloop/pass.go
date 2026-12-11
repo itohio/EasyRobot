@@ -1,6 +1,9 @@
 package i2sloop
 
-import "math"
+import (
+	"math"
+	_ "unsafe" // TinyGo honours //go:section only in a package that imports unsafe
+)
 
 // Meter measures a block pair: the words received and the words sent, per channel, as the sum of squares and the peak of the 24-bit
 // samples, and the number of word pairs that differ. It allocates nothing and uses only integers, for the audio core. A window is
@@ -14,7 +17,11 @@ type Meter struct {
 	peak     [2][2]int32
 }
 
-// Block measures rx (received) and tx (sent), one block each, interleaved L R.
+// Block measures rx (received) and tx (sent), one block each, interleaved L R. It and add are RAM-resident on the RP2040: an audio core that
+// runs them next to a RAM-resident filter fetches nothing from flash, whatever the other core does to the flash cache.
+//
+//go:section .ramfuncs
+//go:noinline
 func (m *Meter) Block(rx, tx []uint32) {
 	for i := 0; i+1 < len(rx) && i+1 < len(tx); i += 2 {
 		for ch := 0; ch < 2; ch++ {
@@ -29,9 +36,24 @@ func (m *Meter) Block(rx, tx []uint32) {
 	}
 }
 
+// square returns v*v for a 24-bit sample from 32-bit multiplies (v = a*2^12 + b, b in 0..4095): the compiler's 64-bit multiply is a call
+// into flash, and this runs for every sample.
+//
+//go:section .ramfuncs
+//go:noinline
+func square(v int32) uint64 {
+	a, b := v>>12, v&0xFFF
+	return uint64(int64(a*a)<<24 + int64(2*a*b)<<12 + int64(b*b))
+}
+
+//go:section .ramfuncs
+//go:noinline
 func (m *Meter) add(io, ch int, v int32) {
-	m.sumSq[io][ch] += uint64(int64(v) * int64(v))
-	if v = abs32(v); v > m.peak[io][ch] {
+	m.sumSq[io][ch] += square(v)
+	if v < 0 {
+		v = -v
+	}
+	if v > m.peak[io][ch] {
 		m.peak[io][ch] = v
 	}
 }

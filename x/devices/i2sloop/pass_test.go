@@ -75,3 +75,16 @@ func TestWindowCountsMismatch(t *testing.T) {
 		t.Fatalf("mismatch %d", m.Mismatch)
 	}
 }
+
+func TestSquare(t *testing.T) {
+	for _, v := range []int32{0, 1, -1, 4095, 4096, -4096, -4097, 1<<23 - 1, -1 << 23, 123456, -654321} {
+		if got, want := square(v), uint64(int64(v)*int64(v)); got != want {
+			t.Errorf("square(%d) = %d, want %d", v, got, want)
+		}
+	}
+	for v := int32(-1 << 23); v < 1<<23; v += 997 {
+		if got, want := square(v), uint64(int64(v)*int64(v)); got != want {
+			t.Fatalf("square(%d) = %d, want %d", v, got, want)
+		}
+	}
+}

@@ -4,21 +4,41 @@ import (
 	"math"
 	"math/rand"
 	"testing"
+
+	"github.com/itohio/EasyRobot/x/math/filter/iir"
 )
+
+const (
+	sampleMax = 1<<23 - 1
+	sampleMin = -1 << 23
+)
+
+func resetAll(f *Filter) {
+	for i := range f.ch {
+		f.ch[i].Reset()
+	}
+}
 
 // The acceptance numbers F1, at every cutoff step. The response is measured by running the integer-in, integer-out Block on sines, and
 // the float64 reference is a direct form I biquad of the same design, in float64 and unrounded.
 
-// reference is a float64 biquad with the coefficients the step's design has (the Bank's, read back as float64).
+// reference is a float64 biquad. refFloat32 has the coefficients of EasyRobot's design as the float32 it returns, read back as float64;
+// ref64 is the same Butterworth design computed in float64 here.
 type reference struct{ b, a []float64 }
 
-func refFor(step int) reference {
-	k := NewBank()
+func refFloat32(step int) reference {
+	b, a := iir.NewButterworthLowPass(2, float32(Cutoff(step)), SampleRate).GetCoeffs()
 	r := reference{b: make([]float64, 3), a: make([]float64, 3)}
 	for i := range 3 {
-		r.b[i], r.a[i] = float64(k.b[step][i]), float64(k.a[step][i])
+		r.b[i], r.a[i] = float64(b[i]), float64(a[i])
 	}
 	return r
+}
+
+func ref64(step int) reference {
+	k := math.Tan(math.Pi * float64(Cutoff(step)) / SampleRate)
+	d := 1 + math.Sqrt2*k + k*k
+	return reference{b: []float64{k * k / d, 2 * k * k / d, k * k / d}, a: []float64{1, 2 * (k*k - 1) / d, (1 - math.Sqrt2*k + k*k) / d}}
 }
 
 func (r reference) filter(x []float64) []float64 {
@@ -66,9 +86,7 @@ func TestF1Impulse(t *testing.T) {
 	f := NewFilter(NewBank())
 	for step := range Steps {
 		f.set(step)
-		for _, c := range f.ch {
-			c.Reset()
-		}
+		resetAll(f)
 		const n = 4096 + 2048
 		peak := int32(0)
 		for i := 0; i < n; i++ {
@@ -76,7 +94,7 @@ func TestF1Impulse(t *testing.T) {
 			if i == 0 {
 				x = sampleMax
 			}
-			y0, y1 := sample(f.ch[0], x), sample(f.ch[1], x)
+			y0, y1 := f.ch[0].Process(x), f.ch[1].Process(x)
 			if y0 != y1 {
 				t.Fatalf("step %d: channels differ", step)
 			}
@@ -93,8 +111,9 @@ func TestF1Impulse(t *testing.T) {
 	}
 }
 
-// The filter against a float64 reference of the same design on -6 dBFS white noise: the error rms, in dBFS (of full scale 2^23), is at most
-// -96. The error is what the float32 arithmetic and the 24-bit rounding add.
+// The filter against float64 references on -6 dBFS white noise, 1 s: the error rms, in dBFS of full scale 2^23. Against the float64
+// design the error is everything the implementation adds (float32 design coefficients, Q30 rounding, 24-bit rounding); against the
+// float32 design's own coefficients it is the integer arithmetic alone. Both must be at most -96.
 func TestF1ErrorVsFloat64(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
 	const n = 48000
@@ -105,27 +124,34 @@ func TestF1ErrorVsFloat64(t *testing.T) {
 		xf[i] = float64(x[i])
 	}
 	f := NewFilter(NewBank())
-	worst, worstStep := -200.0, 0
+	var worst [2]float64
+	var worstStep [2]int
+	worst[0], worst[1] = -200, -200
 	for step := range Steps {
-		y := refFor(step).filter(xf)
 		f.set(step)
-		for _, c := range f.ch {
-			c.Reset()
-		}
-		var e float64
+		resetAll(f)
+		out := make([]float64, n)
 		for i := range x {
-			d := float64(sample(f.ch[0], x[i])) - y[i]
-			e += d * d
+			out[i] = float64(f.ch[0].Process(x[i]))
 		}
-		db := 10 * math.Log10(e/n/(1<<46))
-		if db > worst {
-			worst, worstStep = db, step
-		}
-		if db > -96 {
-			t.Errorf("step %d (%d Hz): error %.1f dBFS, want <= -96", step, Cutoff(step), db)
+		for k, ref := range []reference{ref64(step), refFloat32(step)} {
+			y := ref.filter(xf)
+			var e float64
+			for i := range x {
+				d := out[i] - y[i]
+				e += d * d
+			}
+			db := 10 * math.Log10(e/n/(1<<46))
+			if db > worst[k] {
+				worst[k], worstStep[k] = db, step
+			}
+			if db > -96 {
+				t.Errorf("step %d (%d Hz): error %.1f dBFS against the %s reference, want <= -96", step, Cutoff(step), db, []string{"float64 design", "float32 coefficients"}[k])
+			}
 		}
 	}
-	t.Logf("worst error %.1f dBFS at step %d (%d Hz)", worst, worstStep, Cutoff(worstStep))
+	t.Logf("worst error: %.1f dBFS at step %d (%d Hz) against the float64 design, %.1f dBFS at step %d against the float32 coefficients",
+		worst[0], worstStep[0], Cutoff(worstStep[0]), worst[1], worstStep[1])
 }
 
 // A random step every block (the knob spun, or sweep), on loud noise: the output stays inside 24 bits and finite, and once the input

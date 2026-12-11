@@ -21,14 +21,20 @@ It starts with the filter on at 20 kHz (nearly transparent).
 
 ## How it is split
 
-- **Core 1** (the port's blocks, `core1.Start`): `i2slpf.Filter.Block` runs EasyRobot's `iir.IIR` on both channels every block (filter on or
-  off, so switching on has no start-up transient and the cost is the same either way), sends the filtered words when on and the received
-  words unchanged when off, feeds the scope ring, measures levels (`i2sloop.Meter`) and the cycles of the whole block. It reads one control
-  word per block; a new step is applied at the start of a block with `iir.SetCoeffs` from coefficients `i2slpf.NewBank` designed beforehand on
-  core 0 with `iir.NewButterworthLowPass`. Nothing on core 1 allocates.
-- **Core 0**: encoder, button, display, REPORT, and the one allocation-heavy step, building the bank, before core 1 starts.
-- The filter code is **not RAM-resident**: it is float32 (the RP2040 has no FPU, so soft-float library calls in flash) and core 0 never writes
-  flash in this program, so nothing stops core 1 fetching from flash. The cost is in REPORT's `core1 avg/max` against `budget`.
+- **Core 1** (the port's blocks, `core1.Start`): `i2slpf.Filter.Block` runs EasyRobot's low-pass on both channels every block (filter on or
+  off: off, the sections follow the signal, so switching on has no start-up transient and the cost is the same either way), sends the
+  filtered words when on and the received words unchanged when off, feeds the scope ring, measures levels (`i2sloop.Meter`) and the cycles of
+  the whole block. It reads one control word per block and applies a new step at the start of a block. Nothing on core 1 allocates.
+- **Core 0**: encoder, button, serial commands, display, REPORT, and the one allocation-heavy step, designing the bank, before core 1 starts.
+- **The filter is EasyRobot's, in integers.** The design is `iir.NewButterworthLowPass` (float32, run once per step on core 0 at start);
+  `iir.DesignQ30` turns each into Q30 integer coefficients (DC gain exactly 1); `iir.Q30` runs them: direct form I, 32-bit multiplies
+  building a 64-bit sum (the Cortex-M0+ has no 64-bit multiply), the state with 6 extra fraction bits and the rounding remainder carried to
+  the next sample (without that, a 100 Hz cutoff sticks in a limit cycle). The float32 `iir.IIR` costs about 2700 cycles a sample on this
+  chip (no FPU; measured: 349,469 cycles a block average against 266,666 budget at 200 MHz), so it cannot run on core 1.
+- **RAM-resident hot loop**: `Filter.Block`, `Q30.Process`, `Q30.Follow`, `mul32`, `Meter.Block`, `Meter.add` and `square` are in RAM
+  (`//go:section .ramfuncs`), so the audio core fetches no instruction from flash while core 0 draws or prints. The remaining calls out of
+  them go to flash only on failure (`runtime` panics) or when the step changes (`Filter.set`, 5 words copied). Check:
+  `llvm-nm`/`llvm-objdump` on the ELF.
 
 ## The display
 

@@ -256,3 +256,35 @@ func TestIIRButterworthLowPassResponse(t *testing.T) {
 		}
 	}
 }
+
+// DesignQ30 keeps the design: DC gain exactly 1 in the integers and the float design's response within 0.01 dB at the cutoff and an octave
+// either side. (Q30's arithmetic is checked against a float64 reference in x/devices/i2slpf; the float32 IIR is not a reference for it: at
+// 100 Hz its own rounding noise is the larger error.)
+func TestQ30FollowsFloatDesign(t *testing.T) {
+	for _, fc := range []float32{100, 1000, 8000, 20000} {
+		f := NewButterworthLowPass(2, fc, 48000)
+		b, a := f.GetCoeffs()
+		c := DesignQ30(b, a)
+		if c.B0+c.B1+c.B2 != 1<<30+c.A1+c.A2 {
+			t.Errorf("fc %v: DC gain is not exactly 1", fc)
+		}
+		for _, hz := range []float64{float64(fc) / 2, float64(fc), math.Min(float64(fc)*2, 22000)} {
+			want := 20 * math.Log10(responseOf(b, a, hz, 48000))
+			if got := 20 * math.Log10(c.Gain(hz, 48000)); math.Abs(got-want) > 0.01 {
+				t.Errorf("fc %v at %.0f Hz: %.4f dB, float design %.4f dB", fc, hz, got, want)
+			}
+		}
+	}
+}
+
+func responseOf(b, a []float32, f, fs float64) float64 {
+	w := 2 * math.Pi * f / fs
+	var nr, ni, dr, di float64
+	for k := range b {
+		nr += float64(b[k]) * math.Cos(w*float64(k))
+		ni -= float64(b[k]) * math.Sin(w*float64(k))
+		dr += float64(a[k]) * math.Cos(w*float64(k))
+		di -= float64(a[k]) * math.Sin(w*float64(k))
+	}
+	return math.Hypot(nr, ni) / math.Hypot(dr, di)
+}
