@@ -548,3 +548,22 @@ func i2sService(ints uint32) {
 		}
 	}
 }
+
+// OpenRP2040I2S makes a port on pins, polled (Next is called from the audio core), configured with cfg and started. An error names the
+// step that failed.
+func OpenRP2040I2S(pins RP2040I2SPins, cfg I2SConfig) (*RP2040I2S, error) {
+	p, err := NewRP2040I2S(pins)
+	if err != nil {
+		return nil, fmt.Errorf("port: %w", err)
+	}
+	if err = p.SetPolled(true); err != nil {
+		return nil, fmt.Errorf("polled: %w", err)
+	}
+	if err = p.Configure(cfg); err != nil {
+		return nil, fmt.Errorf("configure: %w", err)
+	}
+	if err = p.Start(); err != nil {
+		return nil, fmt.Errorf("start: %w", err)
+	}
+	return p, nil
+}

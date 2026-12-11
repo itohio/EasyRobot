@@ -142,17 +142,8 @@ func main() {
 		fatal("config", devices.ErrInvalidValue)
 	}
 	var err error
-	if port, err = devices.NewRP2040I2S(devices.RP2040I2SPins{BCK: 10, DOUT: 12, DIN: 13, MCLK: 14}); err != nil {
+	if port, err = devices.OpenRP2040I2S(devices.RP2040I2SPins{BCK: 10, DOUT: 12, DIN: 13, MCLK: 14}, cfg); err != nil {
 		fatal("port", err)
-	}
-	if err = port.SetPolled(true); err != nil {
-		fatal("polled", err)
-	}
-	if err = port.Configure(cfg); err != nil {
-		fatal("configure", err)
-	}
-	if err = port.Start(); err != nil {
-		fatal("start", err)
 	}
 	core1.Start(audio)
 	for i := 0; started.Get() == 0; i++ {
