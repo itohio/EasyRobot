@@ -349,3 +349,13 @@ func TestSetHasNoPanicPath(t *testing.T) {
 		}
 	}
 }
+
+// A filter is never made without coefficients: NewFilter refuses a nil bank at start-up.
+func TestNewFilterRefusesNilBank(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Fatal("NewFilter(nil) did not panic")
+		}
+	}()
+	NewFilter(nil)
+}

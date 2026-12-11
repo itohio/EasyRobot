@@ -16,15 +16,16 @@ import (
 const (
 	// BlockFrames is the I2S block the audio core takes, frames; a block is 2*BlockFrames words, left and right interleaved.
 	BlockFrames = 64
-	// Steps is the number of cutoffs (a power of two: Filter.set masks the step with Steps-1): step 0 is MinHz, the last step MaxHz, log-spaced between.
+	// Steps is the number of cutoffs, a power of two (Filter.set masks the step with Steps-1; the assertion below fails to compile otherwise): step 0 is MinHz, the last step MaxHz, log-spaced between.
 	Steps = 64
 	// MinHz and MaxHz bound the cutoff.
 	MinHz = 100
 	MaxHz = 20000
 )
 
-// Filter.set masks the step with Steps-1: Steps must be a power of two (a compile error otherwise).
-var _ [Steps & (Steps - 1)]struct{}
+// Filter.set masks the step with Steps-1, so Steps must be a power of two. This indexes a one-element array with Steps&(Steps-1): constant 0
+// when Steps is a power of two, and "index out of bounds" at compile time otherwise.
+var _ = [1]struct{}{}[Steps&(Steps-1)]
 
 // Cutoff returns the cutoff of step in Hz, in whole Hz: MinHz * (MaxHz/MinHz)^(step/(Steps-1)).
 func Cutoff(step int) int {
@@ -56,23 +57,30 @@ type Filter struct {
 	step int
 }
 
-// NewFilter returns a filter at the highest cutoff. It allocates.
+// NewFilter returns a filter at the highest cutoff. It allocates, and panics on a nil bank: this runs at start-up, on the core that can
+// report it, so that a filter never reaches the audio core without coefficients.
 func NewFilter(bank *Bank) *Filter {
+	if bank == nil {
+		panic("i2slpf: NewFilter: nil bank")
+	}
 	f := &Filter{bank: bank}
 	f.set(Steps - 1)
 	return f
 }
 
 // set runs on the audio core, from Block, on every change of step (a turn of the knob, every 100 ms of a sweep), so it is RAM-resident like
-// Block and its whole path is: no call at all, and no panic call either. The two nil checks are explicit and return (a filter without a bank
-// is a programming error the audio core cannot report: it keeps the coefficients it has), because the compiler's own nil check calls
-// runtime.nilPanic, in flash; the step is masked into range, which Steps being a power of two allows, because an indexing failure would call
-// runtime.lookupPanic. scripts/check-ramfuncs.sh lists the calls from the RAM functions; none is from set.
+// Block and its whole path is: no call at all, and no panic call either. The step is masked into range (Steps is a power of two), because
+// an indexing failure would call runtime.lookupPanic.
+//
+// The nil test is not error handling: f and f.bank are never nil here (Block has already used f, and NewFilter refuses a nil bank), so it
+// never fires. It is there only because the compiler's own nil check on a dereference is a call to runtime.nilPanic, in flash, and a check
+// the compiler can see has been made first is not emitted. Without it set would have a call in it. scripts/check-ramfuncs.sh lists the calls
+// of the RAM functions.
 //
 //go:section .ramfuncs
 //go:noinline
 func (f *Filter) set(step int) {
-	if f == nil || f.bank == nil {
+	if f == nil || f.bank == nil { // see above: it never fires, it keeps the compiler's nilPanic call out
 		return
 	}
 	q := &f.bank.q[step&(Steps-1)]
