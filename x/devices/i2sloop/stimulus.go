@@ -4,26 +4,22 @@
 // back. The firmware that runs it on an RP2040 is drivers/i2sloop; this package has no
 // hardware in it.
 //
-// The signal is L = 1 kHz and R = 2 kHz sines at -6 dBFS, and once a second one marker
-// sample (L only, +0.9 of full scale) that replaces the left sine's sample: the tones
-// measure level, noise and distortion, the marker measures latency. Both are exact
-// integer tables: at 48 kHz the 1 kHz sine has 48 samples per period and the 2 kHz sine
-// is every second one of the same table, so the signal repeats every 48 frames, the
-// marker period (48000 frames) is a whole number of them, and a block of 64 frames
-// fits the marker period a whole number of times.
+// The signal is a sine on each channel at -6 dBFS (L 48 samples a period, R 24: 1 kHz and 2 kHz at 48 kHz), and about once a second one
+// marker sample (L only, +0.9 of full scale) that replaces the left sine's sample: the tones measure level, noise and distortion, the
+// marker measures latency. Both are exact integer tables, so the signal repeats every 48 frames, the marker period (48000 frames) is a
+// whole number of them, and a block of 64 frames fits the marker period a whole number of times. The frequencies are fixed fractions of the
+// frame rate the port really runs at (Tones), not 1 kHz and 2 kHz: at the 48,828.125 Hz of i2s.RowB, 1,017.25 Hz and 2,034.51 Hz, and the
+// marker comes every 0.983 s.
 package i2sloop
 
-// The test's constants. SampleRate is the nominal rate the port is asked for. The signal is made of whole samples, so its frequencies are
-// fixed fractions of the rate the port really runs at (Tones): the RP2040's integer divider gives 48,046.875 Hz for the 48,000 asked, 0.098 %
-// more, so the tones are 1,000.98 Hz and 2,001.95 Hz, and the marker comes every 0.999 s. The analysis counts samples, not seconds, and
-// takes the real rate for the one figure in seconds (Report.LatencyUS).
+// The test's constants. The analysis counts samples, not seconds, and takes the frame rate the port really runs at (its SampleRate()) for
+// the one figure in seconds (Report.LatencyUS).
 const (
-	SampleRate  = 48000
 	BlockFrames = 64
 	// CaptureFrames is the length of a capture: 72 blocks, a little under 96 ms.
 	CaptureFrames = 4608
-	// MarkerPeriod is the frames between markers: one second at the nominal rate, 0.999 s at the 48,046.875 Hz the port runs at.
-	MarkerPeriod = SampleRate
+	// MarkerPeriod is the frames between markers: 48,000, a whole number of the 48-frame signal periods; 0.983 s at 48,828.125 Hz.
+	MarkerPeriod = 48000
 	// FullScale is 2^23: a 24-bit sample's magnitude at full scale.
 	FullScale = 1 << 23
 

@@ -1,13 +1,13 @@
 //go:build rp2040
 
 // Command i2sloop is the I2S loopback test of an RP2040 with a PCM1802 ADC board and a PCM5102A DAC board: the DAC's outputs
-// patched into the ADC's inputs, it sends L and R sines at -6 dBFS (1 kHz and 2 kHz at 48,000 Hz; 1,000.98 Hz and 2,001.95 Hz at the 48,046.875 Hz the port runs at) and a marker every 48,000 frames
+// patched into the ADC's inputs, it sends L and R sines at -6 dBFS (48 and 24 samples a period: 1 kHz and 2 kHz at 48,000 Hz, 1,017.25 Hz and 2,034.51 Hz at the 48,828.125 Hz the port runs at) and a marker every 48,000 frames
 // (x/devices/i2sloop), receives them back and prints what the loop did to them. It uses only the I2S peripheral (x/devices/i2s) with the
 // two chip drivers (x/devices/pcm1802, x/devices/pcm5102a) and the USB serial port.
 //
 // Pins and configuration are the lofi pedal's: PCM1802 left-justified 24-bit in on GP13, PCM5102A out on GP12 (FMT low: I2S), BCK GP10, LRCK
-// GP11, MCLK GP14 (256 fs for the ADC), 48 kHz, 64-frame blocks, the port in polled mode on core 1. The system clock is set so that one
-// integer divider makes 48 kHz (i2s.PLLFor): at TinyGo's 200 MHz none does. The banner prints the clock, the divider and the rates.
+// GP11, MCLK GP14 (256 fs for the ADC), 64-frame blocks, the port in polled mode on core 1. The clock is i2s.DefaultConfig's: TinyGo's 200 MHz
+// system clock, divider 8, 48,828.125 Hz. The banner prints the clock, the divider and the rates.
 //
 //	core 1   the port's blocks: fills each with the stimulus, and records the words sent and received into static buffers while a
 //	         capture is on (it starts at the marker, 72 blocks), allocation-free.
@@ -144,16 +144,10 @@ func fatal(what string, err error) {
 }
 
 func main() {
-	pll, _, err := i2s.PLLFor(i2sloop.SampleRate)
-	if err == nil {
-		err = i2s.SetSystemClock(pll)
-	}
 	time.Sleep(time.Second) // a host has time to open the port
-	if err != nil {
-		fatal("system clock", err)
-	}
+	var err error
 	cfg := i2s.DefaultConfig()
-	if cfg.BlockFrames != i2sloop.BlockFrames || cfg.SampleRate != i2sloop.SampleRate {
+	if cfg.BlockFrames != i2sloop.BlockFrames {
 		fatal("config", devices.ErrInvalidValue)
 	}
 	if port, err = i2s.New(i2s.ClockPins{BCK: 10}); err != nil {

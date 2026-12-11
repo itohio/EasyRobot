@@ -29,11 +29,11 @@ type ClockPins struct {
 // after Configure. The chip has one such port: PIO0 and the DMA channels are fixed.
 //
 // Transfers are ping-pong: while the CPU holds one block (Take until Release) the DMA moves the other. The block the CPU gets is the pair of
-// halves whose receive half just completed; its receive words are valid until the DMA comes back to that half one block time later (1.33 ms at
-// 48 kHz and 64 frames), and the transmit half is read by the DMA after the block in flight, 2*BlockFrames-4 word times after the completion:
+// halves whose receive half just completed; its receive words are valid until the DMA comes back to that half one block time later (1.31 ms at
+// 48,828 Hz and 64 frames), and the transmit half is read by the DMA after the block in flight, 2*BlockFrames-4 word times after the completion:
 // the transmit FIFO is 4 words deep and the DMA keeps it full, so the DMA reads transmit word w of the half 4 words before the state machine
 // pulls it. A caller that writes the transmit half front to back faster than one word per word time (any caller) is safe if it starts inside
-// that budget; at 48 kHz and 64-frame blocks the first word is read 124 word times, 1.29 ms, after the completion. (Derived from the DMA and
+// that budget; at 48,828 Hz and 64-frame blocks the first word is read 124 word times, 1.27 ms, after the completion. (Derived from the DMA and
 // FIFO arithmetic, not measured.) Release reports nothing about this; Stats.LateReleases counts the blocks released after the DMA had started
 // on their halves again.
 type RP2040 struct {
@@ -82,7 +82,7 @@ type bufs struct {
 // interrupt and the RAM loop find the state. Set by Start, cleared by Stop.
 var active *RP2040
 
-// sysClockHz is the system clock set by SetSystemClock; 0 means the clock TinyGo started with.
+// sysClockHz is the system clock a plan's PLL set; 0 means the clock TinyGo started with.
 var sysClockHz uint32
 
 // DMA channels: TX ping-pong on 0 and 1, RX on 2 and 3.
@@ -218,20 +218,21 @@ func (p *RP2040) SetPolled(on bool) error {
 // Clock is the clock plan the port runs, valid after Configure: the system clock, the divider and the rates.
 func (p *RP2040) Clock() Clock { return p.clock }
 
-// SampleRate is the frame rate the port runs at, in Hz, as the clock plan makes it: not the rate asked for in Config (48,046.875 for 48,000).
-// Anything that depends on the rate (a filter cutoff, a tone, a delay in seconds) is designed from this.
+// SampleRate is the frame rate the port runs at, in Hz, as the clock plan makes it. Anything that depends on the rate (a filter cutoff, a
+// tone, a delay in seconds) is designed from this: 48,828.125 for RowB, not 48,000.
 func (p *RP2040) SampleRate() float64 { return p.clock.FSHz() }
 
-// SysHz is the system clock the port plans against: the one SetSystemClock set, else TinyGo's.
-func SysHz() uint32 {
+// sysHz is the system clock the chip runs at: the one a plan's PLL set, else TinyGo's.
+func sysHz() uint32 {
 	if sysClockHz != 0 {
 		return sysClockHz
 	}
 	return machine.CPUFrequency()
 }
 
-// Configure plans the clocks, loads the programs and sets the clocks and pins. Both lines must be declared. The plan is an integer divider of
-// the system clock or an error (PlanClock); Clock returns it.
+// Configure applies the clock plan, loads the programs and sets the clocks and pins. Both lines must be declared. A plan with a PLL
+// re-programs the system clock first (do it before anything on the second core runs); a plan without one needs the system clock to be what
+// it says. Clock returns the plan.
 func (p *RP2040) Configure(cfg Config) error {
 	if p.started {
 		return fmt.Errorf("i2s: configure while running: %w", devices.ErrInvalidState)
@@ -251,10 +252,17 @@ func (p *RP2040) Configure(cfg Config) error {
 	if active != nil && active != p {
 		return fmt.Errorf("i2s: PIO0 and the DMA channels are in use by another port: %w", devices.ErrInvalidState)
 	}
-	clock, err := PlanClock(SysHz(), cfg.SampleRate)
-	if err != nil {
+	if err := cfg.Clock.Supported(); err != nil {
 		return err
 	}
+	if cfg.Clock.HasPLL() {
+		if err = setSystemClock(cfg.Clock.PLL); err != nil {
+			return err
+		}
+	} else if got := sysHz(); got != cfg.Clock.SysHz {
+		return fmt.Errorf("i2s: the plan runs at %d Hz without a PLL and the system clock is %d Hz: %w", cfg.Clock.SysHz, got, devices.ErrInvalidState)
+	}
+	clock := cfg.Clock
 	p.cfg, p.clock = cfg, clock
 	p.lead = txLead(p.rxLine.Format, p.txLine.Format)
 

@@ -1,12 +1,12 @@
 # i2sloop: I2S loopback test
 
-An RP2040 sends L and R sines at -6 dBFS (48 and 24 samples a period: 1 kHz and 2 kHz at 48,000 Hz, 1,000.98 Hz and 2,001.95 Hz at the 48,046.875 Hz the port really runs at; the banner prints them) and a marker every 48,000 frames (0.999 s) through its I2S port, receives them back, and prints a
+An RP2040 sends L and R sines at -6 dBFS (48 and 24 samples a period: 1 kHz and 2 kHz at 48,000 Hz, 1,017.25 Hz and 2,034.51 Hz at the 48,828.125 Hz the port really runs at; the banner prints them) and a marker every 48,000 frames (0.983 s) through its I2S port, receives them back, and prints a
 `REPORT` line a second with what the loop did: latency, levels, gain, THD+N, DC, channel swap, sign errors, glitches, lost or repeated
 blocks. It uses only the I2S peripheral (`x/devices/i2s`) with the `pcm1802` and `pcm5102a` chip drivers and the USB serial port; the signal and the analysis are `x/devices/i2sloop`, which
 has host tests.
 
 Pins and settings are the lofi pedal's: PCM1802 ADC (left-justified, 24-bit) on GP13, PCM5102A DAC (I2S, FMT low) on GP12, BCK GP10, LRCK GP11, MCLK GP14
-(256 fs), 48 kHz from an integer divider of a system clock set for it (the banner prints the system clock, the divider, fs, BCK and MCLK, and the straps each chip expects), 64-frame blocks, the port polled on core 1.
+(256 fs), 64-frame blocks, the port polled on core 1. The clock is the default (`i2s.RowB`: TinyGo's 200 MHz system clock unchanged, divider 8, 48,828.125 Hz, MCLK 12.5 MHz); the banner prints the system clock, the divider, fs, BCK and MCLK, and the straps each chip expects.
 
 Run it: build and flash, patch the DAC board's L and R outputs into the ADC board's L and R inputs (common ground; a series capacitor per channel
 if the ADC board has none), open the serial port, read `REPORT`.

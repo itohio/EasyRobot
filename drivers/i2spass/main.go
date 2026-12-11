@@ -4,8 +4,8 @@
 // to the DAC unchanged, except a word with bits in the 8 bits under its 24-bit sample, which was not read as sent: that channel repeats its
 // last word instead, and the word counts in mismatch. It uses only the I2S peripheral (x/devices/i2s) with the two chip drivers (x/devices/pcm1802, x/devices/pcm5102a)
 // and the USB serial port, with the pins and configuration of drivers/i2sloop and the lofi pedal: PCM1802 left-justified 24-bit in on
-// GP13, PCM5102A out on GP12 (FMT low: I2S), BCK GP10, LRCK GP11, MCLK GP14 (256 fs for the ADC), 48 kHz from an integer divider of a
-// system clock set for it (i2s.PLLFor), 64-frame blocks, the port in polled mode on core 1.
+// GP13, PCM5102A out on GP12 (FMT low: I2S), BCK GP10, LRCK GP11, MCLK GP14 (256 fs for the ADC), the clock of i2s.DefaultConfig (TinyGo's
+// 200 MHz system clock, divider 8, 48,828.125 Hz), 64-frame blocks, the port in polled mode on core 1.
 //
 //	core 1   the port's blocks: copies each received block to the transmit block (i2sloop.Pass) and measures both, allocation-free.
 //	core 0   once a second takes the measurements and prints one REPORT line.
@@ -16,7 +16,7 @@
 //
 // mismatch is the word pairs of the second where the sent word differs from the received one; skips, drops, rxbad, txstall, rxstall, busy
 // and lrel are the port's own counters over the second. late is the worst lateness of the second: the most words the next receive channel had
-// moved when a finished block was noticed (a word is 10.4 us at 48 kHz; a block is 128 words; 0 is under 10 us). rxbad counts blocks with
+// moved when a finished block was noticed (a word is 10.24 us at 48,828 Hz; a block is 128 words; 0 is under 10 us). rxbad counts blocks with
 // bits set in the 8 bits under the 24-bit sample; when there were any, rxword is the first such word of the latest one and at its index in
 // the block. txstall is blocks in which the state machine ran out of transmit words (an underrun), rxstall blocks in which the receive FIFO
 // was full when it had a word (an overrun), busy the re-arms refused because a DMA channel was still running, lrel the blocks released
@@ -88,16 +88,10 @@ func fatal(what string, err error) {
 }
 
 func main() {
-	pll, _, err := i2s.PLLFor(i2sloop.SampleRate)
-	if err == nil {
-		err = i2s.SetSystemClock(pll)
-	}
 	time.Sleep(time.Second) // a host has time to open the port
-	if err != nil {
-		fatal("system clock", err)
-	}
+	var err error
 	cfg := i2s.DefaultConfig()
-	if cfg.BlockFrames != i2sloop.BlockFrames || cfg.SampleRate != i2sloop.SampleRate {
+	if cfg.BlockFrames != i2sloop.BlockFrames {
 		fatal("config", devices.ErrInvalidValue)
 	}
 	if port, err = i2s.New(i2s.ClockPins{BCK: 10}); err != nil {

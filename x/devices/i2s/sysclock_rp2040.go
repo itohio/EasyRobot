@@ -4,25 +4,17 @@ package i2s
 
 import (
 	"device/rp"
-	"fmt"
-
-	"github.com/itohio/EasyRobot/x/devices"
 )
 
-// SetSystemClock re-programs the system PLL (12 MHz crystal, reference divider 1) and switches the system clock to it. It is how a program
-// gets a system clock from which an integer divider makes its sample rate: at TinyGo's 200 MHz no integer divider makes 48 kHz, PLLFor finds
-// a clock that does. Call it first in main, before anything else runs on the second core and before Configure; Configure then plans against
-// the new clock (SysHz).
+// setSystemClock re-programs the system PLL (12 MHz crystal, reference divider 1) and switches the system clock to it. Configure calls it for
+// a clock plan that has a PLL (RowC to RowF); RowB keeps TinyGo's clock and never gets here.
 //
 // While the PLL locks, the system clock is the 12 MHz crystal for a few tens of microseconds. The USB clock has its own PLL and stays. Other
-// peripherals that derive a rate from machine.CPUFrequency (I2C, UART) keep the value TinyGo computed for 200 MHz and are off by the same
-// ratio as the new clock: 1.6 % at 196.8 MHz.
-func SetSystemClock(pll PLL) error {
-	if pll.FB < 16 || pll.FB > 320 || pll.Post1 < 1 || pll.Post1 > 7 || pll.Post2 < 1 || pll.Post2 > pll.Post1 {
-		return fmt.Errorf("i2s: PLL %+v is outside the chip's divider ranges: %w", pll, devices.ErrInvalidValue)
-	}
-	if v := pll.VCOHz(); v < pllVCOMin || v > pllVCOMax || pll.SysHz() > MaxSysHz {
-		return fmt.Errorf("i2s: PLL %+v gives VCO %d Hz, system %d Hz: %w", pll, pll.VCOHz(), pll.SysHz(), devices.ErrInvalidValue)
+// peripherals that derive a rate from machine.CPUFrequency (I2C, SPI, UART, PWM) keep the value TinyGo computed for 200 MHz and are off by the
+// same ratio as the new clock (1.6 % at 196.8 MHz). Not tested on the board.
+func setSystemClock(pll PLL) error {
+	if err := pll.validate(); err != nil {
+		return err
 	}
 	// Leave the PLL: clk_sys runs from clk_ref (the crystal) while it is re-programmed.
 	rp.CLOCKS.CLK_SYS_CTRL.ClearBits(rp.CLOCKS_CLK_SYS_CTRL_SRC_Msk)

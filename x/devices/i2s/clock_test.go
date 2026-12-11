@@ -7,146 +7,177 @@ import (
 	"github.com/itohio/EasyRobot/x/devices"
 )
 
-// The divider is an integer, or an error: never a rounded fraction.
-func TestPlanClockIsAnIntegerOrAnError(t *testing.T) {
-	cases := []struct {
-		sys, fs uint32
-		div     uint32 // 0 = an error
-		fsMilli uint64
+// The rows of the sample rate options, each checked for what it must be: an integer divider, a PLL inside the chip's limits that makes the
+// system clock, MCLK = 256 fs and BCK = 64 fs exactly, and the fs the table says.
+func TestEveryRowIsAnIntegerDividerOf256fsMCLKAnd64fsBCK(t *testing.T) {
+	want := map[string]struct {
+		fsMilli  uint64 // fs in millihertz
+		mclk     uint32 // Hz
+		pllSysHz uint32 // 0 = no PLL
+		cycles   uint64 // state machine cycles in a 64-frame block
 	}{
-		{196_608_000, 48000, 8, 48_000_000}, // exact: 196.608 MHz / (512 * 8)
-		{196_800_000, 48000, 8, 48_046_875}, // +0.098 %
-		{200_000_000, 48000, 0, 0},          // 200 MHz: the nearest integer divider (8) gives 48,828 Hz, +1.7 %
-		{125_000_000, 48000, 0, 0},          // divider 5 gives 47,683 Hz, -0.66 %
-		{172_000_000, 48000, 7, 47_991_071}, // -0.019 %
-		{196_608_000, 96000, 4, 96_000_000},
-		{196_608_000, 24000, 16, 24_000_000},
-		{196_608_000, 0, 0, 0},
-		{0, 48000, 0, 0},
-		{1_000_000, 48000, 0, 0}, // divider below 1
+		"B": {48_828_125, 12_500_000, 0, 262_144},
+		"C": {47_973_632, 12_281_250, 196_500_000, 262_144},
+		"D": {48_046_875, 12_300_000, 196_800_000, 262_144},
+		"E": {47_991_071, 12_285_714, 172_000_000, 229_376},
+		"F": {48_000_000, 12_288_000, 61_440_000, 81_920},
 	}
-	for _, c := range cases {
-		got, err := PlanClock(c.sys, c.fs)
-		if c.div == 0 {
-			if !errors.Is(err, devices.ErrInvalidValue) {
-				t.Errorf("sys %d fs %d: got %+v err %v, want ErrInvalidValue", c.sys, c.fs, got, err)
+	if len(Rows) != len(want) {
+		t.Fatalf("%d rows, want %d", len(Rows), len(want))
+	}
+	for _, r := range Rows {
+		w, ok := want[r.Name]
+		if !ok {
+			t.Errorf("row %s is not in the table", r.Name)
+			continue
+		}
+		c := r.Clock
+		if err := c.Validate(); err != nil {
+			t.Errorf("row %s: %v", r.Name, err)
+			continue
+		}
+		if c.Div < 1 {
+			t.Errorf("row %s: divider %d is not an integer of at least 1", r.Name, c.Div)
+		}
+		if got := c.FSMilliHz(); got != w.fsMilli {
+			t.Errorf("row %s: fs %d mHz, want %d", r.Name, got, w.fsMilli)
+		}
+		// MCLK = 256 fs and BCK = 64 fs exactly: in cycles, 256 MCLK periods and 64 BCK periods make one frame.
+		if 256*uint64(c.MCLKCycles) != c.cyclesPerFrame() || 64*uint64(c.BCKCycles) != c.cyclesPerFrame() {
+			t.Errorf("row %s: %d MCLK cycles and %d BCK cycles do not make 256 and 64 periods of one frame", r.Name, c.MCLKCycles, c.BCKCycles)
+		}
+		if got := uint32(c.MCLKMilliHz() / 1000); got != w.mclk {
+			t.Errorf("row %s: MCLK %d Hz, want %d", r.Name, got, w.mclk)
+		}
+		if ratio := float64(c.MCLKMilliHz()) / float64(c.FSMilliHz()); ratio < 255.99 || ratio > 256.01 { // millihertz truncation only
+			t.Errorf("row %s: MCLK/fs = %v", r.Name, ratio)
+		}
+		if ratio := float64(c.BCKMilliHz()) / float64(c.FSMilliHz()); ratio < 63.99 || ratio > 64.01 {
+			t.Errorf("row %s: BCK/fs = %v", r.Name, ratio)
+		}
+		if c.HasPLL() != (w.pllSysHz != 0) || (c.HasPLL() && c.PLL.SysHz() != w.pllSysHz) {
+			t.Errorf("row %s: PLL %+v, want sys %d Hz", r.Name, c.PLL, w.pllSysHz)
+		}
+		if blk := uint64(c.Div) * c.cyclesPerFrame() * 64; blk != w.cycles { // system clock cycles in a 64-frame block
+			t.Errorf("row %s: %d cycles in a 64-frame block, want %d", r.Name, blk, w.cycles)
+		}
+		// exactly 48 kHz only where the table says so
+		if exact := c.FSMilliHz() == 48_000_000; exact != (r.Name == "F") {
+			t.Errorf("row %s: exactly 48 kHz = %v", r.Name, exact)
+		}
+		if r.Name == "F" {
+			if err := c.Supported(); !errors.Is(err, devices.ErrNotSupported) {
+				t.Errorf("row F: Supported = %v, want ErrNotSupported (the port's programs make 8 and 2 cycles)", err)
 			}
-			continue
-		}
-		if err != nil {
-			t.Errorf("sys %d fs %d: %v", c.sys, c.fs, err)
-			continue
-		}
-		if got.Div != c.div || got.SysHz != c.sys || got.FSMilliHz() != c.fsMilli {
-			t.Errorf("sys %d fs %d: div %d fs %d mHz, want div %d fs %d mHz", c.sys, c.fs, got.Div, got.FSMilliHz(), c.div, c.fsMilli)
+		} else if err := c.Supported(); err != nil {
+			t.Errorf("row %s: Supported = %v", r.Name, err)
 		}
 	}
 }
 
-// MCLK is 256 fs and BCK 64 fs of the same fs, whatever the divider.
-func TestClockRatesAreFixedMultiplesOfFS(t *testing.T) {
-	c, err := PlanClock(196_608_000, 48000)
-	if err != nil {
-		t.Fatal(err)
+// The default is row B: TinyGo's 200 MHz, no PLL, divider 8, 48,828.125 Hz, MCLK 12.5 MHz.
+func TestDefaultIsRowB(t *testing.T) {
+	c := DefaultConfig().Clock
+	if c != RowB || c.HasPLL() || c.SysHz != 200_000_000 || c.Div != 8 {
+		t.Errorf("default clock %+v", c)
 	}
-	if c.FSMilliHz() != 48_000_000 || c.BCKMilliHz() != 64*48_000_000 || c.MCLKMilliHz() != 256*48_000_000 {
-		t.Errorf("fs %d, BCK %d, MCLK %d mHz", c.FSMilliHz(), c.BCKMilliHz(), c.MCLKMilliHz())
+	if c.FSHz() != 48828.125 || c.FS() != 48828 {
+		t.Errorf("fs %v (%d)", c.FSHz(), c.FS())
 	}
-	if c.FS() != 48000 {
-		t.Errorf("FS() = %d", c.FS())
-	}
-	c, _ = PlanClock(196_800_000, 48000)
-	if c.FSMilliHz()*256 != c.MCLKMilliHz() && (c.MCLKMilliHz()-c.FSMilliHz()*256) > 256 { // equal up to the millihertz truncation
-		t.Errorf("MCLK %d mHz is not 256 x fs %d mHz", c.MCLKMilliHz(), c.FSMilliHz())
-	}
-}
-
-// The tolerance is 0.2 % on both sides.
-func TestPlanClockToleranceIsTwoPerMille(t *testing.T) {
-	// divider 8 at sys: fs = sys/4096. 48 kHz * 1.0019 and * 0.9981 are inside, * 1.0021 and * 0.9979 outside.
-	in := []uint32{196_608_000 * 10019 / 10000, 196_608_000 * 9981 / 10000}
-	out := []uint32{196_608_000 * 10021 / 10000, 196_608_000 * 9979 / 10000}
-	for _, sys := range in {
-		if _, err := PlanClock(sys, 48000); err != nil {
-			t.Errorf("sys %d: %v, want accepted", sys, err)
-		}
-	}
-	for _, sys := range out {
-		if _, err := PlanClock(sys, 48000); err == nil {
-			t.Errorf("sys %d: accepted, want an error", sys)
-		}
-	}
-}
-
-// 200 MHz cannot make 48 kHz; the PLL search finds a system clock that can, and what it returns is itself a valid plan.
-func TestPLLForFindsASystemClockThatMakesTheRate(t *testing.T) {
-	for _, fs := range []uint32{48000, 44100, 32000, 96000, 24000, 16000} {
-		pll, c, err := PLLFor(fs)
-		if err != nil {
-			t.Errorf("fs %d: %v", fs, err)
-			continue
-		}
-		if pll.SysHz() != c.SysHz || pll.SysHz() > MaxSysHz || pll.SysHz() < minSysHz {
-			t.Errorf("fs %d: PLL %+v sys %d, plan %+v", fs, pll, pll.SysHz(), c)
-		}
-		if v := pll.VCOHz(); v < pllVCOMin || v > pllVCOMax {
-			t.Errorf("fs %d: VCO %d out of range", fs, v)
-		}
-		if pll.Post1 < pll.Post2 || pll.Post1 > 7 || pll.Post2 < 1 || pll.FB < 16 || pll.FB > 320 {
-			t.Errorf("fs %d: PLL %+v out of the chip's ranges", fs, pll)
-		}
-		if _, err := PlanClock(pll.SysHz(), fs); err != nil {
-			t.Errorf("fs %d: %v", fs, err)
-		}
-	}
-	pll, c, _ := PLLFor(48000)
-	if pll != (PLL{FB: 82, Post1: 5, Post2: 1}) || c.Div != 8 || c.FSMilliHz() != 48_046_875 {
-		t.Errorf("48 kHz: %+v %+v, want FB 82 / 5 / 1 = 196.8 MHz, divider 8, 48046.875 Hz", pll, c)
-	}
-	if _, _, err := PLLFor(1); err == nil {
-		t.Error("1 Hz: want an error")
-	}
-}
-
-// The board's clock, pinned: the PLL makes 196.8 MHz (VCO 984 MHz = 12 x 82, post dividers 5 and 1), one divider of exactly 8 feeds every state
-// machine (24.6 MHz), and the three clocks are 2, 8 and 512 state machine ticks per period: MCLK 12.3 MHz, BCK 3.075 MHz, fs 48,046.875 Hz.
-func TestTheBoardClockIsPinned(t *testing.T) {
-	pll, c, err := PLLFor(48000)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if pll != (PLL{FB: 82, Post1: 5, Post2: 1}) || pll.VCOHz() != 984_000_000 || pll.SysHz() != 196_800_000 {
-		t.Errorf("PLL %+v: VCO %d sys %d, want FB 82 / 5 / 1: 984 MHz, 196.8 MHz", pll, pll.VCOHz(), pll.SysHz())
-	}
-	if c.SysHz != 196_800_000 || c.Div != 8 {
-		t.Fatalf("clock %+v, want sys 196800000, divider 8", c)
-	}
-	tick := uint64(c.SysHz / c.Div) // state machine ticks per second, every machine
-	if tick != 24_600_000 {
-		t.Errorf("state machine clock %d Hz, want 24.6 MHz", tick)
-	}
-	if got := [3]uint64{tick / 2, tick / 8, tick / 512}; got != [3]uint64{12_300_000, 3_075_000, 48_046} { // fs truncated to whole Hz
-		t.Errorf("MCLK, BCK, fs = %v", got)
-	}
-	if c.MCLKMilliHz() != 12_300_000_000 || c.BCKMilliHz() != 3_075_000_000 || c.FSMilliHz() != 48_046_875 {
-		t.Errorf("MCLK %d, BCK %d, fs %d mHz", c.MCLKMilliHz(), c.BCKMilliHz(), c.FSMilliHz())
-	}
-	want := "sys 196800000 Hz / 8 = state machine clock 24600000 Hz; fs 48046.875 Hz, BCK 3075000 Hz, MCLK 12300000 Hz"
+	want := "sys 200000000 Hz / 8 = state machine clock 25000000 Hz; fs 48828.125 Hz, BCK 3125000 Hz, MCLK 12500000 Hz"
 	if c.String() != want {
 		t.Errorf("banner %q, want %q", c.String(), want)
 	}
 }
 
-// FSHz is the rate the divider really makes, with no rounding: what a filter or a tone is designed from.
-func TestFSHzIsTheExactRate(t *testing.T) {
-	c, err := PlanClock(196_800_000, 48000)
-	if err != nil {
-		t.Fatal(err)
+func TestClockValidateRefusesWhatTheChipOrTheClocksCannotDo(t *testing.T) {
+	ok := RowB
+	for _, c := range []struct {
+		name string
+		edit func(*Clock)
+	}{
+		{"divider 0", func(c *Clock) { c.Div = 0 }},
+		{"divider 65536", func(c *Clock) { c.Div = 65536 }},
+		{"MCLK in one cycle", func(c *Clock) { c.MCLKCycles, c.BCKCycles = 1, 4 }},
+		{"BCK not 4 MCLK periods", func(c *Clock) { c.BCKCycles = 9 }},
+		{"no system clock", func(c *Clock) { c.SysHz = 0 }},
+		{"above 200 MHz", func(c *Clock) { c.SysHz = 250_000_000 }},
+		{"PLL that does not make the clock", func(c *Clock) { c.PLL = PLL{FB: 82, Post1: 5, Post2: 1} }}, // 196.8 MHz against 200 MHz
+		{"VCO below 750 MHz", func(c *Clock) { c.PLL, c.SysHz = PLL{FB: 50, Post1: 1, Post2: 1}, 600_000_000 }},
+		{"VCO above 1600 MHz", func(c *Clock) { c.PLL, c.SysHz = PLL{FB: 150, Post1: 7, Post2: 1}, 257_142_857 }},
+		{"post divider 2 above post divider 1", func(c *Clock) { c.PLL, c.SysHz = PLL{FB: 82, Post1: 1, Post2: 5}, 196_800_000 }},
+		{"FB out of range", func(c *Clock) { c.PLL, c.SysHz = PLL{FB: 321, Post1: 7, Post2: 7}, 78_612_244 }},
+	} {
+		clk := ok
+		c.edit(&clk)
+		if err := clk.Validate(); !errors.Is(err, devices.ErrInvalidValue) {
+			t.Errorf("%s: %v, want ErrInvalidValue", c.name, err)
+		}
 	}
-	if c.FSHz() != 48046.875 { // 196.8 MHz / 4096, exact in binary floating point
-		t.Errorf("FSHz = %v, want 48046.875", c.FSHz())
+}
+
+// Only row F makes exactly 48 kHz. Searched over the whole space the chip allows: every PLL (reference divider 1 or 2, FB 16-320, post dividers
+// 1-7 each, VCO 750-1600 MHz), every system clock up to 200 MHz, every integer divider, every cycle count with MCLK = 256, 384, 512 or 768 fs.
+// With MCLK = 256 fs there is one system clock, 61.44 MHz, with divider 1, 20 cycles per bit clock period and 5 per master clock period; at
+// the other ratios there is none; and TinyGo's 200 MHz makes none.
+func TestOnlyRowFMakesExactly48kHz(t *testing.T) {
+	// every system clock a PLL can make up to 200 MHz, in hertz as a numerator over the reference divider (12 MHz x FB / (ref x post1 x post2))
+	sys := map[uint64]bool{}
+	for ref := uint64(1); ref <= 2; ref++ {
+		for fb := uint64(16); fb <= 320; fb++ {
+			vco := 12_000_000 * fb / ref // exact when it is used: checked below
+			if 12_000_000*fb%ref != 0 || vco < pllVCOMin || vco > pllVCOMax {
+				continue
+			}
+			for p1 := uint64(1); p1 <= 7; p1++ {
+				for p2 := uint64(1); p2 <= 7; p2++ {
+					if vco%(p1*p2) == 0 && vco/(p1*p2) <= MaxSysHz {
+						sys[vco/(p1*p2)] = true
+					}
+				}
+			}
+		}
 	}
-	if c.FS() != 48047 {
-		t.Errorf("FS = %d", c.FS())
+	// 2061 clocks in all, 1072 of them a whole number of hertz: only those can equal 48,000 x 64 x bck x div, an integer. A search over fewer
+	// clocks would prove less, so the count is pinned.
+	if len(sys) != 1072 {
+		t.Fatalf("%d distinct whole-hertz PLL system clocks up to 200 MHz, want 1072", len(sys))
+	}
+	type sol struct{ sys, div, bck, mclk uint64 }
+	for _, ratio := range []uint64{256, 384, 512, 768} {
+		var found []sol
+		for bck := uint64(2); bck <= 256; bck++ { // cycles per bit clock period
+			if bitsPerFrame*bck%ratio != 0 {
+				continue
+			}
+			mclk := bitsPerFrame * bck / ratio // cycles per master clock period
+			if mclk < 2 {
+				continue
+			}
+			for div := uint64(1); ; div++ {
+				s := 48000 * bitsPerFrame * bck * div
+				if s > MaxSysHz {
+					break
+				}
+				if sys[s] {
+					found = append(found, sol{s, div, bck, mclk})
+				}
+			}
+		}
+		if ratio == 256 {
+			if len(found) != 1 || found[0] != (sol{61_440_000, 1, 20, 5}) {
+				t.Errorf("MCLK 256 fs: %+v, want only 61.44 MHz / 1 / 20 / 5 (row F)", found)
+			}
+		} else if len(found) != 0 {
+			t.Errorf("MCLK %d fs: %+v, want none", ratio, found)
+		}
+	}
+	// TinyGo's 200 MHz: no divider and cycle count makes exactly 48 kHz
+	for bck := uint64(2); bck <= 256; bck++ {
+		for div := uint64(1); div <= 200; div++ {
+			if 200_000_000 == 48000*bitsPerFrame*bck*div {
+				t.Errorf("200 MHz makes 48 kHz with %d cycles and divider %d", bck, div)
+			}
+		}
 	}
 }
