@@ -113,9 +113,8 @@ func TestF1Impulse(t *testing.T) {
 
 // The filter against float64 references on -6 dBFS white noise, 1 s: the error rms, in dBFS of full scale 2^23. Against the float64
 // design the error is everything the implementation adds (float32 design coefficients, Q30 rounding, 24-bit rounding); against the
-// float32 design's own coefficients it is the integer arithmetic alone. Both must be at most f1ErrorDBFS.
+// float32 design's own coefficients it is the integer arithmetic alone. Both must be at most -96.
 func TestF1ErrorVsFloat64(t *testing.T) {
-	const f1ErrorDBFS = -92 // was -96 with the Q30 biquad; the SVF's 15-bit coefficients put the worst step (140 Hz) at -93.8: a response 0.01 dB from the design
 	rng := rand.New(rand.NewSource(1))
 	const n = 48000
 	x := make([]int32, n)
@@ -146,8 +145,8 @@ func TestF1ErrorVsFloat64(t *testing.T) {
 			if db > worst[k] {
 				worst[k], worstStep[k] = db, step
 			}
-			if db > f1ErrorDBFS {
-				t.Errorf("step %d (%d Hz): error %.1f dBFS against the %s reference, want <= %d", step, Cutoff(step), db, []string{"float64 design", "float32 coefficients"}[k], f1ErrorDBFS)
+			if db > -96 {
+				t.Errorf("step %d (%d Hz): error %.1f dBFS against the %s reference, want <= -96", step, Cutoff(step), db, []string{"float64 design", "float32 coefficients"}[k])
 			}
 		}
 	}
