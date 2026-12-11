@@ -88,3 +88,37 @@ func TestSquare(t *testing.T) {
 		}
 	}
 }
+
+// A 24-bit sample has nothing in the 8 bits under it, so a received word with bits there was not read as the converter sent it. The
+// passthrough does not forward it: that channel holds its previous sample for that word, and the word counts as a mismatch.
+func TestPassHoldsTheLastSampleOfAChannelForAWordReadWithBitsInItsLowByte(t *testing.T) {
+	var p Pass
+	rx := block(1<<20, -(1 << 19))
+	tx := make([]uint32, len(rx))
+	p.Block(0, rx, tx)
+	next := block(3<<20, -(5 << 18))
+	next[0] |= 0x2D  // the first left word of the next block
+	next[11] |= 0x01 // a right word in the middle
+	next[20] |= 0xFF // a left word
+	p.Block(0, next, tx)
+	for i, w := range next {
+		want := w
+		switch i {
+		case 0:
+			want = rx[len(rx)-2] // the previous block's last left sample
+		case 11:
+			want = next[9]
+		case 20:
+			want = next[18]
+		}
+		if tx[i] != want {
+			t.Errorf("word %d: out %08x, want %08x (in %08x)", i, tx[i], want, w)
+		}
+	}
+	if _, ok := p.Block(1, next, tx); !ok { // the same block again ends the window
+		t.Fatal("no window")
+	}
+	if got := p.Window.Mismatch; got != 6 { // three held words in each of the two blocks with bad words
+		t.Errorf("mismatch %d, want 6", got)
+	}
+}

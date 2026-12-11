@@ -70,21 +70,31 @@ func (m *Meter) Level(io, ch int) (rms, peak float64) {
 	return rms, peak
 }
 
-// Pass is the passthrough's audio core: Block copies each received block to the transmit block unchanged and measures both. It
-// allocates nothing and is for one core to call; the other core asks for a window by counting up a request number and reads Window
-// when Block reports that number done.
+// Pass is the passthrough's audio core: Block copies each received block to the transmit block and measures both. It allocates
+// nothing and is for one core to call; the other core asks for a window by counting up a request number and reads Window when Block
+// reports that number done.
 type Pass struct {
 	// Window is the measurements of the blocks since the last request, valid once Block has reported the request done.
 	Window Meter
 
 	cur    Meter
 	served uint32
+	last   [2]uint32 // the last word sent on each channel
 }
 
-// Block copies rx to tx and measures them. A req that differs from the last one served asks for a window: this block is the last of
-// it, Window then holds it and the next window starts empty; Block returns req.
+// Block copies rx to tx and measures them. A 24-bit sample has nothing in the 8 bits under it, so a received word with bits there was not
+// read as the converter sent it: it is not forwarded, that channel repeats its last word instead (one held sample, where a misread word
+// is a tick of any size at the output), and the word counts in Window.Mismatch. A req that differs from the last one served asks for a
+// window: this block is the last of it, Window then holds it and the next window starts empty; Block returns req.
 func (p *Pass) Block(req uint32, rx, tx []uint32) (done uint32, ok bool) {
-	copy(tx, rx)
+	for i := 0; i < len(rx) && i < len(tx); i++ {
+		w := rx[i]
+		if w&0xFF != 0 {
+			w = p.last[i&1]
+		}
+		p.last[i&1] = w
+		tx[i] = w
+	}
 	p.cur.Block(rx, tx)
 	if req == p.served {
 		return 0, false

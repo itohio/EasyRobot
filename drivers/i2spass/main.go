@@ -1,7 +1,8 @@
 //go:build rp2040
 
 // Command i2spass is the I2S passthrough of an RP2040 with a PCM1802 ADC board and a PCM5102A DAC board: what the ADC receives goes out
-// to the DAC unchanged. It uses only the I2S peripheral (x/devices/i2s) with the two chip drivers (x/devices/pcm1802, x/devices/pcm5102a)
+// to the DAC unchanged, except a word with bits in the 8 bits under its 24-bit sample, which was not read as sent: that channel repeats its
+// last word instead, and the word counts in mismatch. It uses only the I2S peripheral (x/devices/i2s) with the two chip drivers (x/devices/pcm1802, x/devices/pcm5102a)
 // and the USB serial port, with the pins and configuration of drivers/i2sloop and the lofi pedal: PCM1802 left-justified 24-bit in on
 // GP13, PCM5102A out on GP12 (FMT low: I2S), BCK GP10, LRCK GP11, MCLK GP14 (256 fs for the ADC), 48 kHz from an integer divider of a
 // system clock set for it (i2s.PLLFor), 64-frame blocks, the port in polled mode on core 1.
