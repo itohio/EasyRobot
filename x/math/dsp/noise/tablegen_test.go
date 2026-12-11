@@ -63,7 +63,7 @@ func buildTables() *tableSet {
 		genPop(&popBank[v], &r)
 	}
 	for v := range dustBank {
-		genDust(&dustBank[v], &t.dustNoise[v], &r)
+		genDust(&dustBank[v], &t.dustNoise[v], v, &r)
 	}
 	for v := range scratchBank {
 		genScratch(&scratchBank[v], &r)
@@ -177,42 +177,59 @@ func genMix(dst *[mixBuckets][quantiles]uint16) {
 	}
 }
 
-// genDust fills a dust tick and its noise (PRO-2: dull surface dust, not a crack): the tick is a raised-cosine pulse of 0.2 to 0.6 ms
-// (a soft edge) through a two-pole resonator at 0.8 to 2.4 kHz whose amplitude decays with a time constant of 0.4 to 1.5 ms; the
-// noise is white noise through a 500 Hz high-pass and three one-poles near 2.5 kHz (so almost nothing is left above 8 kHz), under the
-// same attack and an envelope with a time constant of 0.8 to 1.6 ms.
-func genDust(dst, noise *[dustLen + 1]int16, r *Rand) {
+// dustTilt is the click's brightening by variant: the bank passes through 1 - k z^-1 with k from 0 (variant 0) to dustTilt (the last), a
+// gentle rise toward the top of the band with no peak. dustNoiseBank is the noise bank's peak as a share of full scale: with the share
+// each tick mixes it at (0.2 to 0.5, dust.go) the noise stays under the click, so the tick's spectrum stays flat.
+const (
+	dustTilt      = 1.0
+	dustNoiseBank = 0.7
+)
+
+// genDust fills a dust tick and its noise: a click, not a ring. The tick is a one-sample spike followed by a white noise burst (0.1 to
+// 0.3 of the spike) whose envelope decays exponentially with a time constant of 0.04 to 0.12 ms, so it is down 40 dB by 0.18 to 0.55 ms,
+// then tilted (dustTilt) from the dullest variant to the brightest. The noise bank is the coloured part: white noise through three
+// one-poles at 3 kHz (variant 0) to 12 kHz (the last), a smooth slope with no peak, under an envelope with a time constant of 0.06 to
+// 0.1 ms; a tick mixes it at a share drawn per event, so the ticks' spectral centroid spreads by the variant and by the share. Every tick
+// plays at the bank's own rate: the ticks differ by their noise, its share, its tilt and its decay, not by a pitch. The draws are four
+// and one per sample, as they were for the resonant tick, so the banks generated after this one (the scratches) keep the random stream
+// they had; the noise bank takes its samples from its own stream, seeded by the fourth draw.
+func genDust(dst, noise *[dustLen + 1]int16, v int, r *Rand) {
 	const fs = GenRate
-	f := 800 + 1600*unit(r)
-	tau := 0.0004 * math.Pow(3.75, unit(r))
-	rho := math.Exp(-1 / (tau * fs))
-	a1, a2 := 2*rho*math.Cos(2*math.Pi*f/fs), -rho*rho
-	attack := max(int(math.Round((0.0002+0.0004*unit(r))*fs)), 2)
-	var y1, y2 float64
+	tau := 0.00004 * (1 + 2*unit(r))
+	tauNoise := 0.00006 + 0.00004*unit(r)
+	amp := 0.1 + 0.2*unit(r)
+	own := NewRand(r.Next())
+	lp := 3000 * math.Pow(4, float64(v)/(dustVariants-1)) // the variants run from dull to bright: 3 to 12 kHz
+	aLP := 1 - math.Exp(-2*math.Pi*lp/fs)
 	var raw, nz [dustLen + 1]float64
-	envTau := 0.0008 * (1 + unit(r))
-	aHP := 1 - math.Exp(-2*math.Pi*500/fs)
-	aLP := 1 - math.Exp(-2*math.Pi*2500/fs)
-	var hp, l1, l2, l3 float64
+	raw[0] = 1
 	for n := range dustLen {
-		ramp := 1.0
-		x := 0.0
-		if n < attack { // the soft edge: the pulse and the noise's ramp are raised cosines
-			ramp = 0.5 * (1 - math.Cos(math.Pi*float64(n+1)/float64(attack+1)))
-			x = math.Sin(math.Pi * float64(n+1) / float64(attack+1))
+		w := 2*unit(r) - 1 // one draw a sample, the spike's too (unused), to keep the stream
+		if n > 0 {
+			raw[n] = amp * w * math.Exp(-float64(n)/(tau*fs))
 		}
-		y := x + a1*y1 + a2*y2
-		raw[n] = y
-		y2, y1 = y1, y
-		w := 2*unit(r) - 1
-		hp += (w - hp) * aHP
-		l1 += (w - hp - l1) * aLP
+	}
+	var l1, l2, l3 float64
+	for n := range dustLen {
+		w := 2*unit(&own) - 1
+		l1 += (w - l1) * aLP
 		l2 += (l1 - l2) * aLP
 		l3 += (l2 - l3) * aLP
-		nz[n] = l3 * ramp * math.Exp(-float64(n)/(envTau*fs))
+		nz[n] = l3 * math.Exp(-float64(n)/(tauNoise*fs))
 	}
-	normalise(dst[:], raw[:], dustLen, 32)
+	var tilted [dustLen + 1]float64 // the bright side of the spread: the click through 1 - k z^-1, k from 0 to dustTilt by variant (a gentle rise, no peak)
+	k := dustTilt * float64(v) / (dustVariants - 1)
+	for n := range dustLen {
+		tilted[n] = raw[n]
+		if n > 0 {
+			tilted[n] -= k * raw[n-1]
+		}
+	}
+	normalise(dst[:], tilted[:], dustLen, 32)
 	normalise(noise[:], nz[:], dustLen, 32)
+	for n := range noise {
+		noise[n] = int16(math.Round(float64(noise[n]) * dustNoiseBank))
+	}
 }
 
 // noiseBurst fills raw[:n] with the scratch hit's own recipe: white noise, high-passed at hpHz, then 2 or 3 one-poles at lpHz, under an
@@ -362,13 +379,13 @@ func (t *tableSet) source() string {
 		rows = append(rows, flat(t.clusterOff[s][:]))
 	}
 	sb.WriteString("var clusterOff = " + goArray("[clusterMaxKids * clusterRows][clusterMaxKids]uint16", rows, true) + "\n\n")
-	sb.WriteString("// dustBank holds the dust clicks: the same family at 1.5 to 3.5 kHz, short.\n")
+	sb.WriteString("// dustBank holds the dust clicks: a one-sample spike and a short white noise burst decaying in about 0.5 ms; no resonance.\n")
 	rows = nil
 	for p := range t.dustBank {
 		rows = append(rows, flat(t.dustBank[p][:]))
 	}
 	sb.WriteString("var dustBank = " + goArray("[dustVariants][dustLen + 1]int16", rows, true) + "\n\n")
-	sb.WriteString("// dustNoise holds the noise each dust tick carries under its click: white noise band-limited to about 800 Hz to 4 kHz, with the\n// tick's attack and decay baked in. A tick mixes it at a share drawn per event.\n")
+	sb.WriteString("// dustNoise holds the noise each dust tick carries under its click: duller noise (white through three one-poles at 3 to 12 kHz, by variant) with a decay of 0.06 to 0.1 ms baked in. A tick\n// mixes it at a share drawn per event.\n")
 	rows = nil
 	for p := range t.dustNoise {
 		rows = append(rows, flat(t.dustNoise[p][:]))
