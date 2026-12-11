@@ -70,7 +70,7 @@ func TestCleanLoopIsMeasuredAsClean(t *testing.T) {
 	if r.LatencyWords != 300 || r.Swap {
 		t.Errorf("latency %d words, swap %v; want 300, false", r.LatencyWords, r.Swap)
 	}
-	near(t, "latency µs", r.LatencyUS(), 150/48000.0*1e6, 0.1)
+	near(t, "latency µs", r.LatencyUS(48828.125), 150/48828.125*1e6, 0.1)
 	for i, c := range r.Ch {
 		near(t, "TX level", c.TXLevel, -6.02, 0.05)
 		near(t, "gain", c.Gain, 0, 0.01)
@@ -218,5 +218,20 @@ func TestACaptureStartsAtTheNextMarkerAndIsMeasured(t *testing.T) {
 func TestNoRequestNoCapture(t *testing.T) {
 	if _, doneAt := runCapture(300, 1<<30, 2000); len(doneAt) != 0 {
 		t.Errorf("captures completed in blocks %v without a request", doneAt)
+	}
+}
+
+// The tones are whole-sample tables, so they are exact fractions of the rate the port really runs at: 1 kHz and 2 kHz at 48,000 Hz,
+// 1,017.25 Hz and 2,034.51 Hz at the 48,828.125 Hz of the default clock.
+func TestTonesAreFixedFractionsOfTheRealRate(t *testing.T) {
+	l, r := Tones(48000)
+	if l != 1000 || r != 2000 {
+		t.Errorf("48000: %v %v", l, r)
+	}
+	l, r = Tones(48828.125)
+	near(t, "left tone", l, 1017.2526041666666, 1e-9)
+	near(t, "right tone", r, 2034.5052083333333, 1e-9)
+	if got := (Report{LatencyWords: 300}).LatencyUS(48828.125); got != 3072 { // 150 frames of 20.48 us
+		t.Errorf("150 frames at 48,828.125 Hz: %v us, want 3072", got)
 	}
 }

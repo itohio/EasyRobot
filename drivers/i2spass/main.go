@@ -1,19 +1,28 @@
 //go:build rp2040
 
 // Command i2spass is the I2S passthrough of an RP2040 with a PCM1802 ADC board and a PCM5102A DAC board: what the ADC receives goes out
-// to the DAC unchanged. It uses only the I2S port (x/devices.RP2040I2S) and the USB serial port, with the pins and configuration of
-// drivers/i2sloop and the lofi pedal: PCM1802 left-justified 24-bit in on GP13, PCM5102A out on GP12, BCK GP10, LRCK GP11, MCLK GP14
-// (12.288 MHz = 256 fs for the ADC), 48 kHz, 64-frame blocks, the port in polled mode on core 1.
+// to the DAC unchanged, except a word with bits in the 8 bits under its 24-bit sample, which was not read as sent: that channel repeats its
+// last word instead, and the word counts in mismatch. It uses only the I2S peripheral (x/devices/i2s) with the two chip drivers (x/devices/pcm1802, x/devices/pcm5102a)
+// and the USB serial port, with the pins and configuration of drivers/i2sloop and the lofi pedal: PCM1802 left-justified 24-bit in on
+// GP13, PCM5102A out on GP12 (FMT low: I2S), BCK GP10, LRCK GP11, MCLK GP14 (256 fs for the ADC), the clock of i2s.DefaultConfig (TinyGo's
+// 200 MHz system clock, divider 8, 48,828.125 Hz), 64-frame blocks, the port in polled mode on core 1.
 //
 //	core 1   the port's blocks: copies each received block to the transmit block (i2sloop.Pass) and measures both, allocation-free.
 //	core 0   once a second takes the measurements and prints one REPORT line.
 //
 // Serial, 115200 baud (any), one line a second:
 //
-//	REPORT in L|R rms=<dBFS> pk=<dBFS> ... out L|R rms=<dBFS> pk=<dBFS> ... | mismatch=<words> skips=<n> drops=<n> late=<words> rxbad=<n>
+//	REPORT in L|R rms=<dBFS> pk=<dBFS> ... out L|R rms=<dBFS> pk=<dBFS> ... | mismatch=<words> hazards=<n> skips=<n> drops=<n> busy=<n> lrel=<n> txstall=<n> rxstall=<n>
+//	       skewodd=<n> rxbad=<n> [rxword=0x<hex> at=<index>] lag=<words>
 //
-// mismatch is the word pairs of the second where the sent word differs from the received one; skips, drops and rxbad are the port's own
-// counters over the second, late its worst lateness.
+// mismatch is the word pairs of the second where the sent word differs from the received one. hazards is the port's Stats.Hazards over the
+// second: every block repeated (skips, busy: the re-arm was refused), every block released after the DMA had restarted on it (lrel), every
+// underrun (txstall: the state machine ran out of transmit words) and overrun (rxstall: the receive FIFO was full when it had a word); it is
+// the sum of those five and must be 0. drops is skips plus the blocks given up after a refused re-arm. skewodd counts runs of blocks with
+// the channels offset by an odd number of words (left and right swapped) and must be 0. rxbad counts blocks with bits set in the 8 bits under
+// the 24-bit sample (below -144 dBFS, a reason to look at the line, not a hazard); when there were any, rxword is the first such word of the
+// latest one and at its index in the block. lag is not an error: the most words the next receive channel had moved when a finished block was
+// noticed, the worst of the second (a word is 10.24 us at 48,828 Hz; a block is 128 words; 0 is under 10 us).
 //
 // Build: tinygo build -target=waveshare-rp2040-zero -o i2spass.uf2 ./drivers/i2spass
 package main
@@ -26,22 +35,32 @@ import (
 
 	"github.com/itohio/EasyRobot/x/devices"
 	"github.com/itohio/EasyRobot/x/devices/core1"
+	"github.com/itohio/EasyRobot/x/devices/i2s"
 	"github.com/itohio/EasyRobot/x/devices/i2sloop"
+	"github.com/itohio/EasyRobot/x/devices/pcm1802"
+	"github.com/itohio/EasyRobot/x/devices/pcm5102a"
 )
 
 // Core 0 raises req to ask for a window; core 1 answers with done = the request it served, after Pass.Window is complete.
 var (
 	started, req, done volatile.Register32
 	pass               i2sloop.Pass // core 1's until done shows the request
-	port               *devices.RP2040I2S
+	port               *i2s.RP2040
 )
 
 func audio() {
-	port.Next() // the first block holds no valid audio
+	if b, err := port.Take(); err == nil { // the first block holds no valid audio
+		port.Release(b)
+	}
 	started.Set(1)
 	for {
-		rx, tx := port.Next()
-		if d, ok := pass.Block(req.Get(), rx, tx); ok {
+		b, err := port.Take()
+		if err != nil {
+			continue
+		}
+		d, ok := pass.Block(req.Get(), b.RX, b.TX)
+		port.Release(b)
+		if ok {
 			done.Set(d) // last: the window is complete
 		}
 	}
@@ -72,14 +91,30 @@ func fatal(what string, err error) {
 
 func main() {
 	time.Sleep(time.Second) // a host has time to open the port
-	cfg := devices.DefaultI2SConfig()
-	cfg.RXFormat = devices.I2SLeftJustified // the PCM1802 board's FMT0 pad is open
-	if cfg.BlockFrames != i2sloop.BlockFrames || cfg.SampleRate != i2sloop.SampleRate {
+	var err error
+	cfg := i2s.DefaultConfig()
+	if cfg.BlockFrames != i2sloop.BlockFrames {
 		fatal("config", devices.ErrInvalidValue)
 	}
-	var err error
-	if port, err = devices.OpenRP2040I2S(devices.RP2040I2SPins{BCK: 10, DOUT: 12, DIN: 13, MCLK: 14}, cfg); err != nil {
+	if port, err = i2s.New(i2s.ClockPins{BCK: 10}); err != nil {
 		fatal("port", err)
+	}
+	adc, err := pcm1802.New(port, pcm1802.Config{DOUT: 13, MCLK: 14, Format: i2s.LeftJustified}) // the PCM1802 board's FMT0 pad is open
+	if err != nil {
+		fatal("adc", err)
+	}
+	dac, err := pcm5102a.New(port, pcm5102a.Config{DIN: 12})
+	if err != nil {
+		fatal("dac", err)
+	}
+	if err = port.SetPolled(true); err != nil {
+		fatal("polled", err)
+	}
+	if err = port.Configure(cfg); err != nil {
+		fatal("configure", err)
+	}
+	if err = port.Start(); err != nil {
+		fatal("start", err)
 	}
 	core1.Start(audio)
 	for i := 0; started.Get() == 0; i++ {
@@ -88,9 +123,10 @@ func main() {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	say("i2spass: BCK GP10 LRCK GP11 DOUT GP12 DIN GP13 MCLK GP14, " + u(port.ActualRate()) + " Hz, " + strconv.Itoa(cfg.BlockFrames) + "-frame blocks, RX left-justified; REPORT once a second")
+	say("i2spass: BCK GP10 LRCK GP11 DOUT GP12 DIN GP13 MCLK GP14, " + port.Clock().String() + ", " + strconv.Itoa(cfg.BlockFrames) + "-frame blocks; adc " + adc.Format().String() + " (" +
+		adc.Straps().String() + "), dac " + dac.Format().String() + " (" + dac.Straps().String() + "); REPORT once a second")
 
-	var prev devices.I2SStats
+	var prev i2s.Stats
 	for {
 		time.Sleep(time.Second)
 		want := req.Get() + 1
@@ -107,8 +143,14 @@ func main() {
 		}
 		st := port.Stats()
 		w := &pass.Window
-		say("REPORT in " + levels(w, 0) + " out " + levels(w, 1) + " | mismatch=" + u(w.Mismatch) + " skips=" + u(st.Skips-prev.Skips) +
-			" drops=" + u(st.Drops-prev.Drops) + " late=" + u(st.LateMax) + " rxbad=" + u(st.RXBad-prev.RXBad))
+		bad := ""
+		if n := st.RXBad - prev.RXBad; n != 0 {
+			bad = " rxword=0x" + strconv.FormatUint(uint64(st.RXBadWord), 16) + " at=" + u(st.RXBadIndex)
+		}
+		say("REPORT in " + levels(w, 0) + " out " + levels(w, 1) + " | mismatch=" + u(w.Mismatch) + " hazards=" + u(st.Hazards()-prev.Hazards()) +
+			" skips=" + u(st.Skips-prev.Skips) + " drops=" + u(st.Drops-prev.Drops) + " busy=" + u(st.BusyHits-prev.BusyHits) +
+			" lrel=" + u(st.LateReleases-prev.LateReleases) + " txstall=" + u(st.TXStall-prev.TXStall) + " rxstall=" + u(st.RXStall-prev.RXStall) +
+			" skewodd=" + u(st.SkewOdd-prev.SkewOdd) + " rxbad=" + u(st.RXBad-prev.RXBad) + bad + " lag=" + u(st.NoticeLagMax))
 		prev = st
 		port.NewWindow()
 	}

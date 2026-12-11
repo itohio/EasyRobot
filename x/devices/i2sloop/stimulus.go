@@ -4,26 +4,22 @@
 // back. The firmware that runs it on an RP2040 is drivers/i2sloop; this package has no
 // hardware in it.
 //
-// The signal is L = 1 kHz and R = 2 kHz sines at -6 dBFS, and once a second one marker
-// sample (L only, +0.9 of full scale) that replaces the left sine's sample: the tones
-// measure level, noise and distortion, the marker measures latency. Both are exact
-// integer tables: at 48 kHz the 1 kHz sine has 48 samples per period and the 2 kHz sine
-// is every second one of the same table, so the signal repeats every 48 frames, the
-// marker period (48000 frames) is a whole number of them, and a block of 64 frames
-// fits the marker period a whole number of times.
+// The signal is a sine on each channel at -6 dBFS (L 48 samples a period, R 24: 1 kHz and 2 kHz at 48 kHz), and about once a second one
+// marker sample (L only, +0.9 of full scale) that replaces the left sine's sample: the tones measure level, noise and distortion, the
+// marker measures latency. Both are exact integer tables, so the signal repeats every 48 frames, the marker period (48000 frames) is a
+// whole number of them, and a block of 64 frames fits the marker period a whole number of times. The frequencies are fixed fractions of the
+// frame rate the port really runs at (Tones), not 1 kHz and 2 kHz: at the 48,828.125 Hz of i2s.RowB, 1,017.25 Hz and 2,034.51 Hz, and the
+// marker comes every 0.983 s.
 package i2sloop
 
-// The test's constants. The analysis assumes the port runs at SampleRate; a port whose
-// real rate differs a little (the RP2040's divider gives 48,007.7 Hz at 48 kHz) moves
-// the tones' frequencies by the same fraction and nothing else: the analysis counts
-// samples, not seconds.
+// The test's constants. The analysis counts samples, not seconds, and takes the frame rate the port really runs at (its SampleRate()) for
+// the one figure in seconds (Report.LatencyUS).
 const (
-	SampleRate  = 48000
 	BlockFrames = 64
 	// CaptureFrames is the length of a capture: 72 blocks, a little under 96 ms.
 	CaptureFrames = 4608
-	// MarkerPeriod is the frames between markers: one second.
-	MarkerPeriod = SampleRate
+	// MarkerPeriod is the frames between markers: 48,000, a whole number of the 48-frame signal periods; 0.983 s at 48,828.125 Hz.
+	MarkerPeriod = 48000
 	// FullScale is 2^23: a 24-bit sample's magnitude at full scale.
 	FullScale = 1 << 23
 
@@ -43,6 +39,10 @@ var sine1k = [period]int32{
 	-2972863, -2559393, -2102132, -1608902, -1088143, -548766,
 }
 
+// Tones are the frequencies of the left and right sines at the frame rate fs the port runs at: 1 kHz and 2 kHz at 48,000 Hz, scaled by the
+// same fraction at any other rate (the table holds 48 samples per left period and 24 per right period).
+func Tones(fs float64) (left, right float64) { return fs / period, fs / (period / 2) }
+
 // Stimulus makes the signal block by block. The zero value starts at a marker.
 type Stimulus struct {
 	n uint32 // the frame in the marker period
@@ -52,7 +52,7 @@ type Stimulus struct {
 func (s *Stimulus) AtMarker() bool { return s.n == 0 }
 
 // Fill writes the next len(tx)/2 frames, interleaved left then right, as slot words (a 24-bit
-// sample in the top 24 bits, as devices.I2SPack makes them). It allocates nothing: it is
+// sample in the top 24 bits, as i2s.Pack makes them). It allocates nothing: it is
 // for the audio core.
 func (s *Stimulus) Fill(tx []uint32) {
 	for i := 0; i+1 < len(tx); i += 2 {

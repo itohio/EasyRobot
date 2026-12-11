@@ -1,12 +1,13 @@
 //go:build rp2040
 
 // Command i2sloop is the I2S loopback test of an RP2040 with a PCM1802 ADC board and a PCM5102A DAC board: the DAC's outputs
-// patched into the ADC's inputs, it sends L = 1 kHz and R = 2 kHz sines at -6 dBFS and a marker once a second
-// (x/devices/i2sloop), receives them back and prints what the loop did to them. It uses only the I2S port (x/devices.RP2040I2S) and
-// the USB serial port.
+// patched into the ADC's inputs, it sends L and R sines at -6 dBFS (48 and 24 samples a period: 1 kHz and 2 kHz at 48,000 Hz, 1,017.25 Hz and 2,034.51 Hz at the 48,828.125 Hz the port runs at) and a marker every 48,000 frames
+// (x/devices/i2sloop), receives them back and prints what the loop did to them. It uses only the I2S peripheral (x/devices/i2s) with the
+// two chip drivers (x/devices/pcm1802, x/devices/pcm5102a) and the USB serial port.
 //
-// Pins and configuration are the lofi pedal's: PCM1802 left-justified 24-bit in on GP13, PCM5102A out on GP12, BCK GP10, LRCK GP11, MCLK
-// GP14 (12.288 MHz = 256 fs for the ADC), 48 kHz, 64-frame blocks, the port in polled mode on core 1.
+// Pins and configuration are the lofi pedal's: PCM1802 left-justified 24-bit in on GP13, PCM5102A out on GP12 (FMT low: I2S), BCK GP10, LRCK
+// GP11, MCLK GP14 (256 fs for the ADC), 64-frame blocks, the port in polled mode on core 1. The clock is i2s.DefaultConfig's: TinyGo's 200 MHz
+// system clock, divider 8, 48,828.125 Hz. The banner prints the clock, the divider and the rates.
 //
 //	core 1   the port's blocks: fills each with the stimulus, and records the words sent and received into static buffers while a
 //	         capture is on (it starts at the marker, 72 blocks), allocation-free.
@@ -16,7 +17,7 @@
 // Serial, 115200 baud (any), lines:
 //
 //	REPORT lat=<frames>f/<µs>us wordoff=<words> swap=<0|1> [L|R tx=<dBFS> rx=<dBFS> gain=<dB> shift=<bits> thdn=<dB> dc=<counts> sign=<n>
-//	       glitch=<n> step=<n>]x2 | skips=<n> drops=<n> skewodd=<n> rxbad=<n> late=<words>
+//	       glitch=<n> step=<n>]x2 | skips=<n> drops=<n> skewodd=<n> rxbad=<n> lag=<words>
 //	DUMP N frames, then 'D <frame> <txL> <txR> <rxL> <rxR>' (8 hex digits each: the slot words, frame 0 is the marker's), then 'DUMP end'
 //
 // Build: tinygo build -target=waveshare-rp2040-zero -o i2sloop.uf2 ./drivers/i2sloop
@@ -30,6 +31,7 @@ import (
 
 	"github.com/itohio/EasyRobot/x/devices"
 	"github.com/itohio/EasyRobot/x/devices/core1"
+	"github.com/itohio/EasyRobot/x/devices/i2s"
 	"github.com/itohio/EasyRobot/x/devices/i2sloop"
 )
 
@@ -38,15 +40,22 @@ import (
 var (
 	started, capReq, capDone volatile.Register32
 	capture                  i2sloop.Capture // core 1's until capDone shows the request
-	port                     *devices.RP2040I2S
+	port                     *i2s.RP2040
 )
 
 func audio() {
-	port.Next() // the first block holds no valid audio
+	if b, err := port.Take(); err == nil { // the first block holds no valid audio
+		port.Release(b)
+	}
 	started.Set(1)
 	for {
-		rx, tx := port.Next()
-		if done, ok := capture.Block(capReq.Get(), rx, tx); ok {
+		b, err := port.Take()
+		if err != nil {
+			continue
+		}
+		done, ok := capture.Block(capReq.Get(), b.RX, b.TX)
+		port.Release(b)
+		if ok {
 			capDone.Set(done) // last: the buffers are complete
 		}
 	}
@@ -63,13 +72,13 @@ func channel(name string, c i2sloop.Channel) string {
 		" dc=" + n(int(c.DC)) + " sign=" + n(c.SignErrors) + " glitch=" + n(c.Glitches) + " step=" + n(c.Steps)
 }
 
-func report(r i2sloop.Report, st, prev devices.I2SStats) string {
+func report(r i2sloop.Report, st, prev i2s.Stats) string {
 	if !r.Valid {
 		return "REPORT invalid capture"
 	}
 	lat := "none"
 	if r.Marker {
-		lat = f(float64(r.LatencyWords)/2, 1) + "f/" + f(r.LatencyUS(), 0) + "us"
+		lat = f(float64(r.LatencyWords)/2, 1) + "f/" + f(r.LatencyUS(port.SampleRate()), 0) + "us"
 	}
 	swap := "0"
 	if r.Swap {
@@ -77,7 +86,7 @@ func report(r i2sloop.Report, st, prev devices.I2SStats) string {
 	}
 	return "REPORT lat=" + lat + " wordoff=" + n(r.LatencyWords) + " swap=" + swap + " " + channel("L", r.Ch[0]) + " " + channel("R", r.Ch[1]) +
 		" | skips=" + u(st.Skips-prev.Skips) + " drops=" + u(st.Drops-prev.Drops) + " skewodd=" + u(st.SkewOdd-prev.SkewOdd) +
-		" rxbad=" + u(st.RXBad-prev.RXBad) + " late=" + u(st.LateMax)
+		" rxbad=" + u(st.RXBad-prev.RXBad) + " lag=" + u(st.NoticeLagMax)
 }
 
 const hexDigits = "0123456789abcdef"
@@ -136,14 +145,26 @@ func fatal(what string, err error) {
 
 func main() {
 	time.Sleep(time.Second) // a host has time to open the port
-	cfg := devices.DefaultI2SConfig()
-	cfg.RXFormat = devices.I2SLeftJustified // the PCM1802 board's FMT0 pad is open
-	if cfg.BlockFrames != i2sloop.BlockFrames || cfg.SampleRate != i2sloop.SampleRate {
+	var err error
+	cfg := i2s.DefaultConfig()
+	if cfg.BlockFrames != i2sloop.BlockFrames {
 		fatal("config", devices.ErrInvalidValue)
 	}
-	var err error
-	if port, err = devices.OpenRP2040I2S(devices.RP2040I2SPins{BCK: 10, DOUT: 12, DIN: 13, MCLK: 14}, cfg); err != nil {
+	if port, err = i2s.New(i2s.ClockPins{BCK: 10}); err != nil {
 		fatal("port", err)
+	}
+	adc, dac, err := declareChips(port) // chips_analog.go; chips_digital.go with -tags digitalloop
+	if err != nil {
+		fatal("chips", err)
+	}
+	if err = port.SetPolled(true); err != nil {
+		fatal("polled", err)
+	}
+	if err = port.Configure(cfg); err != nil {
+		fatal("configure", err)
+	}
+	if err = port.Start(); err != nil {
+		fatal("start", err)
 	}
 	core1.Start(audio)
 	for i := 0; started.Get() == 0; i++ {
@@ -152,10 +173,13 @@ func main() {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	say("i2sloop: BCK GP10 LRCK GP11 DOUT GP12 DIN GP13 MCLK GP14, " + u(port.ActualRate()) + " Hz, " + n(cfg.BlockFrames) + "-frame blocks, RX left-justified; L 1 kHz R 2 kHz at -6 dBFS, marker each second; REPORT once a second, 'dump N'")
+	tl, tr := i2sloop.Tones(port.SampleRate())
+	say("i2sloop: BCK GP10 LRCK GP11 DOUT GP12 DIN GP13 MCLK GP14, " + port.Clock().String() + ", " + n(cfg.BlockFrames) + "-frame blocks; " + wiring + "; adc " + adc.Format().String() + " (" +
+		adc.Straps().String() + "), dac " + dac.Format().String() + " (" + dac.Straps().String() + "); L " + f(tl, 2) + " Hz R " + f(tr, 2) +
+		" Hz at -6 dBFS (48 and 24 samples a period), marker every 48000 frames; REPORT once a second, 'dump N'")
 
 	var cmd []byte
-	var prev devices.I2SStats
+	var prev i2s.Stats
 	for {
 		want := capReq.Get() + 1
 		capReq.Set(want)

@@ -9,9 +9,9 @@ Pins are the lofi pedal's:
 
 | what | pins |
 |---|---|
-| I2S | BCK GP10, LRCK GP11, DOUT GP12 (to the DAC), DIN GP13 (from the ADC), MCLK GP14 (12.288 MHz = 256 fs, for the ADC); 48 kHz, 64-frame blocks; the ADC board's FMT0 pad open, so the port realigns left-justified data |
-| OLED | SSD1306 128x64 on I2C0, SDA GP4, SCL GP5, address 0x3C, 400 kHz (`x/devices/ssd1306`: one frame buffer that is the bus transfer, no allocation after start; tinygo-drivers' ssd1306 allocates about 1 KB per frame) |
-| encoder | A GP6, B GP7, push GP8, each with its pull-up; common to ground. 4 counts a detent; clockwise (A,B = 01, 11, 10, 00) raises the cutoff, as in lofi-pedal; the device (`x/devices/encoder`) counts that direction up |
+| I2S | BCK GP10, LRCK GP11, DOUT GP12 (to the DAC), DIN GP13 (from the ADC), MCLK GP14 (256 fs, for the ADC); 64-frame blocks; the ADC board's FMT0 pad open, so the PIO frames left-justified data. The clock is `i2s.RowD`: the PLL makes 196.8 MHz, the divider is 8, fs = 48,046.875 Hz (0.098 % over 48 kHz), MCLK 12.3 MHz, BCK 3.075 MHz. The filter is designed for that rate (`port.SampleRate()`) and the boot banner prints the clock |
+| OLED | SSD1306 128x64 on I2C0, SDA GP4, SCL GP5, address 0x3C, 400 kHz (`x/devices/ssd1306`: one frame buffer that is the bus transfer, no allocation after start; tinygo-drivers' ssd1306 allocates about 1 KB per frame). TinyGo computes the I2C divider from a 200 MHz `machine.CPUFrequency()`, so the clock is asked for 406,504 Hz (`i2s.Clock.TinyGoFreq`) to run at 400 kHz |
+| encoder | A GP6, B GP7, push GP8, each with its pull-up; common to ground. 4 counts a detent. The knob's clockwise turn leads with B (lofi-pedal), the opposite of `x/devices/encoder`'s standard convention (A leads B counts up), so the firmware passes `i2slpf.EncoderConfig()` (`Reverse: true`): the pins stay as wired and clockwise raises the cutoff |
 
 Build and flash:
 
@@ -31,14 +31,15 @@ It starts with the filter on at 20 kHz (nearly transparent).
   building a 64-bit sum (the Cortex-M0+ has no 64-bit multiply), the state with 6 extra fraction bits and the rounding remainder carried to
   the next sample (without that, a 100 Hz cutoff sticks in a limit cycle). The float32 `iir.IIR` costs about 2700 cycles a sample on this
   chip (no FPU; measured: 349,469 cycles a block average against 266,666 budget at 200 MHz), so it cannot run on core 1.
-- **RAM-resident core 1** (audio on core 1 only, the UI on core 0 only): `audio` itself, `RP2040I2S.Next` with `i2sService` (the polled wait
-  and the block bookkeeping), `Filter.Block`, `Q30.Process`, `Q30.Follow`, `mul32`, `Meter.Block`, `Meter.add` and `square` are in RAM
-  (`//go:section .ramfuncs`), and the scope's counter is `runtime/volatile` (no `__atomic` libcall), so the audio core fetches no
-  instruction from flash in its loop while core 0 draws, talks I2C or prints: the 16 KB flash cache is core 0's. What is left in flash is
-  called only on failure (`runtime` panics), on a step change (`Filter.set`, 5 words), once a second (`memclr` for the REPORT window), or
-  on a dropped block (`memclr` in `Next`). Check: `llvm-nm`/`llvm-objdump` on the ELF, the callees of the RAM functions.
+- **RAM-resident core 1** (audio on core 1 only, the UI on core 0 only): `audio` itself, the port's `Ready`, `Take` and `Release` with the
+  functions they call (`service`, `rearm`, `health`, the block book, `i2sReadProgress`), `Filter.Block`, `Filter.set`, `Q30.Process`, `Q30.Follow`,
+  `mul32`, `Meter.Block`, `Meter.add` and `square` are in RAM (`//go:section .ramfuncs`), and the scope's counter is `runtime/volatile`
+  (no `__atomic` libcall), so the audio core fetches no instruction from flash in its loop while core 0 draws, talks I2C or prints: the
+  16 KB flash cache is core 0's. `Filter.set` (a step change) is in RAM too. What is left in flash is called only on failure (`runtime` panics) or once a second
+  (`memclr` for the REPORT window); the error paths of `Take` hold the address of an error's type, which is not
+  read. Check: `scripts/check-ramfuncs.sh drivers/i2slpf` (fails on any other flash callee of the RAM path).
 - **Core 1 never waits on core 0**: no lock or channel; `ctl` and `req` are single-writer volatile words, the scope ring is lock-free, and its
-  only wait is `Next`'s spin on the DMA block counter. Core 0 can still slow it through the shared bus and SRAM; `display off` shows how much.
+  only wait is the poll of the DMA block counter in `Ready`. Core 0 can still slow it through the shared bus and SRAM; `display off` shows how much.
 
 ## The display
 
@@ -49,12 +50,12 @@ free-runs from the middle of the window. The right channel is on the DAC and in 
 
 ## REPORT, once a second
 
-    REPORT hz=<cutoff> step=<0..63> on=<0|1> sweep=<0|1> disp=<0|1> in L rms=<dBFS> pk=<dBFS> R rms= pk= out L rms= pk= R rms= pk= | outeq=<n> | core1 avg=<cycles> max=<cycles> budget=<cycles> blocks=<n> | skips= drops= resyncs= skewodd= busy= rxbad= late= | i2cerr=<n> heap=<n>
+    REPORT hz=<cutoff> step=<0..63> on=<0|1> sweep=<0|1> disp=<0|1> in L rms=<dBFS> pk=<dBFS> R rms= pk= out L rms= pk= R rms= pk= | outeq=<n> | core1 avg=<cycles> max=<cycles> budget=<cycles> blocks=<n> | hazards= skips= drops= resyncs= skewodd= busy= rxbad= lag= txstall= rxstall= lrel= | i2cerr=<n> heap=<n>
 
 - `rms` and `pk`: over the second, dBFS (`-inf` for silence).
 - `outeq`: word pairs where the sent word differs from the received one. 0 for a whole second means the signal passed bit-exact; it is 0 with the filter off (on, it is of course not).
-- `core1`: the cycles of one block's whole work (filter, scope, meter), counted with core 1's own SysTick, against `budget`, the core cycles of one block's time (64 frames at 48 kHz, 125 MHz: 166,666). Acceptance is `max` at most half of `budget`, over the whole run.
-- `skips drops resyncs skewodd busy rxbad late`: the port's counters over the second (`late` its worst lateness), as in i2spass. `busy` is block re-arms the DMA refused.
+- `core1`: the cycles of one block's whole path (the poll that finds it, the port's `Take` and `Release`, the filter, scope and meter), counted with core 1's own SysTick, against `budget`, the system clock cycles of one block's time (64 frames at 196.8 MHz and 48,046.875 Hz: 262,144). Acceptance is `max` at most half of `budget`, over the whole run.
+- `hazards`: the port's `Stats.Hazards` over the second: `skips` (blocks repeated because the core was a block late), `busy` (re-arms the DMA refused: a block repeats), `lrel` (blocks released after the DMA had restarted on them: a half played or overwritten while held), `txstall` (the state machine ran out of transmit words: an underrun) and `rxstall` (the receive FIFO was full: an overrun), added. All of them can be heard as a click and all must be 0, as must `skewodd` (channels swapped by an odd word offset). `drops` is `skips` plus blocks given up after a refused re-arm; `resyncs` the recoveries; `rxbad` blocks with bits set in the 8 bits under the 24-bit sample (below -144 dBFS; a reason to look at the line). `lag` is not an error and not audible: the most words the next receive channel had moved when a finished block was noticed (a word is 10.4 us), the core's lateness in noticing.
 - `i2cerr`: failed OLED transfers since start. `heap`: heap allocations since start-up finished; REPORT and the display allocate nothing, so it stays 0.
 
 ## Serial commands (so the cutoff can be stepped without the knob)
@@ -69,4 +70,4 @@ One per line on the same serial port:
 | `step N` | the cutoff step, 0 to 63 |
 | `display off` / `display on` | core 0 stops (starts) drawing and sending to the OLED: no I2C traffic while off, `REPORT` shows `disp=0`. Compare `core1 avg/max` over 30 s each way: a difference is the other core's use of the flash cache and bus |
 
-An unknown line is answered with the list. A ten-minute acceptance run is `sweep`, then every `REPORT` line read for `skips drops resyncs skewodd busy rxbad`, `i2cerr` and `heap` all 0 and `core1 max` at most `budget/2`; the bypass run is `sweep off`, `filter off`, then 60 s of `outeq=0`.
+An unknown line is answered with the list. A ten-minute acceptance run is `sweep`, then every `REPORT` line read for `hazards skips drops busy lrel txstall rxstall skewodd`, `i2cerr` and `heap` all 0 and `core1 max` at most `budget/2`; the bypass run is `sweep off`, `filter off`, then 60 s of `outeq=0`.

@@ -150,39 +150,45 @@ channel.Set(0.5) // 50% duty cycle
 channel.SetMicroseconds(1500) // 1.5ms = center position
 ```
 
-### I2S Interface
+### I2S: peripheral and converter devices
 
-Full-duplex stereo audio in blocks: a port receives from an I2S ADC and transmits to an I2S DAC on one shared clock. A frame is two 32-bit slot words (left, right), each a 24-bit sample in its top 24 bits.
+Full-duplex stereo audio in blocks. Three kinds of package, each with one job:
+
+- `x/devices/i2s`: the peripheral. PIO + DMA on the RP2040 (`rp2040` tag), no chip knowledge: it makes MCLK (256 fs), BCK (64 fs) and LRCK from one integer divider of the system clock, and moves 32-bit slot words (a 24-bit sample in the top 24 bits, left then right) in blocks through two receive and two transmit buffers it owns.
+- `x/devices/pcm1802`: the PCM1802 ADC as a receiver (slave, 24-bit, 256 fs master clock). It owns its data pin, declares its framing (`Config.Format`: left-justified for FMT1:0 = 00, Philips for FMT0 high) and states the straps it expects (`Straps()`).
+- `x/devices/pcm5102a`: the PCM5102A DAC as a transmitter (no master clock; SCK low). It owns its data pin, declares its framing (`Config.Format`: Philips for FMT low, left-justified for FMT high) and states its straps.
+
+A chip declares its line on the peripheral (`i2s.Lines`: `SetRX`, `SetTX`) before `Configure`; the peripheral does the framing in PIO, for Philips I2S and left-justified alike, so no software realignment exists. The RX and TX data pins may be the same pin: the port then reads back what it sends (the digital loop).
 
 ```go
-type I2S interface {
-    Configure(cfg I2SConfig) error // SampleRate, BlockFrames (1..I2SMaxBlockFrames)
-    Start() error
-    Stop() error
-    Next() (rx, tx []uint32) // blocks until a block is received; fill tx before the next block completes
-    Overruns() uint32
-}
-```
-
-**Implementations:**
-- `RP2040I2S` (`rp2040` tag) - master mode with PIO0 and DMA channels 0-3: drives MCLK (256 fs, optional), BCK, LRCK, DOUT and reads DIN.
-
-**Helpers (any platform):** `I2SUnpack`/`I2SPack` (slot words ↔ `int32` samples, saturating), `I2SSplit`/`I2SJoin` (interleaved ↔ left and right), `I2SClockDivider`, and the chip table `I2SPCM1808`, `I2SPCM5102`, `I2SMAX98357A`, `I2SCS4344` with `I2SNeedsMCLK` and `I2SCheckRate`. The converter chips differ only in clocking, so one port serves them all.
-
-**Usage:**
-```go
-port, _ := devices.NewRP2040I2S(devices.RP2040I2SPins{BCK: machine.GPIO10, DOUT: machine.GPIO12, DIN: machine.GPIO13, MCLK: machine.GPIO14})
-port.Configure(devices.DefaultI2SConfig()) // 48 kHz, 64-frame blocks
+port, _ := i2s.New(i2s.ClockPins{BCK: 10})                                       // the bus's pins: BCK, LRCK = BCK+1
+pcm1802.New(port, pcm1802.Config{DOUT: 13, MCLK: 14, Format: i2s.LeftJustified}) // the ADC's data pin, master clock pin and format
+pcm5102a.New(port, pcm5102a.Config{DIN: 12})                           // the DAC's data pin; Philips
+port.Configure(i2s.DefaultConfig())                                    // 64-frame blocks, i2s.RowB: 200 MHz / 8, 48,828.125 Hz
 port.Start()
-var s [devices.I2SMaxBlockFrames * 2]int32
+var s [i2s.MaxBlockFrames * 2]int32
 for {
-    rx, tx := port.Next()
-    n := devices.I2SUnpack(s[:], rx)
-    devices.I2SPack(tx, s[:n])
+    b, err := port.Take()   // one half: b.RX received, b.TX to fill; yours until Release
+    if err != nil { continue }
+    n := i2s.Unpack(s[:], b.RX)
+    i2s.Pack(b.TX, s[:n])
+    port.Release(b)
 }
 ```
 
-Checks run so far: the PIO programs on a host interpreter (waveform and data alignment) and a TinyGo build for the Pico. Not yet run on a board.
+**Hand-out.** `Take` gives one half at a time, `Release` gives it back. A second `Take` while a block is out is `ErrBlockHeld`; releasing a block that is not out is `ErrNotHeld`. The port allocates nothing after `New`. A block taken late is the newest one, the blocks skipped are counted (`Stats.Skips`), and a block released after the DMA has started on its halves again is counted (`Stats.LateReleases`): the transmit half is read by the DMA 124 word times (1.27 ms at 48,828 Hz, 64 frames) after the block completes, the receive half is overwritten 1.31 ms after it.
+
+**RAM and polling.** `Ready` (polled port: services the DMA, then reports whether a block is waiting), `Take` and `Release`, with `service`, `rearm`, `health`, `i2sReadProgress`, `firstLowByteWord` and the block book (`take`, `release`), are RAM-resident (`//go:section .ramfuncs`): an audio core that polls `Ready` and runs its DSP from RAM fetches nothing from flash, so the other core's use of the flash cache cannot slow it. Only the runtime's panics, `runtime.Gosched` on a port that is not polled, and the address of an error's type (not read) are outside RAM. A cycle count that starts at the poll that finds the block (`t0` before `Ready`) and stops after `Release` covers the port's own work as well as the caller's; `Clock.CyclesPerBlock(frames)` is its budget in system clock cycles (a core cycle is a system clock cycle).
+
+**Health.** `Stats` (`x/devices/i2s/stats.go`) says for each figure what it counts, where, and whether it can be heard. `Stats.Hazards()` is the one to watch: it adds the events in which the DMA or the state machines handled audio the CPU had not handed over, or the stream broke, each audible as a click, and it reads 0 on a healthy port for as long as it runs. Its parts: `Skips` (the core noticed a finished block more than a block late: the blocks it never took repeat, because their transmit halves are played again as they were), `BusyHits` (a re-arm was refused, the channel was still running: a block repeats), `LateReleases` (a block was released after the DMA had started on its halves again: a half played or overwritten while the CPU held it), `TXStall` (the state machine ran out of transmit words: an underrun) and `RXStall` (the receive FIFO was full: an overrun). A missed block is repeated, never zeroed: the hand-out writes no buffer (`handOut`, held to it by `TestAMissedBlockRepeatsAndHandOutNeverWritesABuffer`). Also 0 on a healthy port: `SkewOdd` (channels swapped by an odd word offset). `Drops` is `Skips` plus the blocks given up after a refused re-arm, `Resyncs` the recoveries. `Stats.NoticeLagMax` (it was `LateMax`) is a window extreme (restart it with `NewWindow`): the most words the next receive channel had moved when `Take` noticed a finished block. A word is 10.24 µs at 48,828 Hz and a block 128 words, so 1 to 5 is 10 to 51 µs of the 1.31 ms before that channel finishes; it is how late the audio core is, not an error, and nothing in it can be heard. `Stats.RXBad` counts blocks in which a received word has bits set in the 8 bits under the 24-bit sample (zero on the wire); `RXBadWord` and `RXBadIndex` are the first such word of the latest such block. The 8 bits themselves are 144 dB or more below full scale, but the check cannot see a wrong bit anywhere else in a word, so a non-zero `RXBad` is a reason to look at the line, not proof that the audio is clean, and it is not part of `Hazards`.
+
+**Clocks.** `Config.Clock` is the one configuration point: the PLL setting (or none), the system clock, the integer PIO divider, and the state machine cycles per master clock and bit clock period. The sample rate is what it makes, not a request: `port.SampleRate()` (and `Clock.FSHz()`) is exact, and every filter, tone or time in seconds is designed from it. `DefaultConfig` uses `i2s.RowB`: TinyGo's 200 MHz unchanged, divider 8, fs 48,828.125 Hz (+1.7 % on 48 kHz), MCLK 12.5 MHz, BCK 3.125 MHz; no PLL change, so nothing else in TinyGo's timing moves and a cycle budget per frame is 200 MHz / 48,828.125 Hz = 4,096. The other options are `RowC` (196.5 MHz, 47,973.633 Hz), `RowD` (196.8 MHz, 48,046.875 Hz), `RowE` (172 MHz, divider 7, 47,991.071 Hz), all with a PLL that `Configure` programs (the I2C, SPI, UART and PWM dividers TinyGo computes from `machine.CPUFrequency()` then run slow by sys/200, 1.6 % at 196.8 MHz; the runtime tick and USB do not depend on the system clock; the PLL switch is not tested on the board), and `RowF` (61.44 MHz, divider 1, 5 cycles per master clock period, 20 per bit clock period: exactly 48,000 Hz, the only plan that makes it with MCLK 256 fs; `Supported` refuses it, the port's programs make 8 and 2 cycles). `TestEveryRowIsAnIntegerDividerOf256fsMCLKAnd64fsBCK` and `TestOnlyRowFMakesExactly48kHz` pin the table. `port.Clock()` gives the plan, for the boot banner.
+
+**TinyGo's peripherals after a PLL plan.** TinyGo derives the dividers of UART, I2C, SPI and PWM from `machine.CPUFrequency()`, a compile-time 200 MHz (`machine_rp2_2040.go:12`, `machine_rp2_clocks.go:12-13`) that a plan with a PLL (`RowC` to `RowE`) does not change, so they run slow by `SysHz/200 MHz` (1.6 % at 196.8 MHz; the SPI and UART clock is `clk_peri`, which TinyGo sets to `clk_sys`, `machine_rp2_clocks.go:230-233`). `Clock.TinyGoFreq(want, machine.CPUFrequency())` is the frequency to hand `Configure` for the peripheral to run at `want` (400 kHz I2C at row D: ask 406,504 Hz), `Clock.TinyGoPeriod` the same for a PWM period; this is the one place the correction is made, and `TestTinyGoFreqKeepsI2CAndUARTOnRateAfterThePLLMoves` runs TinyGo's own formulas against it. Unaffected by a system clock change, from TinyGo 0.43.0's source: the runtime tick and `time` (the 1 MHz system timer is fed by the watchdog tick from the crystal: `Watchdog.startTick(xoscFreq)`, `machine_rp2_clocks.go:163`, `machine_rp2_2040.go:233-235`; `clk_ref` is the crystal, `machine_rp2_clocks.go:190`), USB (`pllUSB.init(1, 40, 5, 2)`, `machine_rp2_clocks.go:185`, `clkUSB` from it, `:211-216`) and the ADC clock (PLL_USB, `:218-221`). There is no cycle-counted delay in TinyGo's RP2040 code after start-up (the only `nop` loop waits for the core voltage, before the PLL is changed, `machine_rp2_clocks.go:195-200`). The PLL switch itself has not been run on a board with USB serial up.
+
+**Helpers (any platform):** `i2s.Unpack`/`i2s.Pack` (slot words ↔ `int32` samples, saturating), `i2s.Split`/`i2s.Join` (interleaved ↔ left and right).
+
+Checks run so far: the PIO programs, for both framings and the digital loop, on a host interpreter (waveform and data alignment); the hand-out, clock and chip declarations on the host; the RAM loop's functions against the flash-free rule; TinyGo builds for the Pico (`drivers/i2sloop`, `drivers/i2spass`). Not run on a board.
 
 ## Device Driver Usage
 

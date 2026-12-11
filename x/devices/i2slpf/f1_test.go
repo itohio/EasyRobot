@@ -27,7 +27,7 @@ func resetAll(f *Filter) {
 type reference struct{ b, a []float64 }
 
 func refFloat32(step int) reference {
-	b, a := iir.NewButterworthLowPass(2, float32(Cutoff(step)), SampleRate).GetCoeffs()
+	b, a := iir.NewButterworthLowPass(2, float32(Cutoff(step)), float32(testFS)).GetCoeffs()
 	r := reference{b: make([]float64, 3), a: make([]float64, 3)}
 	for i := range 3 {
 		r.b[i], r.a[i] = float64(b[i]), float64(a[i])
@@ -36,7 +36,7 @@ func refFloat32(step int) reference {
 }
 
 func ref64(step int) reference {
-	k := math.Tan(math.Pi * float64(Cutoff(step)) / SampleRate)
+	k := math.Tan(math.Pi * float64(Cutoff(step)) / testFS)
 	d := 1 + math.Sqrt2*k + k*k
 	return reference{b: []float64{k * k / d, 2 * k * k / d, k * k / d}, a: []float64{1, 2 * (k*k - 1) / d, (1 - math.Sqrt2*k + k*k) / d}}
 }
@@ -63,7 +63,7 @@ func gainDB(f *Filter, step int, hz float64) float64 {
 }
 
 func TestF1Response(t *testing.T) {
-	f := NewFilter(NewBank())
+	f := NewFilter(NewBank(testFS))
 	for step := range Steps {
 		fc := float64(Cutoff(step))
 		if g := gainDB(f, step, fc); math.Abs(g+3.01) > 0.5 {
@@ -72,7 +72,7 @@ func TestF1Response(t *testing.T) {
 		if g := gainDB(f, step, fc/4); math.Abs(g) > 0.1 {
 			t.Errorf("step %d (%.0f Hz): %.3f dB at fc/4, want 0 +-0.1", step, fc, g)
 		}
-		if 2*fc < SampleRate/2*0.99 { // above Nyquist there is no 2x cutoff
+		if 2*fc < testFS/2*0.99 { // above Nyquist there is no 2x cutoff
 			if g := gainDB(f, step, 2*fc); g > -11 {
 				t.Errorf("step %d (%.0f Hz): %.2f dB at 2x the cutoff, want <= -11", step, fc, g)
 			}
@@ -83,7 +83,7 @@ func TestF1Response(t *testing.T) {
 // An impulse's response is under 1 LSB (24-bit) after 4096 samples and stays there, at every step, both channels; and stability: it never
 // grows beyond the impulse's own height.
 func TestF1Impulse(t *testing.T) {
-	f := NewFilter(NewBank())
+	f := NewFilter(NewBank(testFS))
 	for step := range Steps {
 		f.set(step)
 		resetAll(f)
@@ -123,7 +123,7 @@ func TestF1ErrorVsFloat64(t *testing.T) {
 		x[i] = int32((rng.Float64()*2 - 1) * (1 << 22)) // uniform, peak -6 dBFS
 		xf[i] = float64(x[i])
 	}
-	f := NewFilter(NewBank())
+	f := NewFilter(NewBank(testFS))
 	var worst [2]float64
 	var worstStep [2]int
 	worst[0], worst[1] = -200, -200
@@ -158,7 +158,7 @@ func TestF1ErrorVsFloat64(t *testing.T) {
 // is silent it decays to 0 within 4096 samples, whatever step it was left at.
 func TestF1RandomStepsBoundedAndDecay(t *testing.T) {
 	rng := rand.New(rand.NewSource(2))
-	f := NewFilter(NewBank())
+	f := NewFilter(NewBank(testFS))
 	rx := make([]uint32, 2*BlockFrames)
 	tx := make([]uint32, 2*BlockFrames)
 	for b := 0; b < 4000; b++ {
@@ -195,7 +195,7 @@ func TestF1RandomStepsBoundedAndDecay(t *testing.T) {
 // Off is word-exact on a random stream, including full-scale and the extremes, with the filter's step changing underneath.
 func TestF1BypassExact(t *testing.T) {
 	rng := rand.New(rand.NewSource(3))
-	f := NewFilter(NewBank())
+	f := NewFilter(NewBank(testFS))
 	rx := make([]uint32, 2*BlockFrames)
 	tx := make([]uint32, 2*BlockFrames)
 	for b := 0; b < 2000; b++ {

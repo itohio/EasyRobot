@@ -52,8 +52,8 @@ type Report struct {
 	Ch   [2]Channel
 }
 
-// LatencyUS is the marker's delay in microseconds, at SampleRate.
-func (r Report) LatencyUS() float64 { return float64(r.LatencyWords) / 2 / SampleRate * 1e6 }
+// LatencyUS is the marker's delay in microseconds at the frame rate fs the port actually runs at (the port's SampleRate()).
+func (r Report) LatencyUS(fs float64) float64 { return float64(r.LatencyWords) / 2 / fs * 1e6 }
 
 // cosSin are the 1 kHz basis at 48 kHz: the 2 kHz basis is every second entry.
 var cosSin [period][2]float64

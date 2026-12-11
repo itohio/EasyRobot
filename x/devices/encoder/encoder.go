@@ -6,10 +6,11 @@
 //
 // The encoder uses 4x decoding (counts all edges) for maximum resolution.
 //
-// Direction: the position counts up when the phases step through A,B = 00 -> 01 -> 11 -> 10 -> 00, that is B rising before A: one count
-// per edge, four per Gray cycle (a detent of an EC11). That is clockwise for the pedal's encoder wired A on GP6 and B on GP7, and the
-// order lofi-pedal decodes (internal/input/encoder.go:6-8, :31). The opposite sequence (A rising first) counts down. A knob that turns
-// the wrong way is wired with A and B swapped: swap the two pins in New, not the sign in the application.
+// Direction: the position counts up when the phases step through A,B = 00 -> 10 -> 11 -> 01 -> 00, that is A rising before B (A leads B):
+// one count per edge, four per Gray cycle (a detent of an EC11). This is TinyGo's convention and every user of the package, the motor speed
+// loop included, relies on it. The opposite sequence (B leads A) counts down. A knob wired so that its clockwise turn leads with B, as the
+// lofi pedal's does (lofi-pedal internal/input/encoder.go:6-8), is read with Config.Reverse: the pins stay as the board wires them and the
+// application does not flip any sign.
 package encoder
 
 import (
@@ -21,9 +22,9 @@ import (
 
 // Quadrature state transition lookup table.
 // Maps 4-bit state transition (oldAB << 2 | newAB, A the high bit of each pair) to delta: -1, 0, or 1. The rows are the pairs 00, 01, 10, 11
-// in turn; +1 is 00->01, 01->11, 11->10 and 10->00 (the Gray cycle with B first: see the package comment), -1 is the same cycle backwards,
-// 0 is no change or an edge that skipped a state. (TinyGo's table, with the sign reversed: its +1 is A first.)
-var states = [16]int8{0, 1, -1, 0, -1, 0, 0, 1, 1, 0, 0, -1, 0, -1, 1, 0}
+// in turn; +1 is 00->10, 10->11, 11->01 and 01->00 (the Gray cycle with A first: see the package comment), -1 is the same cycle backwards,
+// 0 is no change or an edge that skipped a state. This is TinyGo's table.
+var states = [16]int8{0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1, 0}
 
 // Device represents a quadrature encoder with position and speed tracking.
 type Device struct {
@@ -45,12 +46,16 @@ type Device struct {
 	// Configuration
 	countsPerRevolution int64         // Number of encoder counts per full revolution
 	updateInterval      time.Duration // How often to update RPM
+	reverse             bool          // Config.Reverse
 }
 
 // Config holds configuration for an encoder.
 type Config struct {
 	CountsPerRevolution int64         // Number of encoder counts per full revolution (default: 2048 for typical 512 PPR encoder with 4x decoding)
 	UpdateInterval      time.Duration // How often to update RPM calculation (default: 100ms)
+	// Reverse counts the opposite way: false (the default) is the standard convention, +1 when A leads B (see the package comment); true is
+	// +1 when B leads A, for a knob or shaft whose clockwise turn leads with B. It flips every count, so Position, RPM and the rest follow.
+	Reverse bool
 }
 
 // DefaultConfig returns a default configuration.
@@ -75,6 +80,7 @@ func New(pinA, pinB devices.Pin, config Config) *Device {
 		pinB:                pinB,
 		countsPerRevolution: config.CountsPerRevolution,
 		updateInterval:      config.UpdateInterval,
+		reverse:             config.Reverse,
 	}
 }
 
@@ -132,6 +138,9 @@ func (d *Device) interrupt(pin devices.Pin) {
 
 	// Look up delta from state transition table
 	delta := int64(states[d.oldAB&0x0f])
+	if d.reverse {
+		delta = -delta
+	}
 
 	// Update position atomically (may be read from other goroutines)
 	if delta != 0 {
