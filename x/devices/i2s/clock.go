@@ -33,6 +33,12 @@ func (c Clock) HasPLL() bool { return c.PLL.FB != 0 }
 
 func (c Clock) cyclesPerFrame() uint64 { return bitsPerFrame * uint64(c.BCKCycles) }
 
+// CyclesPerBlock is the system clock cycles one block of frames frames takes: the budget of the core that serves the port (a core cycle is a
+// system clock cycle; this is not machine.CPUFrequency() / fs, which assumes TinyGo's 200 MHz after the PLL has been changed).
+func (c Clock) CyclesPerBlock(frames int) uint32 {
+	return uint32(uint64(c.Div) * c.cyclesPerFrame() * uint64(frames))
+}
+
 // FSMilliHz is the frame rate (LRCK) in millihertz: SysHz / (Div x cycles in a frame).
 func (c Clock) FSMilliHz() uint64 {
 	return uint64(c.SysHz) * 1000 / (uint64(c.Div) * c.cyclesPerFrame())

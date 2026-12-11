@@ -58,7 +58,7 @@ func TestEveryRowIsAnIntegerDividerOf256fsMCLKAnd64fsBCK(t *testing.T) {
 		if c.HasPLL() != (w.pllSysHz != 0) || (c.HasPLL() && c.PLL.SysHz() != w.pllSysHz) {
 			t.Errorf("row %s: PLL %+v, want sys %d Hz", r.Name, c.PLL, w.pllSysHz)
 		}
-		if blk := uint64(c.Div) * c.cyclesPerFrame() * 64; blk != w.cycles { // system clock cycles in a 64-frame block
+		if blk := uint64(c.CyclesPerBlock(64)); blk != w.cycles { // system clock cycles in a 64-frame block
 			t.Errorf("row %s: %d cycles in a 64-frame block, want %d", r.Name, blk, w.cycles)
 		}
 		// exactly 48 kHz only where the table says so

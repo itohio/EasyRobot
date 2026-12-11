@@ -41,6 +41,9 @@ func (k *book) complete(busy bool) (rearm bool) {
 // take hands out the next block, given the completion count the caller just read (more than taken). A late core and a refused re-arm both
 // end in the newest finished block: the blocks before it are skipped, as whole blocks, and counted. It returns the number of the block, whose
 // half is seq&1. A block must be released before the next is taken.
+//
+//go:section .ramfuncs
+//go:noinline
 func (k *book) take(done uint32) (seq uint32, err error) {
 	if k.held {
 		return 0, ErrBlockHeld
@@ -69,6 +72,9 @@ func (k *book) take(done uint32) (seq uint32, err error) {
 // release gives the block back. It is an error to release a block that is not held: never taken, released twice, or an old copy. done is
 // the completion count now, and running whether the transmit channel of the block's half has started its next run: a block released after
 // either had its receive words overwritten or its transmit words read before they were written, and is counted in late (the return value).
+//
+//go:section .ramfuncs
+//go:noinline
 func (k *book) release(seq, done uint32, txRunning bool) (late bool, err error) {
 	if !k.held || seq != k.seq {
 		return false, ErrNotHeld

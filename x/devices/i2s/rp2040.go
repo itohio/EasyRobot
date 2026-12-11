@@ -82,6 +82,9 @@ type bufs struct {
 // interrupt and the RAM loop find the state. Set by Start, cleared by Stop.
 var active *RP2040
 
+// errTakeBeforeStart is Take's error before Start, built once so that Take, which is in RAM, calls nothing to make it.
+var errTakeBeforeStart = fmt.Errorf("i2s: take before start: %w", devices.ErrInvalidState)
+
 // sysClockHz is the system clock a plan's PLL set; 0 means the clock TinyGo started with.
 var sysClockHz uint32
 
@@ -415,15 +418,35 @@ func (p *RP2040) Stop() error {
 	return nil
 }
 
+// Ready services the DMA (polled port: it re-arms a finished block's channels) and reports whether a received block is waiting: the next
+// Take returns at once. The audio core polls it, so a cycle count that starts at the poll which found the block covers the port's own work
+// too (the re-arm here, Take and Release), not only the caller's. On a port that is not polled it only reports.
+//
+//go:section .ramfuncs
+//go:noinline
+func (p *RP2040) Ready() bool {
+	if p.polled {
+		service(p, rp.DMA.INTR.Get()&(1<<i2sRXChan|1<<(i2sRXChan+1)))
+	}
+	return volatile.LoadUint32(&p.done) != p.taken
+}
+
 // Take waits for the next received block (yielding to the scheduler, or servicing the DMA itself when polled) and hands it out: the words
 // just received and the words to fill for transmission, BlockFrames*2 each, yours until Release. The transmit words are what the DMA played
 // two blocks ago until you write them: write all of them, in time (see RP2040). Take returns ErrBlockHeld while a block is out.
 //
 // A caller that was too late for blocks gets the newest one; the blocks skipped are counted (Stats.Skips) and the transmit halves they
 // would have refilled play again. The port never writes a half the DMA may be reading.
+//
+// Take, Release, Ready and what they call (service, health, rearm and the book) are RAM-resident: an audio core that polls the port and runs
+// its own work from RAM fetches nothing from flash, so the other core's use of the flash cache cannot slow it. The only calls into flash left
+// are the runtime's panics (a failed bounds check) and, with the port not polled, runtime.Gosched.
+//
+//go:section .ramfuncs
+//go:noinline
 func (p *RP2040) Take() (Block, error) {
 	if !p.started {
-		return Block{}, fmt.Errorf("i2s: take before start: %w", devices.ErrInvalidState)
+		return Block{}, errTakeBeforeStart
 	}
 	if p.held {
 		return Block{}, ErrBlockHeld
@@ -447,6 +470,9 @@ func (p *RP2040) Take() (Block, error) {
 
 // Release gives the block back. The port reads the DMA's state to tell whether the block came back in time and counts it if not
 // (Stats.LateReleases); an error means the block was not held (never taken, released twice, an old copy), and nothing changed.
+//
+//go:section .ramfuncs
+//go:noinline
 func (p *RP2040) Release(b Block) error {
 	tx := dmaCh(i2sTXChan + b.Seq&1)
 	_, err := p.release(b.Seq, volatile.LoadUint32(&p.done), i2sBusy(tx.al1Ctrl.Get()))
@@ -459,6 +485,9 @@ func (p *RP2040) Release(b Block) error {
 // words look like whole 24-bit samples (the low byte must be zero). The offset is read as the DMA progress, the FIFO levels, and the progress
 // again, retried (at most i2sSampleTries times) until no word moved between the reads; a sample that never settles is dropped, not counted. A
 // few register reads and a loop, no allocation; Take calls it, so the audio core only.
+//
+//go:section .ramfuncs
+//go:noinline
 func (p *RP2040) health(b uint32, rx []uint32) {
 	e := i2sExtremes{volatile.LoadUint32(&p.lateMax), volatile.LoadUint32(&p.offMin), volatile.LoadUint32(&p.offMax)}
 	var restart bool
@@ -509,6 +538,9 @@ func (p *RP2040) health(b uint32, rx []uint32) {
 
 // i2sReadProgress reads the progress of the DMA channels of half o (transmit, receive), the FIFO levels of the data state machine, and the
 // progress again, for i2sProgress. words is the block length.
+//
+//go:section .ramfuncs
+//go:noinline
 func i2sReadProgress(o uint32, words int32) (s i2sProgress) {
 	tx, rx := dmaCh(i2sTXChan+o), dmaCh(i2sRXChan+o)
 	s.pt0 = words - int32(tx.transCount.Get())
@@ -577,6 +609,9 @@ func i2sDMAHandler(interrupt.Interrupt) {
 
 // service re-arms the channels of each completed receive block in ints (bits for the receive channels) and counts the block. In polled mode
 // ints is the raw status, and the bits are cleared here.
+//
+//go:section .ramfuncs
+//go:noinline
 func service(p *RP2040, ints uint32) {
 	rp.DMA.INTR.Set(ints) // write 1 to clear the raw bits (INTS0 already cleared them in interrupt mode)
 	for b := range uint32(2) {

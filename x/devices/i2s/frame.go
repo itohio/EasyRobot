@@ -92,6 +92,9 @@ func i2sPassBlock(rx, tx *[MaxBlockFrames * 2]uint32, words uint32, gain int32) 
 // firstLowByteWord finds the first word of a received block whose low byte is not zero. A 24-bit sample sits in the top 24 bits of a 32-bit
 // slot and the 8 bits under it are zero on the wire, so a word with bits there was not read as it was sent: a bit slip, or a line disturbed
 // while it was sampled. The port counts such blocks (Stats.RXBad) and keeps the first word, so the next report says which kind it was.
+//
+//go:section .ramfuncs
+//go:noinline
 func firstLowByteWord(rx []uint32) (index int, word uint32, found bool) {
 	for i, w := range rx {
 		if w&0xFF != 0 {
