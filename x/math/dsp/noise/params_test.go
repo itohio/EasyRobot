@@ -87,7 +87,7 @@ func TestWidthSeparatesTheChannelsAndZeroKeepsThemEqual(t *testing.T) {
 		},
 		"scratch": func(w float64) Effect {
 			s := NewScratch(sr, 11, 0.5, RPM78)
-			s.Apply(NewScratchParams(sr, 0.5, w, RPM78))
+			s.Apply(NewScratchParams(sr, 0.5, w, RPM78, 8))
 			return s
 		},
 	} {
@@ -145,7 +145,7 @@ func TestDifferentSeedsDifferAtEverySetting(t *testing.T) {
 func TestApplyAllocatesNothingAndCallsNoMath(t *testing.T) {
 	p, d := NewPops(sr, 1, 1, 1.5, 0.5), NewDust(sr, 1, 1, 1.5, 0.5)
 	s, h := NewScratch(sr, 1, 0.5, RPM33), NewHiss(sr, 1, HissTape, 0.02)
-	ev, sp, hp := NewEventParams(sr, 9, 2, 0.5, 0.5), NewScratchParams(sr, 0.5, 0.5, RPM78), NewHissParams(sr, 3000, HissVinyl, 0.02)
+	ev, sp, hp := NewEventParams(sr, 9, 2, 0.5, 0.5), NewScratchParams(sr, 0.5, 0.5, RPM78, 8), NewHissParams(sr, 3000, HissVinyl, 0.02)
 	if n := testing.AllocsPerRun(100, func() { p.Apply(ev); d.Apply(ev); s.Apply(sp); h.Apply(hp) }); n != 0 {
 		t.Fatalf("Apply allocated %v times", n)
 	}

@@ -195,7 +195,7 @@ func TestWidthZeroIsMonoAndTheDefaultWidthIsSmallAndBounded(t *testing.T) {
 		}},
 		{"scratch", func(w float64) Effect {
 			s := NewScratch(sr, 63, 0.5, RPM78)
-			s.Apply(NewScratchParams(sr, 0.5, w, RPM78))
+			s.Apply(NewScratchParams(sr, 0.5, w, RPM78, 8))
 			return s
 		}},
 	} {

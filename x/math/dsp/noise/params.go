@@ -83,23 +83,27 @@ type ScratchParams struct {
 	Scale  int32 // the scratch's depth, Q15 (a share of full scale)
 	Width  int32 // stereo width, Q15
 	Period int32 // samples per revolution
+	Revs   int32 // revolutions a scratch lasts (the Length), 1 to MaxScratchRevs
 }
 
-// NewScratchParams converts the settings at sampleRate Hz: scale (the scratch's depth as a share of full scale), width and rpm.
-func NewScratchParams(sampleRate, scale, width float64, rpm RPM) ScratchParams {
+// NewScratchParams converts the settings at sampleRate Hz: scale (the scratch's depth as a share of full scale), width, rpm and revs (how
+// many revolutions a scratch lasts before the next one takes over; it fades over the last quarter).
+func NewScratchParams(sampleRate, scale, width float64, rpm RPM, revs int) ScratchParams {
 	return ScratchParams{
 		Scale:  int32(math.Min(math.Max(scale, 0), 1) * Q15One),
 		Width:  int32(math.Min(math.Max(width, 0), 1) * Q15One),
 		Period: int32(math.Round(sampleRate * 60 / rpm.value())),
+		Revs:   int32(min(max(revs, 1), MaxScratchRevs)),
 	}
 }
 
 // Apply stores p. It calls no math and allocates nothing. It never restarts anything: a changed depth or width is heard at the next hit,
-// a changed period from the hit after it.
+// a changed period from the hit after it, a changed Length from the next hit too (the scratch lasts the new number of revolutions in all).
 func (s *Scratch) Apply(p ScratchParams) {
 	s.scale = min(max(p.Scale, 0), Q15One)
 	s.width = min(max(p.Width, 0), Q15One)
 	s.period = max(p.Period, 1)
+	s.revs = min(max(p.Revs, 1), MaxScratchRevs)
 }
 
 // HissParams are the integers behind the hiss's tone, kind and level.
