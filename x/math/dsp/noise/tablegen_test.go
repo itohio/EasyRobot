@@ -177,29 +177,43 @@ func genMix(dst *[mixBuckets][quantiles]uint16) {
 	}
 }
 
-// dustTilt is the click's brightening by variant: the bank passes through 1 - k z^-1 with k from 0 (variant 0) to dustTilt (the last), a
-// gentle rise toward the top of the band with no peak. dustNoiseBank is the noise bank's peak as a share of full scale: with the share
-// each tick mixes it at (0.2 to 0.5, dust.go) the noise stays under the click, so the tick's spectrum stays flat.
+// dustTilt is the click's k in 1 - k z^-1 at the last variant. dustNoiseBank is the noise bank's peak as a share of full scale: with the share each tick mixes it at (0.2 to 0.5, dust.go) the noise
+// stays under the click, so the tick's spectrum stays flat. dustZeroOver is the number of leading samples a tick's area is taken out of.
 const (
-	dustTilt      = 1.0
 	dustNoiseBank = 0.7
+	dustZeroOver  = 4
+	dustTilt      = 1.0
 )
 
+// zeroArea removes x's sum (its area, the spectrum at 0 Hz) evenly from its first n samples. A click with an area leaves a low thud
+// behind any high-pass after it (a pedal's output stage, or a measurement's 500 Hz high-pass: a 14 dB bump at 470 Hz in lofi-fw's
+// ring measure); a click without one does not.
+func zeroArea(x []float64, n int) {
+	var a float64
+	for _, v := range x {
+		a += v
+	}
+	for i := range n {
+		x[i] -= a / float64(n)
+	}
+}
+
 // genDust fills a dust tick and its noise: a click, not a ring. The tick is a one-sample spike followed by a white noise burst (0.1 to
-// 0.3 of the spike) whose envelope decays exponentially with a time constant of 0.04 to 0.12 ms, so it is down 40 dB by 0.18 to 0.55 ms,
-// then tilted (dustTilt) from the dullest variant to the brightest. The noise bank is the coloured part: white noise through three
-// one-poles at 3 kHz (variant 0) to 12 kHz (the last), a smooth slope with no peak, under an envelope with a time constant of 0.06 to
-// 0.1 ms; a tick mixes it at a share drawn per event, so the ticks' spectral centroid spreads by the variant and by the share. Every tick
-// plays at the bank's own rate: the ticks differ by their noise, its share, its tilt and its decay, not by a pitch. The draws are four
-// and one per sample, as they were for the resonant tick, so the banks generated after this one (the scratches) keep the random stream
-// they had; the noise bank takes its samples from its own stream, seeded by the fourth draw.
+// 0.3 of the spike) whose envelope decays exponentially with a time constant of 0.04 to 0.12 ms, so it is down 40 dB by 0.18 to 0.55 ms;
+// its area is taken out (zeroArea), and it goes through 1 - k z^-1 with k from 0 (variant 0) to dustTilt (the last), a rise with no peak
+// (the bright side of the spread; the area stays 0). The noise bank is the coloured part: white noise through three one-poles at 3 kHz (variant 0) to
+// 12 kHz (the last), a smooth slope with no peak, under an envelope with a time constant of 0.06 to 0.1 ms, also without area; a tick
+// mixes it at a share drawn per event, so the ticks' spectral centroid spreads by the variant and by the share. Every tick plays at the
+// bank's own rate: the ticks differ by their noise, its share and its decay, not by a pitch. The draws are four and one per sample, as
+// they were for the resonant tick, so the banks generated after this one (the scratches) keep the random stream they had; the noise bank
+// takes its samples from its own stream, seeded by the fourth draw.
 func genDust(dst, noise *[dustLen + 1]int16, v int, r *Rand) {
 	const fs = GenRate
 	tau := 0.00004 * (1 + 2*unit(r))
 	tauNoise := 0.00006 + 0.00004*unit(r)
-	amp := 0.1 + 0.2*unit(r)
+	amp := 0.3 + 0.3*unit(r)
 	own := NewRand(r.Next())
-	lp := 3000 * math.Pow(4, float64(v)/(dustVariants-1)) // the variants run from dull to bright: 3 to 12 kHz
+	lp := 1000 * math.Pow(12, float64(v)/(dustVariants-1)) // the variants run from dull to bright: 3 to 12 kHz
 	aLP := 1 - math.Exp(-2*math.Pi*lp/fs)
 	var raw, nz [dustLen + 1]float64
 	raw[0] = 1
@@ -217,7 +231,8 @@ func genDust(dst, noise *[dustLen + 1]int16, v int, r *Rand) {
 		l3 += (l2 - l3) * aLP
 		nz[n] = l3 * math.Exp(-float64(n)/(tauNoise*fs))
 	}
-	var tilted [dustLen + 1]float64 // the bright side of the spread: the click through 1 - k z^-1, k from 0 to dustTilt by variant (a gentle rise, no peak)
+	zeroArea(raw[:dustLen], dustZeroOver)
+	var tilted [dustLen + 1]float64 // the bright side of the spread: the click through 1 - k z^-1, k from 0 to dustTilt by variant (its area stays 0)
 	k := dustTilt * float64(v) / (dustVariants - 1)
 	for n := range dustLen {
 		tilted[n] = raw[n]
@@ -225,7 +240,9 @@ func genDust(dst, noise *[dustLen + 1]int16, v int, r *Rand) {
 			tilted[n] -= k * raw[n-1]
 		}
 	}
-	normalise(dst[:], tilted[:], dustLen, 32)
+	raw = tilted
+	zeroArea(nz[:dustLen], dustZeroOver)
+	normalise(dst[:], raw[:], dustLen, 32)
 	normalise(noise[:], nz[:], dustLen, 32)
 	for n := range noise {
 		noise[n] = int16(math.Round(float64(noise[n]) * dustNoiseBank))
