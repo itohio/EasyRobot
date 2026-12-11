@@ -69,6 +69,22 @@ func (k *book) take(done uint32) (seq uint32, err error) {
 	return k.seq, nil
 }
 
+// handOut is what Take does with the book once a block has finished: it numbers the next block (take: a late core gets the newest one, the
+// blocks before it are skipped and counted) and slices its two halves out of the buffers. It reads nothing but the book and writes nothing
+// at all: a block the core was too late for keeps the words its transmit half held, so the DMA plays them again (a repeat, counted in
+// Stats.Skips or Stats.BusyHits), and never zeros, fades or rewrites a half that the DMA may be reading. A host test holds it to that.
+//
+//go:section .ramfuncs
+//go:noinline
+func handOut(k *book, rx, tx *[2][MaxBlockFrames * 2]uint32, done uint32) (Block, error) {
+	seq, err := k.take(done)
+	if err != nil {
+		return Block{}, err
+	}
+	h := seq & 1
+	return Block{RX: rx[h][:k.words], TX: tx[h][:k.words], Seq: seq}, nil
+}
+
 // release gives the block back. It is an error to release a block that is not held: never taken, released twice, or an old copy. done is
 // the completion count now, and running whether the transmit channel of the block's half has started its next run: a block released after
 // either had its receive words overwritten or its transmit words read before they were written, and is counted in late (the return value).

@@ -36,6 +36,16 @@ type ClockPins struct {
 // that budget; at 48,828 Hz and 64-frame blocks the first word is read 124 word times, 1.27 ms, after the completion. (Derived from the DMA and
 // FIFO arithmetic, not measured.) Release reports nothing about this; Stats.LateReleases counts the blocks released after the DMA had started
 // on their halves again.
+//
+// The CPU re-arms the DMA (decision: it stays so, not a self-reloading chain). A finished block's two channels (receive and transmit of that
+// half) are chained to the other half's and start it by themselves, but they are re-armed by the CPU (service, called by Ready, Take or the
+// DMA interrupt): their addresses and counts are written again, once per block, and the bound is ONE BLOCK TIME, BlockFrames/fs (1.33 ms at
+// 48 kHz, 1.31 ms at 48,828 Hz, 1.33 ms at 48,046.875 Hz). The channels of half h must be re-armed before the other half has finished, or the
+// chain starts a channel whose count has run down to 0: it moves nothing, the state machine finds the transmit FIFO empty or the receive
+// FIFO full, and the block is lost (counted in TXStall, RXStall and, when the re-arm finds the channel still running, BusyHits).
+// Stats.NoticeLagMax is how much of that bound the polling core has used. A polled port is as late as the audio core is; with the interrupt
+// (not polled) it is the interrupt latency. A fully self-reloading chain would need no CPU for this and was not built: the CPU re-arm also
+// checks that no channel is running, and a missed re-arm is counted, not silent. (From the register semantics of the DMA, not measured.)
 type RP2040 struct {
 	clocks  ClockPins
 	rxLine  RXLine
@@ -458,14 +468,12 @@ func (p *RP2040) Take() (Block, error) {
 		}
 		runtime.Gosched()
 	}
-	seq, err := p.take(volatile.LoadUint32(&p.done)) // skips what a late core or a refused re-arm left behind (book.go), and numbers the block
+	blk, err := handOut(&p.book, &p.rx, &p.tx, volatile.LoadUint32(&p.done)) // skips what a late core or a refused re-arm left behind (book.go), writes nothing
 	if err != nil {
 		return Block{}, err
 	}
-	b := seq & 1
-	rx := p.rx[b][:p.words]
-	p.health(b, rx)
-	return Block{RX: rx, TX: p.tx[b][:p.words], Seq: seq}, nil
+	p.health(blk.Seq&1, blk.RX)
+	return blk, nil
 }
 
 // Release gives the block back. The port reads the DMA's state to tell whether the block came back in time and counts it if not
