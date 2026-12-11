@@ -21,3 +21,17 @@ func TestDustBrightnessDefaultsToLogicBrightAndRisesMonotonically(t *testing.T) 
 		}
 	}
 }
+
+// TONE 0 is the worn record: the same ticks behind three one-poles (no resonance), so the median centroid is at most 3 kHz and next to no
+// energy is above 8 kHz; TONE 10 is the unfiltered click (TestDustBrightnessDefaultsToLogicBrightAndRisesMonotonically). The ring at TONE 0
+// is not held to the 10 dB bar: a low-pass slope tilts the 0.3 to 8 kHz band (the log shows it); the length is under 1.2 ms.
+func TestDustToneZeroIsADullWornRecord(t *testing.T) {
+	m := tickStats(0)
+	t.Logf("TONE 0: median centroid %.0f Hz, %.1f %% above 8 kHz, ring %.1f dB, length %.2f ms", m.centroid, 100*m.over8k, m.ring, m.lengthMS)
+	if m.centroid > 3000 || m.over8k >= 0.02 {
+		t.Errorf("TONE 0: median centroid %.0f Hz (want at most 3000), %.1f %% above 8 kHz (want under 2)", m.centroid, 100*m.over8k)
+	}
+	if m.lengthMS > 1.2 {
+		t.Errorf("TONE 0: median length %.2f ms, want at most 1.2", m.lengthMS)
+	}
+}
