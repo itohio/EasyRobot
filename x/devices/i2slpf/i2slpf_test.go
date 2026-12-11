@@ -325,3 +325,27 @@ func TestKnobClockwiseCountsUp(t *testing.T) {
 		t.Fatalf("then five counter-clockwise: position %d, want %d", p, -2*EncoderCountsPerDetent)
 	}
 }
+
+// set is the audio core's step change and has no panic path: a nil filter or a filter without a bank returns, and any step lands in range.
+func TestSetHasNoPanicPath(t *testing.T) {
+	var nilFilter *Filter
+	nilFilter.set(3)
+	(&Filter{}).set(3)
+	f := NewFilter(NewBank(testFS))
+	for _, step := range []int{0, 1, 63, 64, 65, 1000, -1, -64} {
+		f.set(step)
+		if f.step < 0 || f.step >= Steps || f.step != step&(Steps-1) {
+			t.Fatalf("set(%d): step %d", step, f.step)
+		}
+		g := NewFilter(f.bank) // the same step set the plain way: the same output
+		g.set(f.step)
+		resetAll(f)
+		resetAll(g)
+		for i := int32(0); i < 200; i++ {
+			x := (i*7919)%2000000 - 1000000
+			if a, b := f.ch[1].Process(x), g.ch[1].Process(x); a != b {
+				t.Fatalf("set(%d): sample %d is %d, step %d gives %d", step, i, a, f.step, b)
+			}
+		}
+	}
+}

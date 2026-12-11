@@ -16,12 +16,15 @@ import (
 const (
 	// BlockFrames is the I2S block the audio core takes, frames; a block is 2*BlockFrames words, left and right interleaved.
 	BlockFrames = 64
-	// Steps is the number of cutoffs: step 0 is MinHz, the last step MaxHz, log-spaced between.
+	// Steps is the number of cutoffs (a power of two: Filter.set masks the step with Steps-1): step 0 is MinHz, the last step MaxHz, log-spaced between.
 	Steps = 64
 	// MinHz and MaxHz bound the cutoff.
 	MinHz = 100
 	MaxHz = 20000
 )
+
+// Filter.set masks the step with Steps-1: Steps must be a power of two (a compile error otherwise).
+var _ [Steps & (Steps - 1)]struct{}
 
 // Cutoff returns the cutoff of step in Hz, in whole Hz: MinHz * (MaxHz/MinHz)^(step/(Steps-1)).
 func Cutoff(step int) int {
@@ -61,15 +64,21 @@ func NewFilter(bank *Bank) *Filter {
 }
 
 // set runs on the audio core, from Block, on every change of step (a turn of the knob, every 100 ms of a sweep), so it is RAM-resident like
-// Block: a step change fetches nothing from flash either.
+// Block and its whole path is: no call at all, and no panic call either. The two nil checks are explicit and return (a filter without a bank
+// is a programming error the audio core cannot report: it keeps the coefficients it has), because the compiler's own nil check calls
+// runtime.nilPanic, in flash; the step is masked into range, which Steps being a power of two allows, because an indexing failure would call
+// runtime.lookupPanic. scripts/check-ramfuncs.sh lists the calls from the RAM functions; none is from set.
 //
 //go:section .ramfuncs
 //go:noinline
 func (f *Filter) set(step int) {
-	for i := range f.ch {
-		f.ch[i].Set(f.bank.q[step])
+	if f == nil || f.bank == nil {
+		return
 	}
-	f.step = step
+	q := &f.bank.q[step&(Steps-1)]
+	f.ch[0].Set(*q)
+	f.ch[1].Set(*q)
+	f.step = step & (Steps - 1)
 }
 
 // The knob. Its pins are as the board wires them, A on GP6 and B on GP7; its clockwise turn leads with B (lofi-pedal internal/input/
