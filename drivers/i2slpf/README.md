@@ -11,7 +11,7 @@ Pins are the lofi pedal's:
 |---|---|
 | I2S | BCK GP10, LRCK GP11, DOUT GP12 (to the DAC), DIN GP13 (from the ADC), MCLK GP14 (256 fs, for the ADC); 64-frame blocks; the ADC board's FMT0 pad open, so the PIO frames left-justified data. The clock is `i2s.RowD`: the PLL makes 196.8 MHz, the divider is 8, fs = 48,046.875 Hz (0.098 % over 48 kHz), MCLK 12.3 MHz, BCK 3.075 MHz. The filter is designed for that rate (`port.SampleRate()`) and the boot banner prints the clock |
 | OLED | SSD1306 128x64 on I2C0, SDA GP4, SCL GP5, address 0x3C, 400 kHz (`x/devices/ssd1306`: one frame buffer that is the bus transfer, no allocation after start; tinygo-drivers' ssd1306 allocates about 1 KB per frame). TinyGo computes the I2C divider from a 200 MHz `machine.CPUFrequency()`, so the clock is asked for 406,504 Hz (`i2s.Clock.TinyGoFreq`) to run at 400 kHz |
-| encoder | A GP6, B GP7, push GP8, each with its pull-up; common to ground. 4 counts a detent; clockwise (A,B = 01, 11, 10, 00) raises the cutoff, as in lofi-pedal; the device (`x/devices/encoder`) counts that direction up |
+| encoder | A GP6, B GP7, push GP8, each with its pull-up; common to ground. 4 counts a detent. The knob's clockwise turn leads with B (lofi-pedal), the opposite of `x/devices/encoder`'s standard convention (A leads B counts up), so the firmware passes `i2slpf.EncoderConfig()` (`Reverse: true`): the pins stay as wired and clockwise raises the cutoff |
 
 Build and flash:
 
@@ -32,12 +32,12 @@ It starts with the filter on at 20 kHz (nearly transparent).
   the next sample (without that, a 100 Hz cutoff sticks in a limit cycle). The float32 `iir.IIR` costs about 2700 cycles a sample on this
   chip (no FPU; measured: 349,469 cycles a block average against 266,666 budget at 200 MHz), so it cannot run on core 1.
 - **RAM-resident core 1** (audio on core 1 only, the UI on core 0 only): `audio` itself, the port's `Ready`, `Take` and `Release` with the
-  functions they call (`service`, `rearm`, `health`, the block book, `i2sReadProgress`), `Filter.Block`, `Q30.Process`, `Q30.Follow`,
+  functions they call (`service`, `rearm`, `health`, the block book, `i2sReadProgress`), `Filter.Block`, `Filter.set`, `Q30.Process`, `Q30.Follow`,
   `mul32`, `Meter.Block`, `Meter.add` and `square` are in RAM (`//go:section .ramfuncs`), and the scope's counter is `runtime/volatile`
   (no `__atomic` libcall), so the audio core fetches no instruction from flash in its loop while core 0 draws, talks I2C or prints: the
-  16 KB flash cache is core 0's. What is left in flash is called only on failure (`runtime` panics), on a step change (`Filter.set`,
-  5 words) or once a second (`memclr` for the REPORT window); the error paths of `Take` hold the address of an error's type, which is not
-  read. Check: `llvm-nm`/`llvm-objdump` on the ELF, the callees of the RAM functions.
+  16 KB flash cache is core 0's. `Filter.set` (a step change) is in RAM too. What is left in flash is called only on failure (`runtime` panics) or once a second
+  (`memclr` for the REPORT window); the error paths of `Take` hold the address of an error's type, which is not
+  read. Check: `scripts/check-ramfuncs.sh drivers/i2slpf` (fails on any other flash callee of the RAM path).
 - **Core 1 never waits on core 0**: no lock or channel; `ctl` and `req` are single-writer volatile words, the scope ring is lock-free, and its
   only wait is the poll of the DMA block counter in `Ready`. Core 0 can still slow it through the shared bus and SRAM; `display off` shows how much.
 

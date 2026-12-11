@@ -9,6 +9,7 @@ import (
 	"math"
 	_ "unsafe" // TinyGo honours //go:section only in a package that imports unsafe
 
+	"github.com/itohio/EasyRobot/x/devices/encoder"
 	"github.com/itohio/EasyRobot/x/math/filter/iir"
 )
 
@@ -59,12 +60,25 @@ func NewFilter(bank *Bank) *Filter {
 	return f
 }
 
+// set runs on the audio core, from Block, on every change of step (a turn of the knob, every 100 ms of a sweep), so it is RAM-resident like
+// Block: a step change fetches nothing from flash either.
+//
+//go:section .ramfuncs
+//go:noinline
 func (f *Filter) set(step int) {
 	for i := range f.ch {
 		f.ch[i].Set(f.bank.q[step])
 	}
 	f.step = step
 }
+
+// The knob. Its pins are as the board wires them, A on GP6 and B on GP7; its clockwise turn leads with B (lofi-pedal internal/input/
+// encoder.go:6-8), the opposite of the device's standard convention, so the device is configured to count that way and the application
+// keeps no sign of its own: a detent is EncoderCountsPerDetent counts, and clockwise is positive.
+const EncoderCountsPerDetent = 4
+
+// EncoderConfig is the configuration of x/devices/encoder for this board's knob: Reverse, so that clockwise counts up.
+func EncoderConfig() encoder.Config { return encoder.Config{Reverse: true} }
 
 // Block takes the words received (24-bit samples in the top 24 bits of each word, left and right interleaved) and fills tx with the
 // words to send: filtered at step when on, the received words unchanged when off. A change of step applies to this block as a whole.

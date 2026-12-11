@@ -85,8 +85,8 @@ type window struct {
 
 // audio is core 1's whole program and is RAM-resident, as are the port's Ready, Take and Release (with what they call: the DMA re-arm, the
 // health sample, the block book), Filter.Block, Q30.Process and the meter: the core fetches nothing from flash in its loop, so core 0's
-// use of the flash cache (OLED, I2C, USB, REPORT) cannot slow it. The calls out of it into flash are the runtime's panics, Filter.set (a
-// step change) and memclr (the window reset once a second, and the start).
+// use of the flash cache (OLED, I2C, USB, REPORT) cannot slow it. The calls out of it into flash are the runtime's panics and memclr (the
+// window reset once a second, and the start).
 //
 // The cycles counted are the whole path of a block: from the start of the poll that finds it (the port's re-arm is in that poll) through
 // Take, the filter, the scope, the meter and Release.
@@ -325,7 +325,7 @@ func main() {
 		say("i2slpf: " + err.Error()) // the audio does not need the display
 	}
 
-	enc := encoder.New(devices.NewTinyGoPin(machine.Pin(6)), devices.NewTinyGoPin(machine.Pin(7)), encoder.Config{})
+	enc := encoder.New(devices.NewTinyGoPin(machine.Pin(6)), devices.NewTinyGoPin(machine.Pin(7)), i2slpf.EncoderConfig())
 	if err := enc.Configure(); err != nil {
 		fatal("encoder", err)
 	}
@@ -352,7 +352,6 @@ func main() {
 	runtime.ReadMemStats(&ms)
 	mallocs0 := ms.Mallocs // everything after this point is counted
 
-	const countsPerDetent = 4
 	lastPos := enc.Position()
 	pressed, sweeping, sweepUp, displayOn := false, false, true, true
 	var prev i2s.Stats
@@ -362,8 +361,8 @@ func main() {
 	for {
 		time.Sleep(2 * time.Millisecond)
 		changed := false
-		if d := int((enc.Position() - lastPos) / countsPerDetent); d != 0 {
-			lastPos += int64(d) * countsPerDetent
+		if d := int((enc.Position() - lastPos) / i2slpf.EncoderCountsPerDetent); d != 0 {
+			lastPos += int64(d) * i2slpf.EncoderCountsPerDetent
 			step = min(max(step+d, 0), i2slpf.Steps-1)
 			sweeping, changed = false, true
 		}

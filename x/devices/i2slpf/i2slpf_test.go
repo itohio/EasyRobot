@@ -4,6 +4,9 @@ import (
 	"math"
 	"testing"
 	"time"
+
+	"github.com/itohio/EasyRobot/x/devices"
+	"github.com/itohio/EasyRobot/x/devices/encoder"
 )
 
 func TestCutoffSteps(t *testing.T) {
@@ -273,4 +276,52 @@ func TestScopeTwoCores(t *testing.T) {
 	}
 	close(stop)
 	<-done
+}
+
+// The knob, through the configuration the firmware uses: the board's clockwise sequence, (A, B) = 01, 11, 10, 00 (lofi-pedal
+// internal/input/encoder_test.go:14), counts up by one detent per cycle, and the other way counts down.
+type knobPin struct {
+	level bool
+	cb    func(devices.Pin)
+}
+
+func (p *knobPin) Get() bool  { return p.level }
+func (p *knobPin) Set(v bool) { p.level = v }
+func (p *knobPin) High()      { p.level = true }
+func (p *knobPin) Low()       { p.level = false }
+func (p *knobPin) SetInterrupt(_ devices.PinChange, cb func(devices.Pin)) error {
+	p.cb = cb
+	return nil
+}
+
+func TestKnobClockwiseCountsUp(t *testing.T) {
+	a, b := &knobPin{}, &knobPin{}
+	d := encoder.New(a, b, EncoderConfig())
+	if err := d.Configure(); err != nil {
+		t.Fatal(err)
+	}
+	turn := func(seq [][2]bool, cycles int) {
+		for range cycles {
+			for _, ab := range seq {
+				if a.level != ab[0] {
+					a.level = ab[0]
+					a.cb(a)
+				}
+				if b.level != ab[1] {
+					b.level = ab[1]
+					b.cb(b)
+				}
+			}
+		}
+	}
+	clockwise := [][2]bool{{false, true}, {true, true}, {true, false}, {false, false}}
+	counter := [][2]bool{{true, false}, {true, true}, {false, true}, {false, false}}
+	turn(clockwise, 3)
+	if p := d.Position(); p != 3*EncoderCountsPerDetent {
+		t.Fatalf("three clockwise detents: position %d, want %d", p, 3*EncoderCountsPerDetent)
+	}
+	turn(counter, 5)
+	if p := d.Position(); p != -2*EncoderCountsPerDetent {
+		t.Fatalf("then five counter-clockwise: position %d, want %d", p, -2*EncoderCountsPerDetent)
+	}
 }
