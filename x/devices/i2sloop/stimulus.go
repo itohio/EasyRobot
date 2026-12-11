@@ -14,7 +14,7 @@
 package i2sloop
 
 // The test's constants. The analysis assumes the port runs at SampleRate; a port whose
-// real rate differs a little (the RP2040's divider gives 48,007.7 Hz at 48 kHz) moves
+// real rate differs a little (the RP2040's integer divider gives 48,046.9 Hz at 48 kHz) moves
 // the tones' frequencies by the same fraction and nothing else: the analysis counts
 // samples, not seconds.
 const (
@@ -52,7 +52,7 @@ type Stimulus struct {
 func (s *Stimulus) AtMarker() bool { return s.n == 0 }
 
 // Fill writes the next len(tx)/2 frames, interleaved left then right, as slot words (a 24-bit
-// sample in the top 24 bits, as devices.I2SPack makes them). It allocates nothing: it is
+// sample in the top 24 bits, as i2s.Pack makes them). It allocates nothing: it is
 // for the audio core.
 func (s *Stimulus) Fill(tx []uint32) {
 	for i := 0; i+1 < len(tx); i += 2 {

@@ -150,39 +150,39 @@ channel.Set(0.5) // 50% duty cycle
 channel.SetMicroseconds(1500) // 1.5ms = center position
 ```
 
-### I2S Interface
+### I2S: peripheral and converter devices
 
-Full-duplex stereo audio in blocks: a port receives from an I2S ADC and transmits to an I2S DAC on one shared clock. A frame is two 32-bit slot words (left, right), each a 24-bit sample in its top 24 bits.
+Full-duplex stereo audio in blocks. Three kinds of package, each with one job:
+
+- `x/devices/i2s`: the peripheral. PIO + DMA on the RP2040 (`rp2040` tag), no chip knowledge: it makes MCLK (256 fs), BCK (64 fs) and LRCK from one integer divider of the system clock, and moves 32-bit slot words (a 24-bit sample in the top 24 bits, left then right) in blocks through two receive and two transmit buffers it owns.
+- `x/devices/pcm1802`: the PCM1802 ADC as a receiver (slave, 24-bit, 256 fs master clock). It owns its data pin, declares its framing (`Config.Format`: left-justified for FMT1:0 = 00, Philips for FMT0 high) and states the straps it expects (`Straps()`).
+- `x/devices/pcm5102a`: the PCM5102A DAC as a transmitter (no master clock; SCK low). It owns its data pin, declares its framing (`Config.Format`: Philips for FMT low, left-justified for FMT high) and states its straps.
+
+A chip declares its line on the peripheral (`i2s.Lines`: `SetRX`, `SetTX`) before `Configure`; the peripheral does the framing in PIO, for Philips I2S and left-justified alike, so no software realignment exists. The RX and TX data pins may be the same pin: the port then reads back what it sends (the digital loop).
 
 ```go
-type I2S interface {
-    Configure(cfg I2SConfig) error // SampleRate, BlockFrames (1..I2SMaxBlockFrames)
-    Start() error
-    Stop() error
-    Next() (rx, tx []uint32) // blocks until a block is received; fill tx before the next block completes
-    Overruns() uint32
-}
-```
-
-**Implementations:**
-- `RP2040I2S` (`rp2040` tag) - master mode with PIO0 and DMA channels 0-3: drives MCLK (256 fs, optional), BCK, LRCK, DOUT and reads DIN.
-
-**Helpers (any platform):** `I2SUnpack`/`I2SPack` (slot words ↔ `int32` samples, saturating), `I2SSplit`/`I2SJoin` (interleaved ↔ left and right), `I2SClockDivider`, and the chip table `I2SPCM1808`, `I2SPCM5102`, `I2SMAX98357A`, `I2SCS4344` with `I2SNeedsMCLK` and `I2SCheckRate`. The converter chips differ only in clocking, so one port serves them all.
-
-**Usage:**
-```go
-port, _ := devices.NewRP2040I2S(devices.RP2040I2SPins{BCK: machine.GPIO10, DOUT: machine.GPIO12, DIN: machine.GPIO13, MCLK: machine.GPIO14})
-port.Configure(devices.DefaultI2SConfig()) // 48 kHz, 64-frame blocks
+port, _ := i2s.New(i2s.ClockPins{BCK: 10})                                       // the bus's pins: BCK, LRCK = BCK+1
+pcm1802.New(port, pcm1802.Config{DOUT: 13, MCLK: 14, Format: i2s.LeftJustified}) // the ADC's data pin, master clock pin and format
+pcm5102a.New(port, pcm5102a.Config{DIN: 12})                           // the DAC's data pin; Philips
+port.Configure(i2s.DefaultConfig())                                    // 48 kHz, 64-frame blocks: an error if no integer divider makes it
 port.Start()
-var s [devices.I2SMaxBlockFrames * 2]int32
+var s [i2s.MaxBlockFrames * 2]int32
 for {
-    rx, tx := port.Next()
-    n := devices.I2SUnpack(s[:], rx)
-    devices.I2SPack(tx, s[:n])
+    b, err := port.Take()   // one half: b.RX received, b.TX to fill; yours until Release
+    if err != nil { continue }
+    n := i2s.Unpack(s[:], b.RX)
+    i2s.Pack(b.TX, s[:n])
+    port.Release(b)
 }
 ```
 
-Checks run so far: the PIO programs on a host interpreter (waveform and data alignment) and a TinyGo build for the Pico. Not yet run on a board.
+**Hand-out.** `Take` gives one half at a time, `Release` gives it back. A second `Take` while a block is out is `ErrBlockHeld`; releasing a block that is not out is `ErrNotHeld`. The port allocates nothing after `New`. A block taken late is the newest one, the blocks skipped are counted (`Stats.Skips`), and a block released after the DMA has started on its halves again is counted (`Stats.LateReleases`): the transmit half is read by the DMA 124 word times (1.29 ms at 48 kHz, 64 frames) after the block completes, the receive half is overwritten 1.33 ms after it.
+
+**Clocks.** `i2s.PlanClock(sysHz, fs)` returns an integer divider or an error (the rate must be within 0.2 %). TinyGo runs the RP2040 at 200 MHz, where no integer divider makes 48 kHz (divider 8 gives 48,828 Hz), so a program calls `i2s.PLLFor(fs)` and `i2s.SetSystemClock(pll)` first (196.8 MHz, divider 8, 48,046.875 Hz). `port.Clock()` reports the system clock, the divider and the rates, for the boot banner.
+
+**Helpers (any platform):** `i2s.Unpack`/`i2s.Pack` (slot words ↔ `int32` samples, saturating), `i2s.Split`/`i2s.Join` (interleaved ↔ left and right).
+
+Checks run so far: the PIO programs, for both framings and the digital loop, on a host interpreter (waveform and data alignment); the hand-out, clock and chip declarations on the host; the RAM loop's functions against the flash-free rule; TinyGo builds for the Pico (`drivers/i2sloop`, `drivers/i2spass`). Not run on a board.
 
 ## Device Driver Usage
 

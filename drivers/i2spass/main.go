@@ -1,9 +1,10 @@
 //go:build rp2040
 
 // Command i2spass is the I2S passthrough of an RP2040 with a PCM1802 ADC board and a PCM5102A DAC board: what the ADC receives goes out
-// to the DAC unchanged. It uses only the I2S port (x/devices.RP2040I2S) and the USB serial port, with the pins and configuration of
-// drivers/i2sloop and the lofi pedal: PCM1802 left-justified 24-bit in on GP13, PCM5102A out on GP12, BCK GP10, LRCK GP11, MCLK GP14
-// (12.288 MHz = 256 fs for the ADC), 48 kHz, 64-frame blocks, the port in polled mode on core 1.
+// to the DAC unchanged. It uses only the I2S peripheral (x/devices/i2s) with the two chip drivers (x/devices/pcm1802, x/devices/pcm5102a)
+// and the USB serial port, with the pins and configuration of drivers/i2sloop and the lofi pedal: PCM1802 left-justified 24-bit in on
+// GP13, PCM5102A out on GP12 (FMT low: I2S), BCK GP10, LRCK GP11, MCLK GP14 (256 fs for the ADC), 48 kHz from an integer divider of a
+// system clock set for it (i2s.PLLFor), 64-frame blocks, the port in polled mode on core 1.
 //
 //	core 1   the port's blocks: copies each received block to the transmit block (i2sloop.Pass) and measures both, allocation-free.
 //	core 0   once a second takes the measurements and prints one REPORT line.
@@ -26,22 +27,32 @@ import (
 
 	"github.com/itohio/EasyRobot/x/devices"
 	"github.com/itohio/EasyRobot/x/devices/core1"
+	"github.com/itohio/EasyRobot/x/devices/i2s"
 	"github.com/itohio/EasyRobot/x/devices/i2sloop"
+	"github.com/itohio/EasyRobot/x/devices/pcm1802"
+	"github.com/itohio/EasyRobot/x/devices/pcm5102a"
 )
 
 // Core 0 raises req to ask for a window; core 1 answers with done = the request it served, after Pass.Window is complete.
 var (
 	started, req, done volatile.Register32
 	pass               i2sloop.Pass // core 1's until done shows the request
-	port               *devices.RP2040I2S
+	port               *i2s.RP2040
 )
 
 func audio() {
-	port.Next() // the first block holds no valid audio
+	if b, err := port.Take(); err == nil { // the first block holds no valid audio
+		port.Release(b)
+	}
 	started.Set(1)
 	for {
-		rx, tx := port.Next()
-		if d, ok := pass.Block(req.Get(), rx, tx); ok {
+		b, err := port.Take()
+		if err != nil {
+			continue
+		}
+		d, ok := pass.Block(req.Get(), b.RX, b.TX)
+		port.Release(b)
+		if ok {
 			done.Set(d) // last: the window is complete
 		}
 	}
@@ -71,15 +82,37 @@ func fatal(what string, err error) {
 }
 
 func main() {
+	pll, _, err := i2s.PLLFor(i2sloop.SampleRate)
+	if err == nil {
+		err = i2s.SetSystemClock(pll)
+	}
 	time.Sleep(time.Second) // a host has time to open the port
-	cfg := devices.DefaultI2SConfig()
-	cfg.RXFormat = devices.I2SLeftJustified // the PCM1802 board's FMT0 pad is open
+	if err != nil {
+		fatal("system clock", err)
+	}
+	cfg := i2s.DefaultConfig()
 	if cfg.BlockFrames != i2sloop.BlockFrames || cfg.SampleRate != i2sloop.SampleRate {
 		fatal("config", devices.ErrInvalidValue)
 	}
-	var err error
-	if port, err = devices.OpenRP2040I2S(devices.RP2040I2SPins{BCK: 10, DOUT: 12, DIN: 13, MCLK: 14}, cfg); err != nil {
+	if port, err = i2s.New(i2s.ClockPins{BCK: 10}); err != nil {
 		fatal("port", err)
+	}
+	adc, err := pcm1802.New(port, pcm1802.Config{DOUT: 13, MCLK: 14, Format: i2s.LeftJustified}) // the PCM1802 board's FMT0 pad is open
+	if err != nil {
+		fatal("adc", err)
+	}
+	dac, err := pcm5102a.New(port, pcm5102a.Config{DIN: 12})
+	if err != nil {
+		fatal("dac", err)
+	}
+	if err = port.SetPolled(true); err != nil {
+		fatal("polled", err)
+	}
+	if err = port.Configure(cfg); err != nil {
+		fatal("configure", err)
+	}
+	if err = port.Start(); err != nil {
+		fatal("start", err)
 	}
 	core1.Start(audio)
 	for i := 0; started.Get() == 0; i++ {
@@ -88,9 +121,10 @@ func main() {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	say("i2spass: BCK GP10 LRCK GP11 DOUT GP12 DIN GP13 MCLK GP14, " + u(port.ActualRate()) + " Hz, " + strconv.Itoa(cfg.BlockFrames) + "-frame blocks, RX left-justified; REPORT once a second")
+	say("i2spass: BCK GP10 LRCK GP11 DOUT GP12 DIN GP13 MCLK GP14, " + port.Clock().String() + ", " + strconv.Itoa(cfg.BlockFrames) + "-frame blocks; adc " + adc.Format().String() + " (" +
+		adc.Straps().String() + "), dac " + dac.Format().String() + " (" + dac.Straps().String() + "); REPORT once a second")
 
-	var prev devices.I2SStats
+	var prev i2s.Stats
 	for {
 		time.Sleep(time.Second)
 		want := req.Get() + 1

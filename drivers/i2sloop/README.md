@@ -2,11 +2,11 @@
 
 An RP2040 sends L = 1 kHz and R = 2 kHz sines at -6 dBFS and a marker once a second through its I2S port, receives them back, and prints a
 `REPORT` line a second with what the loop did: latency, levels, gain, THD+N, DC, channel swap, sign errors, glitches, lost or repeated
-blocks. It uses only the port (`x/devices.RP2040I2S`) and the USB serial port; the signal and the analysis are `x/devices/i2sloop`, which
+blocks. It uses only the I2S peripheral (`x/devices/i2s`) with the `pcm1802` and `pcm5102a` chip drivers and the USB serial port; the signal and the analysis are `x/devices/i2sloop`, which
 has host tests.
 
-Pins and settings are the lofi pedal's: PCM1802 ADC (left-justified, 24-bit) on GP13, PCM5102A DAC on GP12, BCK GP10, LRCK GP11, MCLK GP14
-(12.288 MHz), 48 kHz, 64-frame blocks, the port polled on core 1.
+Pins and settings are the lofi pedal's: PCM1802 ADC (left-justified, 24-bit) on GP13, PCM5102A DAC (I2S, FMT low) on GP12, BCK GP10, LRCK GP11, MCLK GP14
+(256 fs), 48 kHz from an integer divider of a system clock set for it (the banner prints the system clock, the divider, fs, BCK and MCLK, and the straps each chip expects), 64-frame blocks, the port polled on core 1.
 
 Run it: build and flash, patch the DAC board's L and R outputs into the ADC board's L and R inputs (common ground; a series capacitor per channel
 if the ADC board has none), open the serial port, read `REPORT`.
