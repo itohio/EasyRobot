@@ -5,7 +5,31 @@ import (
 	"testing"
 
 	"github.com/itohio/EasyRobot/x/devices"
+	"github.com/itohio/EasyRobot/x/devices/sysfreq"
 )
+
+// What Set writes into the PLL registers is what sysfreq reads back as the plan's clock, for every plan with a PLL: the writer's packing of
+// the registers and the reader's decoding agree, in each of the fields (reference divider, feedback, both post dividers).
+func TestWhatSetWritesIsWhatSysfreqReads(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		plan Plan
+	}{{"MHz196_5", MHz196_5}, {"MHz196_8", MHz196_8}, {"MHz172", MHz172}, {"MHz61_44", MHz61_44}} {
+		cs, fb, prim := c.plan.PLL.regs()
+		got, err := sysfreq.Decode(sysfreq.Regs{
+			RefCtrl: 2,          // clk_ref from the crystal
+			RefDiv:  1 << 8,     // divided by 1
+			SysCtrl: 1,          // clk_sys from the auxiliary mux, whose source 0 is the system PLL (Set's last step)
+			SysDiv:  1 << 8,     // divided by 1
+			PLLCS:   cs | 1<<31, // the PLL locked
+			PLLFB:   fb,
+			PLLP:    prim,
+		})
+		if err != nil || got != c.plan.Hz {
+			t.Errorf("%s: registers %#x %d %#x read as %d Hz (%v), want %d", c.name, cs, fb, prim, got, err, c.plan.Hz)
+		}
+	}
+}
 
 // Every plan is what its name says: a PLL inside the chip's limits that makes the clock, or none for TinyGo's own.
 func TestEveryPlanIsAValidClock(t *testing.T) {
@@ -65,7 +89,7 @@ func TestOnlyMHz61_44MakesExactly48kHz(t *testing.T) {
 			}
 			for p1 := uint64(1); p1 <= 7; p1++ {
 				for p2 := uint64(1); p2 <= 7; p2++ {
-					if vco%(p1*p2) == 0 && vco/(p1*p2) <= MaxHz {
+					if vco%(p1*p2) == 0 && vco/(p1*p2) <= sysfreq.MaxHz {
 						sys[vco/(p1*p2)] = true
 					}
 				}
@@ -90,7 +114,7 @@ func TestOnlyMHz61_44MakesExactly48kHz(t *testing.T) {
 			}
 			for div := uint64(1); ; div++ {
 				s := 48000 * bitsPerFrame * bck * div
-				if s > MaxHz {
+				if s > sysfreq.MaxHz {
 					break
 				}
 				if sys[s] {

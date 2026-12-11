@@ -1,12 +1,13 @@
-// Package sysclock owns the chip's system clock: the plans it can run at, Set to move it, SysHz to read what it is, and the correction TinyGo's
-// peripherals need after it moves. Nothing else in x/devices changes the system clock: a device that needs a rate derived from it (the I2S
-// port's divider, an I2C bit rate) reads SysHz and either derives from it or refuses.
+// Package sysclock owns the chip's system clock: the plans it can run at, Set to move it, and the correction TinyGo's peripherals need after
+// it moves. Nothing else in x/devices changes the system clock: a device that needs a rate derived from it (the I2S port's divider, an I2C
+// bit rate) reads the frequency from x/devices/sysfreq, which only reads, and either derives from it or refuses.
 package sysclock
 
 import (
 	"fmt"
 
 	"github.com/itohio/EasyRobot/x/devices"
+	"github.com/itohio/EasyRobot/x/devices/sysfreq"
 )
 
 // PLL is a setting of the RP2040's system PLL: the 12 MHz crystal (reference divider 1) times FB (VCO), divided by Post1 then Post2.
@@ -14,21 +15,21 @@ type PLL struct {
 	FB, Post1, Post2 uint32
 }
 
-// Limits of the RP2040's clocks.
+// Limits of the RP2040's PLL (the crystal and the fastest system clock are x/devices/sysfreq's).
 const (
-	// CrystalHz is the board crystal the PLL is fed from.
-	CrystalHz = 12_000_000
 	pllVCOMin = 750_000_000
 	pllVCOMax = 1_600_000_000
-	// MaxHz is the fastest system clock: the clock TinyGo runs the chip at.
-	MaxHz = 200_000_000
 )
 
 // VCOHz is the oscillator frequency.
-func (p PLL) VCOHz() uint32 { return CrystalHz * p.FB }
+func (p PLL) VCOHz() uint32 { return sysfreq.CrystalHz * p.FB }
 
 // Hz is the system clock the PLL makes.
 func (p PLL) Hz() uint32 { return p.VCOHz() / (p.Post1 * p.Post2) }
+
+// regs is what the PLL's registers hold for this setting: CS (the reference divider 1), FBDIV_INT and PRIM (POSTDIV1 in bits 18:16, POSTDIV2
+// in bits 14:12). Set writes them; sysfreq reads them back.
+func (p PLL) regs() (cs, fb, prim uint32) { return 1, p.FB, p.Post1<<16 | p.Post2<<12 }
 
 func (p PLL) validate() error {
 	if p.FB < 16 || p.FB > 320 || p.Post1 < 1 || p.Post1 > 7 || p.Post2 < 1 || p.Post2 > p.Post1 {
@@ -65,10 +66,10 @@ var (
 // HasPLL reports whether the plan re-programs the system PLL.
 func (p Plan) HasPLL() bool { return p.PLL.FB != 0 }
 
-// Validate checks the arithmetic of a plan, on any platform: a frequency up to MaxHz and, when there is a PLL, one inside the chip's limits
+// Validate checks the arithmetic of a plan, on any platform: a frequency up to sysfreq.MaxHz and, when there is a PLL, one inside the chip's limits
 // that makes Hz.
 func (p Plan) Validate() error {
-	if p.Hz == 0 || p.Hz > MaxHz {
+	if p.Hz == 0 || p.Hz > sysfreq.MaxHz {
 		return fmt.Errorf("sysclock: system clock %d Hz: %w", p.Hz, devices.ErrInvalidValue)
 	}
 	if p.HasPLL() {

@@ -16,7 +16,7 @@
 // MCLK, BCK and LRCK are integer divisions of one clock: the state machine clock, which is the system clock divided
 // by an integer, runs a fixed number of cycles per bit clock period (8 in the port's programs), 64 bit clock periods
 // a frame, and the master clock period is a quarter of the bit clock period, so MCLK is 256 fs, BCK 64 fs and LRCK fs
-// exactly. The port does not own the system clock (package sysclock does): Configure reads it and derives the divider
+// exactly. The port does not own the system clock (package sysclock sets it; package sysfreq, which only reads, tells the port what it is): Configure reads it and derives the divider
 // from it for Config.SampleRate, or refuses; the sample rate is what that divider makes, reported as SampleRate, never assumed.
 package i2s
 

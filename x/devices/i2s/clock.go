@@ -4,14 +4,14 @@ import (
 	"fmt"
 
 	"github.com/itohio/EasyRobot/x/devices"
-	"github.com/itohio/EasyRobot/x/devices/sysclock"
+	"github.com/itohio/EasyRobot/x/devices/sysfreq"
 )
 
 // Clock is the clock plan of the port: the system clock it was derived from, the integer divider of it that feeds every state machine (they
 // start together), and how many state machine cycles one master clock period and one bit clock period take. Everything else is derived: a
 // frame is 64 bit clock periods, MCLK is 256 fs and BCK 64 fs exactly.
 //
-// The port does not own the system clock: it reads it (sysclock.SysHz) and Config.Resolve derives the divider from it, or refuses when no
+// The port does not own the system clock: it reads it (sysfreq.Hz, which only reads) and Config.Resolve derives the divider from it, or refuses when no
 // integer divider makes the rate that was asked for. The sample rate is what the divider makes (FSHz), not what was asked: whatever depends on
 // it (a filter cutoff, a tone, a time in seconds) is designed from the port's SampleRate.
 type Clock struct {
@@ -34,14 +34,14 @@ const (
 	portMCLKCycles = 2
 )
 
-// Resolve derives the clock plan for the system clock sysHz (what sysclock.SysHz returns): the integer divider nearest to the rate asked
+// Resolve derives the clock plan for the system clock sysHz (what sysfreq.Hz reads): the integer divider nearest to the rate asked
 // for, and the plan it makes, or an error when that divider makes a rate further than MaxErrorPPM from SampleRate (or there is none: the
 // system clock is too slow or too fast for the rate). It chooses nothing else and falls back to nothing.
 func (c Config) Resolve(sysHz uint32) (Clock, error) {
 	if err := c.Validate(); err != nil {
 		return Clock{}, err
 	}
-	if sysHz == 0 || sysHz > sysclock.MaxHz {
+	if sysHz == 0 || sysHz > sysfreq.MaxHz {
 		return Clock{}, fmt.Errorf("i2s: system clock %d Hz: %w", sysHz, devices.ErrInvalidValue)
 	}
 	perDiv := uint64(c.SampleRate) * bitsPerFrame * portBCKCycles // system clock cycles in a second per unit of divider, at the asked rate
@@ -109,7 +109,7 @@ func (c Clock) Validate() error {
 	if c.BCKCycles != 4*c.MCLKCycles {
 		return fmt.Errorf("i2s: %d cycles per bit clock period and %d per master clock period: MCLK is not 256 fs: %w", c.BCKCycles, c.MCLKCycles, devices.ErrInvalidValue)
 	}
-	if c.SysHz == 0 || c.SysHz > sysclock.MaxHz {
+	if c.SysHz == 0 || c.SysHz > sysfreq.MaxHz {
 		return fmt.Errorf("i2s: system clock %d Hz: %w", c.SysHz, devices.ErrInvalidValue)
 	}
 	return nil

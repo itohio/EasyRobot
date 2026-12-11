@@ -11,7 +11,7 @@ import (
 	"unsafe"
 
 	"github.com/itohio/EasyRobot/x/devices"
-	"github.com/itohio/EasyRobot/x/devices/sysclock"
+	"github.com/itohio/EasyRobot/x/devices/sysfreq"
 )
 
 // ClockPins names the pins of the clocks every chip shares. BCK and the pin after it (LRCK) must be consecutive: the state machine drives
@@ -232,8 +232,8 @@ func (p *RP2040) Clock() Clock { return p.clock }
 // tone, a delay in seconds) is designed from this: 48,046.875 at a 196.8 MHz system clock, not 48,000.
 func (p *RP2040) SampleRate() float64 { return p.clock.FSHz() }
 
-// Configure derives the clock plan from the system clock as the chip runs it now (sysclock.SysHz, set by the program with sysclock.Set before
-// this) and Config.SampleRate, loads the programs and sets the state machine clocks and pins. Both lines must be declared. It writes no
+// Configure derives the clock plan from the system clock as the chip runs it now (sysfreq.Hz reads it from the clock registers; the program set
+// it with sysclock.Set before this) and Config.SampleRate, loads the programs and sets the state machine clocks and pins. Both lines must be declared. It writes no
 // system clock state: when no integer divider makes the rate asked for within Config.MaxErrorPPM it returns ErrInvalidValue before it
 // touches the chip. Clock returns the plan it made.
 func (p *RP2040) Configure(cfg Config) error {
@@ -255,7 +255,11 @@ func (p *RP2040) Configure(cfg Config) error {
 	if active != nil && active != p {
 		return fmt.Errorf("i2s: PIO0 and the DMA channels are in use by another port: %w", devices.ErrInvalidState)
 	}
-	clock, err := cfg.Resolve(sysclock.SysHz()) // reads the system clock the program set; the port never writes it
+	sysHz, err := sysfreq.Hz() // the clock the chip runs at, read from its registers; the port never writes it
+	if err != nil {
+		return err
+	}
+	clock, err := cfg.Resolve(sysHz)
 	if err != nil {
 		return err
 	}
