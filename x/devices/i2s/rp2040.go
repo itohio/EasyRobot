@@ -11,6 +11,7 @@ import (
 	"unsafe"
 
 	"github.com/itohio/EasyRobot/x/devices"
+	"github.com/itohio/EasyRobot/x/devices/dma"
 	"github.com/itohio/EasyRobot/x/devices/sysfreq"
 )
 
@@ -174,9 +175,29 @@ func (s *pioSM) setPindirs(base, count uint32, out bool) {
 }
 
 // New returns the port on the given clock pins. Nothing is touched until Configure.
+//
+// It claims the port's four DMA channels from dma.Chip: the transmit ping-pong first, then the receive one, so that on a chip where nothing
+// else has claimed a channel they are the chain pairs 0,1 and 2,3 that i2sTXChan and i2sRXChan name. The audio path uses those numbers as
+// constants (no field, no load: the RAM loop's code is what it was), so a New that is handed other channels fails and gives them back, and a
+// port claims its channels for the life of the program: there is no Close, and Stop does not release them.
 func New(pins ClockPins) (*RP2040, error) {
 	if pins.BCK+1 > lastPin {
 		return nil, fmt.Errorf("i2s: BCK %d and LRCK %d are not both GPIOs of the chip: %w", pins.BCK, pins.BCK+1, devices.ErrInvalidValue)
+	}
+	tx0, tx1, err := dma.Chip.ClaimPair()
+	if err != nil {
+		return nil, fmt.Errorf("i2s: transmit DMA channels: %w", err)
+	}
+	rx0, rx1, err := dma.Chip.ClaimPair()
+	if err != nil {
+		dma.Chip.ReleasePair(tx0, tx1)
+		return nil, fmt.Errorf("i2s: receive DMA channels: %w", err)
+	}
+	if tx0.Num() != i2sTXChan || rx0.Num() != i2sRXChan { // the audio path's numbers: not adaptable at run time
+		dma.Chip.ReleasePair(tx0, tx1)
+		dma.Chip.ReleasePair(rx0, rx1)
+		return nil, fmt.Errorf("i2s: the DMA channels free are %d,%d and %d,%d, the port needs %d,%d and %d,%d: %w",
+			tx0, tx1, rx0, rx1, i2sTXChan, i2sTXChan+1, i2sRXChan, i2sRXChan+1, devices.ErrInvalidState)
 	}
 	return &RP2040{clocks: pins, mclkPin: NoPin}, nil
 }
