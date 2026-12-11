@@ -11,7 +11,7 @@ Pins are the lofi pedal's:
 |---|---|
 | I2S | BCK GP10, LRCK GP11, DOUT GP12 (to the DAC), DIN GP13 (from the ADC), MCLK GP14 (256 fs, for the ADC); 64-frame blocks; the ADC board's FMT0 pad open, so the PIO frames left-justified data. The clock is `i2s.RowD`: the PLL makes 196.8 MHz, the divider is 8, fs = 48,046.875 Hz (0.098 % over 48 kHz), MCLK 12.3 MHz, BCK 3.075 MHz. The filter is designed for that rate (`port.SampleRate()`) and the boot banner prints the clock |
 | OLED | SSD1306 128x64 on I2C0, SDA GP4, SCL GP5, address 0x3C, 400 kHz (`x/devices/ssd1306`: one frame buffer that is the bus transfer, no allocation after start; tinygo-drivers' ssd1306 allocates about 1 KB per frame). TinyGo computes the I2C divider from a 200 MHz `machine.CPUFrequency()`, so the clock is asked for 406,504 Hz (`i2s.Clock.TinyGoFreq`) to run at 400 kHz |
-| encoder | A GP6, B GP7, push GP8, each with its pull-up; common to ground. 4 counts a detent; clockwise (A,B = 01, 11, 10, 00) raises the cutoff, as in lofi-pedal; the device (`x/devices/encoder`) counts that direction up |
+| encoder | A GP6, B GP7, push GP8, each with its pull-up; common to ground. 4 counts a detent. The knob's clockwise turn leads with B (lofi-pedal), the opposite of `x/devices/encoder`'s standard convention (A leads B counts up), so the firmware passes `i2slpf.EncoderConfig()` (`Reverse: true`): the pins stay as wired and clockwise raises the cutoff |
 
 Build and flash:
 

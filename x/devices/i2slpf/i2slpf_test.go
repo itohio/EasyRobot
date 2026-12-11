@@ -4,6 +4,9 @@ import (
 	"math"
 	"testing"
 	"time"
+
+	"github.com/itohio/EasyRobot/x/devices"
+	"github.com/itohio/EasyRobot/x/devices/encoder"
 )
 
 func TestCutoffSteps(t *testing.T) {
@@ -273,4 +276,86 @@ func TestScopeTwoCores(t *testing.T) {
 	}
 	close(stop)
 	<-done
+}
+
+// The knob, through the configuration the firmware uses: the board's clockwise sequence, (A, B) = 01, 11, 10, 00 (lofi-pedal
+// internal/input/encoder_test.go:14), counts up by one detent per cycle, and the other way counts down.
+type knobPin struct {
+	level bool
+	cb    func(devices.Pin)
+}
+
+func (p *knobPin) Get() bool  { return p.level }
+func (p *knobPin) Set(v bool) { p.level = v }
+func (p *knobPin) High()      { p.level = true }
+func (p *knobPin) Low()       { p.level = false }
+func (p *knobPin) SetInterrupt(_ devices.PinChange, cb func(devices.Pin)) error {
+	p.cb = cb
+	return nil
+}
+
+func TestKnobClockwiseCountsUp(t *testing.T) {
+	a, b := &knobPin{}, &knobPin{}
+	d := encoder.New(a, b, EncoderConfig())
+	if err := d.Configure(); err != nil {
+		t.Fatal(err)
+	}
+	turn := func(seq [][2]bool, cycles int) {
+		for range cycles {
+			for _, ab := range seq {
+				if a.level != ab[0] {
+					a.level = ab[0]
+					a.cb(a)
+				}
+				if b.level != ab[1] {
+					b.level = ab[1]
+					b.cb(b)
+				}
+			}
+		}
+	}
+	clockwise := [][2]bool{{false, true}, {true, true}, {true, false}, {false, false}}
+	counter := [][2]bool{{true, false}, {true, true}, {false, true}, {false, false}}
+	turn(clockwise, 3)
+	if p := d.Position(); p != 3*EncoderCountsPerDetent {
+		t.Fatalf("three clockwise detents: position %d, want %d", p, 3*EncoderCountsPerDetent)
+	}
+	turn(counter, 5)
+	if p := d.Position(); p != -2*EncoderCountsPerDetent {
+		t.Fatalf("then five counter-clockwise: position %d, want %d", p, -2*EncoderCountsPerDetent)
+	}
+}
+
+// set is the audio core's step change and has no panic path: a nil filter or a filter without a bank returns, and any step lands in range.
+func TestSetHasNoPanicPath(t *testing.T) {
+	var nilFilter *Filter
+	nilFilter.set(3)
+	(&Filter{}).set(3)
+	f := NewFilter(NewBank(testFS))
+	for _, step := range []int{0, 1, 63, 64, 65, 1000, -1, -64} {
+		f.set(step)
+		if f.step < 0 || f.step >= Steps || f.step != step&(Steps-1) {
+			t.Fatalf("set(%d): step %d", step, f.step)
+		}
+		g := NewFilter(f.bank) // the same step set the plain way: the same output
+		g.set(f.step)
+		resetAll(f)
+		resetAll(g)
+		for i := int32(0); i < 200; i++ {
+			x := (i*7919)%2000000 - 1000000
+			if a, b := f.ch[1].Process(x), g.ch[1].Process(x); a != b {
+				t.Fatalf("set(%d): sample %d is %d, step %d gives %d", step, i, a, f.step, b)
+			}
+		}
+	}
+}
+
+// A filter is never made without coefficients: NewFilter refuses a nil bank at start-up.
+func TestNewFilterRefusesNilBank(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Fatal("NewFilter(nil) did not panic")
+		}
+	}()
+	NewFilter(nil)
 }

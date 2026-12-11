@@ -333,7 +333,7 @@ func main() {
 		say("i2slpf: " + err.Error()) // the audio does not need the display
 	}
 
-	enc := encoder.New(devices.NewTinyGoPin(machine.Pin(6)), devices.NewTinyGoPin(machine.Pin(7)), encoder.Config{})
+	enc := encoder.New(devices.NewTinyGoPin(machine.Pin(6)), devices.NewTinyGoPin(machine.Pin(7)), i2slpf.EncoderConfig())
 	if err := enc.Configure(); err != nil {
 		fatal("encoder", err)
 	}
@@ -360,7 +360,6 @@ func main() {
 	runtime.ReadMemStats(&ms)
 	mallocs0 := ms.Mallocs // everything after this point is counted
 
-	const countsPerDetent = 4
 	lastPos := enc.Position()
 	pressed, sweeping, sweepUp, displayOn := false, false, true, true
 	var prev i2s.Stats
@@ -370,8 +369,8 @@ func main() {
 	for {
 		time.Sleep(2 * time.Millisecond)
 		changed := false
-		if d := int((enc.Position() - lastPos) / countsPerDetent); d != 0 {
-			lastPos += int64(d) * countsPerDetent
+		if d := int((enc.Position() - lastPos) / i2slpf.EncoderCountsPerDetent); d != 0 {
+			lastPos += int64(d) * i2slpf.EncoderCountsPerDetent
 			step = min(max(step+d, 0), i2slpf.Steps-1)
 			sweeping, changed = false, true
 		}

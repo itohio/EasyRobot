@@ -9,18 +9,23 @@ import (
 	"math"
 	_ "unsafe" // TinyGo honours //go:section only in a package that imports unsafe
 
+	"github.com/itohio/EasyRobot/x/devices/encoder"
 	"github.com/itohio/EasyRobot/x/math/filter/iir"
 )
 
 const (
 	// BlockFrames is the I2S block the audio core takes, frames; a block is 2*BlockFrames words, left and right interleaved.
 	BlockFrames = 64
-	// Steps is the number of cutoffs: step 0 is MinHz, the last step MaxHz, log-spaced between.
+	// Steps is the number of cutoffs, a power of two (Filter.set masks the step with Steps-1; the assertion below fails to compile otherwise): step 0 is MinHz, the last step MaxHz, log-spaced between.
 	Steps = 64
 	// MinHz and MaxHz bound the cutoff.
 	MinHz = 100
 	MaxHz = 20000
 )
+
+// Filter.set masks the step with Steps-1, so Steps must be a power of two. This indexes a one-element array with Steps&(Steps-1): constant 0
+// when Steps is a power of two, and "index out of bounds" at compile time otherwise.
+var _ = [1]struct{}{}[Steps&(Steps-1)]
 
 // Cutoff returns the cutoff of step in Hz, in whole Hz: MinHz * (MaxHz/MinHz)^(step/(Steps-1)).
 func Cutoff(step int) int {
@@ -52,29 +57,45 @@ type Filter struct {
 	step int
 }
 
-// NewFilter returns a filter at the highest cutoff. It allocates.
+// NewFilter returns a filter at the highest cutoff. It allocates, and panics on a nil bank: this runs at start-up, on the core that can
+// report it, so that a filter never reaches the audio core without coefficients.
 func NewFilter(bank *Bank) *Filter {
+	if bank == nil {
+		panic("i2slpf: NewFilter: nil bank")
+	}
 	f := &Filter{bank: bank}
 	f.set(Steps - 1)
 	return f
 }
 
-// set loads the coefficients of step (clamped to the steps there are) into both channels, keeping their state. It runs on the audio core
-// when the cutoff moves, so it is RAM-resident too.
+// set runs on the audio core, from Block, on every change of step (a turn of the knob, every 100 ms of a sweep), so it is RAM-resident like
+// Block and its whole path is: no call at all, and no panic call either. The step is masked into range (Steps is a power of two), because
+// an indexing failure would call runtime.lookupPanic.
+//
+// The nil test is not error handling: f and f.bank are never nil here (Block has already used f, and NewFilter refuses a nil bank), so it
+// never fires. It is there only because the compiler's own nil check on a dereference is a call to runtime.nilPanic, in flash, and a check
+// the compiler can see has been made first is not emitted. Without it set would have a call in it. scripts/check-ramfuncs.sh lists the calls
+// of the RAM functions.
 //
 //go:section .ramfuncs
 //go:noinline
 func (f *Filter) set(step int) {
-	if f == nil || f.bank == nil { // explicit, so the compiler adds no nil-check panic call (a call into flash)
+	if f == nil || f.bank == nil { // see above: it never fires, it keeps the compiler's nilPanic call out
 		return
 	}
-	s := uint(min(max(step, 0), Steps-1)) & (Steps - 1) // Steps is a power of two: the mask is the bounds proof, no panic call
-	q := f.bank.q[s]
-	for i := range f.ch {
-		f.ch[i].Set(q)
-	}
-	f.step = int(s)
+	q := &f.bank.q[step&(Steps-1)]
+	f.ch[0].Set(*q)
+	f.ch[1].Set(*q)
+	f.step = step & (Steps - 1)
 }
+
+// The knob. Its pins are as the board wires them, A on GP6 and B on GP7; its clockwise turn leads with B (lofi-pedal internal/input/
+// encoder.go:6-8), the opposite of the device's standard convention, so the device is configured to count that way and the application
+// keeps no sign of its own: a detent is EncoderCountsPerDetent counts, and clockwise is positive.
+const EncoderCountsPerDetent = 4
+
+// EncoderConfig is the configuration of x/devices/encoder for this board's knob: Reverse, so that clockwise counts up.
+func EncoderConfig() encoder.Config { return encoder.Config{Reverse: true} }
 
 // Block takes the words received (24-bit samples in the top 24 bits of each word, left and right interleaved) and fills tx with the
 // words to send: filtered at step when on, the received words unchanged when off. A change of step applies to this block as a whole.
@@ -88,7 +109,7 @@ func (f *Filter) Block(step int, on bool, rx, tx []uint32) {
 		return
 	}
 	if step != f.step {
-		f.set(step)
+		f.set(min(max(step, 0), Steps-1)) // clamped here, so a step past the end holds the last step; set masks, it never wraps one in
 	}
 	for i := uint(0); i+1 < uint(len(rx)) && i+1 < uint(len(tx)); i += 2 { // unsigned, the tests are the bounds tests: no panic call
 		xl, xr := int32(rx[i])>>8, int32(rx[i+1])>>8
