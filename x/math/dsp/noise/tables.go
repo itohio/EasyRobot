@@ -39,7 +39,4 @@ const (
 
 	scratchLen      = 480 // 10 ms at 48 kHz: the bank is stored at the link rate and read with a phase step
 	scratchVariants = 8
-
-	profiles   = 4
-	profilePts = 64
 )

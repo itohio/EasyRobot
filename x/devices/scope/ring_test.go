@@ -1,6 +1,9 @@
 package scope
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 // block returns a block of frames whose left words carry v, v+1, ... in the top 16 bits (one value per frame, so the ring keeps every
 // Decimate-th) and whose right words are noise the ring must ignore.
@@ -62,4 +65,45 @@ func TestCopyBeforeFullAndLeftChannelOnly(t *testing.T) {
 func TestNilRingFeedReturns(t *testing.T) {
 	var r *Ring
 	r.Feed(block(0, 64))
+}
+
+// the audio core writes 64-frame blocks.
+const blockFrames = 64
+
+// One core feeds the ring while the other copies it, the feeder paced far faster than the board's (a lap of the ring takes 13 ms here
+// against 43 ms there): under -race on the host (where the counter is atomic) there is no race, and every copy is a run of consecutive
+// samples. An unpaced feeder would lap the ring during a copy; the board's cannot.
+func TestFeedAndCopyOnTwoGoroutines(t *testing.T) {
+	var s Ring
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		tx := make([]uint32, 2*blockFrames)
+		var v int32
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			for i := 0; i < blockFrames; i += Decimate {
+				tx[2*i] = uint32(v) << 16
+				v = (v + 1) & 0x7FFF
+			}
+			s.Feed(tx)
+			time.Sleep(200 * time.Microsecond) // a block is 1.33 ms on the board: a lap of the ring is 43 ms, never faster than a copy
+		}
+	}()
+	var snap [Snapshot]int16
+	for i := 0; i < 2000; i++ {
+		n := s.Copy(&snap)
+		for k := Snapshot - n + 1; k < Snapshot; k++ {
+			if d := (int(snap[k]) - int(snap[k-1]) + 0x8000) & 0x7FFF; d != 1 {
+				t.Fatalf("copy %d: sample %d follows %d", i, snap[k], snap[k-1])
+			}
+		}
+	}
+	close(stop)
+	<-done
 }

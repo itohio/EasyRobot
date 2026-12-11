@@ -1,11 +1,11 @@
 package scope_test
 
 import (
-	"bytes"
+	"crypto/sha256"
+	"fmt"
 	"math"
 	"testing"
 
-	"github.com/itohio/EasyRobot/x/devices/i2slpf"
 	"github.com/itohio/EasyRobot/x/devices/scope"
 	"github.com/itohio/EasyRobot/x/devices/ssd1306"
 )
@@ -22,34 +22,6 @@ func (b *bus) Tx(addr uint16, w, r []byte) error {
 func (b *bus) ReadRegister(addr uint8, reg uint8, buf []byte) error  { return nil }
 func (b *bus) WriteRegister(addr uint8, reg uint8, buf []byte) error { return nil }
 
-// Today's drawing of the trace, copied as it is from drivers/i2slpf/main.go (draw and y, with their constants), which this package replaces:
-// the centre line, the trace, the join of the columns. The header is left out: it is not this package's yet.
-const (
-	traceTop    = 14
-	traceBottom = 63
-	traceMid    = (traceTop + traceBottom) / 2
-	traceHalf   = (traceBottom - traceTop) / 2
-)
-
-func y(v, g int) int {
-	r := traceMid - v*g*traceHalf/32768
-	return min(max(r, traceTop), traceBottom)
-}
-
-func drawToday(d *ssd1306.Device, trace []int16, g int) {
-	for x := 0; x < i2slpf.Width; x += 4 { // the centre line, dotted
-		d.SetPixel(x, traceMid, true)
-	}
-	prev := y(int(trace[0]), g)
-	for x, v := range trace {
-		yy := y(int(v), g)
-		for r := min(prev, yy); r <= max(prev, yy); r++ { // join this column to the last one, so a steep edge is a line
-			d.SetPixel(x, r, true)
-		}
-		prev = yy
-	}
-}
-
 // ring content the way the audio core writes it: blocks of 64 frames, the left words carrying the signal in the top 16 bits.
 func fill(sig func(frame int) int16, frames int) []uint32 {
 	tx := make([]uint32, 2*frames)
@@ -63,8 +35,9 @@ func sine(amp, period float64) func(int) int16 {
 	return func(f int) int16 { return int16(amp * math.Sin(2*math.Pi*float64(f)/period)) }
 }
 
-func TestPlotDrawsTheSamePixelsAsTheFirmwareDoes(t *testing.T) {
-	signals := map[string]func(int) int16{
+// the signals the strip is pinned on.
+func stripSignals() map[string]func(int) int16 {
+	return map[string]func(int) int16{
 		"quiet sine, big gain":   sine(300, 160),
 		"half scale sine":        sine(16000, 96),
 		"full scale sine":        sine(32767, 200),
@@ -75,50 +48,60 @@ func TestPlotDrawsTheSamePixelsAsTheFirmwareDoes(t *testing.T) {
 		"clipped (beyond range)": sine(32767, 33),
 		"slow ramp":              func(f int) int16 { return int16(f%2000*30 - 30000) },
 	}
-	for name, sig := range signals {
-		var ours scope.Ring
-		var today i2slpf.Scope
-		for first := 0; first < 4096; first += 64 {
-			blk := fill(func(f int) int16 { return sig(first + f) }, 64)
-			ours.Feed(blk)
-			today.Feed(blk)
-		}
-		var a, b [i2slpf.Snapshot]int16
-		if have := today.Copy(&a); have != i2slpf.Snapshot {
-			t.Fatalf("%s: the ring holds %d", name, have)
-		}
-		if scope.Snapshot != i2slpf.Snapshot || ours.Copy(&b) != scope.Snapshot || a != b {
-			t.Fatalf("%s: the two rings differ", name)
-		}
-		start, _ := i2slpf.Trigger(a[:], i2slpf.Width)
-		trace := a[start : start+i2slpf.Width]
-		peak := 0
-		for _, v := range trace {
-			peak = max(peak, int(v), -int(v))
-		}
-		g := i2slpf.Gain(peak)
+}
 
-		bt, bp := &bus{}, &bus{}
-		dt, dp := ssd1306.New(bt, ssd1306.Address), ssd1306.New(bp, ssd1306.Address)
-		drawToday(dt, trace, g)
-		scope.Plot(dp, scope.Rect{X: 0, Y: traceTop, W: i2slpf.Width, H: traceBottom - traceTop + 1}, trace, g)
-		if err := dt.Flush(); err != nil {
-			t.Fatal(err)
+// The strip as the i2slpf firmware draws it (without the header): the frames of a ring fed 4096 frames of each signal, through Copy, Trigger,
+// the peak, Gain and Plot, flushed to an ssd1306.Device, as SHA-256 of the 1025-byte transfer. The hashes were taken from the firmware's own
+// code and the i2slpf ring, trigger and gain it had before they were deleted (ER-WAVE-3): the picture is pixel for pixel the same.
+var stripGolden = map[string]string{
+	"clipped (beyond range)": "92ee7c4c7284b883ee84ebc36620f90f09b66fe67de95b09915ecef5f03429c9",
+	"full scale sine":        "a8f52fe44cbd18c347002ba0ad4671667a13ff34161ffc89af4b7287fc29863a",
+	"full scale square":      "86bdb0c4e977238895dcec6d94825b80b2c7975c427eaec1238dd3d168faa36b",
+	"half scale sine":        "c78c815910b3b86c422a2bb3bdd9b0226bcbcc8851ab1892e44bb5359ff94fa0",
+	"impulses":               "b3c7a394ca01b5f99e056f97f7fea7df5218ecb28dff1ebdd0128cb0fe6995cb",
+	"quiet sine, big gain":   "fe82001adf5c481befb0e98e348ad298432dfa7954a14b16d31db59ec3407720",
+	"silence":                "1a5ff87279a2041466c14a66c0641fcb864285a4a5188ac1d9b29042fffe60aa",
+	"single steep edge":      "6af72bc19ecd56ce29e0781f73771b5d1bbdd4cd39ff7cf420ca0f5009d8b4d2",
+	"slow ramp":              "d7481c5d1b61f2adc1bda2b29e5cfda49624a25367a5a9a2c5bce2b685b33c2e",
+}
+
+// the strip the way drivers/i2slpf's draw composes it: the trace is 128 samples (the panel's width), in rows 14..63.
+func strip(sig func(int) int16) [sha256.Size]byte {
+	var ring scope.Ring
+	for first := 0; first < 4096; first += 64 {
+		ring.Feed(fill(func(f int) int16 { return sig(first + f) }, 64))
+	}
+	var snap [scope.Snapshot]int16
+	if have := ring.Copy(&snap); have != scope.Snapshot {
+		panic("the ring is not full")
+	}
+	start, _ := scope.Trigger(snap[:], ssd1306.Width)
+	trace := snap[start : start+ssd1306.Width]
+	peak := 0
+	for _, v := range trace {
+		peak = max(peak, int(v), -int(v))
+	}
+	b := &bus{}
+	d := ssd1306.New(b, ssd1306.Address)
+	scope.Plot(d, scope.Rect{X: 0, Y: 14, W: ssd1306.Width, H: 50}, trace, scope.Gain(peak))
+	if err := d.Flush(); err != nil {
+		panic(err)
+	}
+	return sha256.Sum256(b.last)
+}
+
+func TestStripIsPixelForPixelWhatTheFirmwareDrew(t *testing.T) {
+	signals := stripSignals()
+	if len(signals) != len(stripGolden) {
+		t.Fatalf("%d signals, %d golden frames", len(signals), len(stripGolden))
+	}
+	for name, sig := range signals {
+		want, ok := stripGolden[name]
+		if !ok {
+			t.Fatalf("%s: no golden frame", name)
 		}
-		if err := dp.Flush(); err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.Equal(bt.last, bp.last) {
-			t.Fatalf("%s (gain %d): the package draws other pixels than the firmware does", name, g)
-		}
-		set := 0
-		for _, c := range bt.last[1:] {
-			for ; c != 0; c &= c - 1 {
-				set++
-			}
-		}
-		if set < i2slpf.Width/4 { // the centre line at least: the comparison is not between two blank frames
-			t.Fatalf("%s: only %d pixels set", name, set)
+		if got := fmt.Sprintf("%x", strip(sig)); got != want {
+			t.Fatalf("%s: the strip's frame is %s, the firmware's was %s", name, got, want)
 		}
 	}
 }

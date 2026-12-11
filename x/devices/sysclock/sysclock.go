@@ -1,6 +1,6 @@
 // Package sysclock owns the chip's system clock: the plans it can run at, Set to move it, and the correction TinyGo's peripherals need after
-// it moves. Nothing else in x/devices changes the system clock: a device that needs a rate derived from it (the I2S port's divider, an I2C
-// bit rate) reads the frequency from x/devices/sysfreq, which only reads, and either derives from it or refuses.
+// it moves. Nothing else in x/devices changes the system clock: a device that needs a rate derived from it reads the frequency from
+// x/devices/sysfreq, which only reads, and either derives from it or refuses.
 package sysclock
 
 import (
@@ -49,18 +49,12 @@ type Plan struct {
 	Hz uint32
 }
 
-// The plans. MHz200 is TinyGo's own clock and changes nothing; the others re-program the system PLL.
+// The plans. MHz200 is TinyGo's own clock and changes nothing; MHz196_8 re-programs the system PLL.
 var (
 	// MHz200 is TinyGo's clock, 200 MHz, no PLL change.
 	MHz200 = Plan{Hz: 200_000_000}
-	// MHz196_5 is 12 x 131 / (4 x 2).
-	MHz196_5 = Plan{PLL: PLL{FB: 131, Post1: 4, Post2: 2}, Hz: 196_500_000}
-	// MHz196_8 is 12 x 82 / (5 x 1): the owner's clock for the I2S port (divider 8, 48,046.875 Hz).
+	// MHz196_8 is 12 x 82 / (5 x 1): the owner's clock (clock D).
 	MHz196_8 = Plan{PLL: PLL{FB: 82, Post1: 5, Post2: 1}, Hz: 196_800_000}
-	// MHz172 is 12 x 86 / (6 x 1).
-	MHz172 = Plan{PLL: PLL{FB: 86, Post1: 6, Post2: 1}, Hz: 172_000_000}
-	// MHz61_44 is 12 x 128 / (5 x 5): the one system clock that makes exactly 48 kHz with MCLK = 256 fs (an I2S bit clock of 20 cycles).
-	MHz61_44 = Plan{PLL: PLL{FB: 128, Post1: 5, Post2: 5}, Hz: 61_440_000}
 )
 
 // HasPLL reports whether the plan re-programs the system PLL.

@@ -145,39 +145,25 @@ func TestEveryBankSoundIsUsedAndTheTablesAreSane(t *testing.T) {
 	p := NewPops(sr, 41, 50, 1.5, 0.5)
 	p.SetBalance(PopBalanceMid) // all 12 low and 8 thump variants are in the draw once the balance leaves 0
 	d := NewDust(sr, 42, 200, 2, 0.1)
-	s := handScratch(43, 0.5, RPM78, 0)
 	pops, dust, scratch := map[*[popLen + 1]int16]bool{}, map[*[dustLen + 1]int16]bool{}, map[*[scratchLen + 1]int16]bool{}
 	l, r := make([]int32, 64), make([]int32, 64)
 	for i := range GenRate * 120 / 64 {
-		if i%100 == 0 {
-			s.born(PlannedScratch{Dur: 2 * sr, Gain: Q15One}) // a scratch by hand every 130 ms or so, each from one of the bank's variants
-		}
 		p.Process(l, r)
 		d.Process(l, r)
-		s.Process(l, r)
 		if p.bank != nil {
 			pops[p.bank] = true
 		}
 		if d.bank != nil {
 			dust[d.bank] = true
 		}
-		for k := range s.slots {
-			if s.slots[k].bank != nil {
-				scratch[s.slots[k].bank] = true
-			}
-		}
+		_ = i
+	}
+	for seed := uint32(1); seed <= 200; seed++ { // a scratch draws its bank once, when it is born
+		scratch[NewScratch(sr, seed, 0.5, RPM33).sl[0].bank] = true
 	}
 	if len(pops) != popVariants+thumpVariants || len(dust) != dustVariants || len(scratch) != scratchVariants {
 		t.Errorf("variants used: pops %d/%d, dust %d/%d, scratch %d/%d",
 			len(pops), popVariants+thumpVariants, len(dust), dustVariants, len(scratch), scratchVariants)
-	}
-	for q := 1; q < quantiles; q++ {
-		if scratchDurFactor[q] < scratchDurFactor[q-1] {
-			t.Fatal("scratch duration table is not increasing")
-		}
-	}
-	if m := int(scratchDurFactor[quantiles/2-1]) + int(scratchDurFactor[quantiles/2]); m < 2*1000 || m > 2*1048 {
-		t.Errorf("scratch duration table's median is %d/2 in Q10, want 1024", m)
 	}
 	if expTab[0] < 6000 || expTab[255] > 8 {
 		t.Errorf("exponential table runs %d..%d, want about 6390..2", expTab[0], expTab[255])
@@ -208,9 +194,8 @@ func TestWidthZeroIsMonoAndTheDefaultWidthIsSmallAndBounded(t *testing.T) {
 			return d
 		}},
 		{"scratch", func(w float64) Effect {
-			s := handScratch(63, 0.5, RPM78, 0)
-			s.Apply(NewScratchParams(sr, 2, 3, 22, 6, 0.5, w, RPM78, 0, 0))
-			s.handBorn(3)
+			s := NewScratch(sr, 63, 0.5, RPM78)
+			s.Apply(NewScratchParams(sr, 0.5, w, RPM78, 8, 1, 0.25, 0))
 			return s
 		}},
 	} {
@@ -234,63 +219,6 @@ func TestWidthZeroIsMonoAndTheDefaultWidthIsSmallAndBounded(t *testing.T) {
 		}
 		if float64(diff) > 0.15*float64(pk) {
 			t.Errorf("%s width 0.15: L/R difference %d against peak %d: not small", mk.name, diff, pk)
-		}
-	}
-}
-
-func TestAScratchHitsItsRevolutionsAtThePeriodPlusDriftThenFreesItsSlot(t *testing.T) {
-	s := handScratch(71, 0.5, RPM78, 0)
-	s.born(PlannedScratch{Dur: 20 * sr, Gain: Q15One}) // 20 s at 78 rpm: 26 revolutions
-	sl := &s.slots[0]
-	revs, drift, period := sl.left, sl.drift, s.period
-	if want := int32(20 * sr / int(period)); revs < want-1 || revs > want+1 || s.Active() != 1 {
-		t.Fatalf("born with %d revolutions, want about %d (20 s at period %d), %d active", revs, want, period, s.Active())
-	}
-	var times []int
-	last := s.count
-	l, r := make([]int32, 1), make([]int32, 1)
-	for i := 0; i < GenRate*60 && s.Active() > 0; i++ {
-		s.Process(l, r)
-		if s.count != last {
-			last = s.count
-			times = append(times, i)
-		}
-	}
-	if int32(len(times)) != revs {
-		t.Fatalf("%d hits, want %d revolutions", len(times), revs)
-	}
-	for k := 1; k < len(times); k++ {
-		gap := int32(times[k] - times[k-1])
-		if d := gap - (period + drift); d < -scratchJitter || d > scratchJitter {
-			t.Errorf("hit %d came %d samples after the last: want %d +-%d (period %d, drift %d)", k, gap, period+drift, scratchJitter, period, drift)
-		}
-	}
-	if s.Active() != 0 || sl.live || sl.play {
-		t.Error("the slot was not freed after its last hit")
-	}
-}
-
-func TestAScratchsDepthFollowsItsProfileWithinThePerHitVariation(t *testing.T) {
-	for prof := range profiles {
-		s := handScratch(81+uint32(prof), 0.5, RPM78, 0)
-		s.born(PlannedScratch{Dur: 15 * sr, Gain: Q15One})
-		sl := &s.slots[0]
-		sl.prof = uint8(prof)
-		sl.profStep = uint32((profilePts - 1) << 16 / max(sl.left-1, 1))
-		sl.depth = 20000
-		revs := int(sl.left)
-		l, r := make([]int32, 1), make([]int32, 1)
-		for i := 0; i < GenRate*60 && s.Active() > 0; i++ {
-			s.Process(l, r)
-		}
-		got := make([]float32, recentEvents)
-		n := s.Recent(got)
-		for k := range n {
-			hit := revs - n + k
-			want := 20000 * float64(depthProfile[prof][(uint32(hit)*sl.profStep)>>16]) / 32768 / Q15One
-			if !within(float64(got[k]), want, 0.16) {
-				t.Errorf("profile %d, hit %d of %d: depth %.3f, want %.3f +-16 %%", prof, hit, revs, got[k], want)
-			}
 		}
 	}
 }
