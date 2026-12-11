@@ -32,6 +32,7 @@ import (
 	"github.com/itohio/EasyRobot/drivers/i2sloop/golden/gold"
 	"github.com/itohio/EasyRobot/x/devices"
 	"github.com/itohio/EasyRobot/x/devices/core1"
+	"github.com/itohio/EasyRobot/x/devices/dma"
 	"github.com/itohio/EasyRobot/x/devices/i2s"
 	"github.com/itohio/EasyRobot/x/devices/pcm1802"
 	"github.com/itohio/EasyRobot/x/devices/pcm5102a"
@@ -143,7 +144,15 @@ func main() {
 	if err = sysclock.Set(sysclock.MHz196_8); err != nil { // the owner's clock, once, before anything is configured from it
 		fatal("system clock", err)
 	}
-	if port, err = i2s.New(i2s.ClockPins{BCK: 10}); err != nil {
+	txDMA, err := dma.Chip.ClaimPair() // the port's DMA channels, claimed here and handed over: transmit first (0,1), then receive (2,3)
+	if err != nil {
+		fatal("dma", err)
+	}
+	rxDMA, err := dma.Chip.ClaimPair()
+	if err != nil {
+		fatal("dma", err)
+	}
+	if port, err = i2s.New(i2s.ClockPins{BCK: 10}, txDMA, rxDMA); err != nil {
 		fatal("port", err)
 	}
 	// the digital loop: the receive line is the transmit pin GP12, both I2S (as drivers/i2sloop -tags digitalloop)

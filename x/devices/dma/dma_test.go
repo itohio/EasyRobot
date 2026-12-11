@@ -11,9 +11,9 @@ import (
 func TestPairsComeInChainOrderFromZero(t *testing.T) {
 	var a Allocator
 	for _, want := range [][2]Channel{{0, 1}, {2, 3}, {4, 5}, {6, 7}, {8, 9}, {10, 11}} {
-		f, s, err := a.ClaimPair()
-		if err != nil || f != want[0] || s != want[1] {
-			t.Fatalf("pair %v: got %d, %d, %v", want, f, s, err)
+		p, err := a.ClaimPair()
+		if err != nil || p.A != want[0] || p.B != want[1] {
+			t.Fatalf("pair %v: got %d, %d, %v", want, p.A, p.B, err)
 		}
 	}
 	if a.Free() != 0 {
@@ -31,8 +31,8 @@ func TestExhaustionFailsWithoutChangingAnything(t *testing.T) {
 	if c, err := a.Claim(); err == nil || c != None || !errors.Is(err, devices.ErrInvalidState) {
 		t.Errorf("13th claim: %d, %v", c, err)
 	}
-	if f, s, err := a.ClaimPair(); err == nil || f != None || s != None {
-		t.Errorf("pair when full: %d, %d, %v", f, s, err)
+	if p, err := a.ClaimPair(); err == nil || p.A != None || p.B != None {
+		t.Errorf("pair when full: %d, %d, %v", p.A, p.B, err)
 	}
 	if a.Free() != 0 {
 		t.Errorf("free %d", a.Free())
@@ -47,8 +47,8 @@ func TestPairSkipsACoupleWithOneChannelTaken(t *testing.T) {
 	if c != 0 {
 		t.Fatalf("first single claim is %d", c)
 	}
-	if f, s, err := a.ClaimPair(); err != nil || f != 2 || s != 3 {
-		t.Fatalf("pair after channel 0: %d, %d, %v", f, s, err)
+	if p, err := a.ClaimPair(); err != nil || p.A != 2 || p.B != 3 {
+		t.Fatalf("pair after channel 0: %d, %d, %v", p.A, p.B, err)
 	}
 	var b Allocator
 	for k := Channel(0); k < Channels; k += 2 {
@@ -57,7 +57,7 @@ func TestPairSkipsACoupleWithOneChannelTaken(t *testing.T) {
 	if b.Free() != 6 {
 		t.Fatalf("free %d", b.Free())
 	}
-	if _, _, err := b.ClaimPair(); err == nil {
+	if _, err := b.ClaimPair(); err == nil {
 		t.Error("a pair was found with one channel of every couple claimed")
 	}
 	if c, err := b.Claim(); err != nil || c != 1 {
@@ -80,14 +80,14 @@ func TestDoubleReleaseAndReleaseOfAnUnclaimedChannelFail(t *testing.T) {
 	if err := a.Release(None); err == nil {
 		t.Error("release of None succeeded")
 	}
-	f, s, _ := a.ClaimPair()
-	if err := a.ReleasePair(f, s+1); !errors.Is(err, devices.ErrInvalidValue) {
+	p, _ := a.ClaimPair()
+	if err := a.ReleasePair(Pair{p.A, p.B + 1}); !errors.Is(err, devices.ErrInvalidValue) {
 		t.Errorf("a non-pair: %v", err)
 	}
-	if err := a.ReleasePair(f, s); err != nil {
+	if err := a.ReleasePair(p); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.ReleasePair(f, s); !errors.Is(err, devices.ErrInvalidState) {
+	if err := a.ReleasePair(p); !errors.Is(err, devices.ErrInvalidState) {
 		t.Errorf("double pair release: %v", err)
 	}
 	if a.Free() != Channels {
@@ -178,6 +178,31 @@ func TestDispatchReachesTheRightHandlers(t *testing.T) {
 	for i, c := range got {
 		if int(c) != i {
 			t.Fatalf("order %v", got)
+		}
+	}
+}
+
+// A channel is busy when bit 24 of its control word is set and no other bit matters.
+func TestBusyIsBit24OfTheControlWord(t *testing.T) {
+	for ctrl, want := range map[uint32]bool{0: false, 1 << 24: true, 1<<24 | 1: true, 1<<23 | 1<<25: false, 0xFEFFFFFF: false, 0xFFFFFFFF: true} {
+		if got := Busy(ctrl); got != want {
+			t.Errorf("ctrl %08x: busy = %v, want %v", ctrl, got, want)
+		}
+	}
+}
+
+func TestPairMaskIsTheTwoChannelBits(t *testing.T) {
+	for _, c := range []struct {
+		p    Pair
+		want uint32
+	}{{Pair{0, 1}, 0b11}, {Pair{2, 3}, 0b1100}, {Pair{10, 11}, 3 << 10}} {
+		if !c.p.Valid() || c.p.Mask() != c.want {
+			t.Errorf("%v: valid %v mask %#b, want %#b", c.p, c.p.Valid(), c.p.Mask(), c.want)
+		}
+	}
+	for _, p := range []Pair{{1, 2}, {0, 2}, {2, 2}, {None, None}, {11, 12}} {
+		if p.Valid() {
+			t.Errorf("%v is valid", p)
 		}
 	}
 }

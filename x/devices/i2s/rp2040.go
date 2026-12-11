@@ -20,7 +20,7 @@ type ClockPins struct {
 	BCK Pin // bit clock; LRCK is BCK+1
 }
 
-// RP2040 is a full-duplex I2S master on PIO0 and DMA channels 0 to 3: it makes MCLK, BCK and LRCK and moves 24-bit stereo samples in and
+// RP2040 is a full-duplex I2S master on PIO0 and DMA channels 0 to 3 (claimed from the DMA device, x/devices/dma, by the program that makes it): it makes MCLK, BCK and LRCK and moves 24-bit stereo samples in and
 // out with PIO and DMA, without the CPU touching a sample until Take hands over a block. It knows no chip: the chips declare their lines
 // (SetRX, SetTX).
 //
@@ -95,13 +95,14 @@ var active *RP2040
 // errTakeBeforeStart is Take's error before Start, built once so that Take, which is in RAM, calls nothing to make it.
 var errTakeBeforeStart = fmt.Errorf("i2s: take before start: %w", devices.ErrInvalidState)
 
-// DMA channels: TX ping-pong on 0 and 1, RX on 2 and 3.
+// DMA channels the audio path is built for: TX ping-pong on 0 and 1, RX on 2 and 3. They are constants on the audio path (no field, no load),
+// so New takes the two pairs the program claimed from the DMA device and refuses any others.
 const (
 	i2sTXChan = 0
 	i2sRXChan = 2
 
-	dmaDREQPIO0TX0 = 0
-	dmaDREQPIO0RX0 = 4
+	i2sRXMask  = 3 << i2sRXChan              // the receive channels' bits of the controller's per-channel words (dma.Pending)
+	i2sDMAMask = 3<<i2sTXChan | 3<<i2sRXChan // all four
 
 	smData = 0
 	smMCLK = 1
@@ -113,32 +114,6 @@ const (
 	GuardBetween              // between the transmit and the receive buffers
 	GuardAfterRX              // behind the receive buffers
 )
-
-type dmaChannel struct {
-	readAddr   volatile.Register32
-	writeAddr  volatile.Register32
-	transCount volatile.Register32
-	ctrlTrig   volatile.Register32 // writing starts the channel
-	al1Ctrl    volatile.Register32 // same control word, no start
-}
-
-func dmaCh(n uint32) *dmaChannel {
-	return (*dmaChannel)(unsafe.Add(unsafe.Pointer(rp.DMA), uintptr(n)*0x40))
-}
-
-// dmaCtrl is a channel control word: enabled, 32-bit transfers, chained to
-// chain when done, paced by the data request treq.
-func dmaCtrl(treq, chain uint32, incrRead, incrWrite bool) uint32 {
-	v := uint32(rp.DMA_CH0_CTRL_TRIG_EN) | 2<<rp.DMA_CH0_CTRL_TRIG_DATA_SIZE_Pos |
-		chain<<rp.DMA_CH0_CTRL_TRIG_CHAIN_TO_Pos | treq<<rp.DMA_CH0_CTRL_TRIG_TREQ_SEL_Pos
-	if incrRead {
-		v |= rp.DMA_CH0_CTRL_TRIG_INCR_READ_Msk
-	}
-	if incrWrite {
-		v |= rp.DMA_CH0_CTRL_TRIG_INCR_WRITE_Msk
-	}
-	return v
-}
 
 // PIO CTRL register fields (RP2040 data sheet 3.7, PIO0_CTRL), each four bits wide with one bit per state machine: the bit of state machine n is
 // 1<<n inside the field, so a field value is pioBit(n) shifted to the field's position. The names are the data sheet's.
@@ -173,30 +148,23 @@ func (s *pioSM) setPindirs(base, count uint32, out bool) {
 	s.pinctrl.Set(saved)
 }
 
-// New returns the port on the given clock pins. Nothing is touched until Configure.
+// New returns the port on the given clock pins and DMA channels. Nothing is touched until Configure.
 //
-// It claims the port's four DMA channels from dma.Chip: the transmit ping-pong first, then the receive one, so that on a chip where nothing
-// else has claimed a channel they are the chain pairs 0,1 and 2,3 that i2sTXChan and i2sRXChan name. The audio path uses those numbers as
-// constants (no field, no load: the RAM loop's code is what it was), so a New that is handed other channels fails and gives them back, and a
-// port claims its channels for the life of the program: there is no Close, and Stop does not release them.
-func New(pins ClockPins) (*RP2040, error) {
+// The program claims the channels from the DMA device (dma.Chip.ClaimPair: the transmit pair first, then the receive pair) and hands them
+// over; the port configures them only through that device's methods. It does not claim or release anything itself. The audio path uses
+// the channel numbers as constants (no field, no load: the RAM loop's code is what it was), so the pairs must be the ones it is built for,
+// 0,1 for transmit and 2,3 for receive, which a fresh chip's first two claims are; New refuses others, and a program that must claim
+// something else first claims the port's pairs first. The port keeps its channels for the life of the program: there is no Close.
+func New(pins ClockPins, tx, rx dma.Pair) (*RP2040, error) {
 	if pins.BCK+1 > lastPin {
 		return nil, fmt.Errorf("i2s: BCK %d and LRCK %d are not both GPIOs of the chip: %w", pins.BCK, pins.BCK+1, devices.ErrInvalidValue)
 	}
-	tx0, tx1, err := dma.Chip.ClaimPair()
-	if err != nil {
-		return nil, fmt.Errorf("i2s: transmit DMA channels: %w", err)
+	if !tx.Valid() || !rx.Valid() {
+		return nil, fmt.Errorf("i2s: DMA channels %d,%d and %d,%d are not chain pairs: %w", tx.A, tx.B, rx.A, rx.B, devices.ErrInvalidValue)
 	}
-	rx0, rx1, err := dma.Chip.ClaimPair()
-	if err != nil {
-		dma.Chip.ReleasePair(tx0, tx1)
-		return nil, fmt.Errorf("i2s: receive DMA channels: %w", err)
-	}
-	if tx0.Num() != i2sTXChan || rx0.Num() != i2sRXChan { // the audio path's numbers: not adaptable at run time
-		dma.Chip.ReleasePair(tx0, tx1)
-		dma.Chip.ReleasePair(rx0, rx1)
-		return nil, fmt.Errorf("i2s: the DMA channels free are %d,%d and %d,%d, the port needs %d,%d and %d,%d: %w",
-			tx0, tx1, rx0, rx1, i2sTXChan, i2sTXChan+1, i2sRXChan, i2sRXChan+1, devices.ErrInvalidState)
+	if tx.A.Num() != i2sTXChan || rx.A.Num() != i2sRXChan { // the audio path's numbers: not adaptable at run time
+		return nil, fmt.Errorf("i2s: the port is built for transmit channels %d,%d and receive channels %d,%d, not %d,%d and %d,%d: %w",
+			i2sTXChan, i2sTXChan+1, i2sRXChan, i2sRXChan+1, tx.A, tx.B, rx.A, rx.B, devices.ErrInvalidValue)
 	}
 	return &RP2040{clocks: pins, mclkPin: NoPin}, nil
 }
@@ -388,17 +356,11 @@ func (p *RP2040) Start() error {
 	txFIFO := uint32(uintptr(unsafe.Pointer(&rp.PIO0.TXF0)))
 	rxFIFO := uint32(uintptr(unsafe.Pointer(&rp.PIO0.RXF0)))
 	for b := range uint32(2) {
-		tx, rx := dmaCh(i2sTXChan+b), dmaCh(i2sRXChan+b)
-		tx.readAddr.Set(uint32(uintptr(unsafe.Pointer(&p.tx[b][0]))))
-		tx.writeAddr.Set(txFIFO)
-		tx.transCount.Set(words)
-		tx.al1Ctrl.Set(dmaCtrl(dmaDREQPIO0TX0, i2sTXChan+1-b, true, false))
-		rx.readAddr.Set(rxFIFO)
-		rx.writeAddr.Set(uint32(uintptr(unsafe.Pointer(&p.rx[b][0]))))
-		rx.transCount.Set(words)
-		rx.al1Ctrl.Set(dmaCtrl(dmaDREQPIO0RX0, i2sRXChan+1-b, false, true))
+		tx, rx := dma.Channel(i2sTXChan+b), dma.Channel(i2sRXChan+b)
+		tx.Setup(uint32(uintptr(unsafe.Pointer(&p.tx[b][0]))), txFIFO, words, dma.NewConfig(dma.TREQPIO0TX0, dma.Channel(i2sTXChan+1-b), true, false))
+		rx.Setup(rxFIFO, uint32(uintptr(unsafe.Pointer(&p.rx[b][0]))), words, dma.NewConfig(dma.TREQPIO0RX0, dma.Channel(i2sRXChan+1-b), false, true))
 	}
-	rp.DMA.INTR.Set(0xF) // clear stale completions
+	dma.ClearPending(i2sDMAMask) // clear stale completions
 	// the interrupt of the two receive channels goes through the DMA device: only their bits of INTE0, and its vector
 	if !p.polled {
 		for b := range dma.Channel(2) {
@@ -412,8 +374,8 @@ func (p *RP2040) Start() error {
 		}
 	}
 	// Trigger the first channel of each pair; the chain does the rest.
-	dmaCh(i2sRXChan).ctrlTrig.Set(dmaCtrl(dmaDREQPIO0RX0, i2sRXChan+1, false, true))
-	dmaCh(i2sTXChan).ctrlTrig.Set(dmaCtrl(dmaDREQPIO0TX0, i2sTXChan+1, true, false))
+	dma.Channel(i2sRXChan).Trigger(dma.NewConfig(dma.TREQPIO0RX0, i2sRXChan+1, false, true))
+	dma.Channel(i2sTXChan).Trigger(dma.NewConfig(dma.TREQPIO0TX0, i2sTXChan+1, true, false))
 
 	// Go: one write enables the state machines (SM_ENABLE) and restarts their clock dividers (CLKDIV_RESTART) in the same cycle, so the clocks
 	// stay in phase.
@@ -435,9 +397,7 @@ func (p *RP2040) Stop() error {
 		dma.DisableInterrupt(i2sRXChan)
 		dma.DisableInterrupt(i2sRXChan + 1)
 	}
-	rp.DMA.CHAN_ABORT.Set(0xF)
-	for rp.DMA.CHAN_ABORT.Get() != 0 {
-	}
+	dma.Abort(i2sDMAMask)
 	p.started = false
 	active = nil
 	return nil
@@ -454,7 +414,7 @@ func (p *RP2040) Ready() bool {
 		return false
 	}
 	if p.polled {
-		service(p, rp.DMA.INTR.Get()&(1<<i2sRXChan|1<<(i2sRXChan+1)))
+		service(p, dma.Pending()&i2sRXMask)
 	}
 	return volatile.LoadUint32(&p.done) != p.taken
 }
@@ -486,7 +446,7 @@ func (p *RP2040) Take() (Block, error) {
 	}
 	for volatile.LoadUint32(&p.done) == p.taken {
 		if p.polled {
-			service(p, rp.DMA.INTR.Get()&(1<<i2sRXChan|1<<(i2sRXChan+1)))
+			service(p, dma.Pending()&i2sRXMask)
 		}
 	}
 	blk, err := handOut(&p.book, &p.rx, &p.tx, volatile.LoadUint32(&p.done)) // skips what a late core or a refused re-arm left behind (book.go), writes nothing
@@ -506,8 +466,8 @@ func (p *RP2040) Release(b Block) error {
 	if p == nil { // explicit, so the compiler adds no nil-check panic call (a call into flash)
 		return ErrNotHeld
 	}
-	tx := dmaCh(i2sTXChan + b.Seq&1)
-	_, err := p.release(b.Seq, volatile.LoadUint32(&p.done), i2sBusy(tx.al1Ctrl.Get()))
+	tx := dma.Channel(i2sTXChan + b.Seq&1)
+	_, err := p.release(b.Seq, volatile.LoadUint32(&p.done), dma.Busy(tx.Control()))
 	return err
 }
 
@@ -574,14 +534,14 @@ func (p *RP2040) health(b uint32, rx []uint32) {
 //go:section .ramfuncs
 //go:noinline
 func i2sReadProgress(o uint32, words int32) (s i2sProgress) {
-	tx, rx := dmaCh(i2sTXChan+o), dmaCh(i2sRXChan+o)
-	s.pt0 = words - int32(tx.transCount.Get())
-	s.pr0 = words - int32(rx.transCount.Get())
+	tx, rx := dma.Channel(i2sTXChan+o), dma.Channel(i2sRXChan+o)
+	s.pt0 = words - int32(tx.Count())
+	s.pr0 = words - int32(rx.Count())
 	fl := rp.PIO0.FLEVEL.Get() // levels of the data state machine: TX0 bits 3:0, RX0 bits 7:4
 	s.txLevel = int32(fl & rp.PIO0_FLEVEL_TX0_Msk >> rp.PIO0_FLEVEL_TX0_Pos)
 	s.rxLevel = int32(fl & rp.PIO0_FLEVEL_RX0_Msk >> rp.PIO0_FLEVEL_RX0_Pos)
-	s.pt1 = words - int32(tx.transCount.Get())
-	s.pr1 = words - int32(rx.transCount.Get())
+	s.pt1 = words - int32(tx.Count())
+	s.pr1 = words - int32(rx.Count())
 	return s
 }
 
@@ -620,7 +580,7 @@ func i2sDMAHandler(c dma.Channel) {
 //go:section .ramfuncs
 //go:noinline
 func service(p *RP2040, ints uint32) {
-	rp.DMA.INTR.Set(ints) // write 1 to clear the raw bits (INTS0 already cleared them in interrupt mode)
+	dma.ClearPending(ints) // write 1 to clear the raw bits (INTS0 already cleared them in interrupt mode)
 	for b := range uint32(2) {
 		if ints&(1<<(i2sRXChan+b)) == 0 {
 			continue
