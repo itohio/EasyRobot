@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-// stimulus returns CaptureFrames frames of what the firmware sends, from the start of a second (the marker is frame 0).
+// stimulus returns CaptureFrames frames of what the firmware sends in a latency measurement (the marker is frame 0).
 func stimulus() []uint32 {
-	var s Stimulus
+	s := Stimulus{Mark: true}
 	tx := make([]uint32, 2*CaptureFrames)
 	for b := 0; b < CaptureFrames/BlockFrames; b++ {
 		s.Fill(tx[2*b*BlockFrames : 2*(b+1)*BlockFrames])
@@ -178,9 +178,9 @@ func TestTheTablesAreTheSinesAtMinusSixDB(t *testing.T) {
 	}
 }
 
-// run drives a Capture over a loop of delay words for the given number of blocks, the request being made at block ask; it returns the
-// capture and the block it completed in.
-func runCapture(delayWords, ask, blocks int) (c *Capture, doneAt []int) {
+// run drives a Capture over a loop of delay words for the given number of blocks, the request being made at block ask (for a latency
+// measurement or not, as latency says); it returns the capture and the block it completed in.
+func runCapture(delayWords, ask, blocks int, latency bool) (c *Capture, doneAt []int) {
 	c = new(Capture)
 	var sent []uint32
 	for b := 0; b < blocks; b++ {
@@ -195,7 +195,7 @@ func runCapture(delayWords, ask, blocks int) (c *Capture, doneAt []int) {
 		if b >= ask {
 			req = 1
 		}
-		if _, ok := c.Block(req, rx, tx); ok {
+		if _, ok := c.Block(req, latency, rx, tx); ok {
 			doneAt = append(doneAt, b)
 		}
 		sent = append(sent, tx...)
@@ -203,11 +203,12 @@ func runCapture(delayWords, ask, blocks int) (c *Capture, doneAt []int) {
 	return c, doneAt
 }
 
-func TestACaptureStartsAtTheNextMarkerAndIsMeasured(t *testing.T) {
-	// The request comes in block 100, mid-second: the capture waits for the marker at block 750 and ends 72 blocks later, once.
-	c, doneAt := runCapture(2*150, 100, 750+72+800)
-	if len(doneAt) != 1 || doneAt[0] != 750+72-1 {
-		t.Fatalf("captures completed in blocks %v, want one at %d", doneAt, 750+72-1)
+func TestALatencyCaptureStartsAtTheNextTonePeriodAndIsMeasured(t *testing.T) {
+	// The request comes in block 100: block 100 starts at frame 6400 = 133 periods + 16 frames, so the capture waits for block 102 (frame
+	// 6528 = 136 periods), sends the marker there and ends 72 blocks later, once.
+	c, doneAt := runCapture(2*150, 100, 102+72+800, true)
+	if len(doneAt) != 1 || doneAt[0] != 102+72-1 {
+		t.Fatalf("captures completed in blocks %v, want one at %d", doneAt, 102+72-1)
 	}
 	r := Analyze(c.TX[:], c.RX[:])
 	if !r.Marker || r.LatencyWords != 300 || r.Ch[0].THDN > -120 || r.Ch[1].Gain < -0.01 || r.Ch[1].Gain > 0.01 {
@@ -216,7 +217,7 @@ func TestACaptureStartsAtTheNextMarkerAndIsMeasured(t *testing.T) {
 }
 
 func TestNoRequestNoCapture(t *testing.T) {
-	if _, doneAt := runCapture(300, 1<<30, 2000); len(doneAt) != 0 {
+	if _, doneAt := runCapture(300, 1<<30, 2000, true); len(doneAt) != 0 {
 		t.Errorf("captures completed in blocks %v without a request", doneAt)
 	}
 }
@@ -233,5 +234,53 @@ func TestTonesAreFixedFractionsOfTheRealRate(t *testing.T) {
 	near(t, "right tone", r, 2034.5052083333333, 1e-9)
 	if got := (Report{LatencyWords: 300}).LatencyUS(48828.125); got != 3072 { // 150 frames of 20.48 us
 		t.Errorf("150 frames at 48,828.125 Hz: %v us, want 3072", got)
+	}
+}
+
+// The listening tone is what the owner hears for as long as the firmware runs: a capture asked for without a latency measurement starts at
+// the next block, records the tones and sends no marker at all (the continuous stream stays free of the click of TestTheTransmittedStream...).
+func TestAListeningCaptureSendsNoMarker(t *testing.T) {
+	c, doneAt := runCapture(2*150, 100, 100+72+800, false)
+	if len(doneAt) != 1 || doneAt[0] != 100+72-1 {
+		t.Fatalf("captures completed in blocks %v, want one at %d", doneAt, 100+72-1)
+	}
+	steepest := float64(1088143) // the right tone's steepest step in the table: 2 peak sin(pi/24)
+	for i := 2; i < len(c.TX); i += 2 {
+		for ch := range 2 {
+			if d := math.Abs(float64(int32(c.TX[i+ch])>>8 - int32(c.TX[i+ch-2])>>8)); d > steepest {
+				t.Fatalf("frame %d channel %d steps by %.0f counts in a listening capture", i/2, ch, d)
+			}
+		}
+	}
+	r := Analyze(c.TX[:], c.RX[:])
+	if r.Marker || !r.Valid {
+		t.Errorf("a listening capture reports marker=%v valid=%v, want no marker and a measurement", r.Marker, r.Valid)
+	}
+	if r.Ch[0].RXLevel < -6.1 || r.Ch[0].RXLevel > -5.9 || r.Ch[1].Gain < -0.01 || r.Ch[1].Gain > 0.01 {
+		t.Errorf("the tones of a listening capture measure as %+v", r.Ch)
+	}
+}
+
+// A latency measurement sends one marker, in the first frame of its capture, and the capture after it (and the stream before it) none.
+func TestALatencyCaptureCarriesExactlyOneMarker(t *testing.T) {
+	var s Stimulus
+	var blk [2 * BlockFrames]uint32
+	markers := 0
+	for b := 0; b < 1000; b++ {
+		if b == 300 {
+			s.Mark = true // the request: the marker goes at the next tone period
+		}
+		s.Fill(blk[:])
+		for i := 0; i < len(blk); i += 2 {
+			if int32(blk[i])>>8 == markerLevel {
+				markers++
+				if b < 300 || (b-300 > 2) || i != 0 {
+					t.Errorf("a marker in block %d, frame %d", b, i/2)
+				}
+			}
+		}
+	}
+	if markers != 1 {
+		t.Errorf("%d markers in a stream with one request, want 1", markers)
 	}
 }

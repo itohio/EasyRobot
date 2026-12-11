@@ -1,6 +1,6 @@
 # i2sloop: I2S loopback test
 
-An RP2040 sends L and R sines at -6 dBFS (48 and 24 samples a period: 1 kHz and 2 kHz at 48,000 Hz, 1,017.25 Hz and 2,034.51 Hz at the 48,828.125 Hz the port really runs at; the banner prints them) and a marker every 48,000 frames (0.983 s) through its I2S port, receives them back, and prints a
+An RP2040 sends L and R sines at -6 dBFS (48 and 24 samples a period: 1 kHz and 2 kHz at 48,000 Hz, 1,017.25 Hz and 2,034.51 Hz at the 48,828.125 Hz the port really runs at; the banner prints them) through its I2S port (no marker: it is a click; the `lat` command sends one, once), receives them back, and prints a
 `REPORT` line a second with what the loop did: latency, levels, gain, THD+N, DC, channel swap, sign errors, glitches, lost or repeated
 blocks. It uses only the I2S peripheral (`x/devices/i2s`) with the `pcm1802` and `pcm5102a` chip devices and the USB serial port; the signal and the analysis are `x/devices/i2sloop`, which
 has host tests.
@@ -17,11 +17,12 @@ With `-tags digitalloop` the port reads its own data pin (GP12) back, in I2S fra
 
     tinygo build -target=waveshare-rp2040-zero -tags digitalloop -o i2sloop-digital.uf2 ./drivers/i2sloop
 
-`REPORT lat=<frames>f/<µs>us wordoff=<words> swap=<0|1> L <fields> R <fields> | skips= drops= skewodd= rxbad= lag=`, per channel:
+`REPORT lat=<frames>f/<µs>us|none wordoff=<words> swap=<0|1> L <fields> R <fields> | skips= drops= skewodd= rxbad= lag= late= busy= txstall= rxstall= hazards=`, per channel:
 `tx`/`rx` the tone's peak in dBFS, `gain` dB, `shift` the nearest whole bits of gain, `thdn` dB (everything but the tone against it; about -90 is a
-clean pair), `dc` 24-bit counts, `sign` samples with the wrong sign against the sent sine, `glitch` sample steps beyond the tone's slope,
-`step` block-to-block phase jumps (a block lost or repeated). `skips drops skewodd rxbad` are the port's own counters over the second.
+clean pair), `dc` 24-bit counts, `sign` samples with the wrong sign against the sent sine (`n/a` when there is no `lat`: it is compared at the latency), `glitch` sample steps beyond the tone's slope,
+`step` block-to-block phase jumps (a block lost or repeated). `skips drops skewodd rxbad late busy txstall rxstall hazards` are the port's own counters over the second (`hazards` is their audible sum, 0 on a healthy loop), `lag` its window's worst lateness in words.
+`lat` (send it over the serial port) makes the next capture a latency measurement: it sends the marker, one click, in its first frame, and the REPORT after it has `lat=`; the others say `lat=none`.
 `swap=1` with an odd `wordoff` is the received stream one word late.
 
 `dump N` (send it over the serial port) prints the first N frames of the last capture, raw: `D <frame> <txL> <txR> <rxL> <rxR>`, the slot
-words in hex, frame 0 being the marker's, then `DUMP end`.
+words in hex (after `lat`, frame 0 is the marker's), then `DUMP end`.
