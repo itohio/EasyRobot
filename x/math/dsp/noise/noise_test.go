@@ -159,7 +159,7 @@ func TestEveryBankSoundIsUsedAndTheTablesAreSane(t *testing.T) {
 		_ = i
 	}
 	for seed := uint32(1); seed <= 200; seed++ { // a scratch draws its bank once, when it is born
-		scratch[NewScratch(sr, seed, 0.5, RPM33).bank] = true
+		scratch[NewScratch(sr, seed, 0.5, RPM33).sl[0].bank] = true
 	}
 	if len(pops) != popVariants+thumpVariants || len(dust) != dustVariants || len(scratch) != scratchVariants {
 		t.Errorf("variants used: pops %d/%d, dust %d/%d, scratch %d/%d",
@@ -195,7 +195,7 @@ func TestWidthZeroIsMonoAndTheDefaultWidthIsSmallAndBounded(t *testing.T) {
 		}},
 		{"scratch", func(w float64) Effect {
 			s := NewScratch(sr, 63, 0.5, RPM78)
-			s.Apply(NewScratchParams(sr, 0.5, w, RPM78, 8))
+			s.Apply(NewScratchParams(sr, 0.5, w, RPM78, 8, 1, 0.25, 0))
 			return s
 		}},
 	} {

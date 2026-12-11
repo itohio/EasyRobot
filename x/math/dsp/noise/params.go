@@ -78,32 +78,51 @@ func (p *Pops) Apply(e EventParams) { p.events.apply(e) }
 // Apply stores p. It calls no math and allocates nothing.
 func (d *Dust) Apply(e EventParams) { d.events.apply(e) }
 
-// ScratchParams are the integers behind the scratch's settings: its depth, its width and the record's speed.
+// ScratchParams are the integers behind the scratch's settings: its depth, width, the record's speed, how long a scratch lasts, how many
+// there are, how much of their life fades and how much the depth varies from hit to hit.
 type ScratchParams struct {
 	Scale  int32 // the scratch's depth, Q15 (a share of full scale)
 	Width  int32 // stereo width, Q15
 	Period int32 // samples per revolution
 	Revs   int32 // revolutions a scratch lasts (the Length), 1 to MaxScratchRevs
+	Count  int32 // scratches on the record, 0 to MaxScratches
+	Decay  int32 // the share of a scratch's revolutions that fades, Q15; 0 cuts it off
+	Vary   int32 // the hit-to-hit depth variation, Q15: the depth is spread by +-Vary/2 around Scale
 }
 
-// NewScratchParams converts the settings at sampleRate Hz: scale (the scratch's depth as a share of full scale), width, rpm and revs (how
-// many revolutions a scratch lasts before the next one takes over; it fades over the last quarter).
-func NewScratchParams(sampleRate, scale, width float64, rpm RPM, revs int) ScratchParams {
+// NewScratchParams converts the settings at sampleRate Hz: scale (the scratch's depth as a share of full scale), width, rpm, revs (how many
+// revolutions a scratch lasts before the next one takes over), count (how many scratches, 0 to MaxScratches), decay (the share of a
+// scratch's revolutions that fades, 0 to 1; 0 cuts it off) and vary (the hit-to-hit depth variation, 0 to 1: at 1 the depth is spread
+// by +-50 %, so between -6 and +3.5 dB).
+func NewScratchParams(sampleRate, scale, width float64, rpm RPM, revs, count int, decay, vary float64) ScratchParams {
+	q15 := func(v float64) int32 { return int32(math.Min(math.Max(v, 0), 1) * Q15One) }
 	return ScratchParams{
-		Scale:  int32(math.Min(math.Max(scale, 0), 1) * Q15One),
-		Width:  int32(math.Min(math.Max(width, 0), 1) * Q15One),
+		Scale:  q15(scale),
+		Width:  q15(width),
 		Period: int32(math.Round(sampleRate * 60 / rpm.value())),
 		Revs:   int32(min(max(revs, 1), MaxScratchRevs)),
+		Count:  int32(min(max(count, 0), MaxScratches)),
+		Decay:  q15(decay),
+		Vary:   q15(vary),
 	}
 }
 
-// Apply stores p. It calls no math and allocates nothing. It never restarts anything: a changed depth or width is heard at the next hit,
-// a changed period from the hit after it, a changed Length from the next hit too (the scratch lasts the new number of revolutions in all).
+// Apply stores p. It calls no math and allocates nothing. It never restarts anything: a changed depth, variation or width is heard at the
+// next hit, a changed period or Length from the next hit too (a scratch lasts the new number of revolutions in all), a lowered Count when
+// the scratches above it are next due (they end there), a raised one by the new scratches starting at once at their own angles.
 func (s *Scratch) Apply(p ScratchParams) {
 	s.scale = min(max(p.Scale, 0), Q15One)
 	s.width = min(max(p.Width, 0), Q15One)
 	s.period = max(p.Period, 1)
 	s.revs = min(max(p.Revs, 1), MaxScratchRevs)
+	s.count = min(max(p.Count, 0), MaxScratches)
+	s.decay = min(max(p.Decay, 0), Q15One)
+	s.vary = min(max(p.Vary, 0), Q15One)
+	for j := range s.count {
+		if q := &s.sl[j]; !q.live {
+			s.start(q)
+		}
+	}
 }
 
 // HissParams are the integers behind the hiss's tone, kind and level.

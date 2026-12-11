@@ -48,7 +48,7 @@ func hitsOf(s *Scratch, frames int) []hit {
 // scratchFor is a scratch at the pedal's rate that lasts revs revolutions, at depth 0.2 and the default width.
 func scratchFor(seed uint32, rpm RPM, revs int) *Scratch {
 	s := NewScratch(fsPedal, seed, 0.2, rpm)
-	s.Apply(NewScratchParams(fsPedal, 0.2, 0.3, rpm, revs))
+	s.Apply(NewScratchParams(fsPedal, 0.2, 0.3, rpm, revs, 1, 0.25, 0))
 	return s
 }
 
@@ -92,7 +92,7 @@ func TestScratchNeverGoesQuietAcrossReplacements(t *testing.T) {
 func TestAScratchLastsLengthRevolutionsAndFades(t *testing.T) {
 	for _, revs := range []int{1, 2, 4, 8, 13} {
 		s := scratchFor(3, RPM78, revs) // 0.77 s a revolution
-		s.setAngle(7)
+		s.sl[0].setAngle(7)
 		var runs [][]int32 // the peaks of each scratch's hits
 		l, r := make([]int32, 64), make([]int32, 64)
 		quiet := 1 << 20
@@ -106,8 +106,8 @@ func TestAScratchLastsLengthRevolutionsAndFades(t *testing.T) {
 					quiet++
 					continue
 				}
-				if quiet >= 300 { // a hit starts: which of its scratch's hits is this? s.k counts those begun, so 1 is a new scratch's first
-					if s.k == 1 || len(runs) == 0 {
+				if quiet >= 300 { // a hit starts: which of its scratch's hits is this? s.sl[0].k counts those begun, so 1 is a new scratch's first
+					if s.sl[0].k == 1 || len(runs) == 0 {
 						runs = append(runs, nil)
 					}
 					runs[len(runs)-1] = append(runs[len(runs)-1], 0)
@@ -147,7 +147,7 @@ func TestScratchHitsEveryRevolutionAtASteadyDepth(t *testing.T) {
 	check := func(seed uint32, rpm RPM) {
 		period := fsPedal * 60 / rpm.value()
 		s := scratchFor(seed, rpm, MaxScratchRevs)
-		s.setAngle(7)
+		s.sl[0].setAngle(7)
 		h := hitsOf(s, secs(60))
 		if want := int(60 * fsPedal / period); len(h) < want-1 {
 			t.Errorf("seed %d rpm %v: %d hits in 60 s, want about %d", seed, rpm, len(h), want)
@@ -211,8 +211,8 @@ func TestAnAngledScratchDriftsAndIsLongerAndSofter(t *testing.T) {
 	const bank = 3
 	mk := func(i int) *Scratch {
 		s := scratchFor(7, RPM45, MaxScratchRevs)
-		s.bank, s.base = &scratchBank[bank], scratchStep
-		s.setAngle(i)
+		s.sl[0].bank, s.sl[0].base = &scratchBank[bank], scratchStep
+		s.sl[0].setAngle(i)
 		return s
 	}
 	ref := mk(7)
@@ -281,7 +281,7 @@ func TestScratchSettingsChangesNeverOpenAGap(t *testing.T) {
 		var h []hit
 		at := 0
 		for k, rpm := range []RPM{RPM33, RPM78, RPM45, RPM33, RPM78, RPM33, RPM45, RPM33} {
-			s.Apply(NewScratchParams(fsPedal, 0.05+0.02*float64(k), float64(k%4)/3, rpm, 1+3*k))
+			s.Apply(NewScratchParams(fsPedal, 0.05+0.02*float64(k), float64(k%4)/3, rpm, 1+3*k, 1, 0.25, 0))
 			for _, x := range hitsOf(s, secs(3)) { // 3 s between changes: more than a revolution at 33 1/3 (1.8 s)
 				x.at += at
 				h = append(h, x)
@@ -305,14 +305,14 @@ func TestScratchSettingsChangesNeverOpenAGap(t *testing.T) {
 func TestScratchLengthChangeEndsTheScratchAtTheNextHit(t *testing.T) {
 	s := scratchFor(5, RPM78, 100)
 	hitsOf(s, secs(0.77)*5) // some hits in
-	s.Apply(NewScratchParams(fsPedal, 0.2, 0.3, RPM78, 2))
-	k := s.k
+	s.Apply(NewScratchParams(fsPedal, 0.2, 0.3, RPM78, 2, 1, 0.25, 0))
+	k := s.sl[0].k
 	if k < 3 {
 		t.Fatalf("only %d hits in", k)
 	}
 	h := hitsOf(s, secs(0.77)*3)
-	if len(h) < 2 || s.k >= k {
-		t.Fatalf("after the change %d hits, hit count %d (was %d): the scratch did not end and renew", len(h), s.k, k)
+	if len(h) < 2 || s.sl[0].k >= k {
+		t.Fatalf("after the change %d hits, hit count %d (was %d): the scratch did not end and renew", len(h), s.sl[0].k, k)
 	}
 }
 
@@ -321,11 +321,11 @@ func BenchmarkScratchBlock(b *testing.B) {
 	for _, mode := range []string{"idle", "hit"} {
 		b.Run(mode, func(b *testing.B) {
 			s := scratchFor(1, RPM33, MaxScratchRevs)
-			s.setAngle(14)
+			s.sl[0].setAngle(14)
 			l, r := make([]int32, 64), make([]int32, 64)
 			for i := 0; i < b.N; i++ {
-				if mode == "hit" && !s.play {
-					s.until = 1 // a hit starts as soon as the last is over: always sounding
+				if mode == "hit" && !s.sl[0].play {
+					s.sl[0].until = 1 // a hit starts as soon as the last is over: always sounding
 				}
 				s.Process(l, r)
 			}
