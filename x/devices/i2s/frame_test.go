@@ -148,3 +148,17 @@ func TestBusyDecidesTheRearm(t *testing.T) {
 		}
 	}
 }
+
+func TestFirstLowByteWordFindsTheFirstWordThatWasNotReadWhole(t *testing.T) {
+	clean := []uint32{0x12345600, 0xFFFFFF00, 0x80000000, 0}
+	if i, w, found := firstLowByteWord(clean); found {
+		t.Errorf("clean block: found word %d = %#x", i, w)
+	}
+	bad := []uint32{0x12345600, 0x7FFFFF80, 0x000000FF, 0x00000001} // the word at 0 is clean; a one at the top of the low byte counts
+	if i, w, found := firstLowByteWord(bad); !found || i != 1 || w != 0x7FFFFF80 {
+		t.Errorf("index %d word %#x found %v, want index 1 word 0x7fffff80", i, w, found)
+	}
+	if _, _, found := firstLowByteWord(nil); found {
+		t.Error("empty block: found a word")
+	}
+}

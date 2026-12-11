@@ -69,7 +69,9 @@ type bufs struct {
 	lateMax    uint32 // the most words the next receive channel had moved when Take noticed a finished block, this window
 	offMin     uint32 // the smallest (an int32 kept as bits) words taken from the transmit FIFO minus words put into the receive FIFO, this window
 	offMax     uint32 // the largest (an int32 kept as bits)
-	rxBad      uint32 // blocks whose received words had bits set in their low byte (a misaligned or slipped frame)
+	rxBad      uint32 // blocks whose received words had bits set in their low byte
+	rxBadWord  uint32 // the first such word of the latest block that had any
+	rxBadIndex uint32 // its index in the block (even: left, odd: right)
 	skewOdd    uint32 // runs of i2sOddRun blocks in a row sampled with an odd word skew between transmit and receive
 	oddRun     uint32 // the odd-skew blocks in a row so far; written by Take only
 }
@@ -323,7 +325,7 @@ func (p *RP2040) Start() error {
 	e := i2sExtremesRestart()
 	p.lateMax, p.offMin, p.offMax = e.lateMax, e.offMin, e.offMax
 	p.windowSeen = volatile.LoadUint32(&p.windowReq)
-	p.rxBad, p.skewOdd, p.oddRun = 0, 0, 0
+	p.rxBad, p.rxBadWord, p.rxBadIndex, p.skewOdd, p.oddRun = 0, 0, 0, 0, 0
 	volatile.StoreUint32(&p.park, 0)
 
 	// State machines: reset the FIFOs (join twice drops their contents), restart, preload x and the shift registers for the two formats, and
@@ -469,11 +471,9 @@ func (p *RP2040) health(b uint32, rx []uint32) {
 	volatile.StoreUint32(&p.lateMax, e.lateMax)
 	volatile.StoreUint32(&p.offMin, e.offMin)
 	volatile.StoreUint32(&p.offMax, e.offMax)
-	var or uint32
-	for _, w := range rx {
-		or |= w
-	}
-	if or&0xFF != 0 {
+	if i, w, bad := firstLowByteWord(rx); bad {
+		volatile.StoreUint32(&p.rxBadWord, w)
+		volatile.StoreUint32(&p.rxBadIndex, uint32(i))
 		volatile.StoreUint32(&p.rxBad, volatile.LoadUint32(&p.rxBad)+1)
 	}
 }
@@ -502,7 +502,9 @@ type Stats struct {
 	Resyncs      uint32 // counter: recovery events
 	BusyHits     uint32 // counter: block re-arms refused because the DMA channel was still running (never rewritten mid-block); 0 on a healthy port
 	LateReleases uint32 // counter: blocks released after the DMA had started on their halves again
-	RXBad        uint32 // counter: blocks whose received words had a non-zero low byte
+	RXBad        uint32 // counter: blocks whose received words had a non-zero low byte (the 8 bits under a 24-bit sample)
+	RXBadWord    uint32 // the first such word of the latest block that had any (0 until one does)
+	RXBadIndex   uint32 // its index in that block: even is the left channel, odd the right
 	SkewOdd      uint32 // counter: runs of 3 blocks in a row sampled with an odd transmit/receive word skew (the channels swap or mix): a run counts once, one bad sample never; 0 on a healthy port
 	LateMax      uint32 // window: the most words (of 2 x block frames) the next receive channel had moved when a finished block was noticed
 	OffMin       int32  // window: words the state machine has taken from the transmit FIFO minus words it has pushed into the receive FIFO, smallest, sampled once per block (0x7FFFFFFF before the first sample of the window)
@@ -518,7 +520,8 @@ func (p *RP2040) Stats() Stats {
 	return Stats{
 		Blocks: volatile.LoadUint32(&p.done), Skips: volatile.LoadUint32(&p.skips), Drops: volatile.LoadUint32(&p.drops),
 		Resyncs: volatile.LoadUint32(&p.resyncs), BusyHits: volatile.LoadUint32(&p.busyHits), LateReleases: volatile.LoadUint32(&p.late),
-		RXBad: volatile.LoadUint32(&p.rxBad), SkewOdd: volatile.LoadUint32(&p.skewOdd),
+		RXBad: volatile.LoadUint32(&p.rxBad), RXBadWord: volatile.LoadUint32(&p.rxBadWord), RXBadIndex: volatile.LoadUint32(&p.rxBadIndex),
+		SkewOdd: volatile.LoadUint32(&p.skewOdd),
 		LateMax: volatile.LoadUint32(&p.lateMax), OffMin: int32(volatile.LoadUint32(&p.offMin)), OffMax: int32(volatile.LoadUint32(&p.offMax)),
 		Lead: p.lead, Words: p.words, Seq: volatile.LoadUint32(&p.seq),
 	}

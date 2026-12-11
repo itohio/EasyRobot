@@ -107,3 +107,32 @@ func TestPLLForFindsASystemClockThatMakesTheRate(t *testing.T) {
 		t.Error("1 Hz: want an error")
 	}
 }
+
+// The board's clock, pinned: the PLL makes 196.8 MHz (VCO 984 MHz = 12 x 82, post dividers 5 and 1), one divider of exactly 8 feeds every state
+// machine (24.6 MHz), and the three clocks are 2, 8 and 512 state machine ticks per period: MCLK 12.3 MHz, BCK 3.075 MHz, fs 48,046.875 Hz.
+func TestTheBoardClockIsPinned(t *testing.T) {
+	pll, c, err := PLLFor(48000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pll != (PLL{FB: 82, Post1: 5, Post2: 1}) || pll.VCOHz() != 984_000_000 || pll.SysHz() != 196_800_000 {
+		t.Errorf("PLL %+v: VCO %d sys %d, want FB 82 / 5 / 1: 984 MHz, 196.8 MHz", pll, pll.VCOHz(), pll.SysHz())
+	}
+	if c.SysHz != 196_800_000 || c.Div != 8 {
+		t.Fatalf("clock %+v, want sys 196800000, divider 8", c)
+	}
+	tick := uint64(c.SysHz / c.Div) // state machine ticks per second, every machine
+	if tick != 24_600_000 {
+		t.Errorf("state machine clock %d Hz, want 24.6 MHz", tick)
+	}
+	if got := [3]uint64{tick / 2, tick / 8, tick / 512}; got != [3]uint64{12_300_000, 3_075_000, 48_046} { // fs truncated to whole Hz
+		t.Errorf("MCLK, BCK, fs = %v", got)
+	}
+	if c.MCLKMilliHz() != 12_300_000_000 || c.BCKMilliHz() != 3_075_000_000 || c.FSMilliHz() != 48_046_875 {
+		t.Errorf("MCLK %d, BCK %d, fs %d mHz", c.MCLKMilliHz(), c.BCKMilliHz(), c.FSMilliHz())
+	}
+	want := "sys 196800000 Hz / 8 = state machine clock 24600000 Hz; fs 48046.875 Hz, BCK 3075000 Hz, MCLK 12300000 Hz"
+	if c.String() != want {
+		t.Errorf("banner %q, want %q", c.String(), want)
+	}
+}

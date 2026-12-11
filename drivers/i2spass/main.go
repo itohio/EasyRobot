@@ -11,10 +11,12 @@
 //
 // Serial, 115200 baud (any), one line a second:
 //
-//	REPORT in L|R rms=<dBFS> pk=<dBFS> ... out L|R rms=<dBFS> pk=<dBFS> ... | mismatch=<words> skips=<n> drops=<n> late=<words> rxbad=<n>
+//	REPORT in L|R rms=<dBFS> pk=<dBFS> ... out L|R rms=<dBFS> pk=<dBFS> ... | mismatch=<words> skips=<n> drops=<n> late=<words> rxbad=<n> [rxword=0x<hex> at=<index>]
 //
 // mismatch is the word pairs of the second where the sent word differs from the received one; skips, drops and rxbad are the port's own
-// counters over the second, late its worst lateness.
+// counters over the second. late is the worst lateness of the second: the most words the next receive channel had moved when a finished block
+// was noticed (a word is 10.4 us at 48 kHz; a block is 128 words, so 1 to 5 is 10 to 52 us of 1.33 ms). rxbad counts blocks with bits set in
+// the 8 bits under the 24-bit sample; when there were any, rxword is the first such word of the latest one and at its index in the block.
 //
 // Build: tinygo build -target=waveshare-rp2040-zero -o i2spass.uf2 ./drivers/i2spass
 package main
@@ -141,8 +143,12 @@ func main() {
 		}
 		st := port.Stats()
 		w := &pass.Window
+		bad := ""
+		if n := st.RXBad - prev.RXBad; n != 0 {
+			bad = " rxword=0x" + strconv.FormatUint(uint64(st.RXBadWord), 16) + " at=" + u(st.RXBadIndex)
+		}
 		say("REPORT in " + levels(w, 0) + " out " + levels(w, 1) + " | mismatch=" + u(w.Mismatch) + " skips=" + u(st.Skips-prev.Skips) +
-			" drops=" + u(st.Drops-prev.Drops) + " late=" + u(st.LateMax) + " rxbad=" + u(st.RXBad-prev.RXBad))
+			" drops=" + u(st.Drops-prev.Drops) + " late=" + u(st.LateMax) + " rxbad=" + u(st.RXBad-prev.RXBad) + bad)
 		prev = st
 		port.NewWindow()
 	}
