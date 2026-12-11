@@ -8,8 +8,8 @@
 // # The model
 //
 // Pops are a step through a resonant filter whose frequency falls, with a
-// sharp crack of band-limited noise; dust is the same family, much quieter,
-// with noise mixed into each tick and high-passed, and a wider pitch spread; hiss
+// sharp crack of band-limited noise; dust is a click (a spike and a short broadband noise burst, no resonance; SetBrightness sets it dull to bright), much quieter,
+// with noise mixed into each tick and no pitch of its own; hiss
 // is low-passed noise (tape) with a rumble (vinyl). Pops and dust are random
 // events: parents arrive as a Poisson process, each with a random number of
 // children in a short window (Neyman-Scott clustering), and each event draws
