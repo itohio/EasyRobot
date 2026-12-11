@@ -7,8 +7,12 @@ import (
 
 // dustTicks returns the first n ticks of a Dust run alone (2 /s, so they never overlap) as the left channel's output from the tick's first
 // sample, 512 samples each.
-func dustTicks(seed uint32, n int) [][]float64 {
+func dustTicks(seed uint32, n int) [][]float64 { return dustTicksAt(seed, n, DustBrightnessDefault) }
+
+// dustTicksAt is dustTicks at a Brightness setting.
+func dustTicksAt(seed uint32, n, brightness int) [][]float64 {
 	d := NewDust(sr, seed, 2, 2, 0.3)
+	d.SetBrightness(brightness)
 	l, r := make([]int32, 1), make([]int32, 1)
 	var ticks [][]float64
 	var cur []float64
@@ -33,8 +37,8 @@ func dustTicks(seed uint32, n int) [][]float64 {
 }
 
 // peakOverMedianDB is the highest magnitude of x's spectrum over its median, in dB, over 1 kHz to 20 kHz (x zero-padded to 512 points;
-// below 1 kHz is left out: a click's energy there is a sliver).
-func peakOverMedianDB(x []float64) float64 {
+// below 1 kHz is left out: a click's energy there is a sliver). flat(f) is a smooth response to divide out first (nil: none).
+func peakOverMedianDB(x []float64, flat func(f float64) float64) float64 {
 	const n = 512
 	var mag []float64
 	for k := 1; k < n/2; k++ {
@@ -48,7 +52,11 @@ func peakOverMedianDB(x []float64) float64 {
 			re += v * math.Cos(a)
 			im -= v * math.Sin(a)
 		}
-		mag = append(mag, math.Hypot(re, im))
+		m := math.Hypot(re, im)
+		if flat != nil {
+			m /= flat(f)
+		}
+		mag = append(mag, m)
 	}
 	pk, med := 0.0, median(mag)
 	for _, m := range mag {
@@ -89,7 +97,7 @@ func TestADustTickIsBroadbandAndShort(t *testing.T) {
 	worstDB, worstMS := 0.0, 0.0
 	for seed := uint32(1); seed <= 4; seed++ {
 		for i, x := range dustTicks(seed, 12) {
-			db, ms := peakOverMedianDB(x), tickLength(x)
+			db, ms := peakOverMedianDB(x, nil), tickLength(x)
 			worstDB, worstMS = math.Max(worstDB, db), math.Max(worstMS, ms)
 			if db > maxPeakOverMedianDB {
 				t.Errorf("seed %d tick %d: spectrum peak is %.1f dB over its median, want at most %.0f dB (a resonance)", seed, i, db, maxPeakOverMedianDB)

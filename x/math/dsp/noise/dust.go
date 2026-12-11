@@ -6,6 +6,20 @@ const (
 	dustNoiseSpan = 9830
 )
 
+// The dust brightness runs from 0 (dull: a one-pole low-pass at 8.3 kHz after the click, a median spectral centroid near 3 kHz by
+// lofi-fw's an.py measure, which weighs a tick's tail: a Hann window over 5 ms) to DustBrightnessMax (Logic-bright, no filter: a median
+// centroid near 7 kHz by the same measure), so a pedal's 0 to 10 TONE row maps onto it one to one. The cutoffs rise by a constant ratio
+// (8.3 kHz at 0 to 16 kHz at 9, then none at 10; dustToneA), a smooth one-pole slope: no setting rings. A new Dust is at
+// DustBrightnessDefault, the bright end.
+const (
+	DustBrightnessMax     = 10
+	DustBrightnessDefault = DustBrightnessMax
+)
+
+// dustToneA is the one-pole coefficient (Q15) of each brightness: 1 - exp(-2 pi fc / GenRate) for fc = 8300 * (16000/8300)^(b/9) Hz, and 1
+// (32768, the filter passes the sample as it is) at DustBrightnessMax.
+var dustToneA = [DustBrightnessMax + 1]int32{21712, 22584, 23446, 24292, 25116, 25913, 26678, 27406, 28092, 28733, 32768}
+
 // Dust plays small, short clicks from a small bank, much quieter than the pops. A click is broadband, not a ring: a one-sample spike
 // and a white noise burst that decays in under half a millisecond (dustBank), all at the bank's own rate. Each click has more xorshift
 // noise mixed in under a decaying envelope. Idle, it is
@@ -22,14 +36,27 @@ type Dust struct {
 	gl, gr int32 // channel gains, Q15
 	noise  int32 // noise amount, Q15
 	nbank  *[dustLen + 1]int16
+	// the brightness: the setting, its filter coefficient (Q15) and the filter's state (0 at the start of a tick)
+	brightness int
+	toneA      int32
+	tone       int32
 }
 
 // NewDust returns the dust effect at sampleRate Hz. A running effect takes its settings from Apply(NewEventParams(...)).
 func NewDust(sampleRate float64, seed uint32, rate, care, scale float64) *Dust {
 	d := &Dust{gate: newGate()}
+	d.SetBrightness(DustBrightnessDefault)
 	d.events.init(seed)
 	d.Apply(NewEventParams(sampleRate, rate, care, scale, 0))
 	return d
+}
+
+// SetBrightness sets how bright a tick is, 0 (dull: low-passed at 8.3 kHz, a median spectral centroid near 3 kHz) to DustBrightnessMax
+// (the default: the click as it is, near 7 kHz; the centroids are an.py's, see DustBrightnessMax); values outside the range are clamped. Apply does not change it. It is one table read and
+// two integer writes, safe to call between blocks; Process does one more multiply and shift a sample while a tick sounds.
+func (d *Dust) SetBrightness(b int) {
+	d.brightness = min(max(b, 0), DustBrightnessMax)
+	d.toneA = dustToneA[d.brightness]
 }
 
 // start begins a tick. There is one voice: a tick that starts while the last one still sounds (a cluster child can start a sample after
@@ -47,6 +74,7 @@ func (d *Dust) start() {
 	d.gl, d.gr = sign(gl, s), sign(gr, s)
 	d.step = 65536 // every tick at the bank's own rate: a click has no pitch
 	d.ph, d.live = 0, true
+	d.tone = 0
 	d.until = d.nextGap()
 }
 
@@ -71,8 +99,11 @@ func (d *Dust) Process(l, r []int32) {
 		a, b := int32(d.bank[j]), int32(d.bank[j+1])
 		na, nb := int32(d.nbank[j]), int32(d.nbank[j+1])
 		x := a + (b-a)*f>>12 + (na+(nb-na)*f>>12)*d.noise>>15
-		y := x                                       // no filter after the click: a one-pole high-pass leaves a tail of the click's area (at 500 Hz, a thud 1 ms long under the click)
-		l[i] = AddSat(l[i], d.limit((y>>2)*d.gl>>5)) // |y| = |x| <= 49,150, so |y>>2| * gl <= 12,287 * 40,958 = 5.03e8, under 2^31
+		// the brightness: a one-pole low-pass (the tick's tail is the filter's, 0.02 ms at the dull end); at the bright end toneA is 1 and it is x.
+		// (x - tone) is at most 98,300 in size: halved, times toneA (32,768), it is 1.6e9, under 2^31
+		d.tone += ((x - d.tone) >> 1) * d.toneA >> 14
+		y := d.tone
+		l[i] = AddSat(l[i], d.limit((y>>2)*d.gl>>5)) // |y| <= 49,150 (the filter's output stays within its input's range), so |y>>2| * gl <= 12,287 * 40,958 = 5.03e8, under 2^31
 		r[i] = AddSat(r[i], d.limit((y>>2)*d.gr>>5))
 		if d.ph += d.step; d.ph>>16 >= dustLen {
 			d.live = false
