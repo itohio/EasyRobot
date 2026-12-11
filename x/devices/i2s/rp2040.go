@@ -95,15 +95,7 @@ var active *RP2040
 // errTakeBeforeStart is Take's error before Start, built once so that Take, which is in RAM, calls nothing to make it.
 var errTakeBeforeStart = fmt.Errorf("i2s: take before start: %w", devices.ErrInvalidState)
 
-// DMA channels the audio path is built for: TX ping-pong on 0 and 1, RX on 2 and 3. They are constants on the audio path (no field, no load),
-// so New takes the two pairs the program claimed from the DMA device and refuses any others.
 const (
-	i2sTXChan = 0
-	i2sRXChan = 2
-
-	i2sRXMask  = 3 << i2sRXChan              // the receive channels' bits of the controller's per-channel words (dma.Pending)
-	i2sDMAMask = 3<<i2sTXChan | 3<<i2sRXChan // all four
-
 	smData = 0
 	smMCLK = 1
 )
@@ -363,8 +355,9 @@ func (p *RP2040) Start() error {
 	dma.ClearPending(i2sDMAMask) // clear stale completions
 	// the interrupt of the two receive channels goes through the DMA device: only their bits of INTE0, and its vector
 	if !p.polled {
+		handler := completionHandler(serveActive)
 		for b := range dma.Channel(2) {
-			if err := dma.EnableInterrupt(dma.Channel(i2sRXChan)+b, i2sDMAHandler); err != nil {
+			if err := dma.EnableInterrupt(dma.Channel(i2sRXChan)+b, handler); err != nil {
 				for ; b > 0; b-- {
 					dma.DisableInterrupt(dma.Channel(i2sRXChan) + b - 1)
 				}
@@ -565,12 +558,12 @@ func (p *RP2040) NewWindow() {
 	volatile.StoreUint32(&p.windowReq, volatile.LoadUint32(&p.windowReq)+1)
 }
 
-// i2sDMAHandler runs when a receive block is complete, called by the DMA device's interrupt with the channel (the device has already
-// acknowledged it). It re-arms that receive channel and the transmit channel of the same block for their next turn: the other channel of each
-// pair is running by then, and the chain restarts these two without the CPU.
-func i2sDMAHandler(c dma.Channel) {
-	if p := active; p != nil { // cleared by Stop, after the interrupt is disabled: a late one finds nothing to serve
-		service(p, 1<<c.Num())
+// serveActive is what the completion handler does with the bits of a completed receive block: re-arm that block's receive channel and the
+// transmit channel of the same block for their next turn (the other channel of each pair is running by then, and the chain restarts these
+// two without the CPU), on the port that is running. Stop clears it after the interrupt is disabled: a late one finds nothing to serve.
+func serveActive(bits uint32) {
+	if p := active; p != nil {
+		service(p, bits)
 	}
 }
 

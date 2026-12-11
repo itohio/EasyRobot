@@ -18,12 +18,12 @@ import (
 // every channel it finds pending (INTS0 written back) and then calls the handlers, so a handler only does its device's work. The interrupt
 // runs on the core that enabled it (the NVIC is per core); EnableInterrupt and DisableInterrupt are for one core, at start-up and stop.
 
-var irq dispatcher
+var irq Dispatcher
 
 func irqHandler(interrupt.Interrupt) {
 	ints := rp.DMA.INTS0.Get()
 	rp.DMA.INTS0.Set(ints) // write 1 to clear
-	irq.dispatch(ints)
+	irq.Dispatch(ints)
 }
 
 // EnableInterrupt makes the completion of channel c (which the caller claimed from Chip) call h from the DMA interrupt. Only c's bit of INTE0
@@ -35,7 +35,7 @@ func EnableInterrupt(c Channel, h Handler) error {
 	if h == nil {
 		return fmt.Errorf("dma: interrupt of channel %d with no handler: %w", c, devices.ErrInvalidValue)
 	}
-	before := irq.set(c, h)
+	before := irq.Set(c, h)
 	rp.DMA.INTE0.Set(withEnabled(rp.DMA.INTE0.Get(), c))
 	if before == 0 {
 		interrupt.New(rp.IRQ_DMA_IRQ_0, irqHandler).Enable()
@@ -54,5 +54,5 @@ func DisableInterrupt(c Channel) {
 		interrupt.New(rp.IRQ_DMA_IRQ_0, irqHandler).Disable()
 	}
 	rp.DMA.INTE0.Set(withDisabled(rp.DMA.INTE0.Get(), c))
-	irq.set(c, nil)
+	irq.Set(c, nil)
 }

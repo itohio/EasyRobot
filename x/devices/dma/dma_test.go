@@ -136,42 +136,42 @@ func TestInterruptEnableIsAReadModifyWriteOfOneBit(t *testing.T) {
 // The interrupt reaches the handler of each channel that completed, with that channel, lowest first, and no other; a bit with no handler is
 // dropped; a removed handler is not called.
 func TestDispatchReachesTheRightHandlers(t *testing.T) {
-	var d dispatcher
+	var d Dispatcher
 	var got []Channel
 	rec := func(c Channel) { got = append(got, c) }
-	if before := d.set(2, rec); before != 0 {
+	if before := d.Set(2, rec); before != 0 {
 		t.Fatalf("before %d", before)
 	}
-	if before := d.set(3, rec); before != 1 {
+	if before := d.Set(3, rec); before != 1 {
 		t.Fatalf("before %d", before)
 	}
-	d.set(7, rec)
-	d.dispatch(1<<3 | 1<<2 | 1<<9) // 9 has no handler
+	d.Set(7, rec)
+	d.Dispatch(1<<3 | 1<<2 | 1<<9) // 9 has no handler
 	if len(got) != 2 || got[0] != 2 || got[1] != 3 {
 		t.Errorf("handlers called for %v, want [2 3]", got)
 	}
 	got = nil
-	d.dispatch(0)
-	d.dispatch(1 << 5)
+	d.Dispatch(0)
+	d.Dispatch(1 << 5)
 	if len(got) != 0 {
 		t.Errorf("called for %v", got)
 	}
-	d.set(3, nil)
-	d.dispatch(1<<2 | 1<<3 | 1<<7)
+	d.Set(3, nil)
+	d.Dispatch(1<<2 | 1<<3 | 1<<7)
 	if len(got) != 2 || got[0] != 2 || got[1] != 7 || d.count != 2 {
 		t.Errorf("after removing 3: %v, count %d", got, d.count)
 	}
 	// replacing a handler does not change the count
-	d.set(2, func(Channel) {})
+	d.Set(2, func(Channel) {})
 	if d.count != 2 {
 		t.Errorf("count %d after a replace", d.count)
 	}
 	// all twelve
 	got = nil
 	for c := Channel(0); c < Channels; c++ {
-		d.set(c, rec)
+		d.Set(c, rec)
 	}
-	d.dispatch(1<<Channels - 1)
+	d.Dispatch(1<<Channels - 1)
 	if len(got) != Channels {
 		t.Fatalf("%d handlers called", len(got))
 	}

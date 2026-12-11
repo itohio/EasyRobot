@@ -15,14 +15,15 @@ func withEnabled(inte uint32, c Channel) uint32 { return inte | intBit(c) }
 // withDisabled is the enable word with channel c's bit cleared and every other bit as it was.
 func withDisabled(inte uint32, c Channel) uint32 { return inte &^ intBit(c) }
 
-// dispatcher is the table the interrupt dispatches through: one handler per channel, nil for none.
-type dispatcher struct {
+// Dispatcher is the table the interrupt dispatches through: one handler per channel, nil for none. The chip's interrupt has one (irq_rp2040.go);
+// a host test makes its own to drive a device's handlers the way the interrupt does. The zero value has no handlers.
+type Dispatcher struct {
 	handlers [Channels]Handler
 	count    int // handlers set
 }
 
-// set installs h for c (nil removes it) and reports the number of handlers before.
-func (d *dispatcher) set(c Channel, h Handler) (before int) {
+// Set installs h for c (nil removes it) and reports the number of handlers before.
+func (d *Dispatcher) Set(c Channel, h Handler) (before int) {
 	before = d.count
 	if d.handlers[c] != nil {
 		d.count--
@@ -34,9 +35,9 @@ func (d *dispatcher) set(c Channel, h Handler) (before int) {
 	return before
 }
 
-// dispatch calls the handler of every channel whose bit is set in ints, lowest channel first. A bit with no handler (a channel whose
+// Dispatch calls the handler of every channel whose bit is set in ints, lowest channel first. A bit with no handler (a channel whose
 // handler was removed while its interrupt was pending) is dropped.
-func (d *dispatcher) dispatch(ints uint32) {
+func (d *Dispatcher) Dispatch(ints uint32) {
 	for c := Channel(0); c < Channels && ints != 0; c++ {
 		if ints&intBit(c) == 0 {
 			continue
