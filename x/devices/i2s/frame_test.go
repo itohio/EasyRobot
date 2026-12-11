@@ -96,14 +96,10 @@ func TestConfigValidate(t *testing.T) {
 	if err := good.Validate(); err != nil {
 		t.Fatalf("default config: %v", err)
 	}
-	if good.Clock != RowD || good.Clock.FSHz() != 48046.875 {
-		t.Errorf("default clock %+v (fs %v), want RowD, 48046.875 Hz", good.Clock, good.Clock.FSHz())
-	}
 	bad := []Config{
-		{Clock: RowB, BlockFrames: 0},
-		{Clock: RowB, BlockFrames: MaxBlockFrames + 1},
-		{BlockFrames: 64}, // no clock
-		{Clock: Clock{SysHz: 200_000_000, Div: 8, MCLKCycles: 2, BCKCycles: 9}, BlockFrames: 64}, // MCLK is not 256 fs
+		{SampleRate: 48000, BlockFrames: 0},
+		{SampleRate: 48000, BlockFrames: MaxBlockFrames + 1},
+		{BlockFrames: 64}, // no sample rate
 	}
 	for _, c := range bad {
 		if err := c.Validate(); !errors.Is(err, devices.ErrInvalidValue) {

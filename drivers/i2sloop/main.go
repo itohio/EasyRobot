@@ -6,8 +6,8 @@
 // two chip drivers (x/devices/pcm1802, x/devices/pcm5102a) and the USB serial port.
 //
 // Pins and configuration are the lofi pedal's: PCM1802 left-justified 24-bit in on GP13, PCM5102A out on GP12 (FMT low: I2S), BCK GP10, LRCK
-// GP11, MCLK GP14 (256 fs for the ADC), 64-frame blocks, the port in polled mode on core 1. The clock is the owner's (i2s.RowD: the system
-// clock set to 196.8 MHz from the PLL by i2s.SetSystemClock, divider 8, 48,046.875 Hz). The banner prints the clock, the divider and the rates.
+// GP11, MCLK GP14 (256 fs for the ADC), 64-frame blocks, the port in polled mode on core 1. The clock is the owner's (sysclock.MHz196_8: the system
+// clock set to 196.8 MHz from the PLL by sysclock.Set, 48 kHz asked of the port: divider 8, 48,046.875 Hz). The banner prints the clock, the divider and the rates.
 //
 //	core 1   the port's blocks: fills each with the stimulus, and records the words sent and received into static buffers while a
 //	         capture is on (it starts at the marker, 72 blocks), allocation-free.
@@ -33,6 +33,7 @@ import (
 	"github.com/itohio/EasyRobot/x/devices/core1"
 	"github.com/itohio/EasyRobot/x/devices/i2s"
 	"github.com/itohio/EasyRobot/x/devices/i2sloop"
+	"github.com/itohio/EasyRobot/x/devices/sysclock"
 )
 
 // Core 1 -> core 0 and back. One writer per word: core 0 raises capReq to ask for a capture; core 1 answers with capDone = the
@@ -147,11 +148,10 @@ func main() {
 	time.Sleep(time.Second) // a host has time to open the port
 	var err error
 	cfg := i2s.DefaultConfig()
-	cfg.Clock = i2s.RowD // the owner's choice: 196.8 MHz from the PLL, divider 8, 48,046.875 Hz
 	if cfg.BlockFrames != i2sloop.BlockFrames {
 		fatal("config", devices.ErrInvalidValue)
 	}
-	if err = i2s.SetSystemClock(cfg.Clock); err != nil { // the clock setup, once, before anything is configured
+	if err = sysclock.Set(sysclock.MHz196_8); err != nil { // the owner's clock, once, before anything is configured from it: divider 8, 48,046.875 Hz
 		fatal("system clock", err)
 	}
 	if port, err = i2s.New(i2s.ClockPins{BCK: 10}); err != nil {

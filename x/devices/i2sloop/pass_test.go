@@ -2,6 +2,7 @@ package i2sloop
 
 import (
 	"math"
+	"math/rand/v2"
 	"testing"
 )
 
@@ -73,6 +74,29 @@ func TestWindowCountsMismatch(t *testing.T) {
 	m.Block(rx, tx)
 	if m.Mismatch != 2 {
 		t.Fatalf("mismatch %d", m.Mismatch)
+	}
+}
+
+// A received word with bits in the 8 bits under its 24-bit sample is a misread, and Pass forwards it as it is, on both channels, in the first
+// block and the ones after (no hold-last-sample, no replacement): what the DAC gets is what the port received, so the evidence stays in the
+// words, and the meter, which compares what was sent with what was received, counts nothing.
+func TestPassForwardsAWordWithLowByteBitsUnchanged(t *testing.T) {
+	var p Pass
+	rng := rand.New(rand.NewPCG(1, 2))
+	for blk := range 3 {
+		rx, tx := make([]uint32, 2*BlockFrames), make([]uint32, 2*BlockFrames)
+		for i := range rx {
+			rx[i] = rng.Uint32() | 1 // every word has a low-byte bit
+		}
+		p.Block(uint32(blk), rx, tx)
+		for i := range rx {
+			if tx[i] != rx[i] {
+				t.Fatalf("block %d word %d: sent %08x, received %08x", blk, i, tx[i], rx[i])
+			}
+		}
+		if p.Window.Mismatch != 0 || p.cur.Mismatch != 0 {
+			t.Fatalf("block %d: mismatch %d/%d", blk, p.Window.Mismatch, p.cur.Mismatch)
+		}
 	}
 }
 

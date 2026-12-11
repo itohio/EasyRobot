@@ -6,7 +6,7 @@ blocks. It uses only the I2S peripheral (`x/devices/i2s`) with the `pcm1802` and
 has host tests.
 
 Pins and settings are the lofi pedal's: PCM1802 ADC (left-justified, 24-bit) on GP13, PCM5102A DAC (I2S, FMT low) on GP12, BCK GP10, LRCK GP11, MCLK GP14
-(256 fs), 64-frame blocks, the port polled on core 1. The clock is the owner's (`i2s.RowD`: the system clock set to 196.8 MHz from the PLL by `i2s.SetSystemClock`, divider 8, 48,046.875 Hz, MCLK 12.3 MHz); the banner prints the system clock, the divider, fs, BCK and MCLK, and the straps each chip expects.
+(256 fs), 64-frame blocks, the port polled on core 1. The clock is the owner's (`sysclock.MHz196_8`: the system clock set to 196.8 MHz from the PLL by `sysclock.Set`, 48 kHz asked of the port: divider 8, 48,046.875 Hz, MCLK 12.3 MHz); the banner prints the system clock, the divider, fs, BCK and MCLK, and the straps each chip expects.
 
 Run it: build and flash, patch the DAC board's L and R outputs into the ADC board's L and R inputs (common ground; a series capacitor per channel
 if the ADC board has none), open the serial port, read `REPORT`.
