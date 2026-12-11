@@ -61,6 +61,7 @@ import (
 	"github.com/itohio/EasyRobot/x/devices/i2slpf"
 	"github.com/itohio/EasyRobot/x/devices/pcm1802"
 	"github.com/itohio/EasyRobot/x/devices/pcm5102a"
+	"github.com/itohio/EasyRobot/x/devices/pio"
 	"github.com/itohio/EasyRobot/x/devices/scope"
 	"github.com/itohio/EasyRobot/x/devices/ssd1306"
 	"github.com/itohio/EasyRobot/x/devices/sysclock"
@@ -286,7 +287,11 @@ func main() {
 	if err != nil {
 		fatal("dma", err)
 	}
-	if port, err = i2s.New(i2s.ClockPins{BCK: 10}, txDMA, rxDMA); err != nil {
+	progPIO, err := pio.PIO0.Claim(i2s.PIOStateMachines, i2s.PIOSlots) // the port's PIO state machines and instruction slots (0,1 and from 0)
+	if err != nil {
+		fatal("pio", err)
+	}
+	if port, err = i2s.New(i2s.ClockPins{BCK: 10}, txDMA, rxDMA, progPIO); err != nil {
 		fatal("port", err)
 	}
 	adc, err := pcm1802.New(port, pcm1802.Config{DOUT: 13, MCLK: 14, Format: i2s.LeftJustified}) // the PCM1802 board's FMT0 pad is open

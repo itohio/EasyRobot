@@ -18,6 +18,13 @@ package i2s
 //
 // Side-set pins: bit 0 is BCK, bit 1 is LRCK (the pin after BCK).
 
+// The PIO resources the port's programs need, for the program to claim from the PIO device (pio.PIO0.Claim) and hand to New: two state
+// machines (data and MCLK) and the instruction slots both programs occupy, from slot 0.
+const (
+	PIOStateMachines = 2
+	PIOSlots         = i2sMCLKOrigin + i2sMCLKLen
+)
+
 // Instruction fields of the programs.
 const (
 	i2sDataWrapBottom = 0
@@ -39,7 +46,6 @@ func pioOutNull(n uint16) uint16    { return 0x6060 | n&0x1F }
 func pioMovOSRNull() uint16         { return 0xA0E3 } // mov osr, null
 func pioNop() uint16                { return 0xA042 } // mov y, y
 func pioSetX(v uint16) uint16       { return 0xE020 | v&0x1F }
-func pioSetPindirs(v uint16) uint16 { return 0xE080 | v&0x1F }
 
 // pioWithSide2 adds a 2-bit side-set value and a 3-bit delay.
 func pioWithSide2(ins, side, delay uint16) uint16 { return ins | side<<11 | delay<<8 }

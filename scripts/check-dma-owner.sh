@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
-# check-dma-owner.sh: the DMA controller has one owner, x/devices/dma. No other Go file of the module names its registers.
+# check-dma-owner.sh: the DMA controller and the PIO block each have one owner, x/devices/dma and x/devices/pio. No other Go file of the module
+# names their registers.
 #
-# A land gate, in the convention of check-clock-owner.sh. It fails (exit 1) when any Go file outside x/devices/dma, tests and files of every
-# build tag included, names, outside a comment,
-#   - the device package's DMA registers or fields: rp.DMA, rp.DMA_..., rp.IRQ_DMA_...;
-#   - the controller's base address, 0x50000000 (the form the RAM loop of the port once used).
-# A device that moves data with DMA claims channels from x/devices/dma (dma.Chip) and uses their methods: Setup, Trigger, SetRead, SetWrite,
-# SetCount, Count, Busy, Pending, ClearPending, Abort, EnableInterrupt, DisableInterrupt.
+# A land gate, in the convention of check-clock-owner.sh. It fails (exit 1) when any Go file outside the owner's directory, tests and files of
+# every build tag included, names, outside a comment,
+#   - DMA (owner x/devices/dma): the device package's DMA registers or fields rp.DMA, rp.DMA_..., rp.IRQ_DMA_..., its peripheral reset
+#     rp.RESETS_RESET_DMA, and the controller's base address 0x50000000;
+#   - PIO (owner x/devices/pio): rp.PIO0, rp.PIO1, rp.PIO0_..., rp.IRQ_PIO..., the peripheral resets rp.RESETS_RESET_PIO0/1, the pin function
+#     machine.PinPIO0/1, and the base addresses 0x50200000 and 0x50300000.
+# A device that moves data with DMA claims channels from x/devices/dma (dma.Chip) and a device that runs a PIO program claims state machines and
+# instruction slots from x/devices/pio (pio.PIO0), and both use the claim's methods.
 # It exits 0 when none is found, 1 when one is, 2 when it could not run (no python3, nothing to scan).
 #
-# What it does not prove: that nothing reaches the controller by another route (an address computed from another constant, the machine
-# package's own DMA types). It catches the ways this code base has reached it.
+# What it does not prove: that nothing reaches a block by another route (an address computed from another constant, the machine package's own
+# types). It catches the ways this code base has reached them.
 #
 #   scripts/check-dma-owner.sh
 set -u
@@ -47,20 +50,27 @@ def code(src):
     return ''.join(out)
 
 root = pathlib.Path(sys.argv[1])
-owner = root / 'x' / 'devices' / 'dma'
-pattern = re.compile(r'\brp\.(IRQ_)?DMA\w*|\b0[xX]5000_?0000\b')
-files = [f for f in sorted(root.rglob('*.go')) if '.git' not in f.parts and owner not in f.parents]
-if len(files) < 100 or not list(owner.glob('*.go')):  # a wrong directory would make the check vacuous
-    print(f"check-dma-owner: {len(files)} Go files outside the owner, {len(list(owner.glob('*.go')))} in it: nothing to check", file=sys.stderr)
-    sys.exit(2)
+owners = [
+    ('x/devices/dma', 'DMA', re.compile(r'\brp\.(IRQ_)?DMA\w*|\brp\.RESETS_RESET_DMA\b|\b0[xX]5000_?0000\b')),
+    ('x/devices/pio', 'PIO', re.compile(r'\brp\.(IRQ_)?PIO\d?\w*|\brp\.RESETS_RESET_PIO\d\b|\bmachine\.PinPIO\d\b|\b0[xX]50[23]0_?0000\b')),
+]
+allfiles = [f for f in sorted(root.rglob('*.go')) if '.git' not in f.parts]
 bad = 0
-for f in files:
-    for no, line in enumerate(code(f.read_text(errors='replace')).split('\n'), 1):
-        m = pattern.search(line)
-        if m:
-            print(f"FAIL: {f.relative_to(root)}:{no}: names the DMA controller: {m.group(0)}")
-            bad = 1
+summary = []
+for pkg, what, pattern in owners:
+    owner = root.joinpath(*pkg.split('/'))
+    files = [f for f in allfiles if owner not in f.parents]
+    if len(files) < 100 or not list(owner.glob('*.go')):  # a wrong directory would make the check vacuous
+        print(f"check-dma-owner: {len(files)} Go files outside {pkg}, {len(list(owner.glob('*.go')))} in it: nothing to check", file=sys.stderr)
+        sys.exit(2)
+    for f in files:
+        for no, line in enumerate(code(f.read_text(errors='replace')).split('\n'), 1):
+            m = pattern.search(line)
+            if m:
+                print(f"FAIL: {f.relative_to(root)}:{no}: names the {what} block outside {pkg}: {m.group(0)}")
+                bad = 1
+    summary.append(f"{len(files)} Go files outside {pkg} name no {what} register, reset or base address")
 if not bad:
-    print(f"check-dma-owner: ok ({len(files)} Go files outside x/devices/dma name no DMA register and no DMA base address)")
+    print("check-dma-owner: ok (" + "; ".join(summary) + ")")
 sys.exit(bad)
 PY

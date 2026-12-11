@@ -36,6 +36,7 @@ import (
 	"github.com/itohio/EasyRobot/x/devices/i2s"
 	"github.com/itohio/EasyRobot/x/devices/pcm1802"
 	"github.com/itohio/EasyRobot/x/devices/pcm5102a"
+	"github.com/itohio/EasyRobot/x/devices/pio"
 	"github.com/itohio/EasyRobot/x/devices/sysclock"
 )
 
@@ -152,7 +153,11 @@ func main() {
 	if err != nil {
 		fatal("dma", err)
 	}
-	if port, err = i2s.New(i2s.ClockPins{BCK: 10}, txDMA, rxDMA); err != nil {
+	progPIO, err := pio.PIO0.Claim(i2s.PIOStateMachines, i2s.PIOSlots) // the port's PIO state machines and instruction slots (0,1 and from 0)
+	if err != nil {
+		fatal("pio", err)
+	}
+	if port, err = i2s.New(i2s.ClockPins{BCK: 10}, txDMA, rxDMA, progPIO); err != nil {
 		fatal("port", err)
 	}
 	// the digital loop: the receive line is the transmit pin GP12, both I2S (as drivers/i2sloop -tags digitalloop)

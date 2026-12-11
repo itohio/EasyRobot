@@ -111,3 +111,11 @@ func Abort(mask uint32) {
 	for rp.DMA.CHAN_ABORT.Get() != 0 {
 	}
 }
+
+// Unreset brings the controller out of reset (the peripheral reset): the device's own, done once before a channel is set up.
+func Unreset() {
+	const block = rp.RESETS_RESET_DMA
+	rp.RESETS.RESET.ClearBits(block)
+	for !rp.RESETS.RESET_DONE.HasBits(block) {
+	}
+}

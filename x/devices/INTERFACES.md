@@ -163,7 +163,8 @@ A chip declares its line on the peripheral (`i2s.Lines`: `SetRX`, `SetTX`) befor
 ```go
 txDMA, _ := dma.Chip.ClaimPair()                                                // the DMA device's channels, claimed by the program: transmit pair (0,1) first,
 rxDMA, _ := dma.Chip.ClaimPair()                                                // then receive (2,3); the port configures them only through the DMA device
-port, _ := i2s.New(i2s.ClockPins{BCK: 10}, txDMA, rxDMA)                        // the bus's pins: BCK, LRCK = BCK+1
+prog, _ := pio.PIO0.Claim(i2s.PIOStateMachines, i2s.PIOSlots)                  // the PIO device's state machines 0,1 and instruction slots from 0, claimed by the program
+port, _ := i2s.New(i2s.ClockPins{BCK: 10}, txDMA, rxDMA, prog)                  // the bus's pins: BCK, LRCK = BCK+1; the port touches only what it was handed
 pcm1802.New(port, pcm1802.Config{DOUT: 13, MCLK: 14, Format: i2s.LeftJustified}) // the ADC's data pin, master clock pin and format
 pcm5102a.New(port, pcm5102a.Config{DIN: 12})                           // the DAC's data pin; Philips
 sysclock.Set(sysclock.MHz196_8)                                        // once, first, by the program: the system clock is x/devices/sysclock's
