@@ -6,8 +6,8 @@ Code citations are to commit 0ee98cdb (origin/main) as `path:line`, with the sym
 
 ## Scope
 
-1. A device never changes shared chip state unless it is that device. A device configures another device only when it was handed that device, through that device's API, never its registers, and never a device it reached itself. This is dependency injection, the way SOLID's D (dependency inversion) is met here.
-   Source: owner, `desk/2026-12-11-er-device-rules.md` answer 3 (23:54 EET): "I hand a device A a device B and device A configures device B so that device A can function ... device A never configures device B without being handed over. and never does it directly. is it called dependency injection by any chance?"; Leader's restatement in ER-DEVICE-RULES-3.
+1. A device never changes shared chip state unless it is that device. It reads that state and refuses what it cannot use. A device configures another device only when it was handed that device, through that device's API, never its registers, and never a device it reached itself. This is dependency injection, the way SOLID's D (dependency inversion) is met here.
+   Source: owner desk `desk/2026-12-11-er-driver-rules.md` answer 2 (15:00 EET), for the refusal; owner, `desk/2026-12-11-er-device-rules.md` answer 3 (23:54 EET): "I hand a device A a device B and device A configures device B so that device A can function ... device A never configures device B without being handed over. and never does it directly. is it called dependency injection by any chance?"; Leader's restatement in ER-DEVICE-RULES-3.
 2. Only `x/devices/sysclock` sets the system clock. Every other device reads the clock and checks its own rate against it.
    Source: owner `decisions.md` 15:50 entry; `x/devices/sysclock/set_rp2040.go:24` `Set`; I2S-DRIVER.md C1.
 3. A device handles only its own bus or peripheral, according to its config. Servo and motor configuring the PWM they are handed is the correct pattern: a device configures a device it was handed, through that device's API.
@@ -111,5 +111,5 @@ Code citations are to commit 0ee98cdb (origin/main) as `path:line`, with the sym
     Source: owner decisions 18:35; owner desk answer 1 (15:00 EET): "dma can be used by anyone ... with a proper adapter".
 42. DMA and its adapter never change the system clock or the device that uses them.
     Source: owner desk answer 1 (15:00 EET): "dma does not change system clock or i2s".
-43. The landing gate checks that no package outside the DMA device touches a DMA register, and that no device configures a device it was not handed (owner 18:35; owner desk answer 3, 23:54 EET).
-    Source: owner decisions 18:35 (Leader's gate design); owner desk answer 3 (23:54 EET).
+43. The landing gate checks that no package outside the DMA device touches a DMA register (owner 18:35). The handed-in rule of rule 1 is not a gate check; it is checked in review (owner desk answer 3, 23:54 EET).
+    Source: owner decisions 18:35 (Leader's gate design); owner desk answer 3 (23:54 EET) for the review check.
