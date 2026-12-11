@@ -47,6 +47,7 @@ Examples of device nodes commonly managed here include:
   Perform protocol bridging (serial-to-CAN, CAN-to-I2C, etc.) for hardware networks.
 - **Custom Embedded Nodes:**  
   Support bespoke business logic, test harnesses, or other specialized embedded workflows.
+  The I2S loopback test (`i2sloop/`: sends tones and a marker through the RP2040 I2S port and reports latency, gain, noise and glitches; see its README) is one.
 
 ---
 

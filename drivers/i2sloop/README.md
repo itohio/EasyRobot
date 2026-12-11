@@ -1,0 +1,23 @@
+# i2sloop: I2S loopback test
+
+An RP2040 sends L = 1 kHz and R = 2 kHz sines at -6 dBFS and a marker once a second through its I2S port, receives them back, and prints a
+`REPORT` line a second with what the loop did: latency, levels, gain, THD+N, DC, channel swap, sign errors, glitches, lost or repeated
+blocks. It uses only the port (`x/devices.RP2040I2S`) and the USB serial port; the signal and the analysis are `x/devices/i2sloop`, which
+has host tests.
+
+Pins and settings are the lofi pedal's: PCM1802 ADC (left-justified, 24-bit) on GP13, PCM5102A DAC on GP12, BCK GP10, LRCK GP11, MCLK GP14
+(12.288 MHz), 48 kHz, 64-frame blocks, the port polled on core 1.
+
+Run it: build and flash, patch the DAC board's L and R outputs into the ADC board's L and R inputs (common ground; a series capacitor per channel
+if the ADC board has none), open the serial port, read `REPORT`.
+
+    tinygo build -target=waveshare-rp2040-zero -o i2sloop.uf2 ./drivers/i2sloop
+
+`REPORT lat=<frames>f/<µs>us wordoff=<words> swap=<0|1> L <fields> R <fields> | skips= drops= skewodd= rxbad= late=`, per channel:
+`tx`/`rx` the tone's peak in dBFS, `gain` dB, `shift` the nearest whole bits of gain, `thdn` dB (everything but the tone against it; about -90 is a
+clean pair), `dc` 24-bit counts, `sign` samples with the wrong sign against the sent sine, `glitch` sample steps beyond the tone's slope,
+`step` block-to-block phase jumps (a block lost or repeated). `skips drops skewodd rxbad` are the port's own counters over the second.
+`swap=1` with an odd `wordoff` is the received stream one word late.
+
+`dump N` (send it over the serial port) prints the first N frames of the last capture, raw: `D <frame> <txL> <txR> <rxL> <rxR>`, the slot
+words in hex, frame 0 being the marker's, then `DUMP end`.
