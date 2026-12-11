@@ -26,14 +26,15 @@ It starts with the filter on at 20 kHz (nearly transparent).
   filtered words when on and the received words unchanged when off, feeds the scope ring, measures levels (`i2sloop.Meter`) and the cycles of
   the whole block. It reads one control word per block and applies a new step at the start of a block. Nothing on core 1 allocates.
 - **Core 0**: encoder, button, serial commands, display, REPORT, and the one allocation-heavy step, designing the bank, before core 1 starts.
-- **The filter is EasyRobot's, in integers.** The design is `iir.NewButterworthLowPass` (float32, run once per step on core 0 at start);
-  `iir.DesignQ30` turns each into Q30 integer coefficients (DC gain exactly 1); `iir.Q30` runs them: direct form I, 32-bit multiplies
-  building a 64-bit sum (the Cortex-M0+ has no 64-bit multiply), the state with 6 extra fraction bits and the rounding remainder carried to
-  the next sample (without that, a 100 Hz cutoff sticks in a limit cycle). The float32 `iir.IIR` costs about 2700 cycles a sample on this
-  chip (no FPU; measured: 349,469 cycles a block average against 266,666 budget at 200 MHz), so it cannot run on core 1.
+- **The filter is EasyRobot's, in integers.** The design is a 2nd-order Butterworth state-variable section, `iir.DesignSVF(fc, iir.ButterworthQ, fs)`
+  (float, run once per step on core 0 at start); `iir.SVF` runs it: a TPT section in 32-bit integers (six multiplies, no 64-bit product, no call), the
+  state with 5 extra fraction bits and the rounding remainders carried to the next sample (without that, a 100 Hz cutoff sticks in a limit cycle), the DC
+  gain exactly 1. It replaced the Q30 biquad (`iir.Q30`, about 310 cycles a sample, 43k a block) at about 110 cycles a sample, 17k a block; its response
+  is the Q30's within 0.01 dB. The float32 `iir.IIR` costs about 2700 cycles a sample on this chip (no FPU; measured: 349,469 cycles a block average
+  against 266,666 budget at 200 MHz), so it cannot run on core 1.
 - **RAM-resident core 1** (audio on core 1 only, the UI on core 0 only): `audio` itself, the port's `Ready`, `Take` and `Release` with the
   functions they call (`service`, `rearm`, `health`, `handOut`, the block book, `i2sReadProgress`), `Filter.Block` and `Filter.set`,
-  `Scope.Feed`, `Q30.Process`, `Q30.Follow`, `mul32`, `Meter.Block`, `Meter.add`, `Meter.Reset`, `Meter.CopyFrom` and `square` are in RAM
+  `Scope.Feed`, `SVF.Process`, `SVF.Follow`, `SVF.Set`, `Meter.Block`, `Meter.add`, `Meter.Reset`, `Meter.CopyFrom` and `square` are in RAM
   (`//go:section .ramfuncs`), and the scope's counter is `runtime/volatile` (no `__atomic` libcall), so the audio core fetches no
   instruction from flash in its loop while core 0 draws, talks I2C or prints: the 16 KB flash cache is core 0's. None of them calls into
   flash: no runtime panic (the bounds and nil checks are written so that none is emitted), no `Gosched`, no `memclr` (the REPORT window is

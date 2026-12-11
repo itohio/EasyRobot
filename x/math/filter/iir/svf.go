@@ -29,14 +29,24 @@ import (
 // moves the rest point by at most a few state steps, under a quarter of a least significant bit of the sample.
 //
 // The state has svfFrac extra fraction bits under the 24-bit sample. That leaves three bits of headroom for a section at its resonance: a
-// Q above 1.2 (Set clamps it) can take the state past 32 bits at the top of the cutoff range with full-scale input, and 32-bit state wraps.
+// Q above 1.2 (DesignSVF clamps it) can take the state past 32 bits at the top of the cutoff range with full-scale input, and 32-bit state wraps.
 type SVF struct {
-	m1, m2, m3 int32  // mantissas of a1, a2 and g/8
-	e          uint32 // the exponent of a2 and g/8, less 15: their products are shifted right by this after the 15 bits of the split are taken
-	s1, s2     int32
-	r1         uint32 // the remainder of a1 s1: the 15 bits under its last bit
-	r2, r3     int32  // the remainders of a2 v3 and (g/8) v1: what the shift by e dropped, 0 to 2^e
+	c      SVFCoeffs
+	s1, s2 int32
+	r1     uint32 // the remainder of a1 s1: the 15 bits under its last bit
+	r2, r3 int32  // the remainders of a2 v3 and (g/8) v1: what the shift by e dropped, 0 to 2^e
 }
+
+// SVFCoeffs is a designed SVF section: four 32-bit words, so that a design made on one core can be copied as words to the core that runs it
+// (as Q30Coeffs is). M1, M2 and M3 are the 15-bit mantissas of a1, a2 and g/8, and E is the exponent of a2 and g/8, less 15.
+type SVFCoeffs struct {
+	M1, M2, M3 int32
+	E          uint32
+}
+
+// ButterworthQ is the quality factor of a 2nd-order Butterworth low-pass, the pedal's: what DesignSVF takes for the response of
+// NewButterworthLowPass(2, ...).
+const ButterworthQ = math.Sqrt2 / 2
 
 const (
 	svfFrac    = 5 // extra fraction bits of the state under the 24-bit sample
@@ -45,13 +55,14 @@ const (
 	svfMaxFrac = 0.42 // the highest cutoff, as a fraction of fs (20.2 kHz at 48 kHz)
 )
 
-// Set designs the section for cutoff fc Hz (up to 0.42 fs), quality factor q (0.5 to 1.2; 0.7071 is Butterworth) and sample rate fs Hz, in float,
-// and keeps the state: a change between samples is a small transient, not a restart. It uses float and is for the core that may.
+// DesignSVF designs the section for cutoff fc Hz (1 Hz up to 0.42 fs), quality factor q (0.5 to 1.2; ButterworthQ is Butterworth) and sample
+// rate fs Hz. It uses float (and math.Tan) and allocates nothing: it is for the core that may use float, and SVF.Set puts the result in a section
+// on the core that may not.
 //
 // a1 is at most 1 and is kept as m1/2^15 with m1 below 2^15 (15 bits at 100 Hz, 9 at 20 kHz where a1 is 0.02: its error is then 1e-3, 0.01 dB).
 // a2 and g/8 share one exponent, the largest at which both mantissas stay below 2^15 (at most 15 more than the split's 15, so that
 // the remainder fits 32 bits): the larger has 15 bits and the smaller at least 12.
-func (f *SVF) Set(fc, q, fs float64) {
+func DesignSVF(fc, q, fs float64) SVFCoeffs {
 	fc = math.Min(math.Max(fc, 1), svfMaxFrac*fs)
 	q = math.Min(math.Max(q, 0.5), svfMaxQ)
 	g := math.Tan(math.Pi * fc / fs)
@@ -65,8 +76,15 @@ func (f *SVF) Set(fc, q, fs float64) {
 	m := func(c float64, e uint32) int32 {
 		return int32(math.Min(math.Max(math.Round(c*float64(uint32(1)<<e)), 1), 1<<15-1))
 	}
-	f.m1, f.m2, f.m3, f.e = m(a1, 15), m(a2, e), m(g8, e), e-15
+	return SVFCoeffs{M1: m(a1, 15), M2: m(a2, e), M3: m(g8, e), E: e - 15}
 }
+
+// Set changes the coefficients, keeping the state: a change between samples is a small transient, not a restart (as Q30.Set). It is a copy of
+// four words, RAM-resident, with no float and no call, so the audio core can run it on every change of cutoff.
+//
+//go:section .ramfuncs
+//go:noinline
+func (f *SVF) Set(c SVFCoeffs) { f.c = c }
 
 // Reset clears the state.
 func (f *SVF) Reset() { f.s1, f.s2, f.r1, f.r2, f.r3 = 0, 0, 0, 0, 0 }
@@ -95,24 +113,24 @@ func (f *SVF) Follow(x int32) {
 func (f *SVF) Process(x int32) int32 {
 	s1, s2 := f.s1, f.s2
 	v3 := x<<svfFrac - s2
-	e := f.e & 31
+	e := f.c.E & 31
 
 	// a1 s1: the exponent is 15, the split's own, so the product is the sum of the two parts and what is under it is the remainder
 	hs := s1 >> 15
-	b := uint32(s1-hs<<15)*uint32(f.m1) + f.r1
+	b := uint32(s1-hs<<15)*uint32(f.c.M1) + f.r1
 	bh := b >> 15
 	f.r1 = b - bh<<15
-	q := hs*f.m1 + int32(bh)
+	q := hs*f.c.M1 + int32(bh)
 	// a2 v3
 	hv := v3 >> 15
-	t := hv*f.m2 + int32(uint32(v3-hv<<15)*uint32(f.m2)>>15) + f.r2
+	t := hv*f.c.M2 + int32(uint32(v3-hv<<15)*uint32(f.c.M2)>>15) + f.r2
 	p := t >> e
 	f.r2 = t - p<<e
 	v1 := q + p
 
 	// g v1: (g/8) v1, taken eight times when it is added
 	hs = v1 >> 15
-	t = hs*f.m3 + int32(uint32(v1-hs<<15)*uint32(f.m3)>>15) + f.r3
+	t = hs*f.c.M3 + int32(uint32(v1-hs<<15)*uint32(f.c.M3)>>15) + f.r3
 	q = t >> e
 	f.r3 = t - q<<e
 

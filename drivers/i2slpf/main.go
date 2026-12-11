@@ -87,7 +87,7 @@ type window struct {
 }
 
 // audio is core 1's whole program and is RAM-resident, as are the port's Ready, Take and Release (with what they call: the DMA re-arm, the
-// health sample, the block book), Filter.Block and set, Q30.Process, the scope's Feed and the meter: the core fetches nothing from flash in
+// health sample, the block book), Filter.Block and set, SVF.Set and SVF.Process, the scope's Feed and the meter: the core fetches nothing from flash in
 // its loop, so core 0's use of the flash cache (OLED, I2C, USB, REPORT) cannot slow it, and it keeps running while core 0 erases or programs
 // the flash. It calls nothing in flash (scripts/check-ramfuncs.sh fails the image when it does): no runtime panic (every bounds and nil check
 // is written so that none is emitted), no Gosched, no memclr (the window is reset with volatile stores), no memmove.

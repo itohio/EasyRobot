@@ -51,7 +51,7 @@ func TestSVFMatchesTheFloatReference(t *testing.T) {
 	worst := 0.0
 	for _, fc := range []float64{100, 1000, 10000, 20000} {
 		var f SVF
-		f.Set(fc, 0.7071, svfTestFS)
+		f.Set(DesignSVF(fc, 0.7071, svfTestFS))
 		ref := newSVFRef(fc, 0.7071, svfTestFS)
 		for _, mult := range []float64{0.5, 1, 2} {
 			tone := fc * mult
@@ -81,7 +81,7 @@ func TestSVFHasNoLimitCycle(t *testing.T) {
 		imp   int32
 	}{{100, 0.7071, 1 << 22}, {100, 0.7071, -(1 << 22)}, {100, 0.7071, 1<<23 - 1}, {100, 0.7071, 1000}, {100, 1.2, 1 << 22}, {20, 0.7071, 1 << 22}, {1000, 0.7071, 1 << 22}} {
 		var f SVF
-		f.Set(c.fc, c.q, svfTestFS)
+		f.Set(DesignSVF(c.fc, c.q, svfTestFS))
 		last := -1
 		for i := range 200000 {
 			x := int32(0)
@@ -113,7 +113,7 @@ func TestSVFDecaysToExactZeroAtRandom(t *testing.T) {
 		}
 		burst := 1 + rng.IntN(3)
 		var f SVF
-		f.Set(fc, q, svfTestFS)
+		f.Set(DesignSVF(fc, q, svfTestFS))
 		last := -1
 		for i := range 100000 {
 			x := int32(0)
@@ -135,8 +135,8 @@ func TestSVFDecaysToExactZeroAtRandom(t *testing.T) {
 // Set keeps Q within what the state's headroom allows.
 func TestSVFSetClampsQ(t *testing.T) {
 	var a, b SVF
-	a.Set(5000, 1.2, svfTestFS)
-	b.Set(5000, 9, svfTestFS)
+	a.Set(DesignSVF(5000, 1.2, svfTestFS))
+	b.Set(DesignSVF(5000, 9, svfTestFS))
 	if a != b {
 		t.Errorf("Q 9 gave %+v, Q 1.2 gave %+v", b, a)
 	}
@@ -146,8 +146,8 @@ func TestSVFSetClampsQ(t *testing.T) {
 func TestSVFDCGainAndFollow(t *testing.T) {
 	for _, fc := range []float64{100, 3000, 20000} {
 		var f, g SVF
-		f.Set(fc, 0.7071, svfTestFS)
-		g.Set(fc, 0.7071, svfTestFS)
+		f.Set(DesignSVF(fc, 0.7071, svfTestFS))
+		g.Set(DesignSVF(fc, 0.7071, svfTestFS))
 		g.Follow(1234567)
 		var y int32
 		for range 100000 {
@@ -170,7 +170,7 @@ func TestSVFTracksTheReferenceOnNoise(t *testing.T) {
 	rng := rand.New(rand.NewPCG(3, 4))
 	for _, fc := range []float64{100, 2000, 15000} {
 		var f SVF
-		f.Set(fc, 0.7071, svfTestFS)
+		f.Set(DesignSVF(fc, 0.7071, svfTestFS))
 		ref := newSVFRef(fc, 0.7071, svfTestFS)
 		worst := 0.0
 		for i := range 100000 {
@@ -196,7 +196,7 @@ func TestSVFDoesNotWrapAtTheHighestQ(t *testing.T) {
 		for _, fc := range []float64{100, 1000, 10000, 20000, 0.42 * svfTestFS} {
 			for _, wave := range []string{"sine", "square"} {
 				var f SVF
-				f.Set(fc, q, svfTestFS)
+				f.Set(DesignSVF(fc, q, svfTestFS))
 				ref := newSVFRef(fc, q, svfTestFS)
 				worst := 0.0
 				for i := range 40000 {
@@ -225,7 +225,7 @@ func TestSVFDoesNotWrapAtTheHighestQ(t *testing.T) {
 
 func ExampleSVF() {
 	var f SVF
-	f.Set(1000, 0.7071, svfTestFS)
+	f.Set(DesignSVF(1000, 0.7071, svfTestFS))
 	var y int32
 	for range 2000 {
 		y = f.Process(1 << 20)

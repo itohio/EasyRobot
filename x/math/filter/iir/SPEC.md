@@ -121,7 +121,7 @@ The float `IIR` costs about 2,700 cycles a sample on an RP2040. Two integer 2nd-
 may not touch the flash (RAM-resident, `//go:section .ramfuncs`, no function call):
 
 - `Q30` (`fixed.go`): direct form I from a float design (`DesignQ30`), 64-bit sums built from 32-bit multiplies, about 350 cycles a sample.
-- `SVF` (`svf.go`): a TPT state-variable low-pass designed from cutoff, Q and fs (`Set(fc, q, fs)`, float, any core), 32-bit multiplies only,
+- `SVF` (`svf.go`): a TPT state-variable low-pass designed from cutoff, Q and fs (`DesignSVF(fc, q, fs)`, float, then `Set(SVFCoeffs)` on the audio core, as `DesignQ30` and `Q30.Set`), 32-bit multiplies only,
   76 instructions and about 110 cycles a sample (estimated from the disassembly, not measured on a board). Q 0.5 to 1.2, cutoff up to
   0.42 fs. DC gain exactly 1; the output reaches exactly 0 after the input stops.
 

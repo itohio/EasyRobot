@@ -1,8 +1,8 @@
 // Package i2slpf is the glue of the I2S low-pass test (drivers/i2slpf): the cutoff steps, the low-pass for the audio core, and the scope
-// ring the audio core feeds and the display core reads. The filter is EasyRobot's (x/math/filter/iir): Bank designs every step with
-// iir.NewButterworthLowPass once, on the core that may use float and allocate, and turns each design into integers (iir.DesignQ30); the
-// audio core runs them with iir.Q30, which uses no float and allocates nothing (a float32 section costs about 2700 cycles a sample on the
-// RP2040, which has no FPU, more than a block's time allows).
+// ring the audio core feeds and the display core reads. The filter is EasyRobot's (x/math/filter/iir): Bank designs every step once, on the
+// core that may use float and allocate, as a 2nd-order Butterworth state-variable section (iir.DesignSVF at iir.ButterworthQ); the audio core
+// runs them with iir.SVF, which uses no float, no 64-bit multiply and allocates nothing (a float32 section costs about 2700 cycles a sample on
+// the RP2040, which has no FPU; the Q30 biquad this replaced about 350, the SVF about 110).
 package i2slpf
 
 import (
@@ -35,25 +35,24 @@ func Cutoff(step int) int {
 
 // Bank holds the integer coefficients of every step, built once.
 type Bank struct {
-	q [Steps]iir.Q30Coeffs
+	q [Steps]iir.SVFCoeffs
 }
 
 // NewBank designs every step for the frame rate fs (the port's SampleRate(): what the clock really makes, not the 48 kHz asked) with
-// iir.NewButterworthLowPass and converts it with iir.DesignQ30. It uses float and allocates: call it before the audio core starts.
+// iir.DesignSVF at iir.ButterworthQ. It uses float and allocates: call it before the audio core starts.
 func NewBank(fs float64) *Bank {
 	k := new(Bank)
 	for i := range k.q {
-		b, a := iir.NewButterworthLowPass(2, float32(Cutoff(i)), float32(fs)).GetCoeffs()
-		k.q[i] = iir.DesignQ30(b, a)
+		k.q[i] = iir.DesignSVF(float64(Cutoff(i)), iir.ButterworthQ, fs)
 	}
 	return k
 }
 
-// Filter is the stereo low-pass of the audio core: two iir.Q30 sections, one per channel, that run on every block, filter in or out
+// Filter is the stereo low-pass of the audio core: two iir.SVF sections, one per channel, that run on every block, filter in or out
 // (out, they follow the signal), so that switching it in has no start-up transient and the audio core's cost is the same either way.
 type Filter struct {
 	bank *Bank
-	ch   [2]iir.Q30
+	ch   [2]iir.SVF
 	step int
 }
 
