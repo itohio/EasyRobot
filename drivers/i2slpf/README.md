@@ -10,7 +10,7 @@ Pins are the lofi pedal's:
 | what | pins |
 |---|---|
 | I2S | BCK GP10, LRCK GP11, DOUT GP12 (to the DAC), DIN GP13 (from the ADC), MCLK GP14 (12.288 MHz = 256 fs, for the ADC); 48 kHz, 64-frame blocks; the ADC board's FMT0 pad open, so the port realigns left-justified data |
-| OLED | SSD1306 128x64 on I2C0, SDA GP4, SCL GP5, address 0x3C, 400 kHz (`tinygo.org/x/drivers/ssd1306`; EasyRobot has no SSD1306 driver of its own) |
+| OLED | SSD1306 128x64 on I2C0, SDA GP4, SCL GP5, address 0x3C, 400 kHz (`x/devices/ssd1306`: one frame buffer that is the bus transfer, no allocation after start; tinygo-drivers' ssd1306 allocates about 1 KB per frame) |
 | encoder | A GP6, B GP7, push GP8, each with its pull-up; common to ground. 4 counts a detent |
 
 Build and flash:
@@ -39,8 +39,23 @@ free-runs from the middle of the window. The right channel is on the DAC and in 
 
 ## REPORT, once a second
 
-    REPORT hz=<cutoff> step=<0..63> on=<0|1> in L rms=<dBFS> pk=<dBFS> R rms= pk= out L rms= pk= R rms= pk= | core1 avg=<cycles> max=<cycles> budget=<cycles> blocks=<n> | skips= drops= late= rxbad=
+    REPORT hz=<cutoff> step=<0..63> on=<0|1> sweep=<0|1> in L rms=<dBFS> pk=<dBFS> R rms= pk= out L rms= pk= R rms= pk= | outeq=<n> | core1 avg=<cycles> max=<cycles> budget=<cycles> blocks=<n> | skips= drops= resyncs= skewodd= busy= rxbad= late= | i2cerr=<n> heap=<n>
 
-`rms` and `pk` are over the second (`-inf` for silence). `core1` is the cycles of one block's whole work (filter, scope, meter) counted with
-core 1's own SysTick, against `budget`, the core cycles of one block's time (64 frames at 48 kHz). `skips drops late rxbad` are the port's
-counters, as in i2spass.
+- `rms` and `pk`: over the second, dBFS (`-inf` for silence).
+- `outeq`: word pairs where the sent word differs from the received one. 0 for a whole second means the signal passed bit-exact; it is 0 with the filter off (on, it is of course not).
+- `core1`: the cycles of one block's whole work (filter, scope, meter), counted with core 1's own SysTick, against `budget`, the core cycles of one block's time (64 frames at 48 kHz, 125 MHz: 166,666). Acceptance is `max` at most half of `budget`, over the whole run.
+- `skips drops resyncs skewodd busy rxbad late`: the port's counters over the second (`late` its worst lateness), as in i2spass. `busy` is block re-arms the DMA refused.
+- `i2cerr`: failed OLED transfers since start. `heap`: heap allocations since start-up finished; REPORT and the display allocate nothing, so it stays 0.
+
+## Serial commands (so the cutoff can be stepped without the knob)
+
+One per line on the same serial port:
+
+| line | does |
+|---|---|
+| `sweep` / `sweep on` | the cutoff steps every 100 ms up and down the 64 steps, turning at the ends, until stopped; `REPORT` shows `sweep=1`; a turn of the knob also stops it |
+| `sweep off` | stops the sweep, the cutoff stays where it is |
+| `filter on` / `filter off` | the filter in or out (the click does the same) |
+| `step N` | the cutoff step, 0 to 63 |
+
+An unknown line is answered with the list. A ten-minute acceptance run is `sweep`, then every `REPORT` line read for `skips drops resyncs skewodd busy rxbad`, `i2cerr` and `heap` all 0 and `core1 max` at most `budget/2`; the bypass run is `sweep off`, `filter off`, then 60 s of `outeq=0`.

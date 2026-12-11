@@ -183,3 +183,65 @@ func Gain(peak int) int {
 	}
 	return g
 }
+
+// SweepNext is one tick of the serial 'sweep': the step after step going up or down the 64 steps, turning at each end.
+func SweepNext(step int, up bool) (next int, nextUp bool) {
+	if up {
+		step++
+	} else {
+		step--
+	}
+	if step >= Steps-1 {
+		return Steps - 1, false
+	}
+	if step <= 0 {
+		return 0, true
+	}
+	return step, up
+}
+
+// Command is a parsed serial line: Step is the new cutoff step or -1; Filter and Sweep are 1 (on), 0 (off) or -1 (unchanged).
+type Command struct{ Step, Filter, Sweep int }
+
+func is(b []byte, s string) bool {
+	if len(b) != len(s) {
+		return false
+	}
+	for i := range b {
+		if b[i] != s[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// ParseCommand reads one line without its newline: "sweep" or "sweep on", "sweep off", "filter on", "filter off", "step N" (N in
+// 0..Steps-1). It does not allocate. ok is false for any other line.
+func ParseCommand(b []byte) (c Command, ok bool) {
+	c = Command{-1, -1, -1}
+	switch {
+	case is(b, "sweep"), is(b, "sweep on"):
+		c.Sweep = 1
+	case is(b, "sweep off"):
+		c.Sweep = 0
+	case is(b, "filter on"):
+		c.Filter = 1
+	case is(b, "filter off"):
+		c.Filter = 0
+	case len(b) > 5 && len(b) <= 7 && is(b[:5], "step "):
+		v := 0
+		for _, ch := range b[5:] {
+			if ch < '0' || ch > '9' {
+				return Command{-1, -1, -1}, false
+			}
+			v = v*10 + int(ch-'0')
+		}
+		if v >= Steps {
+			return Command{-1, -1, -1}, false
+		}
+		c.Step = v
+	default:
+		return Command{-1, -1, -1}, false
+	}
+	return c, true
+}

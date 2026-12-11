@@ -17,33 +17,38 @@
 //
 // Serial, 115200 baud (any), one line a second:
 //
-//	REPORT hz=<cutoff> step=<0..63> on=<0|1> in L|R rms=<dBFS> pk=<dBFS> ... out L|R rms=<dBFS> pk=<dBFS> ... | core1 avg=<cycles>
-//	       max=<cycles> budget=<cycles> blocks=<n> | skips=<n> drops=<n> late=<words> rxbad=<n>
+//	REPORT hz=<cutoff> step=<0..63> on=<0|1> sweep=<0|1> in L|R rms=<dBFS> pk=<dBFS> ... out L|R rms=<dBFS> pk=<dBFS> ... | outeq=<n>
+//	       | core1 avg=<cycles> max=<cycles> budget=<cycles> blocks=<n> | skips=<n> drops=<n> resyncs=<n> skewodd=<n> busy=<n> rxbad=<n>
+//	       late=<words> | i2cerr=<n> heap=<n>
 //
-// levels are over the second, '-inf' for silence; core1 cycles are of one block's whole work (filter, scope, meter) against the budget,
-// the core cycles one block's time holds (64 frames at 48 kHz). skips, drops and rxbad are the port's own counters over the second,
-// late its worst lateness.
+// levels are over the second, '-inf' for silence; outeq is the word pairs where the sent word differs from the received one (0 for the
+// whole of a second means the signal passed bit-exact: it is 0 with the filter off); core1 cycles are of one block's whole work (filter,
+// scope, meter) against the budget, the core cycles one block's time holds (64 frames at 48 kHz); skips, drops, resyncs, skewodd, busy and
+// rxbad are the port's own counters over the second, late its worst lateness; i2cerr is the failed OLED transfers since start, heap the
+// heap allocations since the program finished starting up (REPORT itself and the display allocate nothing, so it stays 0).
+//
+// Commands, one per line, on the same port:
+//
+//	sweep        the cutoff steps every 100 ms up and down the 64 steps until 'sweep off' (a turn of the knob also stops it)
+//	sweep off    stop the sweep       filter on | filter off    the filter in or out       step N    the cutoff step, 0..63
 //
 // Build: tinygo build -target=waveshare-rp2040-zero -o i2slpf.uf2 ./drivers/i2slpf
 package main
 
 import (
 	"device/arm"
-	"image/color"
 	"machine"
+	"runtime"
 	"runtime/volatile"
 	"strconv"
 	"time"
-
-	"tinygo.org/x/drivers/ssd1306"
-	"tinygo.org/x/tinyfont"
-	"tinygo.org/x/tinyfont/proggy"
 
 	"github.com/itohio/EasyRobot/x/devices"
 	"github.com/itohio/EasyRobot/x/devices/core1"
 	"github.com/itohio/EasyRobot/x/devices/encoder"
 	"github.com/itohio/EasyRobot/x/devices/i2sloop"
 	"github.com/itohio/EasyRobot/x/devices/i2slpf"
+	"github.com/itohio/EasyRobot/x/devices/ssd1306"
 )
 
 // Core 0 <-> core 1. One writer per word: core 0 writes ctl and req; core 1 writes started, done and, before done, win.
@@ -98,36 +103,75 @@ func audio() {
 	}
 }
 
-func say(s string) { machine.Serial.Write([]byte(s + "\n")) }
+// The REPORT line is built in one static buffer: nothing here allocates.
+var line [768]byte
 
-func f(v float64) string {
+func say(s string) { machine.Serial.Write([]byte(s + "\n")) } // start-up and errors only: it allocates
+
+func putf(b []byte, v float64) []byte {
 	if v < -200 {
-		return "-inf"
+		return append(b, "-inf"...)
 	}
-	return strconv.FormatFloat(v, 'f', 1, 64)
+	return strconv.AppendFloat(b, v, 'f', 1, 64)
 }
-func n(v int) string    { return strconv.Itoa(v) }
-func u(v uint32) string { return strconv.FormatUint(uint64(v), 10) }
 
-func levels(m *i2sloop.Meter, io int) string {
+func putu(b []byte, v uint32) []byte { return strconv.AppendUint(b, uint64(v), 10) }
+
+func levels(b []byte, m *i2sloop.Meter, io int) []byte {
 	l, lp := m.Level(io, 0)
 	r, rp := m.Level(io, 1)
-	return "L rms=" + f(l) + " pk=" + f(lp) + " R rms=" + f(r) + " pk=" + f(rp)
+	b = append(b, "L rms="...)
+	b = putf(b, l)
+	b = append(b, " pk="...)
+	b = putf(b, lp)
+	b = append(b, " R rms="...)
+	b = putf(b, r)
+	b = append(b, " pk="...)
+	return putf(b, rp)
 }
 
-func report(w *window, c, budget uint32, st, prev devices.I2SStats) string {
-	on := "0"
-	if c&ctlOn != 0 {
-		on = "1"
+func flag(b []byte, name string, on bool) []byte {
+	b = append(append(b, ' '), name...)
+	if on {
+		return append(b, '1')
 	}
+	return append(b, '0')
+}
+
+func counter(b []byte, name string, v uint32) []byte {
+	return putu(append(append(b, ' '), name...), v)
+}
+
+func report(w *window, c, budget uint32, sweeping bool, st, prev devices.I2SStats, i2cErr, heap uint32) []byte {
 	step := int(c & 0xFF)
 	var avg uint32
 	if w.blocks > 0 {
 		avg = w.cycSum / w.blocks
 	}
-	return "REPORT hz=" + n(i2slpf.Cutoff(step)) + " step=" + n(step) + " on=" + on + " in " + levels(&w.meter, 0) + " out " + levels(&w.meter, 1) +
-		" | core1 avg=" + u(avg) + " max=" + u(w.cycMax) + " budget=" + u(budget) + " blocks=" + u(w.blocks) +
-		" | skips=" + u(st.Skips-prev.Skips) + " drops=" + u(st.Drops-prev.Drops) + " late=" + u(st.LateMax) + " rxbad=" + u(st.RXBad-prev.RXBad)
+	b := append(line[:0], "REPORT hz="...)
+	b = strconv.AppendInt(b, int64(i2slpf.Cutoff(step)), 10)
+	b = strconv.AppendInt(append(b, " step="...), int64(step), 10)
+	b = flag(b, "on=", c&ctlOn != 0)
+	b = flag(b, "sweep=", sweeping)
+	b = append(b, " in "...)
+	b = levels(b, &w.meter, 0)
+	b = append(b, " out "...)
+	b = levels(b, &w.meter, 1)
+	b = counter(append(b, " |"...), "outeq=", w.meter.Mismatch)
+	b = counter(append(b, " | core1"...), "avg=", avg)
+	b = counter(b, "max=", w.cycMax)
+	b = counter(b, "budget=", budget)
+	b = counter(b, "blocks=", w.blocks)
+	b = counter(append(b, " |"...), "skips=", st.Skips-prev.Skips)
+	b = counter(b, "drops=", st.Drops-prev.Drops)
+	b = counter(b, "resyncs=", st.Resyncs-prev.Resyncs)
+	b = counter(b, "skewodd=", st.SkewOdd-prev.SkewOdd)
+	b = counter(b, "busy=", st.BusyHits-prev.BusyHits)
+	b = counter(b, "rxbad=", st.RXBad-prev.RXBad)
+	b = counter(b, "late=", st.LateMax)
+	b = counter(append(b, " |"...), "i2cerr=", i2cErr)
+	b = counter(b, "heap=", heap)
+	return append(b, '\n')
 }
 
 func fatal(what string, err error) {
@@ -136,11 +180,6 @@ func fatal(what string, err error) {
 		time.Sleep(time.Second)
 	}
 }
-
-var (
-	black = color.RGBA{0, 0, 0, 255}
-	white = color.RGBA{255, 255, 255, 255}
-)
 
 // The display: a header line (cutoff, ON/OFF, the trace's gain) and the trace below it, 50 rows around the centre line.
 const (
@@ -152,19 +191,18 @@ const (
 
 var snap [i2slpf.Snapshot]int16
 
-// draw copies the scope ring, finds the trigger, and draws the header and the trace.
-func draw(d *ssd1306.Device, c uint32) {
+// draw copies the scope ring, finds the trigger, draws the header and the trace into the frame buffer and sends it. It returns the
+// transfer's error.
+func draw(d *ssd1306.Device, c uint32) error {
 	have := scope.Copy(&snap)
-	d.ClearBuffer()
-	step := int(c & 0xFF)
-	head := n(i2slpf.Cutoff(step)) + " Hz"
-	state := "OFF"
+	d.Clear()
+	x := d.Int(0, 2, i2slpf.Cutoff(int(c&0xFF)))
+	d.Text(x, 2, " Hz")
 	if c&ctlOn != 0 {
-		state = "ON"
+		d.Text(78, 2, "ON")
+	} else {
+		d.Text(78, 2, "OFF")
 	}
-	tinyfont.WriteLine(d, &proggy.TinySZ8pt7b, 0, 10, head, white)
-	tinyfont.WriteLine(d, &proggy.TinySZ8pt7b, 76, 10, state, white)
-
 	if have == i2slpf.Snapshot {
 		start, _ := i2slpf.Trigger(snap[:], i2slpf.Width)
 		trace := snap[start : start+i2slpf.Width]
@@ -173,21 +211,20 @@ func draw(d *ssd1306.Device, c uint32) {
 			peak = max(peak, int(v), -int(v))
 		}
 		g := i2slpf.Gain(peak)
-		tinyfont.WriteLine(d, &proggy.TinySZ8pt7b, 104, 10, "x"+n(g), white)
+		d.Int(d.Text(104, 2, "x"), 2, g)
 		for x := 0; x < i2slpf.Width; x += 4 { // the centre line, dotted
-			d.SetPixel(int16(x), traceMid, white)
+			d.SetPixel(x, traceMid, true)
 		}
 		prev := y(int(trace[0]), g)
 		for x, v := range trace {
 			yy := y(int(v), g)
-			lo, hi := min(prev, yy), max(prev, yy) // join this column to the last one, so a steep edge is a line
-			for r := lo; r <= hi; r++ {
-				d.SetPixel(int16(x), int16(r), white)
+			for r := min(prev, yy); r <= max(prev, yy); r++ { // join this column to the last one, so a steep edge is a line
+				d.SetPixel(x, r, true)
 			}
 			prev = yy
 		}
 	}
-	d.Display()
+	return d.Flush()
 }
 
 // y is the display row of a 16-bit sample at gain g (positive up).
@@ -195,6 +232,12 @@ func y(v, g int) int {
 	r := traceMid - v*g*traceHalf/32768
 	return min(max(r, traceTop), traceBottom)
 }
+
+// The serial command line, in a static buffer.
+var cmdBuf [24]byte
+var cmdLen int
+
+const commands = "unknown command: sweep | sweep off | filter on | filter off | step N"
 
 func main() {
 	time.Sleep(time.Second) // a host has time to open the port
@@ -216,8 +259,10 @@ func main() {
 	ctl.Set(state())
 
 	machine.I2C0.Configure(machine.I2CConfig{SDA: machine.Pin(4), SCL: machine.Pin(5), Frequency: 400 * machine.KHz})
-	oled := ssd1306.NewI2C(machine.I2C0)
-	oled.Configure(ssd1306.Config{Address: 0x3C, Width: 128, Height: 64})
+	oled := ssd1306.New(machine.I2C0, ssd1306.Address)
+	if err := oled.Configure(); err != nil {
+		say("i2slpf: " + err.Error()) // the audio does not need the display
+	}
 
 	enc := encoder.New(devices.NewTinyGoPin(machine.Pin(6)), devices.NewTinyGoPin(machine.Pin(7)), encoder.Config{})
 	if err := enc.Configure(); err != nil {
@@ -238,22 +283,28 @@ func main() {
 		time.Sleep(time.Millisecond)
 	}
 	budget := uint32(uint64(machine.CPUFrequency()) * i2slpf.BlockFrames / i2slpf.SampleRate)
-	say("i2slpf: BCK GP10 LRCK GP11 DOUT GP12 DIN GP13 MCLK GP14, " + u(port.ActualRate()) + " Hz, " + n(cfg.BlockFrames) + "-frame blocks, RX left-justified; " +
-		"OLED GP4/GP5 0x3C, encoder GP6/GP7 push GP8; low-pass " + n(i2slpf.MinHz) + " Hz..20 kHz in " + n(i2slpf.Steps) + " steps; REPORT once a second")
+	say("i2slpf: BCK GP10 LRCK GP11 DOUT GP12 DIN GP13 MCLK GP14, " + strconv.Itoa(int(port.ActualRate())) + " Hz, " + strconv.Itoa(cfg.BlockFrames) +
+		"-frame blocks, RX left-justified; OLED GP4/GP5 0x3C, encoder GP6/GP7 push GP8; low-pass " + strconv.Itoa(i2slpf.MinHz) + " Hz..20 kHz in " +
+		strconv.Itoa(i2slpf.Steps) + " steps; REPORT once a second; commands: sweep, sweep off, filter on|off, step N")
+
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	mallocs0 := ms.Mallocs // everything after this point is counted
 
 	const countsPerDetent = 4
 	lastPos := enc.Position()
-	pressed := false
+	pressed, sweeping, sweepUp := false, false, true
 	var prev devices.I2SStats
-	var reqN uint32
-	nextDraw := time.Now()
+	var reqN, i2cErr uint32
+	nextDraw, nextSweep := time.Now(), time.Now()
 	nextReport := time.Now().Add(time.Second)
 	for {
 		time.Sleep(2 * time.Millisecond)
+		changed := false
 		if d := int((enc.Position() - lastPos) / countsPerDetent); d != 0 {
 			lastPos += int64(d) * countsPerDetent
 			step = min(max(step+d, 0), i2slpf.Steps-1)
-			ctl.Set(state())
+			sweeping, changed = false, true
 		}
 		if !push.Get() {
 			if !pressed {
@@ -261,15 +312,54 @@ func main() {
 				if !push.Get() {
 					pressed = true
 					on = !on
-					ctl.Set(state())
+					changed = true
 				}
 			}
 		} else {
 			pressed = false
 		}
+		for machine.Serial.Buffered() > 0 {
+			b, _ := machine.Serial.ReadByte()
+			if b != '\n' && b != '\r' {
+				if cmdLen < len(cmdBuf) {
+					cmdBuf[cmdLen] = b
+				}
+				cmdLen++
+				continue
+			}
+			if cmdLen > 0 {
+				cm, ok := i2slpf.ParseCommand(cmdBuf[:min(cmdLen, len(cmdBuf))])
+				if !ok || cmdLen > len(cmdBuf) {
+					say(commands)
+				} else {
+					if cm.Step >= 0 {
+						step, sweeping = cm.Step, false
+					}
+					if cm.Filter >= 0 {
+						on = cm.Filter == 1
+					}
+					if cm.Sweep >= 0 {
+						sweeping = cm.Sweep == 1
+						nextSweep = time.Now()
+					}
+					changed = true
+				}
+			}
+			cmdLen = 0
+		}
 		now := time.Now()
+		if sweeping && !now.Before(nextSweep) {
+			nextSweep = nextSweep.Add(100 * time.Millisecond)
+			step, sweepUp = i2slpf.SweepNext(step, sweepUp)
+			changed = true
+		}
+		if changed {
+			ctl.Set(state())
+		}
 		if !now.Before(nextDraw) {
-			draw(&oled, state())
+			if err := draw(oled, state()); err != nil {
+				i2cErr++
+			}
 			nextDraw = time.Now().Add(30 * time.Millisecond)
 		}
 		if now.Before(nextReport) {
@@ -286,7 +376,8 @@ func main() {
 			continue
 		}
 		st := port.Stats()
-		say(report(&win, ctl.Get(), budget, st, prev))
+		runtime.ReadMemStats(&ms)
+		machine.Serial.Write(report(&win, ctl.Get(), budget, sweeping, st, prev, i2cErr, uint32(ms.Mallocs-mallocs0)))
 		prev = st
 		port.NewWindow()
 	}

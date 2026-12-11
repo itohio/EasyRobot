@@ -185,3 +185,51 @@ func TestGain(t *testing.T) {
 		}
 	}
 }
+
+func TestParseCommand(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		want Command
+		ok   bool
+	}{
+		{"sweep", Command{-1, -1, 1}, true},
+		{"sweep on", Command{-1, -1, 1}, true},
+		{"sweep off", Command{-1, -1, 0}, true},
+		{"filter on", Command{-1, 1, -1}, true},
+		{"filter off", Command{-1, 0, -1}, true},
+		{"step 0", Command{0, -1, -1}, true},
+		{"step 63", Command{63, -1, -1}, true},
+		{"step 64", Command{-1, -1, -1}, false},
+		{"step 6x", Command{-1, -1, -1}, false},
+		{"step ", Command{-1, -1, -1}, false},
+		{"step 100", Command{-1, -1, -1}, false},
+		{"", Command{-1, -1, -1}, false},
+		{"sweeps", Command{-1, -1, -1}, false},
+		{"filter", Command{-1, -1, -1}, false},
+	} {
+		if got, ok := ParseCommand([]byte(tc.line)); got != tc.want || ok != tc.ok {
+			t.Errorf("%q: %+v %v, want %+v %v", tc.line, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+// The sweep visits every step, turns at both ends without repeating the end step, and is periodic.
+func TestSweepNext(t *testing.T) {
+	step, up := 0, true
+	seen := map[int]bool{}
+	var seq []int
+	for i := 0; i < 2*(Steps-1)+1; i++ {
+		seen[step] = true
+		seq = append(seq, step)
+		step, up = SweepNext(step, up)
+	}
+	if len(seen) != Steps {
+		t.Fatalf("visited %d steps", len(seen))
+	}
+	if seq[Steps-1] != Steps-1 || seq[Steps] != Steps-2 || seq[2*(Steps-1)] != 0 {
+		t.Fatalf("turns: %v", seq)
+	}
+	if step != 1 || !up {
+		t.Fatalf("after one period at %d up=%v, want 1 up", step, up)
+	}
+}
