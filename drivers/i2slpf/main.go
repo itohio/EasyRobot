@@ -60,6 +60,7 @@ import (
 	"github.com/itohio/EasyRobot/x/devices/i2slpf"
 	"github.com/itohio/EasyRobot/x/devices/pcm1802"
 	"github.com/itohio/EasyRobot/x/devices/pcm5102a"
+	"github.com/itohio/EasyRobot/x/devices/scope"
 	"github.com/itohio/EasyRobot/x/devices/ssd1306"
 	"github.com/itohio/EasyRobot/x/devices/sysclock"
 )
@@ -69,7 +70,7 @@ var (
 	started, ctl, req, done volatile.Register32
 	port                    *i2s.RP2040
 	filter                  *i2slpf.Filter // built on core 0 before core 1 starts, core 1's after
-	scope                   i2slpf.Scope   // core 1 feeds it, core 0 copies it
+	ring                    scope.Ring     // core 1 feeds it, core 0 copies it
 	win                     window         // core 1 writes it before done shows the request; core 0 reads it after
 	cur                     window         // core 1's own window, in the data section so that starting it is no call to memclr
 )
@@ -120,7 +121,7 @@ func audio() {
 		}
 		c := ctl.Get()
 		filter.Block(int(c&0xFF), c&ctlOn != 0, b.RX, b.TX)
-		scope.Feed(b.TX)
+		ring.Feed(b.TX)
 		cur.meter.Block(b.RX, b.TX)
 		port.Release(b)
 		cyc := (t0 - arm.SYST.SYST_CVR.Get()) & 0xFFFFFF
@@ -223,20 +224,16 @@ func fatal(what string, err error) {
 	}
 }
 
-// The display: a header line (cutoff, ON/OFF, the trace's gain) and the trace below it, 50 rows around the centre line.
-const (
-	traceTop    = 14
-	traceBottom = 63
-	traceMid    = (traceTop + traceBottom) / 2
-	traceHalf   = (traceBottom - traceTop) / 2
+// The display: a header line (cutoff, ON/OFF, the trace's gain) and the trace below it, 50 rows around the centre line, drawn by scope.Plot.
+var (
+	snap      [scope.Snapshot]int16
+	traceRect = scope.Rect{X: 0, Y: 14, W: ssd1306.Width, H: 50}
 )
-
-var snap [i2slpf.Snapshot]int16
 
 // draw copies the scope ring, finds the trigger, draws the header and the trace into the frame buffer and sends it. It returns the
 // transfer's error.
 func draw(d *ssd1306.Device, c uint32) error {
-	have := scope.Copy(&snap)
+	have := ring.Copy(&snap)
 	d.Clear()
 	x := d.Int(0, 2, i2slpf.Cutoff(int(c&0xFF)))
 	d.Text(x, 2, " Hz")
@@ -245,34 +242,18 @@ func draw(d *ssd1306.Device, c uint32) error {
 	} else {
 		d.Text(78, 2, "OFF")
 	}
-	if have == i2slpf.Snapshot {
-		start, _ := i2slpf.Trigger(snap[:], i2slpf.Width)
-		trace := snap[start : start+i2slpf.Width]
+	if have == scope.Snapshot {
+		start, _ := scope.Trigger(snap[:], traceRect.W)
+		trace := snap[start : start+traceRect.W]
 		peak := 0
 		for _, v := range trace {
 			peak = max(peak, int(v), -int(v))
 		}
-		g := i2slpf.Gain(peak)
+		g := scope.Gain(peak)
 		d.Int(d.Text(104, 2, "x"), 2, g)
-		for x := 0; x < i2slpf.Width; x += 4 { // the centre line, dotted
-			d.SetPixel(x, traceMid, true)
-		}
-		prev := y(int(trace[0]), g)
-		for x, v := range trace {
-			yy := y(int(v), g)
-			for r := min(prev, yy); r <= max(prev, yy); r++ { // join this column to the last one, so a steep edge is a line
-				d.SetPixel(x, r, true)
-			}
-			prev = yy
-		}
+		scope.Plot(d, traceRect, trace, g)
 	}
 	return d.Flush()
-}
-
-// y is the display row of a 16-bit sample at gain g (positive up).
-func y(v, g int) int {
-	r := traceMid - v*g*traceHalf/32768
-	return min(max(r, traceTop), traceBottom)
 }
 
 // The serial command line, in a static buffer.
