@@ -77,12 +77,16 @@ func (k *book) take(done uint32) (seq uint32, err error) {
 //go:section .ramfuncs
 //go:noinline
 func handOut(k *book, rx, tx *[2][MaxBlockFrames * 2]uint32, done uint32) (Block, error) {
+	if k == nil || rx == nil || tx == nil { // explicit, so the compiler adds no nil-check panic call (a call into flash)
+		return Block{}, ErrNotHeld
+	}
 	seq, err := k.take(done)
 	if err != nil {
 		return Block{}, err
 	}
 	h := seq & 1
-	return Block{RX: rx[h][:k.words], TX: tx[h][:k.words], Seq: seq}, nil
+	n := min(k.words, uint32(len(rx[h]))) // Configure keeps words within the buffer; the clamp lets the compiler see it: no slice-bounds panic call
+	return Block{RX: rx[h][:n], TX: tx[h][:n], Seq: seq}, nil
 }
 
 // release gives the block back. It is an error to release a block that is not held: never taken, released twice, or an old copy. done is

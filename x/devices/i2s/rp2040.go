@@ -6,7 +6,6 @@ import (
 	"device/rp"
 	"fmt"
 	"machine"
-	"runtime"
 	"runtime/interrupt"
 	"runtime/volatile"
 	"unsafe"
@@ -431,27 +430,35 @@ func (p *RP2040) Stop() error {
 //go:section .ramfuncs
 //go:noinline
 func (p *RP2040) Ready() bool {
+	if p == nil { // explicit, so the compiler adds no nil-check panic call (a call into flash)
+		return false
+	}
 	if p.polled {
 		service(p, rp.DMA.INTR.Get()&(1<<i2sRXChan|1<<(i2sRXChan+1)))
 	}
 	return volatile.LoadUint32(&p.done) != p.taken
 }
 
-// Take waits for the next received block (yielding to the scheduler, or servicing the DMA itself when polled) and hands it out: the words
-// just received and the words to fill for transmission, BlockFrames*2 each, yours until Release. The transmit words are what the DMA played
-// two blocks ago until you write them: write all of them, in time (see RP2040). Take returns ErrBlockHeld while a block is out.
+// Take waits for the next received block, servicing the DMA itself when the port is polled, and hands it out: the words just received and
+// the words to fill for transmission, BlockFrames*2 each, yours until Release. The transmit words are what the DMA played two blocks ago
+// until you write them: write all of them, in time (see RP2040). Take returns ErrBlockHeld while a block is out.
+//
+// Take spins: it never yields to the scheduler (runtime.Gosched is a call into flash). A caller that shares its core with other goroutines
+// waits with its own loop (for !port.Ready() { runtime.Gosched() }), after which Take returns at once.
 //
 // A caller that was too late for blocks gets the newest one; the blocks skipped are counted (Stats.Skips) and the transmit halves they
 // would have refilled play again. The port never writes a half the DMA may be reading.
 //
-// Take, Release, Ready and what they call (service, health, rearm and the book) are RAM-resident: an audio core that polls the port and runs
-// its own work from RAM fetches nothing from flash, so the other core's use of the flash cache cannot slow it. The only calls into flash left
-// are the runtime's panics (a failed bounds check) and, with the port not polled, runtime.Gosched.
+// Take, Release, Ready and what they call (service, health, rearm and the book) are RAM-resident and call nothing in flash: an audio core
+// that polls the port and runs its own work from RAM fetches nothing from flash, so the other core's use of the flash cache cannot slow it,
+// and a flash erase or program does not stop it. Every compiler-inserted check (nil, bounds, slice) is written so that none is emitted, and
+// scripts/check-ramfuncs.sh fails the build of an image when one is. The only flash these read is an error's type word, which they return
+// and never read, and the memory-mapped registers.
 //
 //go:section .ramfuncs
 //go:noinline
 func (p *RP2040) Take() (Block, error) {
-	if !p.started {
+	if p == nil || !p.started { // the nil test is explicit, so the compiler adds no nil-check panic call (a call into flash)
 		return Block{}, errTakeBeforeStart
 	}
 	if p.held {
@@ -460,9 +467,7 @@ func (p *RP2040) Take() (Block, error) {
 	for volatile.LoadUint32(&p.done) == p.taken {
 		if p.polled {
 			service(p, rp.DMA.INTR.Get()&(1<<i2sRXChan|1<<(i2sRXChan+1)))
-			continue
 		}
-		runtime.Gosched()
 	}
 	blk, err := handOut(&p.book, &p.rx, &p.tx, volatile.LoadUint32(&p.done)) // skips what a late core or a refused re-arm left behind (book.go), writes nothing
 	if err != nil {
@@ -478,6 +483,9 @@ func (p *RP2040) Take() (Block, error) {
 //go:section .ramfuncs
 //go:noinline
 func (p *RP2040) Release(b Block) error {
+	if p == nil { // explicit, so the compiler adds no nil-check panic call (a call into flash)
+		return ErrNotHeld
+	}
 	tx := dmaCh(i2sTXChan + b.Seq&1)
 	_, err := p.release(b.Seq, volatile.LoadUint32(&p.done), i2sBusy(tx.al1Ctrl.Get()))
 	return err

@@ -96,9 +96,9 @@ func i2sPassBlock(rx, tx *[MaxBlockFrames * 2]uint32, words uint32, gain int32) 
 //go:section .ramfuncs
 //go:noinline
 func firstLowByteWord(rx []uint32) (index int, word uint32, found bool) {
-	for i, w := range rx {
-		if w&0xFF != 0 {
-			return i, w, true
+	for i := uint(0); i < uint(len(rx)); i++ { // unsigned and not range: the bounds test is then the loop test, and no panic call (a call into flash) is left
+		if w := rx[i]; w&0xFF != 0 {
+			return int(i), w, true
 		}
 	}
 	return 0, 0, false
