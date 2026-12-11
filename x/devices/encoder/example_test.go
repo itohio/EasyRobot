@@ -7,20 +7,10 @@ import (
 	"github.com/itohio/EasyRobot/x/devices/encoder"
 )
 
-// ExampleEncoder demonstrates how to use a quadrature encoder.
-func ExampleEncoder() {
-	// Define encoder pins (A and B channels)
-	pinA, err := devices.NewPin(2)
-	if err != nil {
-		// handle error
-		return
-	}
-	pinB, err := devices.NewPin(3)
-	if err != nil {
-		// handle error
-		return
-	}
-
+// runEncoder is the use of an encoder on two pins of the platform (a devices.Pin each: devices.NewTinyGoPin(machine.Pin(n)) under TinyGo).
+// A and B are the pins as the board wires them: clockwise counts up when the phases go 01, 11, 10, 00 (A, B); if a knob turns the wrong way,
+// swap the two pins here.
+func runEncoder(pinA, pinB devices.Pin) {
 	// Create encoder with default configuration
 	// Default: 2048 counts per revolution (512 PPR * 4x decoding)
 	dev := encoder.New(pinA, pinB, encoder.DefaultConfig())
@@ -56,4 +46,8 @@ func ExampleEncoder() {
 
 		time.Sleep(100 * time.Millisecond)
 	}
+}
+
+func ExampleNew() {
+	_ = runEncoder // it loops forever on pins only a board has: the example is compiled, not run
 }

@@ -11,7 +11,7 @@ Pins are the lofi pedal's:
 |---|---|
 | I2S | BCK GP10, LRCK GP11, DOUT GP12 (to the DAC), DIN GP13 (from the ADC), MCLK GP14 (12.288 MHz = 256 fs, for the ADC); 48 kHz, 64-frame blocks; the ADC board's FMT0 pad open, so the port realigns left-justified data |
 | OLED | SSD1306 128x64 on I2C0, SDA GP4, SCL GP5, address 0x3C, 400 kHz (`x/devices/ssd1306`: one frame buffer that is the bus transfer, no allocation after start; tinygo-drivers' ssd1306 allocates about 1 KB per frame) |
-| encoder | A GP6, B GP7, push GP8, each with its pull-up; common to ground. 4 counts a detent |
+| encoder | A GP6, B GP7, push GP8, each with its pull-up; common to ground. 4 counts a detent; clockwise (A,B = 01, 11, 10, 00) raises the cutoff, as in lofi-pedal; the device (`x/devices/encoder`) counts that direction up |
 
 Build and flash:
 

@@ -5,6 +5,11 @@
 // https://raw.githubusercontent.com/tinygo-org/drivers/refs/heads/release/encoders/quadrature_interrupt.go
 //
 // The encoder uses 4x decoding (counts all edges) for maximum resolution.
+//
+// Direction: the position counts up when the phases step through A,B = 00 -> 01 -> 11 -> 10 -> 00, that is B rising before A: one count
+// per edge, four per Gray cycle (a detent of an EC11). That is clockwise for the pedal's encoder wired A on GP6 and B on GP7, and the
+// order lofi-pedal decodes (internal/input/encoder.go:6-8, :31). The opposite sequence (A rising first) counts down. A knob that turns
+// the wrong way is wired with A and B swapped: swap the two pins in New, not the sign in the application.
 package encoder
 
 import (
@@ -15,9 +20,10 @@ import (
 )
 
 // Quadrature state transition lookup table.
-// Maps 4-bit state transition (oldAB << 2 | newAB) to delta: -1, 0, or 1.
-// Based on TinyGo implementation.
-var states = [16]int8{0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1, 0}
+// Maps 4-bit state transition (oldAB << 2 | newAB, A the high bit of each pair) to delta: -1, 0, or 1. The rows are the pairs 00, 01, 10, 11
+// in turn; +1 is 00->01, 01->11, 11->10 and 10->00 (the Gray cycle with B first: see the package comment), -1 is the same cycle backwards,
+// 0 is no change or an edge that skipped a state. (TinyGo's table, with the sign reversed: its +1 is A first.)
+var states = [16]int8{0, 1, -1, 0, -1, 0, 0, 1, 1, 0, 0, -1, 0, -1, 1, 0}
 
 // Device represents a quadrature encoder with position and speed tracking.
 type Device struct {
