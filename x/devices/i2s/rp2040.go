@@ -6,7 +6,6 @@ import (
 	"device/rp"
 	"fmt"
 	"machine"
-	"runtime/interrupt"
 	"runtime/volatile"
 	"unsafe"
 
@@ -400,9 +399,17 @@ func (p *RP2040) Start() error {
 		rx.al1Ctrl.Set(dmaCtrl(dmaDREQPIO0RX0, i2sRXChan+1-b, false, true))
 	}
 	rp.DMA.INTR.Set(0xF) // clear stale completions
+	// the interrupt of the two receive channels goes through the DMA device: only their bits of INTE0, and its vector
 	if !p.polled {
-		rp.DMA.INTE0.Set(1<<i2sRXChan | 1<<(i2sRXChan+1))
-		interrupt.New(rp.IRQ_DMA_IRQ_0, i2sDMAHandler).Enable()
+		for b := range dma.Channel(2) {
+			if err := dma.EnableInterrupt(dma.Channel(i2sRXChan)+b, i2sDMAHandler); err != nil {
+				for ; b > 0; b-- {
+					dma.DisableInterrupt(dma.Channel(i2sRXChan) + b - 1)
+				}
+				active = nil // nothing is running yet: the transfers are triggered below
+				return fmt.Errorf("i2s: receive interrupt: %w", err)
+			}
+		}
 	}
 	// Trigger the first channel of each pair; the chain does the rest.
 	dmaCh(i2sRXChan).ctrlTrig.Set(dmaCtrl(dmaDREQPIO0RX0, i2sRXChan+1, false, true))
@@ -425,9 +432,9 @@ func (p *RP2040) Stop() error {
 	}
 	rp.PIO0.CTRL.ClearBits(pioAllSMs << pioCtrlSMEnable) // SM_ENABLE: the state machines stop
 	if !p.polled {
-		interrupt.New(rp.IRQ_DMA_IRQ_0, i2sDMAHandler).Disable()
+		dma.DisableInterrupt(i2sRXChan)
+		dma.DisableInterrupt(i2sRXChan + 1)
 	}
-	rp.DMA.INTE0.Set(0)
 	rp.DMA.CHAN_ABORT.Set(0xF)
 	for rp.DMA.CHAN_ABORT.Get() != 0 {
 	}
@@ -598,13 +605,12 @@ func (p *RP2040) NewWindow() {
 	volatile.StoreUint32(&p.windowReq, volatile.LoadUint32(&p.windowReq)+1)
 }
 
-// i2sDMAHandler runs when a receive block is complete. It re-arms that receive channel and the transmit channel of the same block for their
-// next turn: the other channel of each pair is running by then, and the chain restarts these two without the CPU.
-func i2sDMAHandler(interrupt.Interrupt) {
-	ints := rp.DMA.INTS0.Get() & (1<<i2sRXChan | 1<<(i2sRXChan+1))
-	rp.DMA.INTS0.Set(ints)     // write 1 to clear
+// i2sDMAHandler runs when a receive block is complete, called by the DMA device's interrupt with the channel (the device has already
+// acknowledged it). It re-arms that receive channel and the transmit channel of the same block for their next turn: the other channel of each
+// pair is running by then, and the chain restarts these two without the CPU.
+func i2sDMAHandler(c dma.Channel) {
 	if p := active; p != nil { // cleared by Stop, after the interrupt is disabled: a late one finds nothing to serve
-		service(p, ints)
+		service(p, 1<<c.Num())
 	}
 }
 

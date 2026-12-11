@@ -112,3 +112,72 @@ func TestReleasedChannelsAreClaimedAgainLowestFirst(t *testing.T) {
 		t.Error("Claimed")
 	}
 }
+
+// The enable word is changed one channel's bit at a time: whatever other devices had enabled stays.
+func TestInterruptEnableIsAReadModifyWriteOfOneBit(t *testing.T) {
+	const others = 1<<0 | 1<<5 | 1<<11 // channels of other devices
+	for c := Channel(0); c < Channels; c++ {
+		on := withEnabled(others, c)
+		if on != others|1<<c {
+			t.Errorf("enable %d: %#x", c, on)
+		}
+		if off := withDisabled(on, c); off != others&^(1<<c) {
+			t.Errorf("disable %d: %#x", c, off)
+		}
+		if withDisabled(others, c)|1<<c != others|1<<c {
+			t.Errorf("disable %d changed another bit", c)
+		}
+	}
+	if withEnabled(withEnabled(0, 2), 2) != 1<<2 || withDisabled(0, 3) != 0 {
+		t.Error("enable twice or disable of a clear bit changed something")
+	}
+}
+
+// The interrupt reaches the handler of each channel that completed, with that channel, lowest first, and no other; a bit with no handler is
+// dropped; a removed handler is not called.
+func TestDispatchReachesTheRightHandlers(t *testing.T) {
+	var d dispatcher
+	var got []Channel
+	rec := func(c Channel) { got = append(got, c) }
+	if before := d.set(2, rec); before != 0 {
+		t.Fatalf("before %d", before)
+	}
+	if before := d.set(3, rec); before != 1 {
+		t.Fatalf("before %d", before)
+	}
+	d.set(7, rec)
+	d.dispatch(1<<3 | 1<<2 | 1<<9) // 9 has no handler
+	if len(got) != 2 || got[0] != 2 || got[1] != 3 {
+		t.Errorf("handlers called for %v, want [2 3]", got)
+	}
+	got = nil
+	d.dispatch(0)
+	d.dispatch(1 << 5)
+	if len(got) != 0 {
+		t.Errorf("called for %v", got)
+	}
+	d.set(3, nil)
+	d.dispatch(1<<2 | 1<<3 | 1<<7)
+	if len(got) != 2 || got[0] != 2 || got[1] != 7 || d.count != 2 {
+		t.Errorf("after removing 3: %v, count %d", got, d.count)
+	}
+	// replacing a handler does not change the count
+	d.set(2, func(Channel) {})
+	if d.count != 2 {
+		t.Errorf("count %d after a replace", d.count)
+	}
+	// all twelve
+	got = nil
+	for c := Channel(0); c < Channels; c++ {
+		d.set(c, rec)
+	}
+	d.dispatch(1<<Channels - 1)
+	if len(got) != Channels {
+		t.Fatalf("%d handlers called", len(got))
+	}
+	for i, c := range got {
+		if int(c) != i {
+			t.Fatalf("order %v", got)
+		}
+	}
+}
