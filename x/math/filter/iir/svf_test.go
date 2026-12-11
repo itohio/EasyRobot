@@ -3,6 +3,7 @@ package iir
 import (
 	"fmt"
 	"math"
+	"math/cmplx"
 	"math/rand/v2"
 	"testing"
 )
@@ -232,4 +233,40 @@ func ExampleSVF() {
 	}
 	fmt.Println(y)
 	// Output: 1048576
+}
+
+// svfResponse is the magnitude response of H = a2 g u / (1 - 2 a1/(z+1) + 2 a2 g/(z-1)), u = (z+1)/(z-1), the section's, at frequency w (rad/sample).
+func svfResponse(a1, a2, g, w float64) float64 {
+	z := complex(math.Cos(w), math.Sin(w))
+	u := (z + 1) / (z - 1)
+	return cmplx.Abs(complex(a2*g, 0) * u / (1 - complex(2*a1, 0)/(z+1) + complex(2*a2*g, 0)/(z-1)))
+}
+
+// The designed mantissas leave the response of the integer section within 0.018 dB of the design at every Q and cutoff of the range, wherever the
+// design is above -60 dB (below that the section's own rounding is louder than any response error). Rounding each mantissa alone is 0.022 dB off
+// at Q 1.2 (0.012 dB at the Butterworth), so a design that picks its mantissas badly shows here; the error that matters to the
+// pedal, the noise floor of the whole section, is TestF1ErrorVsFloat64's in x/devices/i2slpf.
+func TestDesignSVFResponseIsTheDesigns(t *testing.T) {
+	for _, q := range []float64{0.5, ButterworthQ, 1, svfMaxQ} {
+		worst := 0.0
+		for fc := 100.0; fc <= 20000; fc *= 1.07 {
+			c := DesignSVF(fc, q, svfTestFS)
+			sc := math.Ldexp(1, int(c.E)+15)
+			g := math.Tan(math.Pi * fc / svfTestFS)
+			a1 := 1 / (1 + g*(g+1/q))
+			for w := math.Pi * fc / svfTestFS / 8; w < math.Pi; w *= 1.05 {
+				ideal := svfResponse(a1, a1*g, g, w)
+				if ideal < 1e-3 {
+					continue
+				}
+				got := svfResponse(float64(c.M1)/(1<<15), float64(c.M2)/sc, 8*float64(c.M3)/sc, w)
+				d := math.Abs(20 * math.Log10(got/ideal))
+				worst = math.Max(worst, d)
+				if d > 0.018 {
+					t.Fatalf("q %.2f fc %.0f Hz at %.0f Hz: %.4f dB from the design", q, fc, w*svfTestFS/2/math.Pi, d)
+				}
+			}
+		}
+		t.Logf("q %.2f: worst %.4f dB from the design", q, worst)
+	}
 }

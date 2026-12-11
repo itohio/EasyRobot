@@ -59,9 +59,16 @@ const (
 // rate fs Hz. It uses float (and math.Tan) and allocates nothing: it is for the core that may use float, and SVF.Set puts the result in a section
 // on the core that may not.
 //
-// a1 is at most 1 and is kept as m1/2^15 with m1 below 2^15 (15 bits at 100 Hz, 9 at 20 kHz where a1 is 0.02: its error is then 1e-3, 0.01 dB).
+// a1 is at most 1 and is kept as m1/2^15 with m1 below 2^15 (15 bits at 100 Hz, 9 at 20 kHz where a1 is 0.02).
 // a2 and g/8 share one exponent, the largest at which both mantissas stay below 2^15 (at most 15 more than the split's 15, so that
 // the remainder fits 32 bits): the larger has 15 bits and the smaller at least 12.
+//
+// The three mantissas are not simply rounded. The response is a function of a1, a2 and g together, and each rounded alone leaves an error
+// of half a mantissa step that adds to the others': at 100 Hz a1 is 0.991 and its step of 3e-5 is 0.3 % of the 1-a1 that sets the pole. The
+// response error is, for the sizes involved, linear in the three coefficient errors: sum over a log-spaced grid of frequencies of
+// |dH/da1 da1 + dH/da2 da2 + dH/dg dg|^2 (weighted by w d(ln w): white noise's share of each band), a quadratic form in (da1, da2, dg). The
+// mantissas are the point of the lattice within 3 steps of the rounded one (343 points) at which that form is least; the rounded one is
+// among them, so it is never worse than rounding. It costs no more than a few thousand float operations and nothing at run time.
 func DesignSVF(fc, q, fs float64) SVFCoeffs {
 	fc = math.Min(math.Max(fc, 1), svfMaxFrac*fs)
 	q = math.Min(math.Max(q, 0.5), svfMaxQ)
@@ -76,7 +83,64 @@ func DesignSVF(fc, q, fs float64) SVFCoeffs {
 	m := func(c float64, e uint32) int32 {
 		return int32(math.Min(math.Max(math.Round(c*float64(uint32(1)<<e)), 1), 1<<15-1))
 	}
-	return SVFCoeffs{M1: m(a1, 15), M2: m(a2, e), M3: m(g8, e), E: e - 15}
+	c := SVFCoeffs{M1: m(a1, 15), M2: m(a2, e), M3: m(g8, e), E: e - 15}
+
+	// The quadratic form: G[i][j] = sum w Re(conj(J_i) J_j), J the three partial derivatives of
+	// H = a2 g u / D, u = (z+1)/(z-1), D = 1 - a1 p + a2 g r, p = 2/(z+1), r = 2/(z-1).
+	var gram [3][3]float64
+	w0 := math.Pi * fc / fs / 8 // from fc/8 up to fs/2 (omega = pi): below it H is 1 and the errors vanish
+	const points = 48
+	ratio := math.Pow(math.Pi/w0, 1/float64(points-1))
+	w := w0
+	for range points {
+		z := complex(math.Cos(w), math.Sin(w))
+		u := (z + 1) / (z - 1)
+		p := 2 / (z + 1)
+		r := 2 / (z - 1)
+		d := 1 - complex(a1, 0)*p + complex(a2*g, 0)*r
+		d2 := d * d
+		t := (1 - complex(a1, 0)*p) / d2 * u
+		j := [3]complex128{complex(a2*g, 0) * u * p / d2, complex(g, 0) * t, complex(a2, 0) * t}
+		wt := w * (ratio - 1) / ratio // w d(ln w)
+		for x := range 3 {
+			for y := range 3 {
+				gram[x][y] += wt * (real(j[x])*real(j[y]) + imag(j[x])*imag(j[y]))
+			}
+		}
+		w *= ratio
+	}
+	sc := float64(uint32(1) << e)
+	best := math.Inf(1)
+	out := c
+	for d1 := -3; d1 <= 3; d1++ {
+		n1 := int(c.M1) + d1
+		if n1 < 1 || n1 > 1<<15-1 {
+			continue
+		}
+		for d2 := -3; d2 <= 3; d2++ {
+			n2 := int(c.M2) + d2
+			if n2 < 1 || n2 > 1<<15-1 {
+				continue
+			}
+			for d3 := -3; d3 <= 3; d3++ {
+				n3 := int(c.M3) + d3
+				if n3 < 1 || n3 > 1<<15-1 {
+					continue
+				}
+				x := [3]float64{float64(n1)/(1<<15) - a1, float64(n2)/sc - a2, 8*float64(n3)/sc - g}
+				var cost float64
+				for i := range 3 {
+					for l := range 3 {
+						cost += x[i] * gram[i][l] * x[l]
+					}
+				}
+				if cost < best {
+					best, out.M1, out.M2, out.M3 = cost, int32(n1), int32(n2), int32(n3)
+				}
+			}
+		}
+	}
+	return out
 }
 
 // Set changes the coefficients, keeping the state: a change between samples is a small transient, not a restart (as Q30.Set). It is a copy of
