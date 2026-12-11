@@ -69,9 +69,15 @@ func clamp(v int32) int32 {
 //go:noinline
 func i2sBusy(ctrl uint32) bool { return ctrl&(1<<24) != 0 }
 
+// PassUnity is the unity gain of the RAM pass loop (ServeInRAM): the gain is Q14, 1<<14 being x1.0, so 1<<12 is -12 dB and 1<<15 is +6 dB.
+// Q14 and not Q15 so that +6 dB fits: the loop multiplies a 16-bit sample by the gain in 32 bits, and a gain below 1<<16 (x4.0) cannot overflow.
+const PassUnity = 1 << 14
+
 // i2sPassBlock is the pass-through the audio core's RAM loop runs while the flash is written: one received block becomes the transmit
-// block, frame for frame, so left stays left. The low byte is cleared. gain is the output gain, Q15: unity copies exactly, lower scales
-// the sample at 16-bit resolution. It is for the RAM loop: no calls, no bounds-check failure paths.
+// block, frame for frame, so left stays left. The low byte is cleared. gain is the output gain, Q14 (PassUnity is unity, 0 to 65535 is x0 to
+// x4): unity copies every sample exactly; any other gain scales the sample at 16-bit resolution (the product must fit 32 bits) and
+// saturates at the 24-bit limits, so a gain above unity clips at full scale and never wraps. It is for the RAM loop: integer only, no calls,
+// no bounds-check failure paths.
 //
 //go:section .ramfuncs
 //go:noinline
@@ -79,13 +85,23 @@ func i2sPassBlock(rx, tx *[MaxBlockFrames * 2]uint32, words uint32, gain int32) 
 	if rx == nil || tx == nil { // explicit, so the compiler adds no nil-check panic call (a call into flash)
 		return
 	}
-	n := int(words) &^ 1                                   // whole frames
-	for i := 0; i < n && i < len(rx) && i < len(tx); i++ { // the length tests leave no bounds-check panic call either
-		w := rx[i] &^ 0xFF
-		if gain != 1<<15 {
-			w = uint32(int32(w)>>16*gain>>15) << 16 // 16-bit resolution: the product must fit 32 bits
+	n := int(words) &^ 1 // whole frames
+	if gain == PassUnity {
+		for i := 0; i < n && i < len(rx) && i < len(tx); i++ { // the length tests leave no bounds-check panic call either
+			tx[i] = rx[i] &^ 0xFF
 		}
-		tx[i] = w
+		return
+	}
+	for i := 0; i < n && i < len(rx) && i < len(tx); i++ {
+		v := int32(rx[i]&^0xFF) >> 16 * gain >> 14
+		switch {
+		case v > 1<<15-1:
+			tx[i] = sampleMax << slotShift
+		case v < -1<<15:
+			tx[i] = 1 << 31 // sampleMin<<slotShift
+		default:
+			tx[i] = uint32(v) << 16
+		}
 	}
 }
 

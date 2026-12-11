@@ -172,7 +172,7 @@ func TestPassPlusSixDBSaturatesAndNeverWraps(t *testing.T) {
 		{-4194304, -8388608}, {-4194305, -8388608}, {-8388608, -8388608}, {-8000000, -8388608},
 	} {
 		got := passOne(c.in, gain)
-		if d := got - c.want; d < -256 || d > 256 { // within a 16-bit step (the loop works at 16-bit resolution)
+		if d := got - c.want; d < -512 || d > 512 { // within two 16-bit steps: the loop truncates the input to 16 bits, and x2.0 doubles the step
 			t.Errorf("x2.0: %d came out as %d, want about %d", c.in, got, c.want)
 		}
 		if (c.in > 0) != (got > 0) && c.in != 0 {
