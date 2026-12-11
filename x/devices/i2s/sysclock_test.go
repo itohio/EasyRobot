@@ -7,9 +7,10 @@ import (
 	"github.com/itohio/EasyRobot/x/devices"
 )
 
-// The port never changes the system clock: Configure only checks that it is the plan's, and a plan whose clock the program has not set up
-// is refused with ErrInvalidState, for every row, so a PLL plan is never applied as a side effect of opening a port.
-func TestAPlanIsRefusedWhenTheSystemClockIsNotItsOwn(t *testing.T) {
+// CheckSystemClock, which Configure calls with the clock the chip runs at (rp2040.go), accepts a system clock that is the plan's and
+// refuses any other with ErrInvalidState, for every row. This pins the check, not Configure: that Configure applies no PLL itself cannot be
+// tested on the host, because Configure is TinyGo-only (it drives the machine package).
+func TestCheckSystemClockRefusesAnyClockButTheOwn(t *testing.T) {
 	const tinygoHz = 200_000_000
 	for _, r := range Rows {
 		for _, got := range []uint32{tinygoHz, r.Clock.SysHz} {
