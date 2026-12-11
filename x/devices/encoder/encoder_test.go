@@ -35,21 +35,11 @@ func drive(a, b *fakePin, seq [][2]bool) {
 	}
 }
 
-func newEncoder(t *testing.T) (*Device, *fakePin, *fakePin) {
-	t.Helper()
-	a, b := &fakePin{}, &fakePin{}
-	d := New(a, b, DefaultConfig())
-	if err := d.Configure(); err != nil {
-		t.Fatal(err)
-	}
-	return d, a, b
-}
-
-// The Gray cycle the lofi pedal's encoder produces turned clockwise, with A on GP6 and B on GP7: (A, B) = 01, 11, 10, 00, as
-// lofi-pedal's internal/input/encoder_test.go:14 has it. Each edge counts +1, so a detent is +4 and ten detents +40.
+// Standard convention: A leads B counts up, (A, B) = 10, 11, 01, 00. The pedal's knob is the other way round: clockwise goes 01, 11, 10, 00
+// (lofi-pedal internal/input/encoder_test.go:14), B leading, which is what Config.Reverse is for.
 var (
-	clockwise        = [][2]bool{{false, true}, {true, true}, {true, false}, {false, false}}
-	counterClockwise = [][2]bool{{true, false}, {true, true}, {false, true}, {false, false}}
+	aLeads = [][2]bool{{true, false}, {true, true}, {false, true}, {false, false}}
+	bLeads = [][2]bool{{false, true}, {true, true}, {true, false}, {false, false}}
 )
 
 func repeat(seq [][2]bool, n int) [][2]bool {
@@ -60,46 +50,76 @@ func repeat(seq [][2]bool, n int) [][2]bool {
 	return out
 }
 
-func TestClockwiseCountsUp(t *testing.T) {
-	d, a, b := newEncoder(t)
-	drive(a, b, clockwise)
-	if p := d.Position(); p != 4 {
-		t.Fatalf("one clockwise cycle: position %d, want +4 (one count per edge)", p)
+func newEncoder(t *testing.T, reverse bool) (*Device, *fakePin, *fakePin) {
+	t.Helper()
+	a, b := &fakePin{}, &fakePin{}
+	cfg := DefaultConfig()
+	cfg.Reverse = reverse
+	d := New(a, b, cfg)
+	if err := d.Configure(); err != nil {
+		t.Fatal(err)
 	}
-	drive(a, b, repeat(clockwise, 9))
-	if p := d.Position(); p != 40 {
-		t.Fatalf("ten clockwise cycles: position %d, want +40", p)
-	}
-	// every edge of the cycle counts +1 on its own
-	d.Reset()
-	for i, ab := range clockwise {
+	return d, a, b
+}
+
+// Standard: A leading B counts +1 per edge, +4 per cycle (a detent), and the opposite order counts down.
+func TestStandardAFirstCountsUp(t *testing.T) {
+	d, a, b := newEncoder(t, false)
+	for i, ab := range aLeads {
 		before := d.Position()
 		drive(a, b, [][2]bool{ab})
 		if got := d.Position() - before; got != 1 {
-			t.Fatalf("clockwise step %d (A,B = %v): %+d, want +1", i, ab, got)
+			t.Fatalf("A-first step %d (A,B = %v): %+d, want +1", i, ab, got)
 		}
 	}
-}
-
-func TestCounterClockwiseCountsDown(t *testing.T) {
-	d, a, b := newEncoder(t)
-	drive(a, b, repeat(counterClockwise, 3))
+	drive(a, b, repeat(aLeads, 9))
+	if p := d.Position(); p != 40 {
+		t.Fatalf("ten A-first cycles: position %d, want +40", p)
+	}
+	drive(a, b, repeat(bLeads, 10))
+	if p := d.Position(); p != 0 {
+		t.Fatalf("ten B-first cycles after them: position %d, want 0", p)
+	}
+	drive(a, b, repeat(bLeads, 3))
 	if p := d.Position(); p != -12 {
-		t.Fatalf("three counter-clockwise cycles: position %d, want -12", p)
-	}
-	// forth and back returns to zero
-	drive(a, b, repeat(clockwise, 3))
-	if p := d.Position(); p != 0 {
-		t.Fatalf("after three clockwise cycles: position %d, want 0", p)
+		t.Fatalf("three B-first cycles: position %d, want -12", p)
 	}
 }
 
-// A skipped state (both phases change at once) is no count, not a wrong one.
+// Reverse flips the sign of every count: B leading counts up, A leading counts down.
+func TestReverseFlipsTheSign(t *testing.T) {
+	d, a, b := newEncoder(t, true)
+	for i, ab := range bLeads {
+		before := d.Position()
+		drive(a, b, [][2]bool{ab})
+		if got := d.Position() - before; got != 1 {
+			t.Fatalf("reversed, B-first step %d (A,B = %v): %+d, want +1", i, ab, got)
+		}
+	}
+	drive(a, b, repeat(bLeads, 9))
+	if p := d.Position(); p != 40 {
+		t.Fatalf("reversed, ten B-first cycles: position %d, want +40", p)
+	}
+	drive(a, b, repeat(aLeads, 3))
+	if p := d.Position(); p != 28 {
+		t.Fatalf("reversed, three A-first cycles after them: position %d, want 28", p)
+	}
+	if got := New(a, b, Config{Reverse: true}).reverse; !got {
+		t.Fatal("Config.Reverse did not reach the device through New")
+	}
+	if New(a, b, Config{}).reverse {
+		t.Fatal("the zero Config is reversed: the default must be the standard convention")
+	}
+}
+
+// A skipped state (both phases change at once) is no count, not a wrong one, in either direction.
 func TestSkippedStateCountsNothing(t *testing.T) {
-	d, a, b := newEncoder(t)
-	a.level, b.level = true, true // 00 -> 11 in one step: the interrupt sees both changed
-	a.cb(a)
-	if p := d.Position(); p != 0 {
-		t.Fatalf("a double step counted %d", p)
+	for _, reverse := range []bool{false, true} {
+		d, a, b := newEncoder(t, reverse)
+		a.level, b.level = true, true // 00 -> 11 in one step: the interrupt sees both changed
+		a.cb(a)
+		if p := d.Position(); p != 0 {
+			t.Fatalf("reverse=%v: a double step counted %d", reverse, p)
+		}
 	}
 }
