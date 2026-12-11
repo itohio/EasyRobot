@@ -136,3 +136,17 @@ func TestTheBoardClockIsPinned(t *testing.T) {
 		t.Errorf("banner %q, want %q", c.String(), want)
 	}
 }
+
+// FSHz is the rate the divider really makes, with no rounding: what a filter or a tone is designed from.
+func TestFSHzIsTheExactRate(t *testing.T) {
+	c, err := PlanClock(196_800_000, 48000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.FSHz() != 48046.875 { // 196.8 MHz / 4096, exact in binary floating point
+		t.Errorf("FSHz = %v, want 48046.875", c.FSHz())
+	}
+	if c.FS() != 48047 {
+		t.Errorf("FS = %d", c.FS())
+	}
+}

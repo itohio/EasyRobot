@@ -28,6 +28,10 @@ func (c Clock) BCKMilliHz() uint64 { return uint64(c.SysHz) * 1000 / (8 * uint64
 // MCLKMilliHz is the master clock, 256 fs, in millihertz.
 func (c Clock) MCLKMilliHz() uint64 { return uint64(c.SysHz) * 1000 / (2 * uint64(c.Div)) }
 
+// FSHz is the frame rate in Hz, exactly as the divider makes it (48,046.875 for sys 196.8 MHz and divider 8): what a filter or a tone
+// is designed from. FS is the same rounded to whole Hz, for a banner.
+func (c Clock) FSHz() float64 { return float64(c.SysHz) / (clocksPerFrame * float64(c.Div)) }
+
 // FS is the frame rate in Hz, rounded.
 func (c Clock) FS() uint32 { return uint32((c.FSMilliHz() + 500) / 1000) }
 

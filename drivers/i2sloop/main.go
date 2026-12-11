@@ -1,7 +1,7 @@
 //go:build rp2040
 
 // Command i2sloop is the I2S loopback test of an RP2040 with a PCM1802 ADC board and a PCM5102A DAC board: the DAC's outputs
-// patched into the ADC's inputs, it sends L = 1 kHz and R = 2 kHz sines at -6 dBFS and a marker once a second
+// patched into the ADC's inputs, it sends L and R sines at -6 dBFS (1 kHz and 2 kHz at 48,000 Hz; 1,000.98 Hz and 2,001.95 Hz at the 48,046.875 Hz the port runs at) and a marker every 48,000 frames
 // (x/devices/i2sloop), receives them back and prints what the loop did to them. It uses only the I2S peripheral (x/devices/i2s) with the
 // two chip drivers (x/devices/pcm1802, x/devices/pcm5102a) and the USB serial port.
 //
@@ -80,7 +80,7 @@ func report(r i2sloop.Report, st, prev i2s.Stats) string {
 	}
 	lat := "none"
 	if r.Marker {
-		lat = f(float64(r.LatencyWords)/2, 1) + "f/" + f(r.LatencyUS(), 0) + "us"
+		lat = f(float64(r.LatencyWords)/2, 1) + "f/" + f(r.LatencyUS(port.SampleRate()), 0) + "us"
 	}
 	swap := "0"
 	if r.Swap {
@@ -185,8 +185,10 @@ func main() {
 		}
 		time.Sleep(time.Millisecond)
 	}
+	tl, tr := i2sloop.Tones(port.SampleRate())
 	say("i2sloop: BCK GP10 LRCK GP11 DOUT GP12 DIN GP13 MCLK GP14, " + port.Clock().String() + ", " + n(cfg.BlockFrames) + "-frame blocks; adc " + adc.Format().String() + " (" +
-		adc.Straps().String() + "), dac " + dac.Format().String() + " (" + dac.Straps().String() + "); L 1 kHz R 2 kHz at -6 dBFS, marker each second; REPORT once a second, 'dump N'")
+		adc.Straps().String() + "), dac " + dac.Format().String() + " (" + dac.Straps().String() + "); L " + f(tl, 2) + " Hz R " + f(tr, 2) +
+		" Hz at -6 dBFS (48 and 24 samples a period), marker every 48000 frames; REPORT once a second, 'dump N'")
 
 	var cmd []byte
 	var prev i2s.Stats

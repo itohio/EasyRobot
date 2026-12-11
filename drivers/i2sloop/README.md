@@ -1,6 +1,6 @@
 # i2sloop: I2S loopback test
 
-An RP2040 sends L = 1 kHz and R = 2 kHz sines at -6 dBFS and a marker once a second through its I2S port, receives them back, and prints a
+An RP2040 sends L and R sines at -6 dBFS (48 and 24 samples a period: 1 kHz and 2 kHz at 48,000 Hz, 1,000.98 Hz and 2,001.95 Hz at the 48,046.875 Hz the port really runs at; the banner prints them) and a marker every 48,000 frames (0.999 s) through its I2S port, receives them back, and prints a
 `REPORT` line a second with what the loop did: latency, levels, gain, THD+N, DC, channel swap, sign errors, glitches, lost or repeated
 blocks. It uses only the I2S peripheral (`x/devices/i2s`) with the `pcm1802` and `pcm5102a` chip drivers and the USB serial port; the signal and the analysis are `x/devices/i2sloop`, which
 has host tests.

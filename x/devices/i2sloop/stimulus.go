@@ -13,16 +13,16 @@
 // fits the marker period a whole number of times.
 package i2sloop
 
-// The test's constants. The analysis assumes the port runs at SampleRate; a port whose
-// real rate differs a little (the RP2040's integer divider gives 48,046.9 Hz at 48 kHz) moves
-// the tones' frequencies by the same fraction and nothing else: the analysis counts
-// samples, not seconds.
+// The test's constants. SampleRate is the nominal rate the port is asked for. The signal is made of whole samples, so its frequencies are
+// fixed fractions of the rate the port really runs at (Tones): the RP2040's integer divider gives 48,046.875 Hz for the 48,000 asked, 0.098 %
+// more, so the tones are 1,000.98 Hz and 2,001.95 Hz, and the marker comes every 0.999 s. The analysis counts samples, not seconds, and
+// takes the real rate for the one figure in seconds (Report.LatencyUS).
 const (
 	SampleRate  = 48000
 	BlockFrames = 64
 	// CaptureFrames is the length of a capture: 72 blocks, a little under 96 ms.
 	CaptureFrames = 4608
-	// MarkerPeriod is the frames between markers: one second.
+	// MarkerPeriod is the frames between markers: one second at the nominal rate, 0.999 s at the 48,046.875 Hz the port runs at.
 	MarkerPeriod = SampleRate
 	// FullScale is 2^23: a 24-bit sample's magnitude at full scale.
 	FullScale = 1 << 23
@@ -42,6 +42,10 @@ var sine1k = [period]int32{
 	-4204263, -4168295, -4061006, -3884233, -3640999, -3335466,
 	-2972863, -2559393, -2102132, -1608902, -1088143, -548766,
 }
+
+// Tones are the frequencies of the left and right sines at the frame rate fs the port runs at: 1 kHz and 2 kHz at 48,000 Hz, scaled by the
+// same fraction at any other rate (the table holds 48 samples per left period and 24 per right period).
+func Tones(fs float64) (left, right float64) { return fs / period, fs / (period / 2) }
 
 // Stimulus makes the signal block by block. The zero value starts at a marker.
 type Stimulus struct {
