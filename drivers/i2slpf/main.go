@@ -6,12 +6,15 @@
 // shows the output's waveform, standing still, with the cutoff and ON/OFF. It tests the I2S port's buffers and fixed-size-block DSP
 // together.
 //
-// Pins are the lofi pedal's: I2S BCK GP10, LRCK GP11, DOUT GP12, DIN GP13, MCLK GP14 (12.288 MHz = 256 fs for the ADC), 48 kHz,
-// 64-frame blocks, PCM1802 left-justified, the port polled on core 1; OLED SSD1306 on I2C0 SDA GP4 / SCL GP5 at 0x3C; encoder A GP6,
-// B GP7, push GP8.
+// Pins are the lofi pedal's: I2S BCK GP10, LRCK GP11, DOUT GP12, DIN GP13, MCLK GP14 (256 fs for the ADC), 64-frame blocks, PCM1802
+// left-justified, the port polled on core 1. The clock is i2s.RowD: the PLL makes a 196.8 MHz system clock, the divider is 8, and fs is
+// 48,046.875 Hz (0.098 % over 48 kHz), MCLK 12.3 MHz, BCK 3.075 MHz. The filter is designed for that rate (port.SampleRate()) and the
+// banner prints it. OLED SSD1306 on I2C0 SDA GP4 / SCL GP5 at 0x3C, 400 kHz (asked of TinyGo corrected for the 196.8 MHz clock:
+// i2s.Clock.TinyGoFreq); encoder A GP6, B GP7, push GP8.
 //
 //	core 1   the port's blocks: the filter (static state, no heap), the output scope ring, the level meter, and the cycles each block's
-//	         work took, counted with the core's own SysTick. It reads the control word once per block.
+//	         work took (the poll that found the block, the port's Take and Release, the filter, scope and meter), counted with the core's
+//	         own SysTick. It reads the control word once per block.
 //	core 0   the encoder, the button, the OLED (the scope ring's copy, triggered on a rising zero crossing) and, once a second, the
 //	         REPORT line, with the same request/done hand-shake as drivers/i2spass.
 //
@@ -19,13 +22,15 @@
 //
 //	REPORT hz=<cutoff> step=<0..63> on=<0|1> sweep=<0|1> disp=<0|1> in L|R rms=<dBFS> pk=<dBFS> ... out L|R rms=<dBFS> pk=<dBFS> ... | outeq=<n>
 //	       | core1 avg=<cycles> max=<cycles> budget=<cycles> blocks=<n> | skips=<n> drops=<n> resyncs=<n> skewodd=<n> busy=<n> rxbad=<n>
-//	       late=<words> | i2cerr=<n> heap=<n>
+//	       late=<words> txstall=<n> rxstall=<n> lrel=<n> | i2cerr=<n> heap=<n>
 //
 // levels are over the second, '-inf' for silence; outeq is the word pairs where the sent word differs from the received one (0 for the
-// whole of a second means the signal passed bit-exact: it is 0 with the filter off); core1 cycles are of one block's whole work (filter,
-// scope, meter) against the budget, the core cycles one block's time holds (64 frames at 48 kHz); skips, drops, resyncs, skewodd, busy and
-// rxbad are the port's own counters over the second, late its worst lateness; i2cerr is the failed OLED transfers since start, heap the
-// heap allocations since the program finished starting up (REPORT itself and the display allocate nothing, so it stays 0).
+// whole of a second means the signal passed bit-exact: it is 0 with the filter off); core1 cycles are of one block's whole path (the poll
+// that found it, Take, filter, scope, meter, Release) against the budget, the system clock cycles one block's time holds (64 frames at
+// 196.8 MHz / 48,046.875 Hz: 262,144); skips, drops, resyncs, skewodd, busy, rxbad, txstall (the state machine ran out of transmit
+// words), rxstall (the receive FIFO was full) and lrel (a block released after the DMA restarted on it) are the port's own counters over
+// the second, late its worst lateness in words; i2cerr is the failed OLED transfers since start, heap the heap allocations since the
+// program finished starting up (REPORT itself and the display allocate nothing, so it stays 0).
 //
 // Commands, one per line, on the same port:
 //
@@ -48,15 +53,18 @@ import (
 	"github.com/itohio/EasyRobot/x/devices"
 	"github.com/itohio/EasyRobot/x/devices/core1"
 	"github.com/itohio/EasyRobot/x/devices/encoder"
+	"github.com/itohio/EasyRobot/x/devices/i2s"
 	"github.com/itohio/EasyRobot/x/devices/i2sloop"
 	"github.com/itohio/EasyRobot/x/devices/i2slpf"
+	"github.com/itohio/EasyRobot/x/devices/pcm1802"
+	"github.com/itohio/EasyRobot/x/devices/pcm5102a"
 	"github.com/itohio/EasyRobot/x/devices/ssd1306"
 )
 
 // Core 0 <-> core 1. One writer per word: core 0 writes ctl and req; core 1 writes started, done and, before done, win.
 var (
 	started, ctl, req, done volatile.Register32
-	port                    *devices.RP2040I2S
+	port                    *i2s.RP2040
 	filter                  *i2slpf.Filter // built on core 0 before core 1 starts, core 1's after
 	scope                   i2slpf.Scope   // core 1 feeds it, core 0 copies it
 	win                     window         // core 1 writes it before done shows the request; core 0 reads it after
@@ -73,9 +81,13 @@ type window struct {
 	cycMax uint32
 }
 
-// audio is core 1's whole program and is RAM-resident, as are Next, Filter.Block, Q30.Process and the meter it calls: the core fetches nothing
-// from flash in its loop, so core 0's use of the flash cache (OLED, I2C, USB, REPORT) cannot slow it. The calls out of it into flash are the
-// runtime's panics, Filter.set (a step change), memclr (the window reset once a second, and the start) and, in Next, memclr on a dropped block.
+// audio is core 1's whole program and is RAM-resident, as are the port's Ready, Take and Release (with what they call: the DMA re-arm, the
+// health sample, the block book), Filter.Block, Q30.Process and the meter: the core fetches nothing from flash in its loop, so core 0's
+// use of the flash cache (OLED, I2C, USB, REPORT) cannot slow it. The calls out of it into flash are the runtime's panics, Filter.set (a
+// step change) and memclr (the window reset once a second, and the start).
+//
+// The cycles counted are the whole path of a block: from the start of the poll that finds it (the port's re-arm is in that poll) through
+// Take, the filter, the scope, the meter and Release.
 //
 //go:section .ramfuncs
 //go:noinline
@@ -87,15 +99,26 @@ func audio() {
 
 	var cur window
 	var served uint32
-	port.Next() // the first block holds no valid audio
+	for !port.Ready() {
+	}
+	if b, err := port.Take(); err == nil { // the first block holds no valid audio
+		port.Release(b)
+	}
 	started.Set(1)
 	for {
-		rx, tx := port.Next()
-		c := ctl.Get()
 		t0 := arm.SYST.SYST_CVR.Get()
-		filter.Block(int(c&0xFF), c&ctlOn != 0, rx, tx)
-		scope.Feed(tx)
-		cur.meter.Block(rx, tx)
+		if !port.Ready() {
+			continue
+		}
+		b, err := port.Take()
+		if err != nil {
+			continue
+		}
+		c := ctl.Get()
+		filter.Block(int(c&0xFF), c&ctlOn != 0, b.RX, b.TX)
+		scope.Feed(b.TX)
+		cur.meter.Block(b.RX, b.TX)
+		port.Release(b)
 		cyc := (t0 - arm.SYST.SYST_CVR.Get()) & 0xFFFFFF
 		cur.blocks++
 		cur.cycSum += cyc
@@ -150,7 +173,7 @@ func counter(b []byte, name string, v uint32) []byte {
 	return putu(append(append(b, ' '), name...), v)
 }
 
-func report(w *window, c, budget uint32, sweeping, displayOn bool, st, prev devices.I2SStats, i2cErr, heap uint32) []byte {
+func report(w *window, c, budget uint32, sweeping, displayOn bool, st, prev i2s.Stats, i2cErr, heap uint32) []byte {
 	step := int(c & 0xFF)
 	var avg uint32
 	if w.blocks > 0 {
@@ -178,6 +201,9 @@ func report(w *window, c, budget uint32, sweeping, displayOn bool, st, prev devi
 	b = counter(b, "busy=", st.BusyHits-prev.BusyHits)
 	b = counter(b, "rxbad=", st.RXBad-prev.RXBad)
 	b = counter(b, "late=", st.LateMax)
+	b = counter(b, "txstall=", st.TXStall-prev.TXStall)
+	b = counter(b, "rxstall=", st.RXStall-prev.RXStall)
+	b = counter(b, "lrel=", st.LateReleases-prev.LateReleases)
 	b = counter(append(b, " |"...), "i2cerr=", i2cErr)
 	b = counter(b, "heap=", heap)
 	return append(b, '\n')
@@ -250,14 +276,34 @@ const commands = "unknown command: sweep | sweep off | filter on | filter off | 
 
 func main() {
 	time.Sleep(time.Second) // a host has time to open the port
-	cfg := devices.DefaultI2SConfig()
-	cfg.RXFormat = devices.I2SLeftJustified // the PCM1802 board's FMT0 pad is open
-	if cfg.BlockFrames != i2slpf.BlockFrames || cfg.SampleRate != i2slpf.SampleRate {
+	cfg := i2s.DefaultConfig()
+	cfg.Clock = i2s.RowD // the owner's choice: 196.8 MHz from the PLL, divider 8, 48,046.875 Hz (i2s.RowB is TinyGo's 200 MHz, 48,828.125 Hz)
+	if cfg.BlockFrames != i2slpf.BlockFrames {
 		fatal("config", devices.ErrInvalidValue)
 	}
 
-	filter = i2slpf.NewFilter(i2slpf.NewBank()) // allocates: before core 1 starts
-	step, on := i2slpf.Steps-1, true            // 20 kHz: nearly transparent
+	var err error
+	if port, err = i2s.New(i2s.ClockPins{BCK: 10}); err != nil {
+		fatal("port", err)
+	}
+	adc, err := pcm1802.New(port, pcm1802.Config{DOUT: 13, MCLK: 14, Format: i2s.LeftJustified}) // the PCM1802 board's FMT0 pad is open
+	if err != nil {
+		fatal("adc", err)
+	}
+	dac, err := pcm5102a.New(port, pcm5102a.Config{DIN: 12})
+	if err != nil {
+		fatal("dac", err)
+	}
+	if err = port.SetPolled(true); err != nil {
+		fatal("polled", err)
+	}
+	if err = port.Configure(cfg); err != nil { // sets the system clock (the PLL) first: what TinyGo derives from CPUFrequency() is wrong from here
+		fatal("configure", err)
+	}
+	clk := port.Clock()
+
+	filter = i2slpf.NewFilter(i2slpf.NewBank(port.SampleRate())) // allocates: before core 1 starts; designed for the rate the clock really makes
+	step, on := i2slpf.Steps-1, true                             // 20 kHz: nearly transparent
 	state := func() uint32 {
 		c := uint32(step)
 		if on {
@@ -267,7 +313,10 @@ func main() {
 	}
 	ctl.Set(state())
 
-	machine.I2C0.Configure(machine.I2CConfig{SDA: machine.Pin(4), SCL: machine.Pin(5), Frequency: 400 * machine.KHz})
+	i2cHz := clk.TinyGoFreq(400*machine.KHz, machine.CPUFrequency()) // TinyGo divides 200 MHz; the clock is 196.8: ask for more to get 400 kHz
+	if err = machine.I2C0.Configure(machine.I2CConfig{SDA: machine.Pin(4), SCL: machine.Pin(5), Frequency: i2cHz}); err != nil {
+		say("i2slpf: i2c: " + err.Error())
+	}
 	oled := ssd1306.New(machine.I2C0, ssd1306.Address)
 	if err := oled.Configure(); err != nil {
 		say("i2slpf: " + err.Error()) // the audio does not need the display
@@ -280,9 +329,8 @@ func main() {
 	push := machine.Pin(8)
 	push.Configure(machine.PinConfig{Mode: machine.PinInputPullup})
 
-	var err error
-	if port, err = devices.OpenRP2040I2S(devices.RP2040I2SPins{BCK: 10, DOUT: 12, DIN: 13, MCLK: 14}, cfg); err != nil {
-		fatal("port", err)
+	if err = port.Start(); err != nil {
+		fatal("start", err)
 	}
 	core1.Start(audio)
 	for i := 0; started.Get() == 0; i++ {
@@ -291,9 +339,10 @@ func main() {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	budget := uint32(uint64(machine.CPUFrequency()) * i2slpf.BlockFrames / i2slpf.SampleRate)
-	say("i2slpf: BCK GP10 LRCK GP11 DOUT GP12 DIN GP13 MCLK GP14, " + strconv.Itoa(int(port.ActualRate())) + " Hz, " + strconv.Itoa(cfg.BlockFrames) +
-		"-frame blocks, RX left-justified; OLED GP4/GP5 0x3C, encoder GP6/GP7 push GP8; low-pass " + strconv.Itoa(i2slpf.MinHz) + " Hz..20 kHz in " +
+	budget := clk.CyclesPerBlock(cfg.BlockFrames)
+	say("i2slpf: BCK GP10 LRCK GP11 DOUT GP12 DIN GP13 MCLK GP14, " + clk.String() + ", " + strconv.Itoa(cfg.BlockFrames) + "-frame blocks; adc " +
+		adc.Format().String() + " (" + adc.Straps().String() + "), dac " + dac.Format().String() + " (" + dac.Straps().String() + "); OLED GP4/GP5 0x3C, I2C asked as " +
+		strconv.Itoa(int(i2cHz)) + " Hz for 400 kHz, encoder GP6/GP7 push GP8; low-pass " + strconv.Itoa(i2slpf.MinHz) + " Hz..20 kHz in " +
 		strconv.Itoa(i2slpf.Steps) + " steps; REPORT once a second; commands: sweep, sweep off, filter on|off, step N")
 
 	var ms runtime.MemStats
@@ -303,7 +352,7 @@ func main() {
 	const countsPerDetent = 4
 	lastPos := enc.Position()
 	pressed, sweeping, sweepUp, displayOn := false, false, true, true
-	var prev devices.I2SStats
+	var prev i2s.Stats
 	var reqN, i2cErr uint32
 	nextDraw, nextSweep := time.Now(), time.Now()
 	nextReport := time.Now().Add(time.Second)

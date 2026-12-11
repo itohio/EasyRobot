@@ -27,7 +27,7 @@ func TestCutoffSteps(t *testing.T) {
 func sineBlock(frames int, hz, amp float64, start int) []uint32 {
 	w := make([]uint32, 2*frames)
 	for i := 0; i < frames; i++ {
-		v := int32(math.Round(amp * math.Sin(2*math.Pi*hz*float64(start+i)/SampleRate)))
+		v := int32(math.Round(amp * math.Sin(2*math.Pi*hz*float64(start+i)/testFS)))
 		w[2*i], w[2*i+1] = uint32(v)<<8, uint32(-v)<<8
 	}
 	return w
@@ -58,7 +58,7 @@ func run(f *Filter, step int, on bool, hz, amp float64) (rx, tx []uint32) {
 
 // Off passes the words unchanged, whatever the step; on, a tone far above the cutoff is cut and one far below it is not, on both channels.
 func TestFilterBlock(t *testing.T) {
-	f := NewFilter(NewBank())
+	f := NewFilter(NewBank(testFS))
 	rx, tx := run(f, 20, false, 1000, 3e6)
 	for i := range rx {
 		if rx[i] != tx[i] {
@@ -82,7 +82,7 @@ func TestFilterBlock(t *testing.T) {
 
 // Every step, on a tone at its own cutoff, is about 3 dB down.
 func TestCutoffIsMinus3dB(t *testing.T) {
-	bank := NewBank()
+	bank := NewBank(testFS)
 	f := NewFilter(bank)
 	for step := 0; step < Steps; step += 7 {
 		rx, tx := run(f, step, true, float64(Cutoff(step)), 3e6)
@@ -94,7 +94,7 @@ func TestCutoffIsMinus3dB(t *testing.T) {
 
 // A full-scale square does not wrap: the output saturates.
 func TestSaturates(t *testing.T) {
-	f := NewFilter(NewBank())
+	f := NewFilter(NewBank(testFS))
 	rx := make([]uint32, 2*BlockFrames)
 	tx := make([]uint32, 2*BlockFrames)
 	for b := 0; b < 200; b++ {
@@ -154,7 +154,7 @@ func TestTriggerStandsStill(t *testing.T) {
 	for _, phase := range []float64{0, 0.7, 2.1, 4.0, 5.5} {
 		snap := make([]int16, Snapshot)
 		for i := range snap {
-			snap[i] = int16(20000 * math.Sin(2*math.Pi*hz*float64(i*Decimate)/SampleRate+phase))
+			snap[i] = int16(20000 * math.Sin(2*math.Pi*hz*float64(i*Decimate)/testFS+phase))
 		}
 		start, ok := Trigger(snap, Width)
 		if !ok || start+Width > len(snap) {

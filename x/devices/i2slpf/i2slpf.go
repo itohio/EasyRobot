@@ -13,8 +13,6 @@ import (
 )
 
 const (
-	// SampleRate is the rate the filters are designed for, Hz.
-	SampleRate = 48000
 	// BlockFrames is the I2S block the audio core takes, frames; a block is 2*BlockFrames words, left and right interleaved.
 	BlockFrames = 64
 	// Steps is the number of cutoffs: step 0 is MinHz, the last step MaxHz, log-spaced between.
@@ -35,12 +33,12 @@ type Bank struct {
 	q [Steps]iir.Q30Coeffs
 }
 
-// NewBank designs every step with iir.NewButterworthLowPass and converts it with iir.DesignQ30. It uses float and allocates: call it before
-// the audio core starts.
-func NewBank() *Bank {
+// NewBank designs every step for the frame rate fs (the port's SampleRate(): what the clock really makes, not the 48 kHz asked) with
+// iir.NewButterworthLowPass and converts it with iir.DesignQ30. It uses float and allocates: call it before the audio core starts.
+func NewBank(fs float64) *Bank {
 	k := new(Bank)
 	for i := range k.q {
-		b, a := iir.NewButterworthLowPass(2, float32(Cutoff(i)), SampleRate).GetCoeffs()
+		b, a := iir.NewButterworthLowPass(2, float32(Cutoff(i)), float32(fs)).GetCoeffs()
 		k.q[i] = iir.DesignQ30(b, a)
 	}
 	return k
