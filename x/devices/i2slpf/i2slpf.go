@@ -7,7 +7,6 @@ package i2slpf
 
 import (
 	"math"
-	"sync/atomic"
 	_ "unsafe" // TinyGo honours //go:section only in a package that imports unsafe
 
 	"github.com/itohio/EasyRobot/x/math/filter/iir"
@@ -109,7 +108,7 @@ const (
 // Scope is the ring. One core calls Feed, the other Copy; neither blocks the other.
 type Scope struct {
 	ring [RingSize]int16
-	n    atomic.Uint32 // the samples written, ever
+	n    counter // the samples written, ever
 }
 
 // Feed takes a block of sent words (interleaved) and keeps every Decimate-th left sample, 16 bits. BlockFrames is a multiple of
@@ -180,8 +179,8 @@ func SweepNext(step int, up bool) (next int, nextUp bool) {
 	return step, up
 }
 
-// Command is a parsed serial line: Step is the new cutoff step or -1; Filter and Sweep are 1 (on), 0 (off) or -1 (unchanged).
-type Command struct{ Step, Filter, Sweep int }
+// Command is a parsed serial line: Step is the new cutoff step or -1; Filter, Sweep and Display are 1 (on), 0 (off) or -1 (unchanged).
+type Command struct{ Step, Filter, Sweep, Display int }
 
 func is(b []byte, s string) bool {
 	if len(b) != len(s) {
@@ -195,10 +194,10 @@ func is(b []byte, s string) bool {
 	return true
 }
 
-// ParseCommand reads one line without its newline: "sweep" or "sweep on", "sweep off", "filter on", "filter off", "step N" (N in
-// 0..Steps-1). It does not allocate. ok is false for any other line.
+// ParseCommand reads one line without its newline: "sweep" or "sweep on", "sweep off", "filter on", "filter off", "display on", "display
+// off", "step N" (N in 0..Steps-1). It does not allocate. ok is false for any other line.
 func ParseCommand(b []byte) (c Command, ok bool) {
-	c = Command{-1, -1, -1}
+	c = Command{-1, -1, -1, -1}
 	switch {
 	case is(b, "sweep"), is(b, "sweep on"):
 		c.Sweep = 1
@@ -208,20 +207,24 @@ func ParseCommand(b []byte) (c Command, ok bool) {
 		c.Filter = 1
 	case is(b, "filter off"):
 		c.Filter = 0
+	case is(b, "display on"):
+		c.Display = 1
+	case is(b, "display off"):
+		c.Display = 0
 	case len(b) > 5 && len(b) <= 7 && is(b[:5], "step "):
 		v := 0
 		for _, ch := range b[5:] {
 			if ch < '0' || ch > '9' {
-				return Command{-1, -1, -1}, false
+				return Command{-1, -1, -1, -1}, false
 			}
 			v = v*10 + int(ch-'0')
 		}
 		if v >= Steps {
-			return Command{-1, -1, -1}, false
+			return Command{-1, -1, -1, -1}, false
 		}
 		c.Step = v
 	default:
-		return Command{-1, -1, -1}, false
+		return Command{-1, -1, -1, -1}, false
 	}
 	return c, true
 }

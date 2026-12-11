@@ -17,7 +17,7 @@
 //
 // Serial, 115200 baud (any), one line a second:
 //
-//	REPORT hz=<cutoff> step=<0..63> on=<0|1> sweep=<0|1> in L|R rms=<dBFS> pk=<dBFS> ... out L|R rms=<dBFS> pk=<dBFS> ... | outeq=<n>
+//	REPORT hz=<cutoff> step=<0..63> on=<0|1> sweep=<0|1> disp=<0|1> in L|R rms=<dBFS> pk=<dBFS> ... out L|R rms=<dBFS> pk=<dBFS> ... | outeq=<n>
 //	       | core1 avg=<cycles> max=<cycles> budget=<cycles> blocks=<n> | skips=<n> drops=<n> resyncs=<n> skewodd=<n> busy=<n> rxbad=<n>
 //	       late=<words> | i2cerr=<n> heap=<n>
 //
@@ -31,6 +31,7 @@
 //
 //	sweep        the cutoff steps every 100 ms up and down the 64 steps until 'sweep off' (a turn of the knob also stops it)
 //	sweep off    stop the sweep       filter on | filter off    the filter in or out       step N    the cutoff step, 0..63
+//	display off  core 0 stops drawing and sending to the OLED (no I2C traffic, REPORT shows disp=0); display on starts it again
 //
 // Build: tinygo build -target=waveshare-rp2040-zero -o i2slpf.uf2 ./drivers/i2slpf
 package main
@@ -42,6 +43,7 @@ import (
 	"runtime/volatile"
 	"strconv"
 	"time"
+	_ "unsafe" // TinyGo honours //go:section only in a package that imports unsafe
 
 	"github.com/itohio/EasyRobot/x/devices"
 	"github.com/itohio/EasyRobot/x/devices/core1"
@@ -71,6 +73,12 @@ type window struct {
 	cycMax uint32
 }
 
+// audio is core 1's whole program and is RAM-resident, as are Next, Filter.Block, Q30.Process and the meter it calls: the core fetches nothing
+// from flash in its loop, so core 0's use of the flash cache (OLED, I2C, USB, REPORT) cannot slow it. The calls out of it into flash are the
+// runtime's panics, Filter.set (a step change), memclr (the window reset once a second, and the start) and, in Next, memclr on a dropped block.
+//
+//go:section .ramfuncs
+//go:noinline
 func audio() {
 	// the core's own SysTick as a free-running 24-bit cycle counter
 	arm.SYST.SYST_RVR.Set(0xFFFFFF)
@@ -96,7 +104,7 @@ func audio() {
 		}
 		if r := req.Get(); r != served {
 			win = cur
-			cur = window{}
+			cur = window{} // a call to memclr in flash, once a second
 			served = r
 			done.Set(r) // last: win is complete
 		}
@@ -142,7 +150,7 @@ func counter(b []byte, name string, v uint32) []byte {
 	return putu(append(append(b, ' '), name...), v)
 }
 
-func report(w *window, c, budget uint32, sweeping bool, st, prev devices.I2SStats, i2cErr, heap uint32) []byte {
+func report(w *window, c, budget uint32, sweeping, displayOn bool, st, prev devices.I2SStats, i2cErr, heap uint32) []byte {
 	step := int(c & 0xFF)
 	var avg uint32
 	if w.blocks > 0 {
@@ -153,6 +161,7 @@ func report(w *window, c, budget uint32, sweeping bool, st, prev devices.I2SStat
 	b = strconv.AppendInt(append(b, " step="...), int64(step), 10)
 	b = flag(b, "on=", c&ctlOn != 0)
 	b = flag(b, "sweep=", sweeping)
+	b = flag(b, "disp=", displayOn)
 	b = append(b, " in "...)
 	b = levels(b, &w.meter, 0)
 	b = append(b, " out "...)
@@ -237,7 +246,7 @@ func y(v, g int) int {
 var cmdBuf [24]byte
 var cmdLen int
 
-const commands = "unknown command: sweep | sweep off | filter on | filter off | step N"
+const commands = "unknown command: sweep | sweep off | filter on | filter off | display on | display off | step N"
 
 func main() {
 	time.Sleep(time.Second) // a host has time to open the port
@@ -293,7 +302,7 @@ func main() {
 
 	const countsPerDetent = 4
 	lastPos := enc.Position()
-	pressed, sweeping, sweepUp := false, false, true
+	pressed, sweeping, sweepUp, displayOn := false, false, true, true
 	var prev devices.I2SStats
 	var reqN, i2cErr uint32
 	nextDraw, nextSweep := time.Now(), time.Now()
@@ -338,6 +347,9 @@ func main() {
 					if cm.Filter >= 0 {
 						on = cm.Filter == 1
 					}
+					if cm.Display >= 0 {
+						displayOn = cm.Display == 1
+					}
 					if cm.Sweep >= 0 {
 						sweeping = cm.Sweep == 1
 						nextSweep = time.Now()
@@ -356,7 +368,7 @@ func main() {
 		if changed {
 			ctl.Set(state())
 		}
-		if !now.Before(nextDraw) {
+		if displayOn && !now.Before(nextDraw) {
 			if err := draw(oled, state()); err != nil {
 				i2cErr++
 			}
@@ -377,7 +389,7 @@ func main() {
 		}
 		st := port.Stats()
 		runtime.ReadMemStats(&ms)
-		machine.Serial.Write(report(&win, ctl.Get(), budget, sweeping, st, prev, i2cErr, uint32(ms.Mallocs-mallocs0)))
+		machine.Serial.Write(report(&win, ctl.Get(), budget, sweeping, displayOn, st, prev, i2cErr, uint32(ms.Mallocs-mallocs0)))
 		prev = st
 		port.NewWindow()
 	}

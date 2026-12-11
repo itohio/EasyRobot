@@ -31,10 +31,14 @@ It starts with the filter on at 20 kHz (nearly transparent).
   building a 64-bit sum (the Cortex-M0+ has no 64-bit multiply), the state with 6 extra fraction bits and the rounding remainder carried to
   the next sample (without that, a 100 Hz cutoff sticks in a limit cycle). The float32 `iir.IIR` costs about 2700 cycles a sample on this
   chip (no FPU; measured: 349,469 cycles a block average against 266,666 budget at 200 MHz), so it cannot run on core 1.
-- **RAM-resident hot loop**: `Filter.Block`, `Q30.Process`, `Q30.Follow`, `mul32`, `Meter.Block`, `Meter.add` and `square` are in RAM
-  (`//go:section .ramfuncs`), so the audio core fetches no instruction from flash while core 0 draws or prints. The remaining calls out of
-  them go to flash only on failure (`runtime` panics) or when the step changes (`Filter.set`, 5 words copied). Check:
-  `llvm-nm`/`llvm-objdump` on the ELF.
+- **RAM-resident core 1** (audio on core 1 only, the UI on core 0 only): `audio` itself, `RP2040I2S.Next` with `i2sService` (the polled wait
+  and the block bookkeeping), `Filter.Block`, `Q30.Process`, `Q30.Follow`, `mul32`, `Meter.Block`, `Meter.add` and `square` are in RAM
+  (`//go:section .ramfuncs`), and the scope's counter is `runtime/volatile` (no `__atomic` libcall), so the audio core fetches no
+  instruction from flash in its loop while core 0 draws, talks I2C or prints: the 16 KB flash cache is core 0's. What is left in flash is
+  called only on failure (`runtime` panics), on a step change (`Filter.set`, 5 words), once a second (`memclr` for the REPORT window), or
+  on a dropped block (`memclr` in `Next`). Check: `llvm-nm`/`llvm-objdump` on the ELF, the callees of the RAM functions.
+- **Core 1 never waits on core 0**: no lock or channel; `ctl` and `req` are single-writer volatile words, the scope ring is lock-free, and its
+  only wait is `Next`'s spin on the DMA block counter. Core 0 can still slow it through the shared bus and SRAM; `display off` shows how much.
 
 ## The display
 
@@ -45,7 +49,7 @@ free-runs from the middle of the window. The right channel is on the DAC and in 
 
 ## REPORT, once a second
 
-    REPORT hz=<cutoff> step=<0..63> on=<0|1> sweep=<0|1> in L rms=<dBFS> pk=<dBFS> R rms= pk= out L rms= pk= R rms= pk= | outeq=<n> | core1 avg=<cycles> max=<cycles> budget=<cycles> blocks=<n> | skips= drops= resyncs= skewodd= busy= rxbad= late= | i2cerr=<n> heap=<n>
+    REPORT hz=<cutoff> step=<0..63> on=<0|1> sweep=<0|1> disp=<0|1> in L rms=<dBFS> pk=<dBFS> R rms= pk= out L rms= pk= R rms= pk= | outeq=<n> | core1 avg=<cycles> max=<cycles> budget=<cycles> blocks=<n> | skips= drops= resyncs= skewodd= busy= rxbad= late= | i2cerr=<n> heap=<n>
 
 - `rms` and `pk`: over the second, dBFS (`-inf` for silence).
 - `outeq`: word pairs where the sent word differs from the received one. 0 for a whole second means the signal passed bit-exact; it is 0 with the filter off (on, it is of course not).
@@ -63,5 +67,6 @@ One per line on the same serial port:
 | `sweep off` | stops the sweep, the cutoff stays where it is |
 | `filter on` / `filter off` | the filter in or out (the click does the same) |
 | `step N` | the cutoff step, 0 to 63 |
+| `display off` / `display on` | core 0 stops (starts) drawing and sending to the OLED: no I2C traffic while off, `REPORT` shows `disp=0`. Compare `core1 avg/max` over 30 s each way: a difference is the other core's use of the flash cache and bus |
 
 An unknown line is answered with the list. A ten-minute acceptance run is `sweep`, then every `REPORT` line read for `skips drops resyncs skewodd busy rxbad`, `i2cerr` and `heap` all 0 and `core1 max` at most `budget/2`; the bypass run is `sweep off`, `filter off`, then 60 s of `outeq=0`.

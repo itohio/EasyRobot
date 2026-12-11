@@ -3,6 +3,7 @@ package i2slpf
 import (
 	"math"
 	"testing"
+	"time"
 )
 
 func TestCutoffSteps(t *testing.T) {
@@ -191,20 +192,23 @@ func TestParseCommand(t *testing.T) {
 		want Command
 		ok   bool
 	}{
-		{"sweep", Command{-1, -1, 1}, true},
-		{"sweep on", Command{-1, -1, 1}, true},
-		{"sweep off", Command{-1, -1, 0}, true},
-		{"filter on", Command{-1, 1, -1}, true},
-		{"filter off", Command{-1, 0, -1}, true},
-		{"step 0", Command{0, -1, -1}, true},
-		{"step 63", Command{63, -1, -1}, true},
-		{"step 64", Command{-1, -1, -1}, false},
-		{"step 6x", Command{-1, -1, -1}, false},
-		{"step ", Command{-1, -1, -1}, false},
-		{"step 100", Command{-1, -1, -1}, false},
-		{"", Command{-1, -1, -1}, false},
-		{"sweeps", Command{-1, -1, -1}, false},
-		{"filter", Command{-1, -1, -1}, false},
+		{"sweep", Command{-1, -1, 1, -1}, true},
+		{"sweep on", Command{-1, -1, 1, -1}, true},
+		{"sweep off", Command{-1, -1, 0, -1}, true},
+		{"filter on", Command{-1, 1, -1, -1}, true},
+		{"filter off", Command{-1, 0, -1, -1}, true},
+		{"display off", Command{-1, -1, -1, 0}, true},
+		{"display on", Command{-1, -1, -1, 1}, true},
+		{"display", Command{-1, -1, -1, -1}, false},
+		{"step 0", Command{0, -1, -1, -1}, true},
+		{"step 63", Command{63, -1, -1, -1}, true},
+		{"step 64", Command{-1, -1, -1, -1}, false},
+		{"step 6x", Command{-1, -1, -1, -1}, false},
+		{"step ", Command{-1, -1, -1, -1}, false},
+		{"step 100", Command{-1, -1, -1, -1}, false},
+		{"", Command{-1, -1, -1, -1}, false},
+		{"sweeps", Command{-1, -1, -1, -1}, false},
+		{"filter", Command{-1, -1, -1, -1}, false},
 	} {
 		if got, ok := ParseCommand([]byte(tc.line)); got != tc.want || ok != tc.ok {
 			t.Errorf("%q: %+v %v, want %+v %v", tc.line, got, ok, tc.want, tc.ok)
@@ -231,4 +235,42 @@ func TestSweepNext(t *testing.T) {
 	if step != 1 || !up {
 		t.Fatalf("after one period at %d up=%v, want 1 up", step, up)
 	}
+}
+
+// One core feeds the scope while the other copies it, the feeder paced far faster than the board's (a lap of the ring takes 13 ms here
+// against 43 ms there): under -race on the host (where the counter is atomic) there is no race, and every copy is a run of consecutive
+// samples. An unpaced feeder would lap the ring during a copy; the board's cannot.
+func TestScopeTwoCores(t *testing.T) {
+	var s Scope
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		tx := make([]uint32, 2*BlockFrames)
+		var v int32
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			for i := 0; i < BlockFrames; i += Decimate {
+				tx[2*i] = uint32(v) << 16
+				v = (v + 1) & 0x7FFF
+			}
+			s.Feed(tx)
+			time.Sleep(200 * time.Microsecond) // a block is 1.33 ms on the board: a lap of the ring is 43 ms, never faster than a copy
+		}
+	}()
+	var snap [Snapshot]int16
+	for i := 0; i < 2000; i++ {
+		n := s.Copy(&snap)
+		for k := Snapshot - n + 1; k < Snapshot; k++ {
+			if d := (int(snap[k]) - int(snap[k-1]) + 0x8000) & 0x7FFF; d != 1 {
+				t.Fatalf("copy %d: sample %d follows %d", i, snap[k], snap[k-1])
+			}
+		}
+	}
+	close(stop)
+	<-done
 }

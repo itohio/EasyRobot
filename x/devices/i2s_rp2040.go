@@ -401,6 +401,13 @@ func (p *RP2040I2S) Stop() error {
 // than one word per word time (any caller) is safe as long as it starts inside the budget. The port does not count words that were not
 // rewritten in time: the DMA replays what the half held two blocks ago, and nothing in the port detects it. (Derived from the DMA/PIO FIFO
 // arithmetic, not measured on the board.)
+//
+// Next is RAM-resident (with i2sService, which its polling loop calls, and the block bookkeeping it inlines): the audio core's spin and
+// its per-block work fetch nothing from flash, so the other core's use of the flash cache cannot slow it. The calls left in it into
+// flash are the runtime's panics and, with the port not polled, runtime.Gosched.
+//
+//go:section .ramfuncs
+//go:noinline
 func (p *RP2040I2S) Next() (rx, tx []uint32) {
 	st := &i2sState
 	for volatile.LoadUint32(&st.done) == st.taken {
@@ -529,7 +536,10 @@ func i2sDMAHandler(interrupt.Interrupt) {
 
 // i2sService re-arms the channels of each completed receive block in ints
 // (bits for the receive channels) and counts the block. In polled mode ints is
-// the raw status, and the bits are cleared here.
+// the raw status, and the bits are cleared here. In RAM: the audio core calls it from Next's polling loop.
+//
+//go:section .ramfuncs
+//go:noinline
 func i2sService(ints uint32) {
 	st := &i2sState
 	rp.DMA.INTR.Set(ints) // write 1 to clear the raw bits (INTS0 already cleared them in interrupt mode)
