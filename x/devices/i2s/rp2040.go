@@ -243,9 +243,9 @@ func sysHz() uint32 {
 	return machine.CPUFrequency()
 }
 
-// Configure applies the clock plan, loads the programs and sets the clocks and pins. Both lines must be declared. A plan with a PLL
-// re-programs the system clock first (do it before anything on the second core runs); a plan without one needs the system clock to be what
-// it says. Clock returns the plan.
+// Configure applies the clock plan, loads the programs and sets the clocks and pins. Both lines must be declared. It does not change the
+// system clock: a plan with a PLL needs the program to have called SetSystemClock once before, and Configure returns ErrInvalidState if
+// the system clock is not the plan's. Clock returns the plan.
 func (p *RP2040) Configure(cfg Config) error {
 	if p.started {
 		return fmt.Errorf("i2s: configure while running: %w", devices.ErrInvalidState)
@@ -268,12 +268,8 @@ func (p *RP2040) Configure(cfg Config) error {
 	if err := cfg.Clock.Supported(); err != nil {
 		return err
 	}
-	if cfg.Clock.HasPLL() {
-		if err = setSystemClock(cfg.Clock.PLL); err != nil {
-			return err
-		}
-	} else if got := sysHz(); got != cfg.Clock.SysHz {
-		return fmt.Errorf("i2s: the plan runs at %d Hz without a PLL and the system clock is %d Hz: %w", cfg.Clock.SysHz, got, devices.ErrInvalidState)
+	if err := cfg.Clock.CheckSystemClock(sysHz()); err != nil { // the program sets the clock (SetSystemClock); the port only checks
+		return err
 	}
 	clock := cfg.Clock
 	p.cfg, p.clock = cfg, clock

@@ -284,6 +284,11 @@ func main() {
 	if cfg.BlockFrames != i2slpf.BlockFrames {
 		fatal("config", devices.ErrInvalidValue)
 	}
+	// The clock setup, once, before anything else is configured: the PLL is re-programmed here, not as a side effect of opening the port, and
+	// what TinyGo derives from CPUFrequency() (I2C, UART, SPI, PWM) is wrong from here on (Clock.TinyGoFreq corrects it).
+	if err := i2s.SetSystemClock(cfg.Clock); err != nil {
+		fatal("system clock", err)
+	}
 
 	var err error
 	if port, err = i2s.New(i2s.ClockPins{BCK: 10}); err != nil {
@@ -300,7 +305,7 @@ func main() {
 	if err = port.SetPolled(true); err != nil {
 		fatal("polled", err)
 	}
-	if err = port.Configure(cfg); err != nil { // sets the system clock (the PLL) first: what TinyGo derives from CPUFrequency() is wrong from here
+	if err = port.Configure(cfg); err != nil { // checks that the system clock is the plan's; it does not change it
 		fatal("configure", err)
 	}
 	clk := port.Clock()

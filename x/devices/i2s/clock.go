@@ -120,6 +120,16 @@ func (c Clock) Supported() error {
 	return nil
 }
 
+// CheckSystemClock reports whether the system clock the chip runs at (got, Hz) is the one the plan is made for. The port never changes the
+// system clock itself: the program does it once, before it opens the port (SetSystemClock), and Configure only checks.
+func (c Clock) CheckSystemClock(got uint32) error {
+	if got != c.SysHz {
+		return fmt.Errorf("i2s: the plan is made for a %d Hz system clock and it is %d Hz: set it first (SetSystemClock) or pick a plan for it: %w",
+			c.SysHz, got, devices.ErrInvalidState)
+	}
+	return nil
+}
+
 // PLL is a setting of the RP2040's system PLL: the 12 MHz crystal (reference divider 1) times FB (VCO), divided by Post1 then Post2.
 type PLL struct {
 	FB, Post1, Post2 uint32

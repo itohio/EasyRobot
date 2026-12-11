@@ -6,17 +6,23 @@ import (
 	"device/rp"
 )
 
-// setSystemClock re-programs the system PLL (12 MHz crystal, reference divider 1) and switches the system clock to it. Configure calls it for
-// a clock plan that has a PLL (RowC to RowF); RowB keeps TinyGo's clock and never gets here.
+// SetSystemClock makes the system clock what the plan says, once, from the program (the clock setup), before the port is opened: the
+// port itself never changes it, Configure only checks it (Clock.CheckSystemClock). A plan with a PLL (RowC to RowE) re-programs the system
+// PLL (12 MHz crystal, reference divider 1) and switches the system clock to it; one without (RowB) keeps TinyGo's clock, and the call
+// only checks that it is the plan's. Call it before the second core runs anything and before configuring I2C, SPI, UART or PWM.
 //
 // While the PLL locks, the system clock is the 12 MHz crystal for a few tens of microseconds. The USB clock has its own PLL and stays. The
 // peripherals that derive a rate from machine.CPUFrequency (I2C, SPI, UART, PWM) keep the value TinyGo computed for 200 MHz and are off by
 // the same ratio as the new clock (1.6 % at 196.8 MHz): hand their Configure the frequency Clock.TinyGoFreq returns (or TinyGoPeriod for a
 // PWM period). Not tested on the board.
-func setSystemClock(pll PLL) error {
-	if err := pll.validate(); err != nil {
+func SetSystemClock(c Clock) error {
+	if err := c.Validate(); err != nil {
 		return err
 	}
+	if !c.HasPLL() {
+		return c.CheckSystemClock(sysHz())
+	}
+	pll := c.PLL
 	// Leave the PLL: clk_sys runs from clk_ref (the crystal) while it is re-programmed.
 	rp.CLOCKS.CLK_SYS_CTRL.ClearBits(rp.CLOCKS_CLK_SYS_CTRL_SRC_Msk)
 	for !rp.CLOCKS.CLK_SYS_SELECTED.HasBits(1 << rp.CLOCKS_CLK_SYS_CTRL_SRC_CLK_REF) {
