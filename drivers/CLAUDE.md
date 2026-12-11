@@ -12,3 +12,5 @@ Code citations are to commit 3ef6848b (origin/main) unless a lofi-pedal commit i
    Source: `x/devices/i2s/ram_rp2040.go:20` (park hand-shake), `:57` and `:67` `ServeInRAM`; I2S-DRIVER.md L8 and L8c; lofi-pedal 34d8ada `cmd/play/audio.go:99-100`, `cmd/play/flash.go:41`.
 4. Core 1 runs the port, the filter and the taps. Core 0 never holds a buffer that core 1 waits on, and core 1 never waits on core 0.
    Source: I2S-DRIVER.md L10 (core split at `dc193ba2`).
+5. The program allocates DMA channels from the DMA device and passes them to the device that needs them, in its constructor or config (owner 18:35).
+   Source: owner decisions 18:35.

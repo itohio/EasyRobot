@@ -103,9 +103,13 @@ Code citations are to commit 3ef6848b (origin/main) as `path:line`, with the sym
 39. Logic that needs no hardware is host-tested in the same package before a device uses it.
     Source: owner `decisions.md` entry "first build i2s devices, then ensure they actually work" (12:08); commit 6d355346 [LOFI-CLEAN-1B].
 
-## DMA (target: a device of its own, not yet a package)
+## DMA (target: not yet built; a device of its own, not yet a package)
 
-40. DMA is its own device. Other devices use it through an adapter.
-    Source: owner desk answer 1 (15:00 EET): "dma can be used by anyone ... with a proper adapter".
-41. DMA and its adapter never change the system clock or the device that uses them.
+40. DMA is its own device, and it owns every DMA register, including the channel interrupt-enable bits and the chip-wide DMA IRQ (owner 18:35).
+    Source: owner decisions 18:35, "so, if i2s owns dma, then we must pass it dma device which it configures. i2s shouldn't configure dma itself directly."
+41. A device that uses DMA (i2s, spi, ...) sets up transfers only through the DMA device's API, through an adapter, and never reads or writes a DMA register (owner 18:35).
+    Source: owner decisions 18:35; owner desk answer 1 (15:00 EET): "dma can be used by anyone ... with a proper adapter".
+42. DMA and its adapter never change the system clock or the device that uses them.
     Source: owner desk answer 1 (15:00 EET): "dma does not change system clock or i2s".
+43. The landing gate checks that no package outside the DMA device touches a DMA register (owner 18:35).
+    Source: owner decisions 18:35 (Leader's gate design).
