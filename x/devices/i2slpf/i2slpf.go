@@ -33,15 +33,28 @@ func Cutoff(step int) int {
 	return int(math.Round(MinHz * math.Pow(float64(MaxHz)/MinHz, float64(step)/(Steps-1))))
 }
 
-// Bank holds the integer coefficients of every step, built once.
+// TableFS is the frame rate the committed table (bank_table.go) is designed for: what the image's clock, 196.8 MHz with the divider the plan
+// picks, really makes for the 48 kHz asked of it, not 48,000 Hz (rate_test.go checks it is the plan's).
+const TableFS = 48046.875
+
+//go:generate go test -run TestGenerateBankTable -write .
+
+// Bank holds the integer coefficients of every step.
 type Bank struct {
 	q [Steps]iir.SVFCoeffs
 }
 
-// NewBank designs every step for the frame rate fs (the port's SampleRate(): what the clock really makes, not the 48 kHz asked) with
-// iir.DesignSVF at iir.ButterworthQ. It uses float and allocates: call it before the audio core starts.
+// NewBank returns the bank for the frame rate fs (the port's SampleRate(): what the clock really makes, not the 48 kHz asked). At TableFS,
+// the rate of the firmware, it is the committed table of iir.DesignSVF at iir.ButterworthQ copied into the heap (a test regenerates the
+// table and requires it equal), so start-up designs nothing: that is 64 designs of about 37 ms each on the RP2040, which has no FPU. At any
+// other rate it designs every step, with float: slow, and for the core that may use float. It allocates: call it before the audio core
+// starts. The copy is the point of a Bank: the audio core reads coefficients from the heap, never from the flash that core 0 owns.
 func NewBank(fs float64) *Bank {
 	k := new(Bank)
+	if fs == TableFS {
+		k.q = bankTable
+		return k
+	}
 	for i := range k.q {
 		k.q[i] = iir.DesignSVF(float64(Cutoff(i)), iir.ButterworthQ, fs)
 	}

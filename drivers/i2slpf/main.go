@@ -296,7 +296,7 @@ func main() {
 	}
 	clk := port.Clock()
 
-	filter = i2slpf.NewFilter(i2slpf.NewBank(port.SampleRate())) // allocates: before core 1 starts; designed for the rate the clock really makes
+	filter = i2slpf.NewFilter(i2slpf.NewBank(port.SampleRate())) // allocates: before core 1 starts; at the rate the clock really makes it is the generated table copied, no design
 	step, on := i2slpf.Steps-1, true                             // 20 kHz: nearly transparent
 	state := func() uint32 {
 		c := uint32(step)
