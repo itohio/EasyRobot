@@ -86,9 +86,8 @@ func TestWidthSeparatesTheChannelsAndZeroKeepsThemEqual(t *testing.T) {
 			return d
 		},
 		"scratch": func(w float64) Effect {
-			s := handScratch(11, 0.5, RPM78, 0)
-			s.Apply(NewScratchParams(sr, 2, 3, 22, 6, 0.5, w, RPM78, 0, 0))
-			s.handBorn(3) // after the width, which a scratch takes at its birth
+			s := NewScratch(sr, 11, 0.5, RPM78)
+			s.Apply(NewScratchParams(sr, 0.5, w, RPM78, 8))
 			return s
 		},
 	} {
@@ -130,53 +129,6 @@ func TestToneMovesTheHissSpectrumAndKeepsItsLevel(t *testing.T) {
 	}
 }
 
-// births returns the revolutions and the depth of n freshly born scratches and the profiles they drew.
-func births(s *Scratch, n int) (revs, depth []float64, prof map[uint8]bool) {
-	prof = map[uint8]bool{}
-	for range n {
-		s.born(PlannedScratch{Dur: 100 * sr, Gain: Q15One})
-		for k := range s.slots {
-			if sl := &s.slots[k]; sl.live {
-				revs = append(revs, float64(sl.left))
-				depth = append(depth, float64(sl.depth))
-				prof[sl.prof] = true
-				sl.live = false
-			}
-		}
-		s.active = 0
-	}
-	return
-}
-
-func TestDepthProfilesAndVariation(t *testing.T) {
-	s := handScratch(14, 0.5, RPM33, 0)
-	if _, _, prof := births(s, 300); len(prof) != 4 {
-		t.Errorf("the default draws %d of the 4 profiles, want all (random over all)", len(prof))
-	}
-	sp := func(mask uint8, vary float64) ScratchParams {
-		return NewScratchParams(sr, 2, 3, 22, 6, 0.5, 0.3, RPM33, mask, vary)
-	}
-	s.Apply(sp(1<<2, 0))
-	if _, _, prof := births(s, 300); len(prof) != 1 || !prof[2] {
-		t.Errorf("a mask of profile 2 drew %v", prof)
-	}
-	s.Apply(sp(1<<0|1<<3, 0))
-	if _, _, prof := births(s, 300); len(prof) != 2 || !prof[0] || !prof[3] {
-		t.Errorf("a mask of profiles 0 and 3 drew %v", prof)
-	}
-	mean := func(vary float64) (m, sd float64) {
-		x := handScratch(15, 0.5, RPM33, 0)
-		x.Apply(sp(0, vary))
-		_, depth, _ := births(x, 1500)
-		return stats(depth)
-	}
-	m0, sd0 := mean(0)
-	m1, sd1 := mean(1)
-	if sd1 <= sd0 || m1 >= m0 || sd1 == 0 {
-		t.Errorf("depth variation 1: mean %.0f sd %.0f, variation 0: mean %.0f sd %.0f: want a lower mean and a wider spread", m1, sd1, m0, sd0)
-	}
-}
-
 func TestDifferentSeedsDifferAtEverySetting(t *testing.T) {
 	for _, rate := range []float64{0.5, 5, 50} {
 		a, b := NewPops(sr, 1, 1, 1.5, 0.5), NewPops(sr, 2, 1, 1.5, 0.5)
@@ -193,7 +145,7 @@ func TestDifferentSeedsDifferAtEverySetting(t *testing.T) {
 func TestApplyAllocatesNothingAndCallsNoMath(t *testing.T) {
 	p, d := NewPops(sr, 1, 1, 1.5, 0.5), NewDust(sr, 1, 1, 1.5, 0.5)
 	s, h := NewScratch(sr, 1, 0.5, RPM33), NewHiss(sr, 1, HissTape, 0.02)
-	ev, sp, hp := NewEventParams(sr, 9, 2, 0.5, 0.5), NewScratchParams(sr, 3, 2, 20, 4, 0.5, 0.5, RPM78, 5, 0.2), NewHissParams(sr, 3000, HissVinyl, 0.02)
+	ev, sp, hp := NewEventParams(sr, 9, 2, 0.5, 0.5), NewScratchParams(sr, 0.5, 0.5, RPM78, 8), NewHissParams(sr, 3000, HissVinyl, 0.02)
 	if n := testing.AllocsPerRun(100, func() { p.Apply(ev); d.Apply(ev); s.Apply(sp); h.Apply(hp) }); n != 0 {
 		t.Fatalf("Apply allocated %v times", n)
 	}

@@ -15,13 +15,16 @@
 // children in a short window (Neyman-Scott clustering), and each event draws
 // a severity from a Weibull of the Care shape, a variant, a pitch, a polarity
 // and a stereo offset. A scratch is a defect in the record that the needle
-// hits once per revolution, for hundreds of revolutions (minutes), each hit
-// at a slightly different moment and depth, mostly centred in the stereo
-// image; scratches are planned a record side at a time (a few draws, no
-// heap), the first in time the loudest and each later one quieter.
+// hits once per revolution for as long as the effect is on: the same hit
+// every revolution (its own bank, pitch, stereo placement and the depth the
+// level sets), the first one within a revolution of the effect starting. It
+// lasts Length revolutions, fading over the last quarter, and the next one
+// takes over at once, so it never goes quiet. A scratch may lean from the
+// radius by an angle: the hit then drifts by a fixed number of samples a
+// revolution and is longer (1/cos) and softer (sqrt(cos)) than a square one.
 // Pops (thump and crack separately) and dust play from one voice each: an
 // event that starts while the previous one still sounds takes the voice over
-// and cuts its tail, on purpose; the scratch has a slot for each scratch.
+// and cuts its tail, on purpose.
 //
 // # Rules for the audio core
 //
