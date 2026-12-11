@@ -13,6 +13,10 @@ if the ADC board has none), open the serial port, read `REPORT`.
 
     tinygo build -target=waveshare-rp2040-zero -o i2sloop.uf2 ./drivers/i2sloop
 
+With `-tags digitalloop` the port reads its own data pin (GP12) back, in I2S framing, with no converter and no cable. The report then shows what the port alone does to a signal on both channels: it should be bit for bit (`thdn` very low, `sign` 0, `glitch` 0, and in a capture the received words equal the sent ones). A noise floor that is still there with this build is in the port; one that is gone is in the converter board or its input.
+
+    tinygo build -target=waveshare-rp2040-zero -tags digitalloop -o i2sloop-digital.uf2 ./drivers/i2sloop
+
 `REPORT lat=<frames>f/<µs>us wordoff=<words> swap=<0|1> L <fields> R <fields> | skips= drops= skewodd= rxbad= late=`, per channel:
 `tx`/`rx` the tone's peak in dBFS, `gain` dB, `shift` the nearest whole bits of gain, `thdn` dB (everything but the tone against it; about -90 is a
 clean pair), `dc` 24-bit counts, `sign` samples with the wrong sign against the sent sine, `glitch` sample steps beyond the tone's slope,

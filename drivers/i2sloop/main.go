@@ -33,8 +33,6 @@ import (
 	"github.com/itohio/EasyRobot/x/devices/core1"
 	"github.com/itohio/EasyRobot/x/devices/i2s"
 	"github.com/itohio/EasyRobot/x/devices/i2sloop"
-	"github.com/itohio/EasyRobot/x/devices/pcm1802"
-	"github.com/itohio/EasyRobot/x/devices/pcm5102a"
 )
 
 // Core 1 -> core 0 and back. One writer per word: core 0 raises capReq to ask for a capture; core 1 answers with capDone = the
@@ -161,13 +159,9 @@ func main() {
 	if port, err = i2s.New(i2s.ClockPins{BCK: 10}); err != nil {
 		fatal("port", err)
 	}
-	adc, err := pcm1802.New(port, pcm1802.Config{DOUT: 13, MCLK: 14, Format: i2s.LeftJustified}) // the PCM1802 board's FMT0 pad is open
+	adc, dac, err := declareChips(port) // chips_analog.go; chips_digital.go with -tags digitalloop
 	if err != nil {
-		fatal("adc", err)
-	}
-	dac, err := pcm5102a.New(port, pcm5102a.Config{DIN: 12})
-	if err != nil {
-		fatal("dac", err)
+		fatal("chips", err)
 	}
 	if err = port.SetPolled(true); err != nil {
 		fatal("polled", err)
@@ -186,7 +180,7 @@ func main() {
 		time.Sleep(time.Millisecond)
 	}
 	tl, tr := i2sloop.Tones(port.SampleRate())
-	say("i2sloop: BCK GP10 LRCK GP11 DOUT GP12 DIN GP13 MCLK GP14, " + port.Clock().String() + ", " + n(cfg.BlockFrames) + "-frame blocks; adc " + adc.Format().String() + " (" +
+	say("i2sloop: BCK GP10 LRCK GP11 DOUT GP12 DIN GP13 MCLK GP14, " + port.Clock().String() + ", " + n(cfg.BlockFrames) + "-frame blocks; " + wiring + "; adc " + adc.Format().String() + " (" +
 		adc.Straps().String() + "), dac " + dac.Format().String() + " (" + dac.Straps().String() + "); L " + f(tl, 2) + " Hz R " + f(tr, 2) +
 		" Hz at -6 dBFS (48 and 24 samples a period), marker every 48000 frames; REPORT once a second, 'dump N'")
 

@@ -518,3 +518,38 @@ func TestPIODigitalLoopReturnsTheWordsSent(t *testing.T) {
 		}
 	}
 }
+
+// The receive path adds no noise floor of its own and treats the two channels alike: a converter that sends small random samples (left
+// about -96 dBFS rms, right about -81 dBFS rms, as the open-loop board measures, sign-extended so every high bit flips with the sign) comes
+// back bit for bit, left and right, at any converter delay.
+func TestPIOReceivesNoiseBitForBitOnBothChannels(t *testing.T) {
+	const frameTicks = 512
+	noise := func(right bool, i int) uint32 {
+		h := uint32(i+1) * 0x9E3779B1
+		if right {
+			h ^= 0x85EBCA6B
+		}
+		h ^= h >> 15
+		h *= 0x2C1B3C6D
+		h ^= h >> 12
+		span := int32(130) // 24-bit counts, about -96 dBFS rms
+		if right {
+			span = 750 // about -81 dBFS rms
+		}
+		v := int32(h%uint32(2*span+1)) - span
+		return uint32(v) << 8 // a 24-bit sample, sign-extended, in the top 24 bits
+	}
+	for _, f := range []Format{LeftJustified} {
+		for prop := range 4 {
+			tr := runI2S(i2sTestFrames*frameTicks, func(int) uint32 { return 0 }, noise, prop, f, Philips)
+			for fr := 1; fr < i2sTestFrames-1; fr++ {
+				if want := noise(false, fr-1); tr.rx[2*fr] != want {
+					t.Fatalf("%v prop %d frame %d left = %#08x, want %#08x", f, prop, fr, tr.rx[2*fr], want)
+				}
+				if want := noise(true, fr-1); tr.rx[2*fr+1] != want {
+					t.Fatalf("%v prop %d frame %d right = %#08x, want %#08x", f, prop, fr, tr.rx[2*fr+1], want)
+				}
+			}
+		}
+	}
+}
