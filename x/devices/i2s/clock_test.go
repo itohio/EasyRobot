@@ -5,15 +5,14 @@ import (
 	"testing"
 
 	"github.com/itohio/EasyRobot/x/devices"
-	"github.com/itohio/EasyRobot/x/devices/sysclock"
 )
 
-// The clock plans the port makes for the system clocks sysclock offers, each checked for what it must be: an integer divider, MCLK = 256 fs
+// The clock plans the port makes for some system clocks (literal rates: the port knows no plan), each checked for what it must be: an integer divider, MCLK = 256 fs
 // and BCK = 64 fs exactly, and the fs the divider makes.
 func TestResolveMakesAnIntegerDividerOf256fsMCLKAnd64fsBCK(t *testing.T) {
 	for _, w := range []struct {
 		name    string
-		plan    sysclock.Plan
+		sysHz   uint32
 		ask     uint32 // the sample rate asked for, Hz
 		ppm     uint32
 		div     uint32
@@ -21,12 +20,12 @@ func TestResolveMakesAnIntegerDividerOf256fsMCLKAnd64fsBCK(t *testing.T) {
 		mclk    uint32 // Hz
 		cycles  uint64 // system clock cycles in a 64-frame block
 	}{
-		{"200 MHz", sysclock.MHz200, 48828, 10, 8, 48_828_125, 12_500_000, 262_144},
-		{"196.5 MHz", sysclock.MHz196_5, 47974, 20, 8, 47_973_632, 12_281_250, 262_144},
-		{"196.8 MHz", sysclock.MHz196_8, 48000, 2000, 8, 48_046_875, 12_300_000, 262_144},
-		{"172 MHz", sysclock.MHz172, 47991, 10, 7, 47_991_071, 12_285_714, 229_376},
+		{"200 MHz", 200_000_000, 48828, 10, 8, 48_828_125, 12_500_000, 262_144},
+		{"196.5 MHz", 196_500_000, 47974, 20, 8, 47_973_632, 12_281_250, 262_144},
+		{"196.8 MHz", 196_800_000, 48000, 2000, 8, 48_046_875, 12_300_000, 262_144},
+		{"172 MHz", 172_000_000, 47991, 10, 7, 47_991_071, 12_285_714, 229_376},
 	} {
-		c, err := Config{SampleRate: w.ask, MaxErrorPPM: w.ppm, BlockFrames: 64}.Resolve(w.plan.Hz)
+		c, err := Config{SampleRate: w.ask, MaxErrorPPM: w.ppm, BlockFrames: 64}.Resolve(w.sysHz)
 		if err != nil {
 			t.Errorf("%s: %v", w.name, err)
 			continue
@@ -35,8 +34,8 @@ func TestResolveMakesAnIntegerDividerOf256fsMCLKAnd64fsBCK(t *testing.T) {
 			t.Errorf("%s: %v", w.name, err)
 			continue
 		}
-		if c.SysHz != w.plan.Hz || c.Div != w.div || c.MCLKCycles != 2 || c.BCKCycles != 8 {
-			t.Errorf("%s: %+v, want system clock %d, divider %d, 2 and 8 cycles", w.name, c, w.plan.Hz, w.div)
+		if c.SysHz != w.sysHz || c.Div != w.div || c.MCLKCycles != 2 || c.BCKCycles != 8 {
+			t.Errorf("%s: %+v, want system clock %d, divider %d, 2 and 8 cycles", w.name, c, w.sysHz, w.div)
 		}
 		if got := c.FSMilliHz(); got != w.fsMilli {
 			t.Errorf("%s: fs %d mHz, want %d", w.name, got, w.fsMilli)
@@ -62,7 +61,7 @@ func TestResolveMakesAnIntegerDividerOf256fsMCLKAnd64fsBCK(t *testing.T) {
 
 // The default asks for 48 kHz: at the owner's 196.8 MHz it makes divider 8, 48,046.875 Hz, MCLK 12.3 MHz, as the row it replaced did.
 func TestDefaultResolvesToDivider8At196_8MHz(t *testing.T) {
-	c, err := DefaultConfig().Resolve(sysclock.MHz196_8.Hz)
+	c, err := DefaultConfig().Resolve(196_800_000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,21 +85,21 @@ func TestResolveRefusesASystemClockNoDividerFits(t *testing.T) {
 		cfg  Config
 		sys  uint32
 	}{
-		{"TinyGo's 200 MHz: divider 8 makes 48,828.125 Hz, 17,000 ppm off", def, sysclock.MHz200.Hz},
-		{"61.44 MHz: 2.5 is not a divider; 3 makes 40,960 Hz", def, sysclock.MHz61_44.Hz},
+		{"TinyGo's 200 MHz: divider 8 makes 48,828.125 Hz, 17,000 ppm off", def, 200_000_000},
+		{"61.44 MHz: 2.5 is not a divider; 3 makes 40,960 Hz", def, 61_440_000},
 		{"a system clock too slow for any divider (it would be 0)", def, 10_000_000},
-		{"exactly 48 kHz at 196.8 MHz: the divider makes it 976 ppm off", Config{SampleRate: 48000, BlockFrames: 64}, sysclock.MHz196_8.Hz},
-		{"a divider above 65535", Config{SampleRate: 1, MaxErrorPPM: 1_000_000, BlockFrames: 64}, sysclock.MHz196_8.Hz},
+		{"exactly 48 kHz at 196.8 MHz: the divider makes it 976 ppm off", Config{SampleRate: 48000, BlockFrames: 64}, 196_800_000},
+		{"a divider above 65535", Config{SampleRate: 1, MaxErrorPPM: 1_000_000, BlockFrames: 64}, 196_800_000},
 		{"above 200 MHz", def, 250_000_000},
 		{"no system clock", def, 0},
-		{"no sample rate", Config{BlockFrames: 64}, sysclock.MHz196_8.Hz},
+		{"no sample rate", Config{BlockFrames: 64}, 196_800_000},
 	} {
 		if clk, err := c.cfg.Resolve(c.sys); !errors.Is(err, devices.ErrInvalidValue) {
 			t.Errorf("%s: %+v, %v; want ErrInvalidValue", c.name, clk, err)
 		}
 	}
 	// the same configuration is accepted at the clock that has a divider for it: the refusal is about the clock, not the request
-	if _, err := def.Resolve(sysclock.MHz196_8.Hz); err != nil {
+	if _, err := def.Resolve(196_800_000); err != nil {
 		t.Errorf("196.8 MHz: %v", err)
 	}
 	// the nearest divider is chosen, either side of the rate asked for

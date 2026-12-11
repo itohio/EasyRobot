@@ -11,8 +11,8 @@ import (
 	"github.com/itohio/EasyRobot/x/devices/sysfreq"
 )
 
-// Set makes the system clock what the plan says, once, from the program, before anything is configured from it (the I2S port reads the clock
-// with sysfreq.Hz when it is configured). A plan with a PLL (MHz196_5 and the others) re-programs the system PLL (12 MHz crystal, reference
+// Set makes the system clock what the plan says, once, from the program, before anything is configured from it (a device that derives a rate
+// from the clock reads it with sysfreq.Hz when it is configured). A plan with a PLL (MHz196_8) re-programs the system PLL (12 MHz crystal, reference
 // divider 1) and switches the system clock to it, then reads the clock back from the registers and fails if it is not the plan's; one without
 // (MHz200) keeps TinyGo's clock, and the call only checks that it is the plan's. Call it before the second core runs anything and before
 // configuring I2C, SPI, UART or PWM.
