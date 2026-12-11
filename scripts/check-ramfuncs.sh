@@ -12,7 +12,9 @@
 #     called as a function pointer), except a typecode (reflect/types.type:...): the type word of an interface value built from a constant,
 #     such as an error, which RAM code returns and never reads.
 # A pragma function that the image does not link is listed, not failed (the other images of the module have it). It exits 0 when every
-# function that is linked passes, 1 when one fails, 2 when it could not run (no build, no llvm tools, nothing to check).
+# function that is linked passes, 1 when one fails, 2 when it could not run (no build, no llvm tools, nothing to check). Nothing is allowed:
+# a runtime panic, Gosched or memclr called from a checked function fails like any other call into flash. After the per-function lines it
+# prints every call into flash as "caller -> callee" (with the number of call sites when more than one) and a one-line count.
 #
 #   scripts/check-ramfuncs.sh drivers/i2slpf [drivers/i2spass ...]   builds each with tinygo, then checks it
 #   scripts/check-ramfuncs.sh path/to/image.elf                       checks a linked ELF
@@ -155,6 +157,7 @@ for l in dis.splitlines():
 linked = {s: v for s, v in syms.items() if s in names}
 fail = 0
 checked = 0
+edges = {}  # (caller, callee) -> call sites: every call out of a checked function to anything not checked
 for s in sorted(names):
     if s not in linked:
         print('--   %s (%s): not linked in this image' % (s, names[s]))
@@ -179,6 +182,7 @@ for s in sorted(names):
                 if target in linked and RAM_LO <= linked[target][0] < RAM_HI:
                     continue
                 why.append('calls %s (0x%s): %s' % (target, t.group(1), l.strip()))
+                edges[(s, target)] = edges.get((s, target), 0) + 1
                 continue
         m = re.search(r'ldr\s+r\d+, \[pc, #0x[0-9a-f]+\]\s+@ 0x([0-9a-f]+)', l)
         if m:
@@ -198,7 +202,12 @@ for s in sorted(names):
 if checked == 0:
     print('FAIL: no //go:section .ramfuncs function of the module is linked in this image')
     sys.exit(2)
-print('%d functions checked, %s' % (checked, 'FAILED' if fail else 'all ok'))
+if edges:
+    print('calls into flash, caller -> callee:')
+    for (a, b), n in sorted(edges.items()):
+        print('    %s -> %s%s' % (a.split('/')[-1], b.split('/')[-1], ' (x%d)' % n if n > 1 else ''))
+print('%d functions checked, %d call sites into flash from %d callers to %d callees, %s' % (
+    checked, sum(edges.values()), len({a for a, _ in edges}), len({b for _, b in edges}), 'FAILED' if fail else 'all ok'))
 sys.exit(fail)
 PY
 	rc=$?
