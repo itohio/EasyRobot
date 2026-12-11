@@ -72,8 +72,8 @@ func (c Clock) String() string {
 // TinyGoFreq corrects a frequency for TinyGo's peripherals when the plan moves the system clock. TinyGo derives the dividers of UART (baud
 // rate), I2C, SPI (bit rate) from machine.CPUFrequency(), a compile-time constant (tinygoHz, 200 MHz for the RP2040) that no PLL change
 // updates, so after a plan with a PLL at SysHz the peripheral runs at want x SysHz / tinygoHz (1.6 % slow at 196.8 MHz: a 400 kHz I2C is
-// 393.6 kHz). The frequency to hand to Configure for it to run at want is want x tinygoHz / SysHz. With no PLL (RowB: the clock TinyGo set)
-// it is want. This is the one place the correction is made; machine.CPUFrequency() is not changed and no toolchain is patched.
+// 393.6 kHz). The frequency to hand to Configure for it to run at want is want x tinygoHz / SysHz. With no PLL (RowB, the clock TinyGo set) it
+// is want. This is the one place the correction is made; machine.CPUFrequency() is not changed and no toolchain is patched.
 func (c Clock) TinyGoFreq(want, tinygoHz uint32) uint32 {
 	return uint32((uint64(want)*uint64(tinygoHz) + uint64(c.SysHz)/2) / uint64(c.SysHz))
 }
@@ -167,7 +167,7 @@ type Row struct {
 	Clock Clock
 }
 
-// The rows of the sample rate options. B is the default: it keeps TinyGo's system clock and so changes nothing else on the chip.
+// The rows of the sample rate options. D is the default, the owner's choice; B keeps TinyGo's system clock and changes nothing else on the chip.
 var (
 	// RowB: 200 MHz, no PLL change, divider 8: fs 48,828.125 Hz (+1.7 % on 48 kHz), MCLK 12.5 MHz.
 	RowB = Clock{SysHz: 200_000_000, Div: 8, MCLKCycles: 2, BCKCycles: 8}

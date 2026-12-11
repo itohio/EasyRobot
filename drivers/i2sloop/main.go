@@ -1,13 +1,13 @@
 //go:build rp2040
 
 // Command i2sloop is the I2S loopback test of an RP2040 with a PCM1802 ADC board and a PCM5102A DAC board: the DAC's outputs
-// patched into the ADC's inputs, it sends L and R sines at -6 dBFS (48 and 24 samples a period: 1 kHz and 2 kHz at 48,000 Hz, 1,017.25 Hz and 2,034.51 Hz at the 48,828.125 Hz the port runs at) and a marker every 48,000 frames
+// patched into the ADC's inputs, it sends L and R sines at -6 dBFS (48 and 24 samples a period: 1 kHz and 2 kHz at 48,000 Hz, 1,000.98 Hz and 2,001.95 Hz at the 48,046.875 Hz the port runs at) and a marker every 48,000 frames
 // (x/devices/i2sloop), receives them back and prints what the loop did to them. It uses only the I2S peripheral (x/devices/i2s) with the
 // two chip drivers (x/devices/pcm1802, x/devices/pcm5102a) and the USB serial port.
 //
 // Pins and configuration are the lofi pedal's: PCM1802 left-justified 24-bit in on GP13, PCM5102A out on GP12 (FMT low: I2S), BCK GP10, LRCK
-// GP11, MCLK GP14 (256 fs for the ADC), 64-frame blocks, the port in polled mode on core 1. The clock is i2s.DefaultConfig's: TinyGo's 200 MHz
-// system clock, divider 8, 48,828.125 Hz. The banner prints the clock, the divider and the rates.
+// GP11, MCLK GP14 (256 fs for the ADC), 64-frame blocks, the port in polled mode on core 1. The clock is the owner's (i2s.RowD: the system
+// clock set to 196.8 MHz from the PLL by i2s.SetSystemClock, divider 8, 48,046.875 Hz). The banner prints the clock, the divider and the rates.
 //
 //	core 1   the port's blocks: fills each with the stimulus, and records the words sent and received into static buffers while a
 //	         capture is on (it starts at the marker, 72 blocks), allocation-free.
@@ -147,8 +147,12 @@ func main() {
 	time.Sleep(time.Second) // a host has time to open the port
 	var err error
 	cfg := i2s.DefaultConfig()
+	cfg.Clock = i2s.RowD // the owner's choice: 196.8 MHz from the PLL, divider 8, 48,046.875 Hz
 	if cfg.BlockFrames != i2sloop.BlockFrames {
 		fatal("config", devices.ErrInvalidValue)
+	}
+	if err = i2s.SetSystemClock(cfg.Clock); err != nil { // the clock setup, once, before anything is configured
+		fatal("system clock", err)
 	}
 	if port, err = i2s.New(i2s.ClockPins{BCK: 10}); err != nil {
 		fatal("port", err)

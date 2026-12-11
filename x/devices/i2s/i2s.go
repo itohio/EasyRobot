@@ -94,14 +94,15 @@ type Lines interface {
 
 // Config is the stream the peripheral runs.
 type Config struct {
-	// Clock is the clock plan: the system clock, the divider and the cycles that make the sample rate. DefaultConfig uses RowB.
+	// Clock is the clock plan: the system clock, the divider and the cycles that make the sample rate. DefaultConfig uses RowD, the owner's.
 	Clock Clock
 	// BlockFrames is the frames in a block, 1 to MaxBlockFrames. A pass-through's latency is about two blocks.
 	BlockFrames int
 }
 
-// DefaultConfig is 64-frame blocks on RowB: TinyGo's 200 MHz, divider 8, 48,828.125 Hz.
-func DefaultConfig() Config { return Config{Clock: RowB, BlockFrames: 64} }
+// DefaultConfig is 64-frame blocks on RowD, the owner's clock: the system clock 196.8 MHz from the PLL, divider 8, 48,046.875 Hz. The program
+// sets the system clock first (SetSystemClock); Configure refuses a system clock that is not the plan's.
+func DefaultConfig() Config { return Config{Clock: RowD, BlockFrames: 64} }
 
 // Validate reports whether the configuration can be used.
 func (c Config) Validate() error {

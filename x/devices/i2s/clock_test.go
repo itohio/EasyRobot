@@ -75,16 +75,16 @@ func TestEveryRowIsAnIntegerDividerOf256fsMCLKAnd64fsBCK(t *testing.T) {
 	}
 }
 
-// The default is row B: TinyGo's 200 MHz, no PLL, divider 8, 48,828.125 Hz, MCLK 12.5 MHz.
-func TestDefaultIsRowB(t *testing.T) {
+// The default is row D, the owner's clock: 196.8 MHz from the PLL, divider 8, 48,046.875 Hz, MCLK 12.3 MHz.
+func TestDefaultIsRowD(t *testing.T) {
 	c := DefaultConfig().Clock
-	if c != RowB || c.HasPLL() || c.SysHz != 200_000_000 || c.Div != 8 {
+	if c != RowD || !c.HasPLL() || c.SysHz != 196_800_000 || c.Div != 8 {
 		t.Errorf("default clock %+v", c)
 	}
-	if c.FSHz() != 48828.125 || c.FS() != 48828 {
+	if c.FSHz() != 48046.875 || c.FS() != 48047 {
 		t.Errorf("fs %v (%d)", c.FSHz(), c.FS())
 	}
-	want := "sys 200000000 Hz / 8 = state machine clock 25000000 Hz; fs 48828.125 Hz, BCK 3125000 Hz, MCLK 12500000 Hz"
+	want := "sys 196800000 Hz / 8 = state machine clock 24600000 Hz; fs 48046.875 Hz, BCK 3075000 Hz, MCLK 12300000 Hz"
 	if c.String() != want {
 		t.Errorf("banner %q, want %q", c.String(), want)
 	}

@@ -1,11 +1,10 @@
 //go:build rp2040
 
 // Command i2spass is the I2S passthrough of an RP2040 with a PCM1802 ADC board and a PCM5102A DAC board: what the ADC receives goes out
-// to the DAC unchanged, except a word with bits in the 8 bits under its 24-bit sample, which was not read as sent: that channel repeats its
-// last word instead, and the word counts in mismatch. It uses only the I2S peripheral (x/devices/i2s) with the two chip drivers (x/devices/pcm1802, x/devices/pcm5102a)
+// to the DAC unchanged. It uses only the I2S peripheral (x/devices/i2s) with the two chip drivers (x/devices/pcm1802, x/devices/pcm5102a)
 // and the USB serial port, with the pins and configuration of drivers/i2sloop and the lofi pedal: PCM1802 left-justified 24-bit in on
-// GP13, PCM5102A out on GP12 (FMT low: I2S), BCK GP10, LRCK GP11, MCLK GP14 (256 fs for the ADC), the clock of i2s.DefaultConfig (TinyGo's
-// 200 MHz system clock, divider 8, 48,828.125 Hz), 64-frame blocks, the port in polled mode on core 1.
+// GP13, PCM5102A out on GP12 (FMT low: I2S), BCK GP10, LRCK GP11, MCLK GP14 (256 fs for the ADC), the owner's clock (i2s.RowD: the system
+// clock set to 196.8 MHz from the PLL by i2s.SetSystemClock, divider 8, 48,046.875 Hz), 64-frame blocks, the port in polled mode on core 1.
 //
 //	core 1   the port's blocks: copies each received block to the transmit block (i2sloop.Pass) and measures both, allocation-free.
 //	core 0   once a second takes the measurements and prints one REPORT line.
@@ -93,8 +92,12 @@ func main() {
 	time.Sleep(time.Second) // a host has time to open the port
 	var err error
 	cfg := i2s.DefaultConfig()
+	cfg.Clock = i2s.RowD // the owner's choice: 196.8 MHz from the PLL, divider 8, 48,046.875 Hz
 	if cfg.BlockFrames != i2sloop.BlockFrames {
 		fatal("config", devices.ErrInvalidValue)
+	}
+	if err = i2s.SetSystemClock(cfg.Clock); err != nil { // the clock setup, once, before anything is configured
+		fatal("system clock", err)
 	}
 	if port, err = i2s.New(i2s.ClockPins{BCK: 10}); err != nil {
 		fatal("port", err)

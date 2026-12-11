@@ -232,7 +232,7 @@ func (p *RP2040) SetPolled(on bool) error {
 func (p *RP2040) Clock() Clock { return p.clock }
 
 // SampleRate is the frame rate the port runs at, in Hz, as the clock plan makes it. Anything that depends on the rate (a filter cutoff, a
-// tone, a delay in seconds) is designed from this: 48,828.125 for RowB, not 48,000.
+// tone, a delay in seconds) is designed from this: 48,046.875 for RowD, not 48,000.
 func (p *RP2040) SampleRate() float64 { return p.clock.FSHz() }
 
 // sysHz is the system clock the chip runs at: the one a plan's PLL set, else TinyGo's.

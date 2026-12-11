@@ -280,7 +280,7 @@ const commands = "unknown command: sweep | sweep off | filter on | filter off | 
 func main() {
 	time.Sleep(time.Second) // a host has time to open the port
 	cfg := i2s.DefaultConfig()
-	cfg.Clock = i2s.RowD // the owner's choice: 196.8 MHz from the PLL, divider 8, 48,046.875 Hz (i2s.RowB is TinyGo's 200 MHz, 48,828.125 Hz)
+	cfg.Clock = i2s.RowD // the owner's choice: 196.8 MHz from the PLL, divider 8, 48,046.875 Hz
 	if cfg.BlockFrames != i2slpf.BlockFrames {
 		fatal("config", devices.ErrInvalidValue)
 	}

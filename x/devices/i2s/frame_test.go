@@ -96,8 +96,8 @@ func TestConfigValidate(t *testing.T) {
 	if err := good.Validate(); err != nil {
 		t.Fatalf("default config: %v", err)
 	}
-	if good.Clock != RowB || good.Clock.FSHz() != 48828.125 {
-		t.Errorf("default clock %+v (fs %v), want RowB, 48828.125 Hz", good.Clock, good.Clock.FSHz())
+	if good.Clock != RowD || good.Clock.FSHz() != 48046.875 {
+		t.Errorf("default clock %+v (fs %v), want RowD, 48046.875 Hz", good.Clock, good.Clock.FSHz())
 	}
 	bad := []Config{
 		{Clock: RowB, BlockFrames: 0},
