@@ -2,16 +2,16 @@
 
 A device is code that makes one piece of hardware work and be used. It is not a firmware program. Firmware is in `drivers/`.
 
-Code citations are to commit 3ef6848b (origin/main) as `path:line`, with the symbol named so the line can be found again.
+Code citations are to commit 0ee98cdb (origin/main) as `path:line`, with the symbol named so the line can be found again.
 
 ## Scope
 
-1. A device never changes shared chip state unless it is that device. It reads that state and refuses what it cannot use.
-   Source: owner desk `desk/2026-12-11-er-driver-rules.md`, answer 2 (15:00 EET); draft rule 1.
+1. A device never changes shared chip state unless it is that device. A device configures another device only when it was handed that device, through that device's API, never its registers, and never a device it reached itself. This is dependency injection, the way SOLID's D (dependency inversion) is met here.
+   Source: owner, `desk/2026-12-11-er-device-rules.md` answer 3 (23:54 EET): "I hand a device A a device B and device A configures device B so that device A can function ... device A never configures device B without being handed over. and never does it directly. is it called dependency injection by any chance?"; Leader's restatement in ER-DEVICE-RULES-3.
 2. Only `x/devices/sysclock` sets the system clock. Every other device reads the clock and checks its own rate against it.
    Source: owner `decisions.md` 15:50 entry; `x/devices/sysclock/set_rp2040.go:24` `Set`; I2S-DRIVER.md C1.
-3. A device handles only its own bus or peripheral, according to its config.
-   Source: owner desk answer 1 (15:00 EET).
+3. A device handles only its own bus or peripheral, according to its config. Servo and motor configuring the PWM they are handed is the correct pattern: a device configures a device it was handed, through that device's API.
+   Source: owner, `desk/2026-12-11-er-device-rules.md` answer 3 (23:54 EET): "servo and motor reconfigure the PWM they're handed. - well, that is what is intended!"; owner desk answer 1 (15:00 EET).
 4. A chip device takes a bus or port interface and never a `machine.*` type.
    Source: `x/devices/pcm1802/pcm1802.go:55` `New(port i2s.Lines, cfg Config)`.
 5. Only the peripheral that owns a bus imports `machine`.
@@ -48,7 +48,7 @@ Code citations are to commit 3ef6848b (origin/main) as `path:line`, with the sym
 ## Clocks and rates
 
 17. Take rates and timings from the clock plan, never from a TinyGo constant. When the program sets a system clock other than TinyGo's compile-time constant, request UART baud, I2C and SPI rates through the clock plan's correction.
-    Source: `x/devices/sysclock/sysclock.go:91` `Plan.TinyGoFreq`, `:97` `TinyGoPeriod`; I2S-DRIVER.md T1; draft rules 10 and 20.
+    Source: `x/devices/sysclock/sysclock.go:85` `Plan.TinyGoFreq`, `:91` `TinyGoPeriod`; I2S-DRIVER.md T1; draft rules 10 and 20.
 18. A rate is a float64 read from the plan. Never truncate it to an integer.
     Source: `x/devices/i2s/rp2040.go:233` `SampleRate()`; I2S-DRIVER.md T4.
 
@@ -105,11 +105,11 @@ Code citations are to commit 3ef6848b (origin/main) as `path:line`, with the sym
 
 ## DMA (target: not yet built; a device of its own, not yet a package)
 
-40. DMA is its own device, and it owns every DMA register, including the channel interrupt-enable bits and the chip-wide DMA IRQ (owner 18:35).
+40. DMA is its own device, and it owns every DMA register, including the channel interrupt-enable bits and the chip-wide DMA IRQ. The program allocates the DMA channels and hands them to i2s; i2s configures them only through the DMA device's API, with zero DMA register access (owner 18:35).
     Source: owner decisions 18:35, "so, if i2s owns dma, then we must pass it dma device which it configures. i2s shouldn't configure dma itself directly."
-41. A device that uses DMA (i2s, spi, ...) sets up transfers only through the DMA device's API, through an adapter, and never reads or writes a DMA register (owner 18:35).
+41. A device that uses DMA (i2s, spi, ...) configures its transfers only through the DMA device's API, through an adapter, and never reads or writes a DMA register. It is handed the channel, and it does not configure DMA itself (owner 18:35).
     Source: owner decisions 18:35; owner desk answer 1 (15:00 EET): "dma can be used by anyone ... with a proper adapter".
 42. DMA and its adapter never change the system clock or the device that uses them.
     Source: owner desk answer 1 (15:00 EET): "dma does not change system clock or i2s".
-43. The landing gate checks that no package outside the DMA device touches a DMA register (owner 18:35).
-    Source: owner decisions 18:35 (Leader's gate design).
+43. The landing gate checks that no package outside the DMA device touches a DMA register, and that no device configures a device it was not handed (owner 18:35; owner desk answer 3, 23:54 EET).
+    Source: owner decisions 18:35 (Leader's gate design); owner desk answer 3 (23:54 EET).
