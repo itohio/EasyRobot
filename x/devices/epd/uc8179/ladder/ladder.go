@@ -2,7 +2,7 @@
 // (PANEL-GRAY-3): the tables and the pages of each run, the order the firmware
 // runs them in, the guard that stops a failed drive, the command that carries the
 // vendor reference tables over the serial line, and the answer lines. It runs on
-// the driver of drivers/panel; nothing in it is a vendor table.
+// the device of drivers/panel; nothing in it is a vendor table.
 package ladder
 
 import (

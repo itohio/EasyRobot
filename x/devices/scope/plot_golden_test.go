@@ -63,7 +63,7 @@ func sine(amp, period float64) func(int) int16 {
 	return func(f int) int16 { return int16(amp * math.Sin(2*math.Pi*float64(f)/period)) }
 }
 
-func TestPlotDrawsTheSamePixelsAsTheDriverDoes(t *testing.T) {
+func TestPlotDrawsTheSamePixelsAsTheFirmwareDoes(t *testing.T) {
 	signals := map[string]func(int) int16{
 		"quiet sine, big gain":   sine(300, 160),
 		"half scale sine":        sine(16000, 96),
@@ -109,7 +109,7 @@ func TestPlotDrawsTheSamePixelsAsTheDriverDoes(t *testing.T) {
 			t.Fatal(err)
 		}
 		if !bytes.Equal(bt.last, bp.last) {
-			t.Fatalf("%s (gain %d): the package draws other pixels than the driver does", name, g)
+			t.Fatalf("%s (gain %d): the package draws other pixels than the firmware does", name, g)
 		}
 		set := 0
 		for _, c := range bt.last[1:] {

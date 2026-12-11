@@ -12,7 +12,7 @@ complete: no
 correct: unknown
 evidence: "no test files; build/vet/linux-arm64 cross ok (2026-11-09); fake-I2C probe: Configure(true) → 98 writes, ends 0B=01 01=E8 01=01 01=02 01=E8 (no SYSRANGE_START → no ref calibration); ReadRangeSingle with data-ready never set → 300 mm, err=nil after 120 ms; StartContinuous(50) writes only 00=02."
 ---
-# VL53L0X ranging driver (init, tuning, single/continuous ranging)
+# VL53L0X ranging device (init, tuning, single/continuous ranging)
 
 **What it does:** "simplified" port of the ST VL53L0X API / Pololu sequence (vl53l0x.go:3): 2V8 I/O, stop-variable capture, MSRC/TCC limit disable, 0.25 MCPS signal-rate limit, default tuning table, GPIO interrupt config, then single-shot or back-to-back continuous ranging returning millimetres from RESULT_RANGE_STATUS+10.
 

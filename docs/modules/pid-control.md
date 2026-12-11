@@ -55,7 +55,7 @@ Counts: 1 tested · 0 implemented · 0 partial · 0 stub · 0 unverified (1 algo
 - The small value type with public fields is easy to embed and inspect.
 - Derivative on measurement avoids setpoint kick, but the first `Update` without `Reset()` kicks from `lastInput = 0`. Document this, or initialise on the first call.
 - Integral and output share the same `[min, max]`, so there is no separate anti-windup bound.
-- No output-rate limit, no derivative filter, no feed-forward term. Each user re-implements these; the lidar driver clamps duty itself.
+- No output-rate limit, no derivative filter, no feed-forward term. Each user re-implements these; the lidar device clamps duty itself.
 - `dt = 0` divides by zero (`pid1d.go:35`).
 
 ## TODOs

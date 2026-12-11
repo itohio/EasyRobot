@@ -51,7 +51,7 @@ This document tracks the current work session progress, next session plans, and 
 - `x/math/filter` - Digital filters (MA exists, Savitzky-Golay, Gaussian, Median to be implemented)
 - `x/math/dsp` - DSP algorithms (FFT, convolution, window functions)
 - `x/math/colorscience` - Colorimetry, peak detection, SPD calibration, CRI
-- `x/devices/cr30` - CR30 colorimeter device driver
+- `x/devices/cr30` - CR30 colorimeter device
 
 **Know exact types**: Cast directly (e.g., `vec.Vector3D(xyz).XYZ()`, `mat.Row(0).(vec.Vector)`)
 

@@ -1,11 +1,11 @@
-// Package tca9548a provides a driver for the TCA9548A 8-channel I2C multiplexer.
+// Package tca9548a provides the device for the TCA9548A 8-channel I2C multiplexer.
 //
 // The package provides two ways to use the TCA9548A:
 //  1. Direct device control via Device struct (manual channel switching)
 //  2. Automatic routing via Router (provides I2C wrappers for each channel)
 //
 // The Router is recommended for most use cases as it automatically handles
-// channel switching, allowing I2C device drivers to work transparently.
+// channel switching, allowing I2C devices to work transparently.
 //
 // This package works with both TinyGo (machine.I2C) and standard Go on Linux
 // (Raspberry Pi) through the i2c.Bus abstraction.

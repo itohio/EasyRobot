@@ -9,7 +9,7 @@ test_result: none
 ---
 # Sensors (optical flow, spectral, colorimeter, IMU, ToF)
 
-**Purpose:** device drivers for sensors on the generic bus interfaces of [[device-io]] (`devices.I2C`, `devices.SPI`, `devices.Pin`, `devices.Serial`), usable from Linux (Raspberry Pi) and, in principle, TinyGo. Covers an optical-flow mouse sensor, AS7341/AS7343 spectral sensors, the CR30 colorimeter (serial), the MPU6050 IMU, the VL53L0X ToF sensor and a multi-VL53L0X "array lidar". Only `mpu6050` has tests (fake I²C bus, 2026-11-12, [[mpu6050-imu-driver]]); no hardware was used for this review.
+**Purpose:** devices for sensors on the generic bus interfaces of [[device-io]] (`devices.I2C`, `devices.SPI`, `devices.Pin`, `devices.Serial`), usable from Linux (Raspberry Pi) and, in principle, TinyGo. Covers an optical-flow mouse sensor, AS7341/AS7343 spectral sensors, the CR30 colorimeter (serial), the MPU6050 IMU, the VL53L0X ToF sensor and a multi-VL53L0X "array lidar". Only `mpu6050` has tests (fake I²C bus, 2026-11-12, [[mpu6050-imu-driver]]); no hardware was used for this review.
 
 **Packages** (LOC from `wc -l`, HEAD abb5c9cc; no build tags in any file):
 
@@ -63,7 +63,7 @@ All with `GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=readonly`, 2026-11-09, pack
 - `go build` → ok; `go vet` → ok; `GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build` → ok.
 - `go test -count=1` → `[no test files]` for all seven (2026-11-09; `mpu6050` has tests since 2026-11-12, see [[mpu6050-imu-driver]]).
 - `go build -o /dev/null ./cmd/cr30` → fail (gocv: opencv4 not found).
-- Probe (own go.mod, `go run .`; `ascopy/` holds verbatim copies of unexported as734x functions): results quoted in each algorithm note (its MPU6050 results describe the driver before the 2026-11-12 rewrite). `go run -race .` → no race reported (array scan; single run).
+- Probe (own go.mod, `go run .`; `ascopy/` holds verbatim copies of unexported as734x functions): results quoted in each algorithm note (its MPU6050 results describe the device before the 2026-11-12 rewrite). `go run -race .` → no race reported (array scan; single run).
 - Hardware/serial not touched; all runtime behaviour on real sensors is unverified.
 
 ## API notes (ease of use, composability)
@@ -72,7 +72,7 @@ All with `GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=readonly`, 2026-11-09, pack
 - Return styles differ: pointer-allocating results (`*MotionData`), value structs (`RawMeasurement`), caller-owned destinations (`mpu6050.Read(*Sample)`), destination matrices (`Spectrometer`, `lidar.Device`). Destination-style APIs type-assert to the concrete `mat.Matrix`/`vec.Vector` and panic on other implementations (cr30/device.go:218, 318; lidar/vl53l0x/array.go:161-162).
 - Physical-unit outputs: VL53L0X (mm), MPU6050 (m/s², rad/s, °C); no shared sensor interface (IMU, range, spectral) beyond `Spectrometer` and `lidar.Device`.
 - Errors mostly use `devices.Err*` sentinels; cr30 and as734x define their own.
-- Drivers are not goroutine-safe; only the array lidar has a mutex (and still races, see its note).
+- Devices are not goroutine-safe; only the array lidar has a mutex (and still races, see its note).
 
 ## TODOs
 
@@ -80,7 +80,7 @@ Algorithm defects are tracked in the algorithm notes (table above) and rolled up
 
 - [ ] Add fake-bus unit tests for the other sensor packages (mpu6050 has them) — x/devices/vl53l0x/vl53l0x.go:112 #p2
 - [ ] Remove per-read allocations (vl53l0x read8, as734x buffers) for TinyGo — x/devices/vl53l0x/vl53l0x.go:391 #p3
-- [ ] Unify `Configure` signatures / result styles across sensor drivers — x/devices/adns3080/adns3080.go:87 #p3
+- [ ] Unify `Configure` signatures / result styles across sensor devices — x/devices/adns3080/adns3080.go:87 #p3
 
 ## Inferred objectives (proposals)
 

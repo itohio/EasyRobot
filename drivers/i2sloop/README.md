@@ -2,7 +2,7 @@
 
 An RP2040 sends L and R sines at -6 dBFS (48 and 24 samples a period: 1 kHz and 2 kHz at 48,000 Hz, 1,017.25 Hz and 2,034.51 Hz at the 48,828.125 Hz the port really runs at; the banner prints them) and a marker every 48,000 frames (0.983 s) through its I2S port, receives them back, and prints a
 `REPORT` line a second with what the loop did: latency, levels, gain, THD+N, DC, channel swap, sign errors, glitches, lost or repeated
-blocks. It uses only the I2S peripheral (`x/devices/i2s`) with the `pcm1802` and `pcm5102a` chip drivers and the USB serial port; the signal and the analysis are `x/devices/i2sloop`, which
+blocks. It uses only the I2S peripheral (`x/devices/i2s`) with the `pcm1802` and `pcm5102a` chip devices and the USB serial port; the signal and the analysis are `x/devices/i2sloop`, which
 has host tests.
 
 Pins and settings are the lofi pedal's: PCM1802 ADC (left-justified, 24-bit) on GP13, PCM5102A DAC (I2S, FMT low) on GP12, BCK GP10, LRCK GP11, MCLK GP14

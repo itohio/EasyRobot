@@ -98,5 +98,5 @@ Algorithm defects are tracked in the algorithm notes (table above) and rolled up
 ## Inferred objectives (proposals)
 
 - **Proposal:** use `crsf/rx` as the standard RC/teleop input for robot apps (gait selection, speed set-points) via a `devices`-level "RC input" interface, with failsafe feeding a safe-stop in [[motion-and-gait]].
-- **Proposal:** route `rx` channels into PWM/servo drivers from [[actuators]] instead of per-board `setPWMMicroseconds` stubs, making `cmd/elrs-rx` the reference app for [[apps]].
+- **Proposal:** route `rx` channels into PWM/servo devices from [[actuators]] instead of per-board `setPWMMicroseconds` stubs, making `cmd/elrs-rx` the reference app for [[apps]].
 - **Proposal:** capture-based golden tests (recorded ELRS/Betaflight UART streams) to validate the extended-frame codecs offline.

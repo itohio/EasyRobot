@@ -292,8 +292,8 @@ dev.Close()
 - [ ] RC channels pack/unpack matches spec (16 × 11-bit, little-endian)
 - [ ] Telemetry structs use human-friendly units (degrees, volts, percent)
 - [ ] Works with TinyGo (no unsupported stdlib; fixed buffers)
-- [ ] Example driver: ELRS receiver → 5-6 PWM channels + battery/link telemetry
-- [ ] Driver compiles for rp2040 and esp32 targets
+- [ ] Example firmware: ELRS receiver → 5-6 PWM channels + battery/link telemetry
+- [ ] Device compiles for rp2040 and esp32 targets
 
 ## Non-Goals
 

@@ -1,4 +1,4 @@
-// Package vl53l0x provides a driver for the VL53L0X time-of-flight distance sensor.
+// Package vl53l0x provides the device for the VL53L0X time-of-flight distance sensor.
 //
 // This is a simplified implementation. For full functionality, refer to the STMicroelectronics
 // VL53L0X API documentation.

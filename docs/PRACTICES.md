@@ -44,9 +44,9 @@ Examples: `8ccbcfbc:pkg/core/pipeline/step.go:1` (core pipeline does not import 
 - Keep them small: `Step` has four methods (`In`, `Out`, `Run`, `Reset`); optional capabilities are separate small interfaces: `NamedStep` (`Name()`), `MarshallableStep` (embeds `Step`), `StepConfigurator` (`step.go:24-38`).
 - Functions take concrete types where the parameter is data (`vec.Vector`, `mat.Matrix3x3`); interfaces are returned by constructors (`NewMadgwick` returns `AHRS`).
 
-## 4. Devices and drivers
+## 4. Devices and firmware
 
-**Not in the hand-written set:** there is no `drivers/` and no `x/devices/` directory in `8ccbcfbc` or `6d2f6407` (checked with `git ls-tree`). I found no hand-written device driver, bus, buffer or lifetime rules. The only hand-written hardware code is firmware and an actuator option set:
+**Not in the hand-written set:** there is no `drivers/` and no `x/devices/` directory in `8ccbcfbc` or `6d2f6407` (checked with `git ls-tree`). I found no hand-written device, bus, buffer or lifetime rules. The only hand-written hardware code is firmware and an actuator option set:
 
 - **Configuration by option funcs:** `servos.NewMotorConfig(opts ...options.Option) Motor` (`8ccbcfbc:pkg/robot/actuator/servos/servos.go:34`) and `WithPin(pin uint32) options.Option` (`servos/option.go:7`). Pins are passed as `uint32`, converted from `machine.Pin` at the call site: `cmd/fw/manipulator/main.go:20-22`.
 - **Firmware is a `main` package** in `cmd/fw/<device>/`, with a `go:generate` line that flashes it: `//go:generate tinygo flash -target=xiao -tags logless` (`8ccbcfbc:cmd/fw/manipulator/main.go:3`).
@@ -84,7 +84,7 @@ Both forms are in use. The hand-written tree does not say which to prefer: the t
 
 ## 9. Not found in the hand-written set
 
-- Device driver lifecycle (open/close, `Stop`, re-entrancy), bus configuration structs, DMA or buffer ownership, and pin maps as data. These first appear after the boundary (`961bc38d`, 2025-11-12, creates `drivers/`; `df5e378c`, 2025-11-13, creates `x/devices/`) and are AI-era material, so they cannot be a hand-written practice.
+- Device lifecycle (open/close, `Stop`, re-entrancy), bus configuration structs, DMA or buffer ownership, and pin maps as data. These first appear after the boundary (`961bc38d`, 2025-11-12, creates `drivers/`; `df5e378c`, 2025-11-13, creates `x/devices/`) and are AI-era material, so they cannot be a hand-written practice.
 - Concurrency rules beyond the single `sync.Mutex` in `manipulator/main.go`.
 
 ## Method and limits

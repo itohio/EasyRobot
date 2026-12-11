@@ -40,7 +40,7 @@ EasyRobot is a cross-platform robotics framework designed to enable algorithm de
                             │
 ┌─────────────────────────────────────────────────────────────┐
 │                  Backend Implementations                    │
-│  GoCV │ TF │ TFLite │ Native (float32) │ Device Drivers    │
+│  GoCV │ TF │ TFLite │ Native (float32) │ Devices           │
 └─────────────────────────────────────────────────────────────┘
 ```
 

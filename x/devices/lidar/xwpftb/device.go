@@ -141,7 +141,7 @@ func (d *Device) GetPointCount() int {
 }
 
 // Configure starts the internal read loop. If motor is not nil, also starts motor control loops.
-// init is ignored for now, kept for consistency with other device drivers.
+// init is ignored for now, kept for consistency with other devices.
 func (d *Device) Configure(_ bool) error {
 	d.startOnce.Do(func() {
 		if d.motor != nil {

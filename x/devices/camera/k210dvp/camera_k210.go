@@ -186,10 +186,10 @@ func (c *Camera) Reconfigure(cfg camera.Config) error {
 // Sensor returns the identified sensor.
 func (c *Camera) Sensor() sensor.ID { return c.id }
 
-// Driver returns the sensor driver (for sensor-specific settings).
+// Driver returns the sensor device (for sensor-specific settings).
 func (c *Camera) Driver() sensor.Sensor { return c.drv }
 
-// SetControls sets exposure, gain and white balance, if the sensor driver
+// SetControls sets exposure, gain and white balance, if the sensor device
 // supports them.
 func (c *Camera) SetControls(ctl sensor.Controls) error {
 	d, ok := c.drv.(sensor.Controller)

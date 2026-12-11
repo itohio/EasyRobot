@@ -194,7 +194,7 @@ func TestBusErrorsPropagate(t *testing.T) {
 	}
 	// Fault injection at each of Configure's 7 register writes, over a
 	// device already configured differently. The oracle is the fake bus's
-	// register file, not the driver: whatever landed, Config() must equal
+	// register file, not the device: whatever landed, Config() must equal
 	// the configuration the registers hold, and Read must scale a known raw
 	// sample with the ranges in the registers (literal LSB tables from the
 	// register map). Review S1: the range writes landing before a failed

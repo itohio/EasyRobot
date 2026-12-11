@@ -191,12 +191,12 @@ for {
 
 Checks run so far: the PIO programs, for both framings and the digital loop, on a host interpreter (waveform and data alignment); the hand-out, clock and chip declarations on the host; the RAM loop's functions against the flash-free rule; TinyGo builds for the Pico (`drivers/i2sloop`, `drivers/i2spass`). Not run on a board.
 
-## Device Driver Usage
+## Device Usage
 
-Device drivers should accept these interfaces instead of `machine.*` types directly:
+Devices should accept these interfaces instead of `machine.*` types directly:
 
 ```go
-// Device driver example
+// Device example
 type Device struct {
     bus devices.I2C
     address uint8
@@ -207,7 +207,7 @@ func New(bus devices.I2C, address uint8) *Device {
 }
 ```
 
-This allows the same device driver to work with:
+This allows the same device to work with:
 - TinyGo microcontrollers (using `NewTinyGoI2C(machine.I2C0)`)
 - Raspberry Pi Linux (using `NewLinuxI2C("/dev/i2c-1")`)
 - Other platforms (with appropriate implementations)
@@ -227,7 +227,7 @@ These interfaces are compatible with `tinygo.org/x/drivers` patterns:
 - `devices.SPI` matches `drivers.SPI` interface
 - `devices.Serial` matches `drivers.UART` interface
 
-This means device drivers can work with both `tinygo.org/x/drivers` and this package's implementations.
+This means devices can work with both `tinygo.org/x/drivers` and this package's implementations.
 
 ### Spectrometer Interface
 

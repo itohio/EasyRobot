@@ -8,7 +8,7 @@ evidence: "GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=readonly go list -e -f '{{
 ---
 # Architecture overview
 
-EasyRobot (`github.com/itohio/EasyRobot`, `go 1.25`, HEAD `abb5c9c`) is one Go module of ~175 k non-test lines: a float32 math core, signal/estimation/control/planning algorithms, a tensor + NN stack, marshallers for files/cameras/audio, device drivers for Linux and TinyGo boards, and a handful of CLIs and firmware mains. Package list: [[packages]]. Flows: [[data-flow]]. Messaging/schemas: [[dndm-and-protobuf]]. Targets: [[build-targets]]. Tensor/graph internals: [[source-inventory|source inventory]].
+EasyRobot (`github.com/itohio/EasyRobot`, `go 1.25`, HEAD `abb5c9c`) is one Go module of ~175 k non-test lines: a float32 math core, signal/estimation/control/planning algorithms, a tensor + NN stack, marshallers for files/cameras/audio, devices for Linux and TinyGo boards, and a handful of CLIs and firmware mains. Package list: [[packages]]. Flows: [[data-flow]]. Messaging/schemas: [[dndm-and-protobuf]]. Targets: [[build-targets]]. Tensor/graph internals: [[source-inventory|source inventory]].
 
 `README.md` and `DESIGN.md` are **untrusted claims**: `DESIGN.md:47–125` describes a `pkg/core`, `pkg/robot`, `pkg/vision` tree that does not exist (the code lives under `x/`), and `DESIGN.md:131–133` lists a "NATS transport" and a "Robot transport" as current; no Go file mentions NATS (`grep -rli nats --include=*.go` → none) and no packet transport package exists besides dndm (imported by `cmd/manipulator`, `drivers/lidar`, `drivers/manipulator` and the `cmd/display/destination` package) and CRSF.
 
@@ -23,7 +23,7 @@ Derived from the actual import graph (families = vault module notes; how package
 | L2 numeric | [[tensor]] (`x/math/shape`, `x/math/tensor/*`), [[nn]], [[learn]] | L1, gorgonia | tensor API (eager + gorgonia graph), layers, training, quantisation |
 | L3 algorithms | [[filters]], [[dsp-core]], [[modulation]], [[line-coding-and-fec]], [[peg-protocol-parser]], [[kinematics]], [[motion-and-gait]], [[pid-control]], [[graph-and-planning]], [[grid-maps]], [[interpolation]], [[gps-geodesy]], [[colorscience]] | L1 (mostly `mat`/`vec`), some L2 | the algorithm catalogue |
 | L4 composition / IO | [[pipeline-and-chain]] (`x/chain`), [[store-and-plugin]] (only `x/crypto` remains), [[marshallers]], [[camera-io]], [[audio-io]], [[tflite]], [[vision]] | L1–L3, GoCV, malgo, go4vl, go-tflite | processor chains, (de)serialisation, capture/playback, OpenCV vision steps |
-| L5 devices | [[device-io]] (`x/devices` bus/pin/serial abstractions), [[sensors]], [[actuators]], [[lidar]], [[crsf-elrs]], [[nmea]] | L1, [[pid-control]] | drivers over I2C/SPI/UART/PWM, Linux and TinyGo |
+| L5 devices | [[device-io]] (`x/devices` bus/pin/serial abstractions), [[sensors]], [[actuators]], [[lidar]], [[crsf-elrs]], [[nmea]] | L1, [[pid-control]] | devices over I2C/SPI/UART/PWM, Linux and TinyGo |
 | L6 apps | [[apps]] (`cmd/*`, `drivers/*`), [[audio-modem-cli]] (`cmd/audio`), `cmd/elrs-rx` ([[crsf-elrs]]) | everything; dndm | CLIs, desktop tools, firmware mains |
 
 ## Dependency graph (families, excluding apps)

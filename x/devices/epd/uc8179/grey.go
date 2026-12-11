@@ -1,4 +1,4 @@
-// Package uc8179 is the driver of the UC8179 e-paper controller on the
+// Package uc8179 is the device of the UC8179 e-paper controller on the
 // CrowPanel 4.2" glass (400×300, one bit a plane, two planes, SPI). This file
 // is its four-grey drive: the parameters of a drive and the five tables that
 // carry it to the controller. It imports nothing outside the standard library.

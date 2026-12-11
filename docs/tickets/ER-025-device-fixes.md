@@ -31,7 +31,7 @@ Device bugs on the M-a stage 2, M-d stage 2 and W8 paths ([[actuators]], [[nmea]
 
 Dependencies: None blocking for the host tests. Device verification needs the TinyGo stage of ER-026 and owner hardware.
 
-Not in scope: XIAO PWM period/scope check (needs a scope), sensor drivers (ADNS3080, AS734x, VL53L0X) — backlog.
+Not in scope: XIAO PWM period/scope check (needs a scope), sensor devices (ADNS3080, AS734x, VL53L0X) — backlog.
 
 Source/test edits are approved; scheduling is separate. Every fix starts with a failing test. No hardware, flashing, TinyGo or download is authorised by this ticket.
 

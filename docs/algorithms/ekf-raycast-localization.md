@@ -37,4 +37,4 @@ evidence: "slam 12/12 pass (shape checks); probe slamprobe: estimate stays at (1
 
 ## Links
 
-- Module: [[filters]]; ray casting in [[grid-maps]]; lidar driver: [[lidar]]; workstream [[W8-lidar]]
+- Module: [[filters]]; ray casting in [[grid-maps]]; lidar device: [[lidar]]; workstream [[W8-lidar]]

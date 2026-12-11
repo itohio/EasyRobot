@@ -5,7 +5,7 @@ import "time"
 // The exported low-level seam of Device, for code that talks to the
 // controller from another package (the bring-up probes and the ladder, as they
 // move out of this one). Each method is the unexported primitive of the same
-// name, unchanged: the driver's own code keeps calling those.
+// name, unchanged: the device's own code keeps calling those.
 
 // SendCommand sends one command byte (D/C low) and up to five parameters
 // (D/C high), with CS held low around each write.
@@ -48,7 +48,7 @@ const (
 )
 
 // PathDUTables is the fast update's default step tables (12-frame clearing
-// drive, 3-frame black drive): a pointer to the driver's own table, not a copy.
+// drive, 3-frame black drive): a pointer to the device's own table, not a copy.
 func PathDUTables() *[5][42]byte { return &pathDUTables }
 
 // WhiteRow fills one all-white row.
@@ -95,7 +95,7 @@ func (d *Device) PulseReset() { d.pulseReset() }
 
 // AppendUint appends v in decimal, AppendLevel '1' for high and '0' for low,
 // and AppendMs a duration in whole milliseconds, or -1 for a negative one: the
-// formats of the driver's answer lines, for the packages that print their own.
+// formats of the device's answer lines, for the packages that print their own.
 func AppendUint(dst []byte, v uint) []byte { return appendUint(dst, v) }
 
 // AppendLevel is described at AppendUint.

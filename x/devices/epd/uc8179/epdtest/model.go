@@ -5,7 +5,7 @@ import "time"
 // TimeModel is a fake SPI with a timing model, wrapped around a Wire: each byte
 // costs 8 bit-times at the clock the bus was last set to, and a refresh (0x12)
 // holds BUSY low for 43 ms plus 19.8 ms a frame, the frame count read from the
-// tables the driver sent (PANEL-GRAY-2, section 2: 19.8 ms a frame and 43 ms
+// tables the device sent (PANEL-GRAY-2, section 2: 19.8 ms a frame and 43 ms
 // fixed, measured on the glass with the 3 to 9 frame sweep). A model, not a
 // measurement: for the 12-frame clearing drive it gives 281 ms against the
 // 297 ms measured. The tables' frame count is the longest of their phase bytes'

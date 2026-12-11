@@ -1,7 +1,7 @@
-// Package as734x provides a driver for the AS7341 and AS7343 spectral sensors.
+// Package as734x provides the AS7341 and AS7343 spectral sensor device.
 //
 // The AS734x devices are multi-channel spectral sensors that can measure
-// light across multiple wavelength bands. The driver supports both AS7341
+// light across multiple wavelength bands. The device supports both AS7341
 // (10 channels) and AS7343 (18 channels) variants with automatic detection.
 //
 // Datasheets:
