@@ -3,7 +3,6 @@ package i2slpf
 import (
 	"math"
 	"testing"
-	"time"
 
 	"github.com/itohio/EasyRobot/x/devices"
 	"github.com/itohio/EasyRobot/x/devices/encoder"
@@ -117,78 +116,6 @@ func TestSaturates(t *testing.T) {
 	}
 }
 
-func TestScopeDecimation(t *testing.T) {
-	var s Scope
-	tx := make([]uint32, 2*BlockFrames)
-	for i := 0; i < BlockFrames; i++ {
-		tx[2*i] = uint32(int32(i)<<16) & 0xFFFF0000 // left sample i in the top 16 bits
-		tx[2*i+1] = 0x7FFF0000
-	}
-	for b := 0; b < 3; b++ {
-		s.Feed(tx)
-	}
-	var snap [Snapshot]int16
-	n := s.Copy(&snap)
-	if n != 3*BlockFrames/Decimate {
-		t.Fatalf("copied %d samples, want %d", n, 3*BlockFrames/Decimate)
-	}
-	for k := 0; k < n; k++ { // the left channel, every Decimate-th frame, in order
-		if want := int16((k * Decimate) % BlockFrames); snap[Snapshot-n+k] != want {
-			t.Fatalf("sample %d = %d, want %d", k, snap[Snapshot-n+k], want)
-		}
-	}
-	for i := 0; i < 40*BlockFrames; i++ { // far more than the ring holds: the newest stay, in order
-		s.Feed(tx)
-	}
-	n = s.Copy(&snap)
-	if n != Snapshot {
-		t.Fatalf("copied %d", n)
-	}
-	for k := 1; k < n; k++ {
-		if d := int(snap[k]) - int(snap[k-1]); d != Decimate && d != Decimate-BlockFrames {
-			t.Fatalf("sample %d follows %d by %d", snap[k], snap[k-1], d)
-		}
-	}
-}
-
-// The trace starts at a rising zero crossing, the same place of the wave every time, whatever the phase of the signal.
-func TestTriggerStandsStill(t *testing.T) {
-	const hz = 700.0
-	for _, phase := range []float64{0, 0.7, 2.1, 4.0, 5.5} {
-		snap := make([]int16, Snapshot)
-		for i := range snap {
-			snap[i] = int16(20000 * math.Sin(2*math.Pi*hz*float64(i*Decimate)/testFS+phase))
-		}
-		start, ok := Trigger(snap, Width)
-		if !ok || start+Width > len(snap) {
-			t.Fatalf("phase %.1f: start %d ok %v", phase, start, ok)
-		}
-		if snap[start-1] >= 0 || snap[start] < 0 || snap[start+3] <= 0 {
-			t.Fatalf("phase %.1f: start %d is not a rising crossing: %v", phase, start, snap[start-1:start+4])
-		}
-	}
-	// a falling-only or silent window has no trigger and the trace is still inside the window
-	start, ok := Trigger(make([]int16, Snapshot), Width)
-	if ok || start < 0 || start+Width > Snapshot {
-		t.Fatalf("silence: start %d ok %v", start, ok)
-	}
-	noisy := make([]int16, Snapshot) // a constant above zero never crosses
-	for i := range noisy {
-		noisy[i] = 500
-	}
-	if _, ok := Trigger(noisy, Width); ok {
-		t.Fatal("a constant triggered")
-	}
-}
-
-func TestGain(t *testing.T) {
-	for _, tc := range [][2]int{{0, 64}, {1, 64}, {500, 64}, {8000, 4}, {16383, 2}, {20000, 1}, {32767, 1}} {
-		if g := Gain(tc[0]); g != tc[1] {
-			t.Errorf("Gain(%d) = %d, want %d", tc[0], g, tc[1])
-		}
-	}
-}
-
 func TestParseCommand(t *testing.T) {
 	for _, tc := range []struct {
 		line string
@@ -238,44 +165,6 @@ func TestSweepNext(t *testing.T) {
 	if step != 1 || !up {
 		t.Fatalf("after one period at %d up=%v, want 1 up", step, up)
 	}
-}
-
-// One core feeds the scope while the other copies it, the feeder paced far faster than the board's (a lap of the ring takes 13 ms here
-// against 43 ms there): under -race on the host (where the counter is atomic) there is no race, and every copy is a run of consecutive
-// samples. An unpaced feeder would lap the ring during a copy; the board's cannot.
-func TestScopeTwoCores(t *testing.T) {
-	var s Scope
-	stop := make(chan struct{})
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		tx := make([]uint32, 2*BlockFrames)
-		var v int32
-		for {
-			select {
-			case <-stop:
-				return
-			default:
-			}
-			for i := 0; i < BlockFrames; i += Decimate {
-				tx[2*i] = uint32(v) << 16
-				v = (v + 1) & 0x7FFF
-			}
-			s.Feed(tx)
-			time.Sleep(200 * time.Microsecond) // a block is 1.33 ms on the board: a lap of the ring is 43 ms, never faster than a copy
-		}
-	}()
-	var snap [Snapshot]int16
-	for i := 0; i < 2000; i++ {
-		n := s.Copy(&snap)
-		for k := Snapshot - n + 1; k < Snapshot; k++ {
-			if d := (int(snap[k]) - int(snap[k-1]) + 0x8000) & 0x7FFF; d != 1 {
-				t.Fatalf("copy %d: sample %d follows %d", i, snap[k], snap[k-1])
-			}
-		}
-	}
-	close(stop)
-	<-done
 }
 
 // The knob, through the configuration the firmware uses: the board's clockwise sequence, (A, B) = 01, 11, 10, 00 (lofi-pedal

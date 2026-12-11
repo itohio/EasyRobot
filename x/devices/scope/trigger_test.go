@@ -5,7 +5,6 @@ import (
 	"math/rand"
 	"testing"
 
-	"github.com/itohio/EasyRobot/x/devices/i2slpf"
 	"github.com/itohio/EasyRobot/x/devices/scope"
 )
 
@@ -61,28 +60,6 @@ func itoa(n int) string {
 		s = string(rune('0'+n%10)) + s
 	}
 	return s
-}
-
-// Trigger gives what i2slpf's does, for every snapshot and trace width tried.
-func TestTriggerIsTheSameAsI2slpfs(t *testing.T) {
-	for name, snap := range snapshots() {
-		for _, width := range []int{0, 1, 64, 128, 500, 768, 1000} {
-			ws, wok := i2slpf.Trigger(snap, width)
-			gs, gok := scope.Trigger(snap, width)
-			if ws != gs || wok != gok {
-				t.Fatalf("%s, width %d: scope (%d, %v), i2slpf (%d, %v)", name, width, gs, gok, ws, wok)
-			}
-		}
-	}
-}
-
-// Gain gives what i2slpf's does for every peak, and the power-of-two ladder is what it says: the largest g in 1..64 with peak*g*2 <= 32767.
-func TestGainIsTheSameAsI2slpfs(t *testing.T) {
-	for peak := -5; peak <= 40000; peak++ {
-		if w, g := i2slpf.Gain(peak), scope.Gain(peak); w != g {
-			t.Fatalf("peak %d: scope %d, i2slpf %d", peak, g, w)
-		}
-	}
 }
 
 // the trace stands still: a rising crossing, the same place of the wave whatever the phase.
