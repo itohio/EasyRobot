@@ -6,32 +6,76 @@ import (
 	"github.com/itohio/EasyRobot/x/devices"
 )
 
-// fakePin is a pin the test drives; SetInterrupt keeps the callback so the test can raise the edges.
+// The fake pin and TestQuadratureDecoding below are the owner's, from his hand-written encoder_test.go of 2026-11-13: they pin the standard
+// convention, A leading B is +1 per edge, and the test style, a fake pin whose Set fires the interrupt callback the device registered. The
+// tests after them follow that style.
+
+// fakePin is a pin whose level the test sets; setting it fires the
+// interrupt callback the encoder registered, as a pin change would.
 type fakePin struct {
-	level bool
-	cb    func(devices.Pin)
+	level    bool
+	change   devices.PinChange
+	callback func(devices.Pin)
 }
 
-func (p *fakePin) Get() bool  { return p.level }
-func (p *fakePin) Set(v bool) { p.level = v }
-func (p *fakePin) High()      { p.level = true }
-func (p *fakePin) Low()       { p.level = false }
-func (p *fakePin) SetInterrupt(_ devices.PinChange, cb func(devices.Pin)) error {
-	p.cb = cb
+func (p *fakePin) Get() bool { return p.level }
+func (p *fakePin) Set(v bool) {
+	if v == p.level {
+		return
+	}
+	p.level = v
+	if p.callback != nil {
+		p.callback(p)
+	}
+}
+func (p *fakePin) High() { p.Set(true) }
+func (p *fakePin) Low()  { p.Set(false) }
+func (p *fakePin) SetInterrupt(change devices.PinChange, cb func(devices.Pin)) error {
+	p.change, p.callback = change, cb
 	return nil
 }
 
-// drive applies a sequence of (A, B) levels, one pin changing at a time as in a real encoder, raising each pin's interrupt.
+// Configure works on every host build (the !linux stub used to return no
+// error value, so the package did not compile on darwin or windows), and
+// 4x decoding counts every edge: A leading B is +1 per edge, B leading A
+// −1, a glitch back and forth nets zero.
+func TestQuadratureDecoding(t *testing.T) {
+	a, b := &fakePin{}, &fakePin{}
+	d := New(a, b, DefaultConfig())
+	if err := d.Configure(); err != nil {
+		t.Fatal(err)
+	}
+	if a.change != devices.PinToggle || b.change != devices.PinToggle || a.callback == nil || b.callback == nil {
+		t.Fatalf("interrupts: A %v %v, B %v %v; want both edges on both pins", a.change, a.callback != nil, b.change, b.callback != nil)
+	}
+	forward := func() { a.High(); b.High(); a.Low(); b.Low() } // AB 00 → 10 → 11 → 01 → 00
+	backward := func() { b.High(); a.High(); b.Low(); a.Low() }
+	for range 3 {
+		forward()
+	}
+	if p := d.Position(); p != 12 {
+		t.Fatalf("3 cycles forward: %d, want 12", p)
+	}
+	backward()
+	if p := d.Position(); p != 8 {
+		t.Fatalf("then 1 cycle back: %d, want 8", p)
+	}
+	a.High()
+	a.Low() // a glitch on A alone
+	if p := d.Position(); p != 8 {
+		t.Fatalf("after a glitch: %d, want 8", p)
+	}
+	d.Reset()
+	if p := d.Position(); p != 0 {
+		t.Fatalf("after Reset: %d", p)
+	}
+}
+
+// drive applies a sequence of (A, B) levels, one pin changing at a time as in a real encoder; setting a pin fires its interrupt.
 func drive(a, b *fakePin, seq [][2]bool) {
 	for _, ab := range seq {
-		if a.level != ab[0] {
-			a.level = ab[0]
-			a.cb(a)
-		}
-		if b.level != ab[1] {
-			b.level = ab[1]
-			b.cb(b)
-		}
+		a.Set(ab[0])
+		b.Set(ab[1])
 	}
 }
 
@@ -117,7 +161,7 @@ func TestSkippedStateCountsNothing(t *testing.T) {
 	for _, reverse := range []bool{false, true} {
 		d, a, b := newEncoder(t, reverse)
 		a.level, b.level = true, true // 00 -> 11 in one step: the interrupt sees both changed
-		a.cb(a)
+		a.callback(a)
 		if p := d.Position(); p != 0 {
 			t.Fatalf("reverse=%v: a double step counted %d", reverse, p)
 		}
