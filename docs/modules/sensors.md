@@ -9,7 +9,7 @@ test_result: none
 ---
 # Sensors (optical flow, spectral, colorimeter, IMU, ToF)
 
-**Purpose:** devices for sensors on the generic bus interfaces of [[device-io]] (`devices.I2C`, `devices.SPI`, `devices.Pin`, `devices.Serial`), usable from Linux (Raspberry Pi) and, in principle, TinyGo. Covers an optical-flow mouse sensor, AS7341/AS7343 spectral sensors, the CR30 colorimeter (serial), the MPU6050 IMU, the VL53L0X ToF sensor and a multi-VL53L0X "array lidar". Only `mpu6050` has tests (fake I²C bus, 2026-11-12, [[mpu6050-imu-driver]]); no hardware was used for this review.
+**Purpose:** devices for sensors on the generic bus interfaces of [[device-io]] (`devices.I2C`, `devices.SPI`, `devices.Pin`, `devices.Serial`), usable from Linux (Raspberry Pi) and, in principle, TinyGo. Covers an optical-flow mouse sensor, AS7341/AS7343 spectral sensors, the CR30 colorimeter (serial), the MPU6050 IMU, the VL53L0X ToF sensor and a multi-VL53L0X "array lidar". Only `mpu6050` has tests (fake I²C bus, 2026-11-12, [[mpu6050-imu-device]]); no hardware was used for this review.
 
 **Packages** (LOC from `wc -l`, HEAD abb5c9cc; no build tags in any file):
 
@@ -29,7 +29,7 @@ test_result: none
 - `adns3080.New(spi, cs, reset).Configure(init)`, `ReadMotion`, `FrameCapture`, `Read8/Write8`.
 - `as734x.New(i2c, addr).Configure(Config)`, `Read() RawMeasurement`, `Variant()`, `MeasureFlickerFrequency(dur, rate)`; `DefaultConfig()`; `Gain.Multiplier()`.
 - `cr30.New(serial)`, `Connect`, `Handshake`, `DeviceInfo`, `Measure`, `WaitMeasurement`, plus exported `Packet`, `PacketBuilder`, `PacketParser`.
-- `mpu6050.New(i2c, addr)`, `Probe() (id, ok, err)`, `Configure(Config{SampleRateDiv, DLPF, Accel, Gyro, DataReadyInterrupt})`, `ReadRaw(*Raw)`, `Read(*Sample)` (m/s², rad/s, °C), `DataReady()`, `Config.Scale(Raw)` — [[mpu6050-imu-driver]].
+- `mpu6050.New(i2c, addr)`, `Probe() (id, ok, err)`, `Configure(Config{SampleRateDiv, DLPF, Accel, Gyro, DataReadyInterrupt})`, `ReadRaw(*Raw)`, `Read(*Sample)` (m/s², rad/s, °C), `DataReady()`, `Config.Scale(Raw)` — [[mpu6050-imu-device]].
 - `vl53l0x.New(i2c, addr).Configure(init)`, `ReadRangeSingle`, `StartContinuous/StopContinuous/ReadRangeContinuous`, `SetSignalRateLimit`, `Calibrate`, `Connected`.
 - `array.New(ctx, Config{Router, Angles, SensorAddresses})` → `lidar.Device` (Configure/OnRead/Read/GetMin/MaxAngle/GetPointCount/Close); verified by a compile-time assertion in the probe. Composition: `devices.I2C` → `tca9548a.Router.Channel(i)` → `vl53l0x.Device` → 2×N matrix. Family context, other lidars (LD06, XWPFTB) and integration plans: [[lidar]], [[W8-lidar]].
 
@@ -41,10 +41,10 @@ Counts: 1 tested · 0 implemented · 4 partial · 0 stub · 2 unverified (7 algo
 
 | Algorithm | Status | Tests | Summary |
 |---|---|---|---|
-| [[mpu6050-imu-driver]] | tested | pass | one-burst reads, rate/DLPF/ranges, SI units, data-ready IRQ, no alloc; fake-bus tests only |
-| [[adns3080-optical-flow-driver]] | partial | none | partial (discards all received bytes) |
+| [[mpu6050-imu-device]] | tested | pass | one-burst reads, rate/DLPF/ranges, SI units, data-ready IRQ, no alloc; fake-bus tests only |
+| [[adns3080-optical-flow-device]] | partial | none | partial (discards all received bytes) |
 | [[as734x-flicker-detection]] | partial | none | partial (decoder and frequency estimator wrong per probe) |
-| [[vl53l0x-ranging-driver]] | partial | none | partial (no SPAD init/calibration/timing budget) |
+| [[vl53l0x-ranging-device]] | partial | none | partial (no SPAD init/calibration/timing budget) |
 | [[vl53l0x-tof-array-scan]] | partial | none | Unsynchronised buffer, sensors ≥ 8 alias 0–7 |
 | [[as734x-smux-and-spectral-read]] | unverified | none | unverified (integration-time overflow found) |
 | [[cr30-serial-packet-protocol]] | unverified | none | unverified (no device; self-consistent per probe; receive checksum unchecked) |
@@ -54,14 +54,14 @@ Counts: 1 tested · 0 implemented · 4 partial · 0 stub · 2 unverified (7 algo
 ## Build targets and dependencies
 
 - Pure Go, no CGO; only std + `x/devices`, `x/math/mat`, `x/math/vec`, `x/devices/tca9548a`. No reflection, no float64 in these packages.
-- TinyGo suitability [INFERENCE, TinyGo not run except mpu6050]: vl53l0x/adns3080 are small but allocate per read; as734x allocates per read and uses `time.Now()` timestamps; cr30 allocates per packet and uses `context`, `time.After`, `strings`; the array lidar starts a goroutine with `time.Ticker` and `sync.Mutex` (fine on TinyGo with scheduler) and allocates a view per scan. Board-tag variants (rp2040/esp32/sam&&xiao) exist only in [[device-io]] bus shims, none here. mpu6050 builds for `tufty2040` with no allocation per read ([[mpu6050-imu-driver]]).
+- TinyGo suitability [INFERENCE, TinyGo not run except mpu6050]: vl53l0x/adns3080 are small but allocate per read; as734x allocates per read and uses `time.Now()` timestamps; cr30 allocates per packet and uses `context`, `time.After`, `strings`; the array lidar starts a goroutine with `time.Ticker` and `sync.Mutex` (fine on TinyGo with scheduler) and allocates a view per scan. Board-tag variants (rp2040/esp32/sam&&xiao) exist only in [[device-io]] bus shims, none here. mpu6050 builds for `tufty2040` with no allocation per read ([[mpu6050-imu-device]]).
 - Apps: `cmd/cr30` and `cmd/spectrometer` use cr30 via `devices.NewSerialWithConfig` (linux/windows only, baseline F2) and import GoCV → `go build -o /dev/null ./cmd/cr30` fails on darwin (opencv4 pkg-config missing, 2026-11-09).
 
 ## Tests and evidence
 
 All with `GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=readonly`, 2026-11-09, packages `./x/devices/{adns3080,as734x,cr30,mpu6050,vl53l0x,lidar/vl53l0x}` + `./x/devices`:
 - `go build` → ok; `go vet` → ok; `GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build` → ok.
-- `go test -count=1` → `[no test files]` for all seven (2026-11-09; `mpu6050` has tests since 2026-11-12, see [[mpu6050-imu-driver]]).
+- `go test -count=1` → `[no test files]` for all seven (2026-11-09; `mpu6050` has tests since 2026-11-12, see [[mpu6050-imu-device]]).
 - `go build -o /dev/null ./cmd/cr30` → fail (gocv: opencv4 not found).
 - Probe (own go.mod, `go run .`; `ascopy/` holds verbatim copies of unexported as734x functions): results quoted in each algorithm note (its MPU6050 results describe the device before the 2026-11-12 rewrite). `go run -race .` → no race reported (array scan; single run).
 - Hardware/serial not touched; all runtime behaviour on real sensors is unverified.

@@ -63,4 +63,4 @@ evidence: "go test -race ./x/math/nav/pdr pass (13 tests incl. a badge-mounted w
 
 ## Links
 
-- Module: [[navigation]] · Attitude: [[mahony-ahrs]] · Sensor: [[mpu6050-imu-driver]]
+- Module: [[navigation]] · Attitude: [[mahony-ahrs]] · Sensor: [[mpu6050-imu-device]]

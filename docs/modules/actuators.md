@@ -44,7 +44,7 @@ Counts: 0 tested · 1 implemented · 4 partial · 0 stub · 1 unverified (6 algo
 |---|---|---|---|
 | [[tca9548a-i2c-mux-router]] | implemented | none | none (probe) |
 | [[dc-motor-pid-speed-control]] | partial | build-fail | Ticker race, encoder dependency |
-| [[pca9685-pwm-driver]] | partial | none | ON/OFF registers swapped |
+| [[pca9685-pwm-device]] | partial | none | ON/OFF registers swapped |
 | [[quadrature-encoder-decoding]] | partial | build-fail | Table correct, RPM gate 1000× off, F1 |
 | [[servo-angle-mapping-and-array]] | partial | none | `Stop` deadlocks, TinyGo-only |
 | [[xiao-samd21-tcc-pwm]] | unverified | none | Suspect period units |

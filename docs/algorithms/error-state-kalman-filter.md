@@ -56,4 +56,4 @@ evidence: "go test -race ./x/math/nav/eskf ./x/math/nav/estimator pass (27 + 1 t
 
 ## Links
 
-- Module: [[navigation]] · Related: [[strapdown-inertial-navigation]], [[startup-calibration]], [[mahony-ahrs]], [[mpu6050-imu-driver]]
+- Module: [[navigation]] · Related: [[strapdown-inertial-navigation]], [[startup-calibration]], [[mahony-ahrs]], [[mpu6050-imu-device]]

@@ -141,4 +141,4 @@ For Pong, the paddle follows the badge frame's up axis, `PB[1]` and `VB[1]` (ver
 
 ## Links
 
-- Module: [[navigation]] · Related: [[pedestrian-dead-reckoning]], [[mahony-ahrs]], [[mpu6050-imu-driver]] · Ticket: [[ER-067-strapdown-motion-path]]
+- Module: [[navigation]] · Related: [[pedestrian-dead-reckoning]], [[mahony-ahrs]], [[mpu6050-imu-device]] · Ticket: [[ER-067-strapdown-motion-path]]

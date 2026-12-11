@@ -19,7 +19,7 @@ updated: 2026-11-14
 
 ## Goal and evidence
 
-Request: the liquid engine is 2D now, 3D next. The badge's MPU6050 gives a gravity vector ([[mpu6050-imu-driver]], tilt via [[mahony-ahrs]]). Owner, 2026-11-12: a slight tilt left the snapped 2D water frozen, so the engine must follow continuous gravity in 3D too.
+Request: the liquid engine is 2D now, 3D next. The badge's MPU6050 gives a gravity vector ([[mpu6050-imu-device]], tilt via [[mahony-ahrs]]). Owner, 2026-11-12: a slight tilt left the snapped 2D water frozen, so the engine must follow continuous gravity in 3D too.
 
 ## Dependencies and scope
 
