@@ -181,3 +181,41 @@ func TestOnlyRowFMakesExactly48kHz(t *testing.T) {
 		}
 	}
 }
+
+// TinyGo derives the I2C and UART dividers from machine.CPUFrequency(), 200 MHz whatever the PLL was set to. After a plan at 196.8 MHz the
+// peripherals run 1.6 % slow unless the frequency asked of TinyGo is corrected; TinyGoFreq makes the correction. The test runs TinyGo's own
+// formulas (machine_rp2_i2c.go:162-167, machine_rp2_uart.go:109) against the real system clock.
+func TestTinyGoFreqKeepsI2CAndUARTOnRateAfterThePLLMoves(t *testing.T) {
+	const tinygoHz = 200_000_000
+	i2c := func(sys, asked uint32) float64 { // the SCL rate the divider TinyGo computes gives at the real clock
+		period := (tinygoHz + asked/2) / asked
+		return float64(sys) / float64(period)
+	}
+	uart := func(sys, asked uint32) float64 { // the baud rate: div = 8 x CPUFrequency / baud, the real rate is 8 x sys / div
+		return 8 * float64(sys) / float64(8*uint64(tinygoHz)/uint64(asked))
+	}
+	for _, row := range []Row{{"B", RowB}, {"C", RowC}, {"D", RowD}, {"E", RowE}} {
+		c := row.Clock
+		for _, want := range []uint32{100_000, 400_000, 1_000_000} {
+			got := i2c(c.SysHz, c.TinyGoFreq(want, tinygoHz))
+			if dev := got/float64(want) - 1; dev > 0.003 || dev < -0.003 {
+				t.Errorf("row %s I2C %d Hz: runs at %.0f Hz (%.2f %%) with the corrected request", row.Name, want, got, dev*100)
+			}
+		}
+		got := uart(c.SysHz, c.TinyGoFreq(115200, tinygoHz))
+		if dev := got/115200 - 1; dev > 0.003 || dev < -0.003 {
+			t.Errorf("row %s UART 115200: runs at %.0f (%.2f %%)", row.Name, got, dev*100)
+		}
+	}
+	// without the correction row D is 1.6 % slow: the number the correction exists for
+	if dev := i2c(RowD.SysHz, 400_000)/400_000 - 1; dev > -0.015 || dev < -0.017 {
+		t.Errorf("uncorrected I2C at row D: %.2f %%, want -1.6 %%", dev*100)
+	}
+	if RowB.TinyGoFreq(400_000, tinygoHz) != 400_000 {
+		t.Error("row B moves no clock and corrects nothing")
+	}
+	// PWM takes a period: 1 ms asked as 984 us lasts 1 ms at the real clock (the counter is sized at 200 MHz)
+	if got := RowD.TinyGoPeriod(1_000_000, tinygoHz); got != 984_000 {
+		t.Errorf("PWM period for 1 ms at row D: %d ns, want 984000", got)
+	}
+}

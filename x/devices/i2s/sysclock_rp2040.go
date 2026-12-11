@@ -9,9 +9,10 @@ import (
 // setSystemClock re-programs the system PLL (12 MHz crystal, reference divider 1) and switches the system clock to it. Configure calls it for
 // a clock plan that has a PLL (RowC to RowF); RowB keeps TinyGo's clock and never gets here.
 //
-// While the PLL locks, the system clock is the 12 MHz crystal for a few tens of microseconds. The USB clock has its own PLL and stays. Other
-// peripherals that derive a rate from machine.CPUFrequency (I2C, SPI, UART, PWM) keep the value TinyGo computed for 200 MHz and are off by the
-// same ratio as the new clock (1.6 % at 196.8 MHz). Not tested on the board.
+// While the PLL locks, the system clock is the 12 MHz crystal for a few tens of microseconds. The USB clock has its own PLL and stays. The
+// peripherals that derive a rate from machine.CPUFrequency (I2C, SPI, UART, PWM) keep the value TinyGo computed for 200 MHz and are off by
+// the same ratio as the new clock (1.6 % at 196.8 MHz): hand their Configure the frequency Clock.TinyGoFreq returns (or TinyGoPeriod for a
+// PWM period). Not tested on the board.
 func setSystemClock(pll PLL) error {
 	if err := pll.validate(); err != nil {
 		return err

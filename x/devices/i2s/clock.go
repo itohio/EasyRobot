@@ -69,6 +69,21 @@ func (c Clock) String() string {
 		c.SysHz, c.Div, c.SysHz/c.Div, c.FSMilliHz()/1000, c.FSMilliHz()%1000, (c.BCKMilliHz()+500)/1000, (c.MCLKMilliHz()+500)/1000)
 }
 
+// TinyGoFreq corrects a frequency for TinyGo's peripherals when the plan moves the system clock. TinyGo derives the dividers of UART (baud
+// rate), I2C, SPI (bit rate) from machine.CPUFrequency(), a compile-time constant (tinygoHz, 200 MHz for the RP2040) that no PLL change
+// updates, so after a plan with a PLL at SysHz the peripheral runs at want x SysHz / tinygoHz (1.6 % slow at 196.8 MHz: a 400 kHz I2C is
+// 393.6 kHz). The frequency to hand to Configure for it to run at want is want x tinygoHz / SysHz. With no PLL (RowB: the clock TinyGo set)
+// it is want. This is the one place the correction is made; machine.CPUFrequency() is not changed and no toolchain is patched.
+func (c Clock) TinyGoFreq(want, tinygoHz uint32) uint32 {
+	return uint32((uint64(want)*uint64(tinygoHz) + uint64(c.SysHz)/2) / uint64(c.SysHz))
+}
+
+// TinyGoPeriod is the same for TinyGo's PWM, which takes a period in nanoseconds and derives the counter from machine.CPUFrequency(): the
+// period to hand it for the output to last want nanoseconds is want x SysHz / tinygoHz.
+func (c Clock) TinyGoPeriod(want uint64, tinygoHz uint32) uint64 {
+	return (want*uint64(c.SysHz) + uint64(tinygoHz)/2) / uint64(tinygoHz)
+}
+
 // Validate checks the arithmetic of a plan, on any platform: an integer divider in range, whole cycle counts that make MCLK 256 fs and BCK
 // 64 fs, and a PLL (when there is one) inside the chip's limits that makes SysHz.
 func (c Clock) Validate() error {
