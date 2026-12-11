@@ -100,3 +100,10 @@ func firstLowByteWord(rx []uint32) (index int, word uint32, found bool) {
 	}
 	return 0, 0, false
 }
+
+// fifoStalls decodes the PIO's sticky FIFO debug flags for one state machine: tx is set when it stalled on an empty transmit FIFO (the DMA
+// did not keep it filled: an underrun, the DAC was fed late), rx when it stalled on a full receive FIFO (the DMA did not empty it: an
+// overrun). FDEBUG has the transmit stall flags in bits 27:24 and the receive stall flags in bits 3:0, one bit per machine.
+func fifoStalls(fdebug, sm uint32) (tx, rx bool) {
+	return fdebug>>(24+sm)&1 != 0, fdebug>>sm&1 != 0
+}

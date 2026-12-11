@@ -162,3 +162,23 @@ func TestFirstLowByteWordFindsTheFirstWordThatWasNotReadWhole(t *testing.T) {
 		t.Error("empty block: found a word")
 	}
 }
+
+func TestFifoStallsReadsTheRightBitsOfTheRightMachine(t *testing.T) {
+	for _, c := range []struct {
+		fdebug, sm uint32
+		tx, rx     bool
+	}{
+		{0, 0, false, false},
+		{1 << 24, 0, true, false},  // TXSTALL of machine 0
+		{1 << 0, 0, false, true},   // RXSTALL of machine 0
+		{1 << 25, 0, false, false}, // machine 1's transmit stall is not machine 0's
+		{1 << 1, 0, false, false},  // nor its receive stall
+		{1<<25 | 1<<1, 1, true, true},
+		{1<<16 | 1<<8, 0, false, false}, // TXOVER and RXUNDER are not stalls
+		{0xFFFFFFFF, 0, true, true},
+	} {
+		if tx, rx := fifoStalls(c.fdebug, c.sm); tx != c.tx || rx != c.rx {
+			t.Errorf("fdebug %#x machine %d: tx %v rx %v, want %v %v", c.fdebug, c.sm, tx, rx, c.tx, c.rx)
+		}
+	}
+}

@@ -12,12 +12,15 @@
 //
 // Serial, 115200 baud (any), one line a second:
 //
-//	REPORT in L|R rms=<dBFS> pk=<dBFS> ... out L|R rms=<dBFS> pk=<dBFS> ... | mismatch=<words> skips=<n> drops=<n> late=<words> rxbad=<n> [rxword=0x<hex> at=<index>]
+//	REPORT in L|R rms=<dBFS> pk=<dBFS> ... out L|R rms=<dBFS> pk=<dBFS> ... | mismatch=<words> skips=<n> drops=<n> late=<words> rxbad=<n> [rxword=0x<hex> at=<index>] txstall=<n> rxstall=<n> busy=<n> lrel=<n>
 //
-// mismatch is the word pairs of the second where the sent word differs from the received one; skips, drops and rxbad are the port's own
-// counters over the second. late is the worst lateness of the second: the most words the next receive channel had moved when a finished block
-// was noticed (a word is 10.4 us at 48 kHz; a block is 128 words, so 1 to 5 is 10 to 52 us of 1.33 ms). rxbad counts blocks with bits set in
-// the 8 bits under the 24-bit sample; when there were any, rxword is the first such word of the latest one and at its index in the block.
+// mismatch is the word pairs of the second where the sent word differs from the received one; skips, drops, rxbad, txstall, rxstall, busy
+// and lrel are the port's own counters over the second. late is the worst lateness of the second: the most words the next receive channel had
+// moved when a finished block was noticed (a word is 10.4 us at 48 kHz; a block is 128 words; 0 is under 10 us). rxbad counts blocks with
+// bits set in the 8 bits under the 24-bit sample; when there were any, rxword is the first such word of the latest one and at its index in
+// the block. txstall is blocks in which the state machine ran out of transmit words (an underrun), rxstall blocks in which the receive FIFO
+// was full when it had a word (an overrun), busy the re-arms refused because a DMA channel was still running, lrel the blocks released
+// after the DMA had restarted on them. All of these are 0 on a healthy port.
 //
 // Build: tinygo build -target=waveshare-rp2040-zero -o i2spass.uf2 ./drivers/i2spass
 package main
@@ -149,7 +152,9 @@ func main() {
 			bad = " rxword=0x" + strconv.FormatUint(uint64(st.RXBadWord), 16) + " at=" + u(st.RXBadIndex)
 		}
 		say("REPORT in " + levels(w, 0) + " out " + levels(w, 1) + " | mismatch=" + u(w.Mismatch) + " skips=" + u(st.Skips-prev.Skips) +
-			" drops=" + u(st.Drops-prev.Drops) + " late=" + u(st.LateMax) + " rxbad=" + u(st.RXBad-prev.RXBad) + bad)
+			" drops=" + u(st.Drops-prev.Drops) + " late=" + u(st.LateMax) + " rxbad=" + u(st.RXBad-prev.RXBad) + bad +
+			" txstall=" + u(st.TXStall-prev.TXStall) + " rxstall=" + u(st.RXStall-prev.RXStall) + " busy=" + u(st.BusyHits-prev.BusyHits) +
+			" lrel=" + u(st.LateReleases-prev.LateReleases))
 		prev = st
 		port.NewWindow()
 	}

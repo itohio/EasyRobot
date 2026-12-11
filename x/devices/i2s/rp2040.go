@@ -72,6 +72,8 @@ type bufs struct {
 	rxBad      uint32 // blocks whose received words had bits set in their low byte
 	rxBadWord  uint32 // the first such word of the latest block that had any
 	rxBadIndex uint32 // its index in the block (even: left, odd: right)
+	txStall    uint32 // blocks in which the data state machine stalled on an empty transmit FIFO (the DMA did not keep it filled: an underrun)
+	rxStall    uint32 // blocks in which it stalled on a full receive FIFO (the DMA did not empty it: an overrun)
 	skewOdd    uint32 // runs of i2sOddRun blocks in a row sampled with an odd word skew between transmit and receive
 	oddRun     uint32 // the odd-skew blocks in a row so far; written by Take only
 }
@@ -325,7 +327,7 @@ func (p *RP2040) Start() error {
 	e := i2sExtremesRestart()
 	p.lateMax, p.offMin, p.offMax = e.lateMax, e.offMin, e.offMax
 	p.windowSeen = volatile.LoadUint32(&p.windowReq)
-	p.rxBad, p.rxBadWord, p.rxBadIndex, p.skewOdd, p.oddRun = 0, 0, 0, 0, 0
+	p.rxBad, p.rxBadWord, p.rxBadIndex, p.skewOdd, p.oddRun, p.txStall, p.rxStall = 0, 0, 0, 0, 0, 0, 0
 	volatile.StoreUint32(&p.park, 0)
 
 	// State machines: reset the FIFOs (join twice drops their contents), restart, preload x and the shift registers for the two formats, and
@@ -476,6 +478,21 @@ func (p *RP2040) health(b uint32, rx []uint32) {
 		volatile.StoreUint32(&p.rxBadIndex, uint32(i))
 		volatile.StoreUint32(&p.rxBad, volatile.LoadUint32(&p.rxBad)+1)
 	}
+	// The state machine's stall flags are sticky: set when it waited for a transmit word that was not there (underrun) or a receive FIFO slot
+	// that was not free (overrun). Block 0 holds no valid audio and the machines have just started: its flags are cleared, not counted.
+	const stallMask = 1<<(rp.PIO0_FDEBUG_TXSTALL_Pos+smData) | 1<<(rp.PIO0_FDEBUG_RXSTALL_Pos+smData)
+	tx, rxs := fifoStalls(rp.PIO0.FDEBUG.Get(), smData)
+	if tx || rxs {
+		rp.PIO0.FDEBUG.Set(stallMask) // write 1 to clear
+		if p.seq != 0 {
+			if tx {
+				volatile.StoreUint32(&p.txStall, volatile.LoadUint32(&p.txStall)+1)
+			}
+			if rxs {
+				volatile.StoreUint32(&p.rxStall, volatile.LoadUint32(&p.rxStall)+1)
+			}
+		}
+	}
 }
 
 // i2sReadProgress reads the progress of the DMA channels of half o (transmit, receive), the FIFO levels of the data state machine, and the
@@ -505,6 +522,8 @@ type Stats struct {
 	RXBad        uint32 // counter: blocks whose received words had a non-zero low byte (the 8 bits under a 24-bit sample)
 	RXBadWord    uint32 // the first such word of the latest block that had any (0 until one does)
 	RXBadIndex   uint32 // its index in that block: even is the left channel, odd the right
+	TXStall      uint32 // counter: blocks in which the state machine ran out of transmit words (a DMA underrun: the DAC was fed late); 0 on a healthy port
+	RXStall      uint32 // counter: blocks in which the receive FIFO was full when the state machine had a word (a DMA overrun: a word was held up); 0 on a healthy port
 	SkewOdd      uint32 // counter: runs of 3 blocks in a row sampled with an odd transmit/receive word skew (the channels swap or mix): a run counts once, one bad sample never; 0 on a healthy port
 	LateMax      uint32 // window: the most words (of 2 x block frames) the next receive channel had moved when a finished block was noticed
 	OffMin       int32  // window: words the state machine has taken from the transmit FIFO minus words it has pushed into the receive FIFO, smallest, sampled once per block (0x7FFFFFFF before the first sample of the window)
@@ -521,7 +540,7 @@ func (p *RP2040) Stats() Stats {
 		Blocks: volatile.LoadUint32(&p.done), Skips: volatile.LoadUint32(&p.skips), Drops: volatile.LoadUint32(&p.drops),
 		Resyncs: volatile.LoadUint32(&p.resyncs), BusyHits: volatile.LoadUint32(&p.busyHits), LateReleases: volatile.LoadUint32(&p.late),
 		RXBad: volatile.LoadUint32(&p.rxBad), RXBadWord: volatile.LoadUint32(&p.rxBadWord), RXBadIndex: volatile.LoadUint32(&p.rxBadIndex),
-		SkewOdd: volatile.LoadUint32(&p.skewOdd),
+		SkewOdd: volatile.LoadUint32(&p.skewOdd), TXStall: volatile.LoadUint32(&p.txStall), RXStall: volatile.LoadUint32(&p.rxStall),
 		LateMax: volatile.LoadUint32(&p.lateMax), OffMin: int32(volatile.LoadUint32(&p.offMin)), OffMax: int32(volatile.LoadUint32(&p.offMax)),
 		Lead: p.lead, Words: p.words, Seq: volatile.LoadUint32(&p.seq),
 	}
