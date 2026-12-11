@@ -23,15 +23,15 @@ evidence: "no test files; build/vet/linux-arm64 cross ok (2026-11-09); probe wit
 - `:130-137` `Close`; `:141-145` `OnRead`; `:148-166` `Read`; `:169-194` min/max angle; `:197-201` `GetPointCount`.
 - `:203-215` `readLoop` (fixed 50 ms ticker); `:217-243` `readScan`.
 
-**Addressing:** no XSHUT sequencing — the driver relies entirely on the mux; all sensors stay at 0x29 unless `SensorAddresses` is set, but [[vl53l0x-ranging-driver]] has no `SetAddress`, so non-default addresses cannot actually be programmed. Effective limit: 8 sensors (one per channel).
+**Addressing:** no XSHUT sequencing — the device relies entirely on the mux; all sensors stay at 0x29 unless `SensorAddresses` is set, but [[vl53l0x-ranging-device]] has no `SetAddress`, so non-default addresses cannot actually be programmed. Effective limit: 8 sensors (one per channel).
 
 **Inputs → outputs:** `New(ctx, Config) (*Device, error)`; `Read(dst 2×K) int` copies min(K,N) columns; `OnRead(func(matTypes.Matrix))` gets a view sharing the internal backing (valid only during the callback). Failed reads → distance 0.
 
 ## Completeness review
 
-- Complete: no — single mux only; >8 angles accepted (limit 64, :63) but channel `i%8` aliases sensors with identical address (:77); scan period fixed (:204) and `StartContinuous(50)` period ignored by the driver; no per-point validity/range-status.
+- Complete: no — single mux only; >8 angles accepted (limit 64, :63) but channel `i%8` aliases sensors with identical address (:77); scan period fixed (:204) and `StartContinuous(50)` period ignored by the device; no per-point validity/range-status.
 - Tested: no test files. Probe (fake I²C emulating register memory, real `tca9548a.NewRouter`): `Configure(true)` → nil; after 180 ms `Read` into 2×4 → n=4, distances 500 mm, angles echo config, `GetMinAngle/GetMaxAngle` −25/25, `GetPointCount` 4; `New` with 9 angles → nil error (aliasing accepted). `go run -race` → no report (single short run; not proof).
-- Correct: 2×N layout and angle assignment correct per probe; distances inherit [[vl53l0x-ranging-driver]] defects (no calibration, stale reads).
+- Correct: 2×N layout and angle assignment correct per probe; distances inherit [[vl53l0x-ranging-device]] defects (no calibration, stale reads).
 
 **Defects / risks**
 - Data race by inspection: `readScan` writes `mat2xN` rows without the mutex (array.go:218-229) while `Read` copies them under the mutex (148-165); the lock only guards `count`/`onRead`.
@@ -54,4 +54,4 @@ evidence: "no test files; build/vet/linux-arm64 cross ok (2026-11-09); probe wit
 
 ## Links
 
-- Module: [[sensors]] · Family: [[lidar]] · Workstream: [[W8-lidar]] · Driver: [[vl53l0x-ranging-driver]] · Output consumers: [[grid-maps]]
+- Module: [[sensors]] · Family: [[lidar]] · Workstream: [[W8-lidar]] · Device: [[vl53l0x-ranging-device]] · Output consumers: [[grid-maps]]

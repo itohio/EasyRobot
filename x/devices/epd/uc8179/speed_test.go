@@ -9,7 +9,7 @@ import (
 // timeModel is a fake SPI with a timing model, wrapped around the recording
 // wire: each byte costs 8 bit-times at the clock the bus was last set to, and
 // a refresh (0x12) holds BUSY low for 43 ms plus 19.8 ms a frame, the frame
-// count read from the tables the driver sent (PANEL-GRAY-2, section 2: 19.8 ms
+// count read from the tables the device sent (PANEL-GRAY-2, section 2: 19.8 ms
 // a frame and 43 ms fixed, measured by us on this glass with the 3 to 9 frame
 // sweep). A model, not a measurement: for today's 12-frame clearing drive it
 // gives 281 ms against the 297 ms measured.

@@ -1,1 +1,1 @@
-Connects to manipulaor driver and allows moving a manipulator
+Connects to manipulator firmware and allows moving a manipulator

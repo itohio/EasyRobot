@@ -9,7 +9,7 @@ import (
 )
 
 // The test board of the ladder's rate probe: the recording wire and the fake
-// panel power board of epdtest, wired to the driver's types.
+// panel power board of epdtest, wired to the device's types.
 
 type wire = epdtest.Wire
 

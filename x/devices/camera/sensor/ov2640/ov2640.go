@@ -221,7 +221,7 @@ var (
 	}
 )
 
-// ErrMode is returned for a size or format this driver does not set up.
+// ErrMode is returned for a size or format this device does not set up.
 var ErrMode = errors.New("ov2640: unsupported mode (sizes up to 1600×1200, multiples of 4; Y8, RGB565, RGB888Planar, YUV422, JPEG)")
 
 // Options are host-specific choices.

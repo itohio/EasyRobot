@@ -171,7 +171,7 @@ func TestExportedCommandNamesAreTheUnexportedConstants(t *testing.T) {
 
 // PulseReset is pulseReset: CS high, RES high, low, high, 10 ms each, the same
 // delays on the same fake.
-func TestPulseResetIsThePulseTheDriverUses(t *testing.T) {
+func TestPulseResetIsThePulseTheDeviceUses(t *testing.T) {
 	var da, db []time.Duration
 	a, wa := newDisplay(t, 0)
 	b, wb := newDisplay(t, 0)

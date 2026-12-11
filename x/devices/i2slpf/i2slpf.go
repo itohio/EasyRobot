@@ -1,8 +1,8 @@
 // Package i2slpf is the glue of the I2S low-pass test (drivers/i2slpf): the cutoff steps, the low-pass for the audio core, and the scope
-// ring the audio core feeds and the display core reads. The filter is EasyRobot's (x/math/filter/iir): Bank designs every step with
-// iir.NewButterworthLowPass once, on the core that may use float and allocate, and turns each design into integers (iir.DesignQ30); the
-// audio core runs them with iir.Q30, which uses no float and allocates nothing (a float32 section costs about 2700 cycles a sample on the
-// RP2040, which has no FPU, more than a block's time allows).
+// ring the audio core feeds and the display core reads. The filter is EasyRobot's (x/math/filter/iir): Bank designs every step once, on the
+// core that may use float and allocate, as a 2nd-order Butterworth state-variable section (iir.DesignSVF at iir.ButterworthQ); the audio core
+// runs them with iir.SVF, which uses no float, no 64-bit multiply and allocates nothing (a float32 section costs about 2700 cycles a sample on
+// the RP2040, which has no FPU; the Q30 biquad this replaced about 350, the SVF about 110).
 package i2slpf
 
 import (
@@ -33,27 +33,39 @@ func Cutoff(step int) int {
 	return int(math.Round(MinHz * math.Pow(float64(MaxHz)/MinHz, float64(step)/(Steps-1))))
 }
 
-// Bank holds the integer coefficients of every step, built once.
+// TableFS is the frame rate the committed table (bank_table.go) is designed for: what the image's clock, 196.8 MHz with the divider the plan
+// picks, really makes for the 48 kHz asked of it, not 48,000 Hz (rate_test.go checks it is the plan's).
+const TableFS = 48046.875
+
+//go:generate go test -run TestGenerateBankTable -write .
+
+// Bank holds the integer coefficients of every step.
 type Bank struct {
-	q [Steps]iir.Q30Coeffs
+	q [Steps]iir.SVFCoeffs
 }
 
-// NewBank designs every step for the frame rate fs (the port's SampleRate(): what the clock really makes, not the 48 kHz asked) with
-// iir.NewButterworthLowPass and converts it with iir.DesignQ30. It uses float and allocates: call it before the audio core starts.
+// NewBank returns the bank for the frame rate fs (the port's SampleRate(): what the clock really makes, not the 48 kHz asked). At TableFS,
+// the rate of the firmware, it is the committed table of iir.DesignSVF at iir.ButterworthQ copied into the heap (a test regenerates the
+// table and requires it equal), so start-up designs nothing: that is 64 designs of about 37 ms each on the RP2040, which has no FPU. At any
+// other rate it designs every step, with float: slow, and for the core that may use float. It allocates: call it before the audio core
+// starts. The copy is the point of a Bank: the audio core reads coefficients from the heap, never from the flash that core 0 owns.
 func NewBank(fs float64) *Bank {
 	k := new(Bank)
+	if fs == TableFS {
+		k.q = bankTable
+		return k
+	}
 	for i := range k.q {
-		b, a := iir.NewButterworthLowPass(2, float32(Cutoff(i)), float32(fs)).GetCoeffs()
-		k.q[i] = iir.DesignQ30(b, a)
+		k.q[i] = iir.DesignSVF(float64(Cutoff(i)), iir.ButterworthQ, fs)
 	}
 	return k
 }
 
-// Filter is the stereo low-pass of the audio core: two iir.Q30 sections, one per channel, that run on every block, filter in or out
+// Filter is the stereo low-pass of the audio core: two iir.SVF sections, one per channel, that run on every block, filter in or out
 // (out, they follow the signal), so that switching it in has no start-up transient and the audio core's cost is the same either way.
 type Filter struct {
 	bank *Bank
-	ch   [2]iir.Q30
+	ch   [2]iir.SVF
 	step int
 }
 
@@ -121,84 +133,6 @@ func (f *Filter) Block(step int, on bool, rx, tx []uint32) {
 			tx[i], tx[i+1] = rx[i], rx[i+1]
 		}
 	}
-}
-
-// The scope: the audio core keeps every Decimate-th left sample of what it sends in a ring, the display core takes a copy and finds a
-// rising zero crossing to start the trace at, so the trace stands still.
-const (
-	// Decimate is the frames between scope samples: 12 kHz, a 128-pixel trace is 10.7 ms.
-	Decimate = 4
-	// RingSize is the scope ring's length (a power of two), samples of 16 bits.
-	RingSize = 1024
-	// Width is the trace's length in samples, one per display column.
-	Width = 128
-	// Snapshot is the samples the display core copies: the newest ones; the trigger is searched in the older part, which the audio core
-	// cannot overwrite while the copy is taken (RingSize-Snapshot samples = 21 ms ahead of it).
-	Snapshot = 768
-)
-
-// Scope is the ring. One core calls Feed, the other Copy; neither blocks the other.
-type Scope struct {
-	ring [RingSize]int16
-	n    counter // the samples written, ever
-}
-
-// Feed takes a block of sent words (interleaved) and keeps every Decimate-th left sample, 16 bits. BlockFrames is a multiple of
-// Decimate, so the phase is the same every block. It runs on the audio core, so it is RAM-resident and calls nothing in flash.
-//
-//go:section .ramfuncs
-//go:noinline
-func (s *Scope) Feed(tx []uint32) {
-	if s == nil { // explicit, so the compiler adds no nil-check panic call (a call into flash)
-		return
-	}
-	n := s.n.Load()
-	for i := uint(0); i < uint(len(tx)); i += 2 * Decimate { // unsigned, the test is the bounds test: no panic call
-		s.ring[n%RingSize] = int16(int32(tx[i]) >> 16)
-		n++
-	}
-	s.n.Store(n) // after the samples: a reader sees only complete ones
-}
-
-// Copy copies the newest Snapshot samples, oldest first, into dst and returns how many samples the scope holds (fewer than Snapshot
-// right after the start).
-func (s *Scope) Copy(dst *[Snapshot]int16) int {
-	n := s.n.Load()
-	have := min(int(n), Snapshot)
-	for i := 0; i < have; i++ {
-		dst[Snapshot-have+i] = s.ring[(n-uint32(have)+uint32(i))%RingSize]
-	}
-	return have
-}
-
-// Trigger returns the start of a trace of width samples in snap: the first rising zero crossing (the mean of the four samples before it
-// is negative, of the four from it on positive) in the older part of snap, so that a whole trace follows it. ok is false when there is
-// none (silence, a constant, or a signal slower than the window); the trace then starts at the middle of the older part.
-func Trigger(snap []int16, width int) (start int, ok bool) {
-	last := len(snap) - width
-	for i := 4; i < last && i+4 <= len(snap); i++ {
-		if snap[i-1] < 0 && snap[i] >= 0 {
-			var before, after int
-			for k := 1; k <= 4; k++ {
-				before += int(snap[i-k])
-				after += int(snap[i+k-1])
-			}
-			if before < 0 && after > 0 {
-				return i, true
-			}
-		}
-	}
-	return max(last/2, 0), false
-}
-
-// Gain returns the power of two (1, 2, ... 64) that scales the trace's peak to at most full height, and so the trace is not tiny for a
-// quiet input: peak is the trace's largest |sample|.
-func Gain(peak int) int {
-	g := 1
-	for g < 64 && peak*g*2 <= 32767 {
-		g *= 2
-	}
-	return g
 }
 
 // SweepNext is one tick of the serial 'sweep': the step after step going up or down the 64 steps, turning at each end.

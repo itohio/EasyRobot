@@ -51,7 +51,7 @@ Pure Go, stdlib only (`strings`, `strconv`, `time`). Allocates per sentence and 
 Algorithm defects are tracked in the algorithm notes (table above) and rolled up in [[todo]]; this list holds module-level items only.
 
 - [ ] Accept all talker IDs; add VTG/GSA — x/devices/nmea/device.go:103-111 #p2
-- [ ] Unify lifecycle (`Start` vs `Configure`) across device drivers — x/devices/nmea/device.go:63 #p3
+- [ ] Unify lifecycle (`Start` vs `Configure`) across devices — x/devices/nmea/device.go:63 #p3
 
 ## Inferred objectives (proposals)
 

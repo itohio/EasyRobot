@@ -62,7 +62,7 @@ message RenderRequest { string camera = 1; uint32 width = 2; uint32 height = 3; 
 Dependencies: none.
 
 - Field names and units in comments; every repeated field is indexed by the actuator or joint order the model defines (ER-052).
-- Reuse what exists: `types.core.Frame`, `types.math.Vector3D` and `Quaternion`, and `types.devices.IMUReading` for the IMU (its magnetometer, temperature and timestamp fields stay unset). `types.devices.SensorReading` is a typed oneof for device drivers, so the sim's generic name-and-values reading is a separate `SimSensor`, not a second `SensorReading`.
+- Reuse what exists: `types.core.Frame`, `types.math.Vector3D` and `Quaternion`, and `types.devices.IMUReading` for the IMU (its magnetometer, temperature and timestamp fields stay unset). `types.devices.SensorReading` is a typed oneof for devices, so the sim's generic name-and-values reading is a separate `SimSensor`, not a second `SensorReading`.
 - **One place to add a sensor**: `State.sensors` carries every named MJCF sensor generically, so a new sensor (a ToF, a bumper, a line sensor) needs no proto change and no sidecar change. The typed `imu` field stays for speed.
 - A golden binary fixture of one `Command` and one `State` is checked in, so a later schema change shows up as a diff.
 

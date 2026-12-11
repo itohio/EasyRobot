@@ -1,6 +1,6 @@
 # EasyRobot
 
-EasyRobot is a Go library and toolset for robots and embedded sensing: device drivers, signal processing, filters and navigation, vision, small neural networks, and the plumbing between them. The same packages build for a desktop or a Linux board with Go and, where they avoid the heap and cgo, for microcontrollers with [TinyGo](https://tinygo.org): develop and test an algorithm on the desktop, then run the same code on the robot.
+EasyRobot is a Go library and toolset for robots and embedded sensing: devices, signal processing, filters and navigation, vision, small neural networks, and the plumbing between them. The same packages build for a desktop or a Linux board with Go and, where they avoid the heap and cgo, for microcontrollers with [TinyGo](https://tinygo.org): develop and test an algorithm on the desktop, then run the same code on the robot.
 
 Module: `github.com/itohio/EasyRobot` (Go 1.25).
 
@@ -10,13 +10,13 @@ Module: `github.com/itohio/EasyRobot` (Go 1.25).
 |---|---|
 | `x/math` | numerics and algorithms: `vec`, `mat`, `tensor`; `filter` (Madgwick AHRS, Kalman and extended Kalman, FIR, IIR, moving average, median, Gaussian, Savitzky–Golay, PLL, AGC, SLAM); `nav` (the Mahony attitude filter, an error-state Kalman motion estimator, pedestrian and strapdown dead reckoning, calibration); `control` (PID); `dsp`; `interpolation`; `graph` (search and planning); `grid` (occupancy maps); `fluid` (a 2D FLIP liquid); `swarm` (boids); `physics`; `gps` (geodesy); `colorscience`; `learn`; `nn`; `protocol`; `shape`; `primitive` (kernels) |
 | `x/math/nav` | motion from an IMU: `strapdown` (dead reckoning with rest detection), `eskf` (error-state Kalman filter: attitude, velocity, position and both biases estimated jointly), `calib` (calibration at rest and from several poses), `pdr` (step detection) |
-| `x/devices` | sensor and actuator drivers over a small bus abstraction (I2C, SPI, serial, pins): IMU (`mpu6050`), optical flow (`adns3080`), time of flight (`vl53l0x`), spectral (`as734x`, `cr30`), lidar, GPS (`nmea`), RC link (`crsf`), servos and PWM (`servo`, `pca9685`), I/O expanders and muxes (`pcf8574`, `tca9548a`), motors, encoders |
+| `x/devices` | sensor and actuator devices over a small bus abstraction (I2C, SPI, serial, pins): IMU (`mpu6050`), optical flow (`adns3080`), time of flight (`vl53l0x`), spectral (`as734x`, `cr30`), lidar, GPS (`nmea`), RC link (`crsf`), servos and PWM (`servo`, `pca9685`), I/O expanders and muxes (`pcf8574`, `tca9548a`), motors, encoders |
 | `x/vision` | detection (including int8 YOLOX decoding), feature extraction and matching, stereo, visual odometry, transforms; mostly on OpenCV through GoCV |
 | `x/knowledge` | a local knowledge engine: chunking, indexing and retrieval over Markdown and Go sources |
 | `x/chain`, `x/iter`, `x/workers` | composition of processing stages over typed buffers, iteration and worker helpers |
 | `x/marshaller` | encoding and I/O for frames, audio, tensors and storage (protobuf, GoCV, TFLite, V4L2, flash) |
 | `x/buffer`, `x/types` | bit buffers; numeric types and conversions |
-| `drivers` | larger drivers: the Kendryte K210 KPU (`kpu`, with a model compiler and an emulator), M5Stack UnitV (`unitv`), camera, lidar, a manipulator arm |
+| `drivers` | larger firmware: the Kendryte K210 KPU (`kpu`, with a model compiler and an emulator), M5Stack UnitV (`unitv`), camera, lidar, a manipulator arm |
 | `cmd` | tools and demos: `kernelbench` (times the embedded kernels on a board or the host), `kmodelc` (K210 model compiler), `nnbench`, `qi8bench`, `calibrate`, `camframe`, `display`, `monitor`, `spectrometer`, `cr30`, `elrs-rx` (CRSF receiver firmware), `manipulator`, `audio` |
 | `proto`, `types` | protobuf messages for data that crosses a process or device boundary, carried by [dndm](https://github.com/itohio/dndm) |
 | `docs` | the documentation: architecture, one note per module and algorithm with status and evidence, tickets |
@@ -81,7 +81,7 @@ The embedded paths allocate nothing after setup, checked with `tinygo build -pri
 | Target | Board | In the tree | Status |
 |---|---|---|---|
 | RP2040: `tufty2040` and other boards | Pimoroni Tufty 2040 and other RP2040 boards (Cortex-M0+, no FPU) | `cmd/kernelbench` (IMU, filter, navigation, liquid and flocking kernels), `drivers/lidar`, `cmd/elrs-rx` | `kernelbench` builds for the Tufty 2040 (`tinygo flash`, see its README); the lidar and receiver firmware are not built routinely |
-| K210: `unitv` (`drivers/unitv/target/unitv.json`) | M5Stack UnitV (Kendryte K210, RISC-V) | `drivers/unitv`, the KPU driver and model compiler | builds and runs on the board (`make unitv`) |
+| K210: `unitv` (`drivers/unitv/target/unitv.json`) | M5Stack UnitV (Kendryte K210, RISC-V) | `drivers/unitv`, the KPU device and model compiler | builds and runs on the board (`make unitv`) |
 | ESP32 | ESP32 | `cmd/elrs-rx` | only the receiver's platform file; its PWM output is a stub |
 | SAMD21: `xiao` | Seeed XIAO | `drivers/manipulator`, `x/devices/xiao`, `cmd/elrs-rx` | not built routinely |
 

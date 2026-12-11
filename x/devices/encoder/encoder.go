@@ -1,4 +1,4 @@
-// Package encoder provides a quadrature encoder driver that uses pin interrupts
+// Package encoder provides a quadrature encoder device that uses pin interrupts
 // to efficiently track motor position and calculate rotation speed.
 //
 // Implementation based on TinyGo drivers:

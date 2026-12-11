@@ -10,9 +10,9 @@ tests: [x/devices/mpu6050/mpu6050_test.go]
 test_result: pass
 complete: yes
 correct: yes
-evidence: "go test -race ./x/devices/mpu6050 pass (8 tests, fake register bus, literal datasheet addresses, error paths); 19 mutants (register addresses, accel/gyro swap, byte order, offsets, scales, DLPF rate, INT config, PLL, temperature sign and offset, validation, swallowed bus errors, leftover byte on error) all fail; partial-Configure fix (2026-11-12): a partial Configure records exactly the writes that landed, checked against the fake bus's register file after a fault at each write; red first on the old driver (1 g read 2.45 m/s² with ±8 g in the chip), 8 mutants fail; tinygo 0.43 -target=tufty2040 builds, -print-allocs shows only New's Device. Hardware: none yet (the owner's badge MPU6050 is not fitted)."
+evidence: "go test -race ./x/devices/mpu6050 pass (8 tests, fake register bus, literal datasheet addresses, error paths); 19 mutants (register addresses, accel/gyro swap, byte order, offsets, scales, DLPF rate, INT config, PLL, temperature sign and offset, validation, swallowed bus errors, leftover byte on error) all fail; partial-Configure fix (2026-11-12): a partial Configure records exactly the writes that landed, checked against the fake bus's register file after a fault at each write; red first on the old device (1 g read 2.45 m/s² with ±8 g in the chip), 8 mutants fail; tinygo 0.43 -target=tufty2040 builds, -print-allocs shows only New's Device. Hardware: none yet (the owner's badge MPU6050 is not fitted)."
 ---
-# MPU6050 IMU driver
+# MPU6050 IMU device
 
 **What it does:** drives an InvenSense MPU-6050 over `devices.I2C`: WHO_AM_I probe, configuration (sample-rate divider, digital low-pass filter, accel and gyro full scale, data-ready interrupt), one 14-byte burst read of accel + temperature + gyro of the same sample, and conversion to SI units.
 

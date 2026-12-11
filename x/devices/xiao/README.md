@@ -16,7 +16,7 @@ The XIAO PWM device provides PWM (Pulse Width Modulation) functionality using th
 
 ### Supported PWM Pins
 
-**Verified Pins** (from manipulator driver):
+**Verified Pins** (from manipulator firmware):
 - `D8`: TCC1 Channel 0
 - `D9`: TCC0 Channel 0
 - `D10`: TCC1 Channel 1

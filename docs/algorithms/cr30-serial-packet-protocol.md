@@ -22,7 +22,7 @@ evidence: "no test files; probe (go run ., 2026-11-09): checksums AA0A0000→0xB
 - `:228-363` `PacketParser` (`ParsePacket`, `ExtractPayload`, `ParseSPDChunk` `:296-347`, `IsSPDComplete`); `:366-378` `parseFloats`.
 - `x/devices/cr30/device.go:20` compile-time `devices.Spectrometer` assertion; `:119-134` `Connect`; `:153-202` `Handshake`; `:235-273` `Measure`/`WaitMeasurement`; `:276-342` `readMeasurementCtx`; `:345-356` `parseSPDFloats`; `:358-388` info parsers; `:391-499` send/recv/flush.
 
-**Inputs → outputs:** `devices.Serial` (19200 8N1 per DESIGN.md; the driver does not open the port). `Measure(ctx, dst)`: `dst` must be a `mat.Matrix` with ≥31 cols; 1 row → SPD, ≥2 rows → row0 wavelengths nm, row1 SPD (device units, no scaling). Packet: byte0 0xAA (handshake) / 0xBB (command); bytes 4–55 payload; 56–57 unused; 58 marker (0xFF for AA, 0x00/0xFF for BB); 59 checksum = Σ bytes 0..57 mod 256, minus 1 for 0xBB.
+**Inputs → outputs:** `devices.Serial` (19200 8N1 per DESIGN.md; the device does not open the port). `Measure(ctx, dst)`: `dst` must be a `mat.Matrix` with ≥31 cols; 1 row → SPD, ≥2 rows → row0 wavelengths nm, row1 SPD (device units, no scaling). Packet: byte0 0xAA (handshake) / 0xBB (command); bytes 4–55 payload; 56–57 unused; 58 marker (0xFF for AA, 0x00/0xFF for BB); 59 checksum = Σ bytes 0..57 mod 256, minus 1 for 0xBB.
 
 **Protocol sequence** (as implemented; from DESIGN.md, apparently reverse-engineered — no vendor spec in repo [INFERENCE]):
 1. Handshake: `AA 0A 00..03` (name/model, serial, firmware/build), `BB 17` (init), `BB 13` + "Check" payload, `BB 28 00 {00,01,02,03,FF}`.

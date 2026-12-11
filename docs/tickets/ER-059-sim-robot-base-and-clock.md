@@ -52,9 +52,9 @@ type Truth interface   { Pose(out *Pose2D) error }                  // ground tr
 
 Dependencies: none.
 
-- Two implementations: the sim one is ER-057 (`simbase`, over `Sim`); the hardware one (motor and encoder drivers in `x/devices/motor` and `x/devices/encoder`, a wall clock) is a later ticket and not part of S1.
+- Two implementations: the sim one is ER-057 (`simbase`, over `Sim`); the hardware one (motor and encoder devices in `x/devices/motor` and `x/devices/encoder`, a wall clock) is a later ticket and not part of S1.
 - The controller loop in ER-058 uses only `Base` and `Clock`; no `simpb` type crosses this interface.
-- **New sensors reach the controller without changing `Base`**: each sensor family is a small optional interface beside `Base` (`Ranger`, `Contact` now; a new family adds one new small interface, never a method on `Base`). `simbase` (ER-057) implements them from `State.sensors` by name; the hardware base implements the ones its drivers provide. An unknown name returns `ErrNoSensor` naming it.
+- **New sensors reach the controller without changing `Base`**: each sensor family is a small optional interface beside `Base` (`Ranger`, `Contact` now; a new family adds one new small interface, never a method on `Base`). `simbase` (ER-057) implements them from `State.sensors` by name; the hardware base implements the ones its devices provide. An unknown name returns `ErrNoSensor` naming it.
 - **Ground truth**: `Truth` is implemented only by `simbase`; ER-058's loop type-asserts it for the log, and the column stays empty on hardware.
 - Errors typed (`ErrShape` for a wrong wheel count, `ErrStopped`, `ErrNoSensor`).
 - No allocation per call; the caller owns the buffers.

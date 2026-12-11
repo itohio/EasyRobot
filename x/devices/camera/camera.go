@@ -11,7 +11,7 @@
 //	func Identify(cfg Config, pins Pins) (sensor.ID, error) // power up, read the sensor id, configure nothing
 //	func Open(cfg Config, pins Pins) (*Camera, error)       // identify, configure the sensor and the capture path
 //	type Camera struct{ … }                                // implements Backend
-//	func (c *Camera) Driver() sensor.Sensor                 // the sensor driver, for sensor-specific settings
+//	func (c *Camera) Device() sensor.Sensor                 // the sensor device, for sensor-specific settings
 //
 // and asserts the method set at compile time:
 //
@@ -21,7 +21,7 @@
 //   - Errors: unsupported format or size ErrFormat; buffer too small
 //     ErrBufSize; buffer misaligned or in memory the capture engine cannot
 //     write ErrBufAlign; no frame in time ErrTimeout; unknown sensor
-//     ErrNoDriver; driver without controls ErrNoControls; a JPEG frame
+//     ErrNoDevice; a sensor device without controls ErrNoControls; a JPEG frame
 //     without its FF D8 or FF D9 marker ErrIncomplete.
 //   - A failed Open leaves the sensor powered down.
 //   - Raw formats (Y8, RGB565, RGB888Planar, YUV422): Capture needs
@@ -71,8 +71,8 @@ var (
 	ErrBufSize    = errors.New("camera: buffer too small for the frame")
 	ErrBufAlign   = errors.New("camera: buffer misaligned, or in memory this host's capture engine cannot write")
 	ErrFormat     = errors.New("camera: format or size not supported by this backend")
-	ErrNoDriver   = errors.New("camera: no driver for this sensor")
-	ErrNoControls = errors.New("camera: sensor driver has no exposure/gain/white-balance controls")
+	ErrNoDevice   = errors.New("camera: no device for this sensor")
+	ErrNoControls = errors.New("camera: sensor device has no exposure/gain/white-balance controls")
 
 	// ErrIncomplete is returned by Capture for a JPEG frame without its start
 	// (FF D8) or end (FF D9) marker. It is the shared contract of every backend.

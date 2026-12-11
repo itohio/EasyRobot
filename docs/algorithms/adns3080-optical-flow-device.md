@@ -10,11 +10,11 @@ tests: []
 test_result: none
 complete: no
 correct: no
-evidence: "no test files; build/vet/linux-arm64 cross ok (2026-11-09); fake-SPI probe (Transfer always returns 0x17): Read8(ProductID)=0x00, Configure(true) → invalid response, ReadMotion → invalid state. Driver discards every received byte."
+evidence: "no test files; build/vet/linux-arm64 cross ok (2026-11-09); fake-SPI probe (Transfer always returns 0x17): Read8(ProductID)=0x00, Configure(true) → invalid response, ReadMotion → invalid state. Device discards every received byte."
 ---
-# ADNS3080 optical-flow sensor driver
+# ADNS3080 optical-flow sensor device
 
-**What it does (intended):** SPI driver for the ADNS3080 mouse sensor: reset, product-ID check, config write, motion burst (motion, ΔX, ΔY, SQUAL, shutter) and 30×30 frame capture. No flow-to-velocity conversion (height/FOV scaling) is provided.
+**What it does (intended):** SPI device for the ADNS3080 mouse sensor: reset, product-ID check, config write, motion burst (motion, ΔX, ΔY, SQUAL, shutter) and 30×30 frame capture. No flow-to-velocity conversion (height/FOV scaling) is provided.
 
 **Where:** `x/devices/adns3080/adns3080.go:12-52` registers; `:55-62` `MotionData`; `:77-83` `New(bus SPI, cs, reset Pin)`; `:87-122` `Configure(init)`; `:125-139` `Reset`; `:142-178` `ReadMotion`; `:182-243` `FrameCapture`; `:246-261` `Read8`; `:264-277` `Write8`.
 
@@ -26,10 +26,10 @@ evidence: "no test files; build/vet/linux-arm64 cross ok (2026-11-09); fake-SPI 
 
 - Complete: no — every read discards the byte returned by `Transfer`: `Read8` returns a zero `value` never assigned (:250-260), `ReadMotion` stores an unassigned `b` (:159-166), `FrameCapture` tests an unassigned `pix` (:212-217). Comments acknowledge it ("simplified version", :164-165).
 - Tested: no test files. Fake-SPI probe (2026-11-09): with a bus that always returns 0x17, `Read8(ProductID)` = 0x00, `Configure(true)` → `ErrInvalidResponse`, `ReadMotion` → `ErrInvalidState`. By reading, `FrameCapture` would always time out after 100 transfers (:224-228).
-- Correct: no — the driver cannot return sensor data on any bus.
+- Correct: no — the device cannot return sensor data on any bus.
 
 **Defects**
-- Received SPI bytes discarded in `Read8`, `ReadMotion`, `FrameCapture` (adns3080.go:252-260, 160-166, 213-217) → `Configure(true)` always fails, driver unusable.
+- Received SPI bytes discarded in `Read8`, `ReadMotion`, `FrameCapture` (adns3080.go:252-260, 160-166, 213-217) → `Configure(true)` always fails, device unusable.
 - Shutter byte order swapped and Max_Pixel missing in motion burst (:174-175) [INFERENCE].
 - Read delay 20 µs < tSRAD 50 µs; no 75 µs delay after motion-burst command (:255, :152) [INFERENCE].
 - `ShutterMaxBoundUpper` duplicates 0x1E (:41-42) — one constant is wrong.

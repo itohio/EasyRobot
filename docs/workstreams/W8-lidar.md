@@ -12,7 +12,7 @@ Evidence date 2026-11-09, HEAD abb5c9cc, darwin/arm64, no hardware. Details: [[l
 
 ## What exists — which lidars the code supports
 
-| Driver | Device | Link / baud | Frame | Checksum | Angles | Scan assembly | Status |
+| Package | Device | Link / baud | Frame | Checksum | Angles | Scan assembly | Status |
 |---|---|---|---|---|---|---|---|
 | `x/devices/lidar/ld06` | LDROBOT **LD06** DTOF 360° (also LD19/STL-06 family [INFERENCE]) | UART TX-only, 230400 8N1 (`drivers/lidar/main.go:120`, `main_ld06.go:22`) | `54 2C speed(°/s) start(0.01°) 12×(dist mm u16, intensity u8) end ts(ms) crc` = 47 B (decoder assumes `byte1 = n`) | CRC-8 poly 0x4D, table (`decoder.go:10-37`; probe: equals bitwise 0x4D) | linear start→end, last point = end (`device.go:288-311`) | emit when end angle drops by > 350° (`:250-257`) | **partial — cannot produce a scan** |
 | `x/devices/lidar/xwpftb` | **unidentified** (DESIGN.md says Delta-2G; code parses a different `55 AA 23 10` 60-byte frame) | UART, 250000 host / 115200 RP2040 (conflict) | `55 AA 23 10 speed start 16×(dist,intensity) end sum16` | 16-bit byte sum | `((H&0x7F)<<8\|L) − 0x2000` ×0.01°, step span/16 | every 15 frames | **partial — angles > 245.75° wrong (probe)** |
@@ -20,7 +20,7 @@ Evidence date 2026-11-09, HEAD abb5c9cc, darwin/arm64, no hardware. Details: [[l
 
 Common output (`x/devices/lidar/lidar.go:9-36`): 2×N `float32` matrix, row 0 distance **mm**, row 1 angle **deg** (0° forward, clockwise per LD06 DESIGN.md), via `OnRead` callback / `Read`. Published by `drivers/lidar` as protobuf `types/devices.LIDARReading{DistancesMm, AnglesDeg, Timestamp ns, Valid}` (`proto/types/devices/sensors.proto`) on dndm intent `LIDARReading@lidar.scan` (RP2040, `drivers/lidar/main_rp2040.go:79-80`) or `--intent` routes (host, via `cmd/display/destination.IntentDestination`). Intensity is dropped everywhere.
 
-**Which module does the owner have?** Not determinable from the code. Both spinning drivers were written for real modules: ld06 follows the LD06 datasheet/ldlidar reference closely; xwpftb was clearly fitted to a captured stream (hex-dump logging, comments cite a "README" formula). A label photo or a 2-second capture decides it.
+**Which module does the owner have?** Not determinable from the code. Both spinning-lidar packages were written for real modules: ld06 follows the LD06 datasheet/ldlidar reference closely; xwpftb was clearly fitted to a captured stream (hex-dump logging, comments cite a "README" formula). A label photo or a 2-second capture decides it.
 
 ## Failure analysis: `TestParseAndAssembleFullRotation` ("timeout waiting for scan")
 
@@ -72,6 +72,6 @@ Algorithm defects are tracked in the algorithm and module notes and rolled up by
 
 ## Decisions for the owner
 
-- **Which driver to invest in:** (a) fix ld06 only, (b) fix both, (c) replace xwpftb with a protocol-identified driver. **Recommendation:** decide after identifying the module; if it is an LD06, do (a) and park xwpftb with its test skipped.
+- **Which device to invest in:** (a) fix ld06 only, (b) fix both, (c) replace xwpftb with a protocol-identified device. **Recommendation:** decide after identifying the module; if it is an LD06, do (a) and park xwpftb with its test skipped.
 - **Where to decode:** host vs MCU. **Recommendation:** host first (debuggable, Linux), MCU bridge later.
 - **Output format:** keep 2×N mm/deg or move to SI (m, rad) with intensity row. **Recommendation:** add a 3rd row (intensity) and a typed `Scan` struct; keep mm/deg on the wire for compatibility, convert in the SLAM adapter.

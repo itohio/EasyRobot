@@ -7,7 +7,7 @@ import (
 )
 
 // The TinyGo epd2in9v2 shape: the mode is a field of Config, Configure puts
-// the driver in it, SetMode re-runs Configure with the rest of the stored
+// the device in it, SetMode re-runs Configure with the rest of the stored
 // Config, and an update is one method per kind (Update: the whole window;
 // UpdateChanged: the changed window).
 func TestConfigureSetsTheModeAndTheClock(t *testing.T) {

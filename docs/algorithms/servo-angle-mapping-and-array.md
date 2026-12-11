@@ -35,4 +35,4 @@ evidence: "probe (2026-11-09): AngleToMicroseconds 0/90/180/200° → 1000/1500/
 
 ## Links
 
-- Module: [[actuators]] · [[pca9685-pwm-driver]] · [[xiao-samd21-tcc-pwm]] · IK side: [[kinematics]], [[motion-and-gait]] · [[W3-legged-ik]]
+- Module: [[actuators]] · [[pca9685-pwm-device]] · [[xiao-samd21-tcc-pwm]] · IK side: [[kinematics]], [[motion-and-gait]] · [[W3-legged-ik]]

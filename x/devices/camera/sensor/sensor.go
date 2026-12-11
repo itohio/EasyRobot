@@ -1,4 +1,4 @@
-// Package sensor is the host-independent part of the camera driver: the SCCB
+// Package sensor is the host-independent part of the camera device: the SCCB
 // bus interface every capture backend implements, image modes, and sensor
 // identification. It has no build tag, so it builds and tests on any host.
 package sensor
@@ -48,7 +48,7 @@ type Bus interface {
 	WriteReg16(dev uint8, reg uint16, val uint8) error
 }
 
-// Sensor is a configured sensor driver (for example ov2640.Sensor), bound
+// Sensor is a configured sensor device (for example ov2640.Sensor), bound
 // to a Bus by its constructor.
 type Sensor interface {
 	Name() string
@@ -62,7 +62,7 @@ type Sensor interface {
 type Controls struct {
 	AutoExposure bool
 	// ExposureUS is the exposure time in µs. Sensors expose in whole line
-	// periods; the driver converts with its line period and reports the
+	// periods; the device converts with its line period and reports the
 	// rounded value back.
 	ExposureUS uint32
 	AutoGain   bool
@@ -74,7 +74,7 @@ type Controls struct {
 	WB [3]float32
 }
 
-// Controller is implemented by sensor drivers that expose Controls.
+// Controller is implemented by sensor devices that expose Controls.
 type Controller interface {
 	SetControls(Controls) error
 	ReadControls() (Controls, error)

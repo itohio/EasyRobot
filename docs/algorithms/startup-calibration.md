@@ -77,4 +77,4 @@ evidence: "go test -race ./x/math/nav/calib pass (15 tests, 2026-11-13): six fac
 
 ## Links
 
-- Module: [[navigation]] · Related: [[strapdown-inertial-navigation]], [[mahony-ahrs]], [[mpu6050-imu-driver]] · Ticket: [[ER-068-startup-calibration]]
+- Module: [[navigation]] · Related: [[strapdown-inertial-navigation]], [[mahony-ahrs]], [[mpu6050-imu-device]] · Ticket: [[ER-068-startup-calibration]]

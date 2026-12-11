@@ -40,7 +40,7 @@ evidence: "no test files; build/vet/linux-arm64 cross ok (2026-11-09); probe on 
 
 **Defects / risks**
 - `integrationTimeUs` overflows uint32 when (ATIME+1)(ASTEP+1) > 1 544 925 (device.go:135; probe) → wrong `IntegrationUs` for long integrations; compute in uint64 or `steps*delta*278/100`.
-- AS7343 bank state desync: `readAS7343ID` calls `forceBankAS7343(1)` (device.go:121) without updating `d.bank` (still 0), so after detection the chip sits in bank 1 while the driver believes bank 0; the first accesses to ≥0x80 registers in `configureAS7343` skip the switch (bank.go:14-16) [INFERENCE: on AS7343, registers ≥0x80 are only reachable with REG_BANK=0] → ATIME/ASTEP/AGAIN writes likely land in the wrong bank.
+- AS7343 bank state desync: `readAS7343ID` calls `forceBankAS7343(1)` (device.go:121) without updating `d.bank` (still 0), so after detection the chip sits in bank 1 while the device believes bank 0; the first accesses to ≥0x80 registers in `configureAS7343` skip the switch (bank.go:14-16) [INFERENCE: on AS7343, registers ≥0x80 are only reachable with REG_BANK=0] → ATIME/ASTEP/AGAIN writes likely land in the wrong bank.
 - `powerOn` writes ENABLE before variant detection (device.go:53, 97); on an AS7343 left in bank 1 that write is lost [INFERENCE].
 - AS7341 `Saturated` checks only bit 4 (digital) (as7341.go:90); AS7343 checks 0x10|0x08 (as7343.go:97).
 - Default `Read()` on AS7341 costs 2× (SMUX load + ~50 ms integration + 5 ms poll granularity) plus 200 ms flicker sleep because `DefaultConfig` enables flicker (types.go:97, as7341.go:89, 200) → ≈300 ms/blocking call; the flicker pass also toggles ENABLE to 0 every read (as7341.go:181).

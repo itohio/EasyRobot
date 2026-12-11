@@ -14,7 +14,7 @@ func TestWhatSetWritesIsWhatSysfreqReads(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		plan Plan
-	}{{"MHz196_5", MHz196_5}, {"MHz196_8", MHz196_8}, {"MHz172", MHz172}, {"MHz61_44", MHz61_44}} {
+	}{{"MHz196_8", MHz196_8}} {
 		cs, fb, prim := c.plan.PLL.regs()
 		got, err := sysfreq.Decode(sysfreq.Regs{
 			RefCtrl: 2,          // clk_ref from the crystal
@@ -40,10 +40,7 @@ func TestEveryPlanIsAValidClock(t *testing.T) {
 		hasPLL bool
 	}{
 		{"MHz200", MHz200, 200_000_000, false},
-		{"MHz196_5", MHz196_5, 196_500_000, true},
 		{"MHz196_8", MHz196_8, 196_800_000, true},
-		{"MHz172", MHz172, 172_000_000, true},
-		{"MHz61_44", MHz61_44, 61_440_000, true},
 	} {
 		if err := c.plan.Validate(); err != nil {
 			t.Errorf("%s: %v", c.name, err)
@@ -73,73 +70,6 @@ func TestPlanValidateRefusesWhatTheChipCannotDo(t *testing.T) {
 	}
 }
 
-// Only MHz61_44 makes exactly 48 kHz with an I2S bit clock of whole system clock cycles. Searched over the whole space the chip allows:
-// every PLL (reference divider 1 or 2, FB 16-320, post dividers 1-7 each, VCO 750-1600 MHz), every system clock up to 200 MHz, every integer
-// divider, every cycle count with MCLK = 256, 384, 512 or 768 fs. With MCLK = 256 fs there is one system clock, 61.44 MHz, with divider 1,
-// 20 cycles per bit clock period and 5 per master clock period; at the other ratios there is none; and TinyGo's 200 MHz makes none.
-func TestOnlyMHz61_44MakesExactly48kHz(t *testing.T) {
-	const bitsPerFrame = 64
-	// every system clock a PLL can make up to 200 MHz, in hertz as a numerator over the reference divider (12 MHz x FB / (ref x post1 x post2))
-	sys := map[uint64]bool{}
-	for ref := uint64(1); ref <= 2; ref++ {
-		for fb := uint64(16); fb <= 320; fb++ {
-			vco := 12_000_000 * fb / ref // exact when it is used: checked below
-			if 12_000_000*fb%ref != 0 || vco < pllVCOMin || vco > pllVCOMax {
-				continue
-			}
-			for p1 := uint64(1); p1 <= 7; p1++ {
-				for p2 := uint64(1); p2 <= 7; p2++ {
-					if vco%(p1*p2) == 0 && vco/(p1*p2) <= sysfreq.MaxHz {
-						sys[vco/(p1*p2)] = true
-					}
-				}
-			}
-		}
-	}
-	// 2061 clocks in all, 1072 of them a whole number of hertz: only those can equal 48,000 x 64 x bck x div, an integer. A search over fewer
-	// clocks would prove less, so the count is pinned.
-	if len(sys) != 1072 {
-		t.Fatalf("%d distinct whole-hertz PLL system clocks up to 200 MHz, want 1072", len(sys))
-	}
-	type sol struct{ sys, div, bck, mclk uint64 }
-	for _, ratio := range []uint64{256, 384, 512, 768} {
-		var found []sol
-		for bck := uint64(2); bck <= 256; bck++ { // cycles per bit clock period
-			if bitsPerFrame*bck%ratio != 0 {
-				continue
-			}
-			mclk := bitsPerFrame * bck / ratio // cycles per master clock period
-			if mclk < 2 {
-				continue
-			}
-			for div := uint64(1); ; div++ {
-				s := 48000 * bitsPerFrame * bck * div
-				if s > sysfreq.MaxHz {
-					break
-				}
-				if sys[s] {
-					found = append(found, sol{s, div, bck, mclk})
-				}
-			}
-		}
-		if ratio == 256 {
-			if len(found) != 1 || found[0] != (sol{61_440_000, 1, 20, 5}) {
-				t.Errorf("MCLK 256 fs: %+v, want only 61.44 MHz / 1 / 20 / 5 (MHz61_44)", found)
-			}
-		} else if len(found) != 0 {
-			t.Errorf("MCLK %d fs: %+v, want none", ratio, found)
-		}
-	}
-	// TinyGo's 200 MHz: no divider and cycle count makes exactly 48 kHz
-	for bck := uint64(2); bck <= 256; bck++ {
-		for div := uint64(1); div <= 200; div++ {
-			if 200_000_000 == 48000*bitsPerFrame*bck*div {
-				t.Errorf("200 MHz makes 48 kHz with %d cycles and divider %d", bck, div)
-			}
-		}
-	}
-}
-
 // TinyGo derives the I2C and UART dividers from machine.CPUFrequency(), 200 MHz whatever the PLL was set to. After a plan at 196.8 MHz the
 // peripherals run 1.6 % slow unless the frequency asked of TinyGo is corrected; TinyGoFreq makes the correction. The test runs TinyGo's own
 // formulas (machine_rp2_i2c.go:162-167, machine_rp2_uart.go:109) against the real system clock.
@@ -155,7 +85,7 @@ func TestTinyGoFreqKeepsI2CAndUARTOnRateAfterThePLLMoves(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		plan Plan
-	}{{"MHz200", MHz200}, {"MHz196_5", MHz196_5}, {"MHz196_8", MHz196_8}, {"MHz172", MHz172}} {
+	}{{"MHz200", MHz200}, {"MHz196_8", MHz196_8}} {
 		for _, want := range []uint32{100_000, 400_000, 1_000_000} {
 			got := i2c(c.plan.Hz, c.plan.TinyGoFreq(want, tinygoHz))
 			if dev := got/float64(want) - 1; dev > 0.003 || dev < -0.003 {

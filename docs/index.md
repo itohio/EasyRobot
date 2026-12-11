@@ -44,7 +44,7 @@ State: 75 tested · 29 implemented · 137 partial · 10 stub · 13 unverified (2
 | W5 | [[W5-feature-tensor-experiments]] | Vision baselines (phase correlation, pose, matching) are broken or stubs; notebooks not in the repo. |
 | W6 | [[W6-decision-trees]] | Hand-written closure trees evaluate; no learning, no plain-data tree, no MCU executor. |
 | W7 | [[W7-filters-codecs-voice]] | Noise figures come from modem acquisition/sync and test design, not symbol detection; RS is a placeholder; CLI coding path crashes. |
-| W8 | [[W8-lidar]] | LD06 and XWPFTB drivers never emit a correct scan; RP2040 firmware does not compile; lidar model unidentified. |
+| W8 | [[W8-lidar]] | LD06 and XWPFTB devices never emit a correct scan; RP2040 firmware does not compile; lidar model unidentified. |
 | W9 | [[W9-go-nn-framework]] | Eager tensors pass tests but views, norm gradients and GPT layers are wrong; Qwen 0.5B is 31× ESP32-S3 PSRAM even at int4. |
 | W10 | [[knowledge-engine]] | `x/knowledge` (own module): ingest + hybrid lexical/graph retrieval for a consuming service (v1). |
 

@@ -9,7 +9,7 @@ test_result: none
 ---
 # Device I/O abstractions (x/devices core)
 
-**Purpose:** TinyGo-shaped hardware interfaces (`Pin`, `I2C`, `SPI`, `Serial`, `PWM`/`PWMDevice`) so the same driver runs on an MCU (TinyGo `machine`) and on Linux SBCs (sysfs/ioctl), plus Windows serial for desktop tools.
+**Purpose:** TinyGo-shaped hardware interfaces (`Pin`, `I2C`, `SPI`, `Serial`, `PWM`/`PWMDevice`) so the same device runs on an MCU (TinyGo `machine`) and on Linux SBCs (sysfs/ioctl), plus Windows serial for desktop tools.
 
 **Packages:** `x/devices` (root package, no subpackages for the core):
 
@@ -41,7 +41,7 @@ type PWMDevice interface { Channel(Pin) (PWM, error); Configure(hz uint32) error
 // linux: NewPin(n) (*LinuxPin, error), NewI2C("/dev/i2c-1"), NewSPI(...), NewPWMDevice(), NewSerialWithConfig(dev, SerialConfig{BaudRate, EnableBuffering}), ListSerialPorts()
 ```
 
-Drivers take these interfaces (`pca9685.New(bus I2C, addr)`, `ld06.New(ctx, ser Serial, motor PWM, …)`), and decorators compose (`tca9548a.Router.Channel(n)` returns an `I2C`). See [[actuators]], [[sensors]], [[lidar]], [[nmea]], [[crsf-elrs]].
+Devices take these interfaces (`pca9685.New(bus I2C, addr)`, `ld06.New(ctx, ser Serial, motor PWM, …)`), and decorators compose (`tca9548a.Router.Channel(n)` returns an `I2C`). See [[actuators]], [[sensors]], [[lidar]], [[nmea]], [[crsf-elrs]].
 
 ## Algorithms
 
@@ -68,8 +68,8 @@ No algorithm notes (glue code). Non-trivial pieces reviewed here: Linux epoll GP
 
 ## API notes (ease of use, composability)
 
-- Good: small TinyGo-compatible interfaces; drivers are bus-agnostic and testable with fakes (probes used a 20-line recording `I2C`); decorator pattern for muxes.
-- Friction: (1) **platform asymmetry** — constructors differ in name/signature per OS (`NewPin(int)` vs `NewPin(uint8)`), so apps need per-platform files; a `devices/host` package with uniform `Open*` functions and explicit `ErrNotSupported` on unsupported OSes would remove F2-style build breaks. (2) `Pin` mixes output and interrupt; no `Configure`/mode, so drivers needing pull-ups (encoder) cannot express it. (3) `Serial.Buffered()` is opt-in and returns 0 by default — drivers can't rely on it; `Read` returning `(0, nil)` when idle (`serial_linux.go:86-87` sets `VMIN=0, VTIME=0`; `:178-185`) makes every read loop spin (lidar, NMEA, CRSF). Prefer blocking reads with a timeout (`VTIME`) or a `SetReadTimeout`. (4) sysfs GPIO is deprecated and gone on recent kernels/RPi 5 (gpiochip character device is current) [INFERENCE]. (5) `PWMDevice.Channel` on Linux requires the concrete `*LinuxPin` (`pwm_linux.go:102`) — fine, but undocumented.
+- Good: small TinyGo-compatible interfaces; devices are bus-agnostic and testable with fakes (probes used a 20-line recording `I2C`); decorator pattern for muxes.
+- Friction: (1) **platform asymmetry** — constructors differ in name/signature per OS (`NewPin(int)` vs `NewPin(uint8)`), so apps need per-platform files; a `devices/host` package with uniform `Open*` functions and explicit `ErrNotSupported` on unsupported OSes would remove F2-style build breaks. (2) `Pin` mixes output and interrupt; no `Configure`/mode, so devices needing pull-ups (encoder) cannot express it. (3) `Serial.Buffered()` is opt-in and returns 0 by default — devices can't rely on it; `Read` returning `(0, nil)` when idle (`serial_linux.go:86-87` sets `VMIN=0, VTIME=0`; `:178-185`) makes every read loop spin (lidar, NMEA, CRSF). Prefer blocking reads with a timeout (`VTIME`) or a `SetReadTimeout`. (4) sysfs GPIO is deprecated and gone on recent kernels/RPi 5 (gpiochip character device is current) [INFERENCE]. (5) `PWMDevice.Channel` on Linux requires the concrete `*LinuxPin` (`pwm_linux.go:102`) — fine, but undocumented.
 
 ## TODOs
 
@@ -87,7 +87,7 @@ Algorithm defects are tracked in the algorithm notes (table above) and rolled up
 
 ## Inferred objectives (proposals)
 
-- **Proposal:** a `devices/fake` package (recording I2C/SPI, scripted Serial, toggled Pin, recording PWM) so every driver gets host unit tests — today 0 of 15 driver packages have value-checking hardware-path tests.
+- **Proposal:** a `devices/fake` package (recording I2C/SPI, scripted Serial, toggled Pin, recording PWM) so every device gets host unit tests — today 0 of 15 device packages have value-checking hardware-path tests.
 - **Proposal:** SPI slave/stream support on ESP32 for the K230 → ESP32 feature stream ([[W4-k230-feature-stream]]): the `SPI` interface is master-only.
 
 Related: [[build-targets]], [[packages]], [[actuators]], [[sensors]], [[lidar]], [[nmea]], [[crsf-elrs]], [[apps]]

@@ -6,7 +6,7 @@ import "testing"
 // implements only the instructions the programs use (jmp x--, in, out, set,
 // mov y,y as nop, mov osr,null), side-set and delay cycles, and 32-bit
 // autopull/autopush. They check the pin waveform against the I2S timing rules,
-// not the register writes of the driver.
+// not the register writes of the device.
 
 // pioSim is a one-state-machine interpreter. One call to tick is one PIO clock.
 type pioSim struct {

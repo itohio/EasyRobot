@@ -6,7 +6,7 @@ import "errors"
 // TinyGo's display drivers (Size, Configure with a Config, the mode a field of
 // it) where the frame model fits. There is no SetPixel and no Display of a
 // buffer: a frame here is two row callbacks, old and new, filled a row at a
-// time, because the driver holds no framebuffer.
+// time, because the device holds no framebuffer.
 //
 // The update methods need Device.Boot (the panel's power-up) and Device.Fast
 // (the fast-update state), which the caller sets. They call the FastUpdater of

@@ -1,4 +1,4 @@
-// Package pca9685 provides a driver for the PCA9685 16-channel 12-bit PWM driver.
+// Package pca9685 provides the device for the PCA9685, a 16-channel 12-bit PWM driver chip.
 //
 // Datasheet: https://www.nxp.com/docs/en/data-sheet/PCA9685.pdf
 package pca9685

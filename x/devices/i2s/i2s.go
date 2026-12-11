@@ -1,6 +1,6 @@
 // Package i2s is a full-duplex I2S peripheral: it makes the bit and word clocks (and the master clock a converter
 // asks for), sends stereo audio to a DAC and receives it from an ADC, in blocks, with no CPU work per sample. It
-// knows nothing about any converter chip: a chip driver (x/devices/pcm1802, x/devices/pcm5102a) tells the
+// knows nothing about any converter chip: a chip device (x/devices/pcm1802, x/devices/pcm5102a) tells the
 // peripheral its data pin, its framing and the master clock it needs, and the peripheral does the rest.
 //
 // # Frames and blocks
@@ -84,7 +84,7 @@ type TXLine struct {
 	MCLKPin Pin    // as RXLine.MCLKPin
 }
 
-// Lines is what a chip driver sees of a peripheral: where to declare its data line.
+// Lines is what a chip device sees of a peripheral: where to declare its data line.
 type Lines interface {
 	// SetRX declares the receive line. Declare before Configure.
 	SetRX(RXLine) error

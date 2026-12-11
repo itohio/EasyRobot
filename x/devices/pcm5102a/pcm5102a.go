@@ -1,8 +1,8 @@
 // Package pcm5102a is the PCM5102A stereo 32-bit DAC as an I2S transmitter. The chip needs no master clock: with SCK tied low it makes its
-// own from BCK, and BCK is 64 fs from the peripheral. This driver only tells the peripheral where the chip's data input is and how the chip
+// own from BCK, and BCK is 64 fs from the peripheral. This device only tells the peripheral where the chip's data input is and how the chip
 // frames it. It owns the data pin.
 //
-// The chip is configured by pins, not by registers, so the driver cannot set the format: it states the straps it expects (Straps) and the
+// The chip is configured by pins, not by registers, so the device cannot set the format: it states the straps it expects (Straps) and the
 // board has to match them. The straps below are the module pads as the datasheet names them; check them against the datasheet of the
 // converter on the module before wiring.
 package pcm5102a
@@ -22,12 +22,12 @@ type Config struct {
 	Format i2s.Format
 }
 
-// Straps are the levels the chip's configuration pins must have for the driver's setup. A true level is high.
+// Straps are the levels the chip's configuration pins must have for the device's setup. A true level is high.
 type Straps struct {
 	FMT  bool // 0: I2S; 1: left-justified
 	SCK  bool // 0: no master clock, the chip's PLL locks to BCK (BCK 3.072 MHz at 48 kHz is inside its range)
 	XSMT bool // 1: soft mute released
-	FLT  bool // 0: normal latency filter (either works with the driver)
+	FLT  bool // 0: normal latency filter (either works with the device)
 	DEMP bool // 0: de-emphasis off
 }
 

@@ -23,23 +23,22 @@ var writeTables = flag.Bool("write", false, "rewrite tables_data_<rate>.go from 
 
 // tableSet has the same fields as the package's tables.
 type tableSet struct {
-	expTab       [256]uint16
-	weibullTab   [careSteps][quantiles]uint16
-	depthProfile [profiles][profilePts]uint16
-	popBank      [popVariants][popLen + 1]int16
-	dustBank     [dustVariants][dustLen + 1]int16
-	dustNoise    [dustVariants][dustLen + 1]int16
-	scratchBank  [scratchVariants][scratchLen + 1]int16
-	thumpBank    [thumpVariants][popLen + 1]int16
-	crackBank    [crackVariants][crackLen + 1]int16
-	mixTab       [mixBuckets][quantiles]uint16
-	clusterN     [ClusterMax + 1][quantiles]uint8
-	clusterOff   [clusterMaxKids * clusterRows][clusterMaxKids]uint16
+	expTab      [256]uint16
+	weibullTab  [careSteps][quantiles]uint16
+	popBank     [popVariants][popLen + 1]int16
+	dustBank    [dustVariants][dustLen + 1]int16
+	dustNoise   [dustVariants][dustLen + 1]int16
+	scratchBank [scratchVariants][scratchLen + 1]int16
+	thumpBank   [thumpVariants][popLen + 1]int16
+	crackBank   [crackVariants][crackLen + 1]int16
+	mixTab      [mixBuckets][quantiles]uint16
+	clusterN    [ClusterMax + 1][quantiles]uint8
+	clusterOff  [clusterMaxKids * clusterRows][clusterMaxKids]uint16
 }
 
 func buildTables() *tableSet {
 	t := new(tableSet)
-	expTab, weibullTab, depthProfile := &t.expTab, &t.weibullTab, &t.depthProfile
+	expTab, weibullTab := &t.expTab, &t.weibullTab
 	popBank, dustBank, scratchBank := &t.popBank, &t.dustBank, &t.scratchBank
 	for i := range expTab {
 		expTab[i] = uint16(math.Round(-math.Log((float64(i)+0.5)/256) * 1024))
@@ -50,12 +49,6 @@ func buildTables() *tableSet {
 			u := (float64(q) + 0.5) / quantiles
 			v := math.Pow(-math.Log(1-u), 1/shape) * 1024
 			weibullTab[c][q] = uint16(math.Min(math.Round(v), 65535))
-		}
-	}
-	for k := range profilePts {
-		x := float64(k) / (profilePts - 1)
-		for p, v := range [profiles]float64{1, 0.4 + 0.6*x, 1 - 0.6*x, 0.4 + 0.6*math.Sin(math.Pi*x)} {
-			depthProfile[p][k] = uint16(math.Round(v * 32767))
 		}
 	}
 	r := NewRand(0xC0FFEE)
@@ -354,12 +347,6 @@ func (t *tableSet) source() string {
 		rows = append(rows, flat(t.weibullTab[c][:]))
 	}
 	sb.WriteString("var weibullTab = " + goArray("[careSteps][quantiles]uint16", rows, true) + "\n\n")
-	sb.WriteString("// depthProfile[p][k] is the depth shape across a scratch's hits, in Q15.\n")
-	rows = nil
-	for p := range t.depthProfile {
-		rows = append(rows, flat(t.depthProfile[p][:]))
-	}
-	sb.WriteString("var depthProfile = " + goArray("[profiles][profilePts]uint16", rows, true) + "\n\n")
 	sb.WriteString("// popBank holds the pops: a short impulse through a resonant two-pole whose\n// frequency falls from about 100 Hz to about 20 Hz. The range is the author's\n// inference of what a pop sounds like, not a sourced figure.\n")
 	rows = nil
 	for p := range t.popBank {
@@ -462,23 +449,6 @@ func checkTables(t *testing.T, ts *tableSet) {
 			}
 		}
 	}
-	// depthProfile: flat, rising 0.4 to 1, falling 1 to 0.4, a bump 0.4 - 1 - 0.4 (Q15)
-	p := ts.depthProfile
-	n := profilePts - 1
-	for k := range profilePts {
-		if p[0][k] < 32700 || p[1][k] > 32767 || p[2][k] > 32767 || p[3][k] > 32767 {
-			t.Fatalf("depthProfile out of range at %d", k)
-		}
-		if k > 0 && (p[1][k] < p[1][k-1] || p[2][k] > p[2][k-1]) {
-			t.Fatalf("depthProfile rising/falling not monotonic at %d", k)
-		}
-	}
-	if a, b := float64(p[1][0])/32767, float64(p[2][n])/32767; math.Abs(a-0.4) > 0.01 || math.Abs(b-0.4) > 0.01 || p[1][n] < 32700 || p[2][0] < 32700 {
-		t.Errorf("rising/falling profiles run %.2f to %d and %d to %.2f, want 0.4 to 1 and 1 to 0.4", a, p[1][n], p[2][0], b)
-	}
-	if p[3][0] > 14000 || p[3][n] > 14000 || p[3][n/2] < 32000 {
-		t.Errorf("the bump runs %d - %d - %d, want 0.4 - 1 - 0.4", p[3][0], p[3][n/2], p[3][n])
-	}
 	// the banks: a usable level, a start and an end that do not click
 	bank := func(name string, row []int16, minPeak int) {
 		var pk int
@@ -549,7 +519,7 @@ func checkTables(t *testing.T, ts *tableSet) {
 }
 
 func TestTheShippedTablesHaveTheirProperties(t *testing.T) {
-	checkTables(t, &tableSet{expTab: expTab, weibullTab: weibullTab, depthProfile: depthProfile, popBank: popBank, dustBank: dustBank, dustNoise: dustNoise,
+	checkTables(t, &tableSet{expTab: expTab, weibullTab: weibullTab, popBank: popBank, dustBank: dustBank, dustNoise: dustNoise,
 		scratchBank: scratchBank, thumpBank: thumpBank, crackBank: crackBank, mixTab: mixTab, clusterN: clusterN, clusterOff: clusterOff})
 }
 

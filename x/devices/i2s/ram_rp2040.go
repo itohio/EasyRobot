@@ -56,7 +56,7 @@ func rearm(p *RP2040, b, words uint32) (ok bool) {
 
 // ServeInRAM parks the audio core in RAM and keeps the port streaming. It stores 2 in the park word (the acknowledgement core 0 waits for)
 // and returns when core 0 calls Unpark. While it runs, each finished receive block is passed through dry (i2sPassBlock: copied frame for
-// frame into its transmit half, at gain gainQ15, Q15, 1<<15 being unity), the DMA channels are re-armed exactly as the interrupt does, and
+// frame into its transmit half, at gain gainQ14: Q14, PassUnity (1<<14) being unity and 1<<15 +6 dB, saturating at the 24-bit limits), the DMA channels are re-armed exactly as the interrupt does, and
 // the block counters advance and count as consumed, so Take resumes without a resync. The caller holds no block: with one out ServeInRAM
 // returns false at once and parks nothing.
 //
@@ -64,7 +64,7 @@ func rearm(p *RP2040, b, words uint32) (ok bool) {
 //
 //go:section .ramfuncs
 //go:noinline
-func (p *RP2040) ServeInRAM(gainQ15 int32) (parked bool) {
+func (p *RP2040) ServeInRAM(gainQ14 int32) (parked bool) {
 	if p == nil || p.held { // the nil test is explicit, so the compiler adds no nil-check panic call (a call into flash)
 		return false
 	}
@@ -83,7 +83,7 @@ func (p *RP2040) ServeInRAM(gainQ15 int32) (parked bool) {
 			if !rearm(p, b, words) { // a running channel is a fault, counted; Take drops what is in flight
 				volatile.StoreUint32(&p.busyHits, volatile.LoadUint32(&p.busyHits)+1)
 			}
-			i2sPassBlock(&p.rx[b], &p.tx[b], words, gainQ15)
+			i2sPassBlock(&p.rx[b], &p.tx[b], words, gainQ14)
 			n := volatile.LoadUint32(&p.done) + 1
 			volatile.StoreUint32(&p.done, n)
 			volatile.StoreUint32(&p.taken, n)

@@ -1,4 +1,4 @@
-// Package pcf8574 provides a driver for the PCF8574 8-bit I2C GPIO expander.
+// Package pcf8574 provides the device for the PCF8574 8-bit I2C GPIO expander.
 //
 // Datasheet: https://www.ti.com/lit/ds/symlink/pcf8574.pdf
 package pcf8574

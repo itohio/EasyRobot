@@ -25,13 +25,13 @@ These require direct hardware interfaces (I2C, SPI, UART, GPIO, PWM, CAN, etc.) 
 Some devices do not require direct pin or bus access, and can be used from any platform, including laptops, desktops, Raspberry Pi, or microcontrollers.
 
 - **Serial-Connected Devices:**  
-  LIDARs, GNSS modules, and barcode scanners that present as serial ports (over USB or UART). EasyRobot drivers work on RPI (e.g., `/dev/ttyAMA0`, `/dev/serial*`), any Linux/macOS/Windows host, or TinyGo targets.
+  LIDARs, GNSS modules, and barcode scanners that present as serial ports (over USB or UART). EasyRobot devices work on RPI (e.g., `/dev/ttyAMA0`, `/dev/serial*`), any Linux/macOS/Windows host, or TinyGo targets.
 - **Serial-to-I2C/SPI/CAN Adapters:**  
   Bridges/adapters such as FT232H, MCP2221, or USB2CAN, allowing a host computer or Raspberry Pi to talk to I2C/SPI/CAN peripherals as if on-board.
 - **Networked Devices:**  
   Sensors/controllers accessible over TCP/IP/UDP, usable from any OS or embedded system with networking.
 - **Simulation/Stubs:**  
-  Some device drivers offer simulation backends, for development and testing on platforms without hardware attached.
+  Some devices offer simulation backends, for development and testing on platforms without hardware attached.
 
 ## 3. Platform Notes
 
@@ -57,7 +57,7 @@ Some devices do not require direct pin or bus access, and can be used from any p
 
 ## Device Integration in EasyRobot
 
-- Drivers select backends (TinyGo `machine`, RPI I/O, OS drivers, etc.) at runtime or compile time for portability.
+- Devices select backends (TinyGo `machine`, RPI I/O, OS drivers, etc.) at runtime or compile time for portability.
 - Where available, abstractions are provided so code works unchanged across MCUs, RPI, and general computers.
 
 ---
@@ -68,7 +68,7 @@ Proper use of Go/TinyGo build tags is **strongly recommended** to ensure code is
 
 ### Recommendations
 
-- **Device drivers that support only TinyGo or specific MCUs/boards:**  
+- **Devices that support only TinyGo or specific MCUs/boards:**  
   Use tags like  
   ```go
   //go:build tinygo && (stm32 || nrf52840 || arduino)
@@ -114,14 +114,14 @@ Proper use of Go/TinyGo build tags is **strongly recommended** to ensure code is
 | Host PC (No TinyGo)   | `//go:build !tinygo`                          | Laptops/Desktops                        |
 | Simulator             | `//go:build sim`                              | Simulated/stub device                   |
 
-- For cross-platform drivers, split implementations by platform and tag files accordingly.
+- For cross-platform devices, split implementations by platform and tag files accordingly.
 
 ---
 
 ## Notes
 
 - Not all hardware APIs are available on all platforms or all Raspberry Pi revisions. Review [TinyGo Hardware Support](https://tinygo.org/docs/reference/microcontrollers/) and Raspberry Pi [interface documentation](https://www.raspberrypi.org/documentation/computers/raspberry-pi.html#io-pins).
-- Some device drivers support simulation modes for hardware-free development.
+- Some devices support simulation modes for hardware-free development.
 - Provide necessary permissions on RPI (`i2c`, `spi`, `gpio`, etc.) or use `sudo` as required.
 - Always consult device datasheets for voltage and protocol compatibility.
 

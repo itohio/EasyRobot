@@ -1,8 +1,8 @@
 // Package pcm1802 is the PCM1802 stereo 24-bit ADC as an I2S receiver. The chip is a slave: the I2S peripheral makes its master clock
-// (256 fs), bit clock (64 fs) and word clock; this driver only tells the peripheral where the chip's data output is, how the chip frames
+// (256 fs), bit clock (64 fs) and word clock; this device only tells the peripheral where the chip's data output is, how the chip frames
 // it, and that it needs a master clock. It owns the data pin.
 //
-// The chip is configured by pins, not by registers, so the driver cannot set the format: it states the straps it expects (Straps) and the
+// The chip is configured by pins, not by registers, so the device cannot set the format: it states the straps it expects (Straps) and the
 // board has to match them. The straps below are the module pads as the datasheet names them; check them against the datasheet of the
 // converter on the module before wiring.
 package pcm1802
@@ -24,7 +24,7 @@ type Config struct {
 	Format i2s.Format
 }
 
-// Straps are the levels the chip's configuration pins must have for the driver's setup. A true level is high.
+// Straps are the levels the chip's configuration pins must have for the device's setup. A true level is high.
 type Straps struct {
 	MODE1, MODE0 bool // 0, 0: slave mode, master clock 256 fs (the chip also takes 384, 512 and 768 fs)
 	FMT1, FMT0   bool // 0, 0: 24-bit left-justified; 0, 1: 24-bit I2S

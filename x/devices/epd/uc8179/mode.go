@@ -77,7 +77,7 @@ type Config struct {
 // Config is what the updater was last configured with.
 func (u *FastUpdater) Config() Config { return u.cfg }
 
-// Configure puts the updater and the driver in cfg: the mode for the next
+// Configure puts the updater and the device in cfg: the mode for the next
 // updates and the SPI clock of d's bus. A cfg that is refused (an unknown
 // mode, a clock the bus cannot take) changes nothing. It sends nothing to the
 // controller, so the supplies stay on and no update is lost.

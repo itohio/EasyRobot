@@ -98,7 +98,7 @@ The application integrates with EasyRobot packages:
 
 - **`cmd/display/source`**: Reuses camera source abstraction for frame capture (camera sources only, no need for internal camera package)
 - **`cmd/display/destination`**: Reuses display destination for window management and video export (no need for internal display package)
-- **`x/devices/as734x`**: AS734x spectrum sensor driver (reads spectral bands directly, requires spectral reconstruction)
+- **`x/devices/as734x`**: AS734x spectrum sensor device (reads spectral bands directly, requires spectral reconstruction)
 - **`x/math/mat`**: Matrix operations for polynomial fitting, calibration matrices
 - **`x/math/vec`**: Vector operations for spectrum data, wavelength arrays
 - **`x/math/colorscience`**: SPD handling, wavelength-to-RGB, colorimetry calculations (CCT, XYZ, LAB, CRI), spectral reconstruction from sensor bands, peak detection (`SPD.Peaks()`), wavelength calibration (`SPD.Calibrate()`)

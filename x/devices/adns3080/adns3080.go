@@ -1,4 +1,4 @@
-// Package adns3080 provides a driver for the ADNS3080 optical mouse sensor.
+// Package adns3080 provides the ADNS3080 optical mouse sensor device.
 //
 // Datasheet: https://www.analog.com/media/en/technical-documentation/data-sheets/ADNS3080.pdf
 package adns3080

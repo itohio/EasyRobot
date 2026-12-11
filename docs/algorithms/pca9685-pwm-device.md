@@ -12,9 +12,9 @@ complete: no
 correct: no
 evidence: "probe (recording fake I2C, 2026-11-09): SetPWMRaw(0,1000) writes 06 e8 03 00 00 (OFF value into ON registers); SetFrequency(50) prescale 0x79 = 121 correct"
 ---
-# PCA9685 16-channel PWM driver
+# PCA9685 16-channel PWM device
 
-**What it does:** I2C driver for the NXP PCA9685 (12-bit, 16-channel PWM, the usual hexapod/quadruped servo board): reset, set frequency via prescaler, set per-channel duty.
+**What it does:** I2C device for the NXP PCA9685 (12-bit, 16-channel PWM, the usual hexapod/quadruped servo board): reset, set frequency via prescaler, set per-channel duty.
 
 **Where:** `x/devices/pca9685/pca9685.go:43-52` (`New`, default address 0x40), `:54-65` (`Configure/Reset`), `:67-~100` (`SetFrequency`), `:~103` (`SetPWM` float), `:114-136` (`SetPWMRaw`), `write8/read8`.
 

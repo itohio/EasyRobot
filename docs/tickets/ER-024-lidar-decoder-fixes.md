@@ -38,7 +38,7 @@ Source/test edits are approved by the standing autonomy instruction; scheduling 
 - [ ] Failing test first: the recorded capture decodes to monotone angles, ≈ 360° per rotation, plausible distances; point count per packet = 12.
 - [ ] Failing test first: a simulated motor converges to the target point count with the corrected PID sign.
 - [ ] Datasheet-shaped packet test (12 points, ~9° spans, ≥ 2 rotations) with value checks.
-- [ ] The unused driver's test is skipped with a reason, not deleted.
+- [ ] The unused device's test is skipped with a reason, not deleted.
 - [ ] `go test -count=1 ./x/devices/lidar/...` passes.
 
 ## Effort uncertainty and revision trigger

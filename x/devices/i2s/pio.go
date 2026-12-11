@@ -1,7 +1,7 @@
 package i2s
 
 // PIO programs for the RP2040 I2S port, as instruction words. They are plain
-// data, so they build and are tested on any host; the driver that loads them
+// data, so they build and are tested on any host; the device that loads them
 // is in rp2040.go.
 //
 // One state machine ("data") makes BCK and LRCK with side-set, shifts the

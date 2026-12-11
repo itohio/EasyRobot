@@ -32,7 +32,7 @@ test_result: build-fail
 - `encoder.New(pinA, pinB, Config)`, `Configure()`, `Position()`, `RPM()`.
 - `pcf8574.New(bus, addr)`, `SetPin/GetPin/WriteAll/ReadAll`; `tca9548a.NewRouter(bus, addr).Channel(n) devices.I2C`.
 
-Composition: `PWMDevice` (xiao, linux sysfs) → `servo.ServoArray` / `motor.Motor`; `encoder.Device` → `motor.Motor`; `tca9548a.Router` → any I2C driver. Upstream, `drivers/manipulator` (XIAO) feeds `vaj` motion profiles ([[motion-and-gait]]) into `ServoArray` over dndm ([[apps]]).
+Composition: `PWMDevice` (xiao, linux sysfs) → `servo.ServoArray` / `motor.Motor`; `encoder.Device` → `motor.Motor`; `tca9548a.Router` → any I2C device. Upstream, `drivers/manipulator` (XIAO) feeds `vaj` motion profiles ([[motion-and-gait]]) into `ServoArray` over dndm ([[apps]]).
 
 ## Algorithms
 
@@ -44,7 +44,7 @@ Counts: 0 tested · 1 implemented · 4 partial · 0 stub · 1 unverified (6 algo
 |---|---|---|---|
 | [[tca9548a-i2c-mux-router]] | implemented | none | none (probe) |
 | [[dc-motor-pid-speed-control]] | partial | build-fail | Ticker race, encoder dependency |
-| [[pca9685-pwm-driver]] | partial | none | ON/OFF registers swapped |
+| [[pca9685-pwm-device]] | partial | none | ON/OFF registers swapped |
 | [[quadrature-encoder-decoding]] | partial | build-fail | Table correct, RPM gate 1000× off, F1 |
 | [[servo-angle-mapping-and-array]] | partial | none | `Stop` deadlocks, TinyGo-only |
 | [[xiao-samd21-tcc-pwm]] | unverified | none | Suspect period units |
@@ -66,7 +66,7 @@ Counts: 0 tested · 1 implemented · 4 partial · 0 stub · 1 unverified (6 algo
 - Good: everything takes interfaces; `ServoArray.Set([]float32)` is the right shape for IK output (one vector per tick); functional options for servo config.
 - Friction for legged robots (W3): no joint calibration layer (offset, direction, limits, µs/deg) between IK angles and servo pulses; servo angles are 0…MaxAngle (no signed joint angles around a zero pose); PCA9685 is not a `PWMDevice`, so `ServoArray` cannot drive the 16-channel board most hexapods use; no synchronous "commit all channels" (PCA9685 auto-increment write of 16×4 bytes would give one I2C transaction per tick).
 - Motor: `Config` mixes wiring, control gains and limits; `PIDGains` anonymous struct is awkward to fill; `motor.Config.Encoder` is a concrete `*encoder.Device` — an `interface{ RPM() float64 }` would allow other speed sources (hall, back-EMF, simulation).
-- Lifecycle naming differs across drivers (`Configure(bool)`, `Configure()`, `Enable()`, `Start()`).
+- Lifecycle naming differs across devices (`Configure(bool)`, `Configure()`, `Enable()`, `Start()`).
 
 ## TODOs
 

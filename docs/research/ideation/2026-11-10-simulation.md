@@ -55,7 +55,7 @@ Related: [[W3-legged-ik]], [[2026-11-09-gaits-w3]], [[2026-11-10-vision-nav]] (t
 | Terrain: plane, steps, slopes, rough heightfield | gait robustness; `TerrainProvider` exists but is unused (observed) | plane now; heightfield soon |
 | IMU (accel, gyro), joint encoders, foot contact/force | feedback for gait and balance; AHRS (`filter/ahrs`) | yes |
 | **Camera rendering** (QVGA-class, body-mounted, known intrinsics) | the vision stack: frontend features, VO, place codes | soon |
-| Lidar rays | the lidar driver and 2D SLAM (`filter/slam`) | later |
+| Lidar rays | the lidar device and 2D SLAM (`filter/slam`) | later |
 | Determinism and repeatability | regression tests; comparing controllers | yes |
 | Faster than real time, headless | CI; parameter sweeps; later learning | yes |
 | Viewer | debugging gaits | yes (desktop) |
@@ -106,7 +106,7 @@ type Sim interface {
 }
 ```
 
-- The existing **device seams** let a sim stand in for hardware at the driver layer too (observed):
+- The existing **device seams** let a sim stand in for hardware at the device layer too (observed):
   - `x/devices.PWMDevice` (servos via `ServoArray`);
   - `x/devices.I2C` (a fake MPU6050);
   - `drivers/camera.Backend`;

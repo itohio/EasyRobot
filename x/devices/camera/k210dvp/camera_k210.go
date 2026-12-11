@@ -84,7 +84,7 @@ const (
 type Camera struct {
 	cfg    camera.Config
 	id     sensor.ID
-	drv    sensor.Sensor
+	dev    sensor.Sensor
 	seq    uint32
 	planes []byte // G and B planes for Y8 (the DVP's AI output writes three)
 }
@@ -141,9 +141,9 @@ func Open(cfg camera.Config, pins Pins) (*Camera, error) {
 		}}
 	default:
 		powerDown()
-		return nil, camera.ErrNoDriver
+		return nil, camera.ErrNoDevice
 	}
-	c := &Camera{id: id, drv: s}
+	c := &Camera{id: id, dev: s}
 	if err := c.Reconfigure(cfg); err != nil {
 		powerDown()
 		return nil, err
@@ -162,7 +162,7 @@ func (c *Camera) Reconfigure(cfg camera.Config) error {
 	if err := checkDVPFormat(cfg); err != nil {
 		return err
 	}
-	if err := c.drv.Init(cfg.Mode); err != nil {
+	if err := c.dev.Init(cfg.Mode); err != nil {
 		c.cfg = camera.Config{} // Capture refuses it
 		return err
 	}
@@ -186,13 +186,13 @@ func (c *Camera) Reconfigure(cfg camera.Config) error {
 // Sensor returns the identified sensor.
 func (c *Camera) Sensor() sensor.ID { return c.id }
 
-// Driver returns the sensor driver (for sensor-specific settings).
-func (c *Camera) Driver() sensor.Sensor { return c.drv }
+// Device returns the sensor device (for sensor-specific settings).
+func (c *Camera) Device() sensor.Sensor { return c.dev }
 
-// SetControls sets exposure, gain and white balance, if the sensor driver
+// SetControls sets exposure, gain and white balance, if the sensor device
 // supports them.
 func (c *Camera) SetControls(ctl sensor.Controls) error {
-	d, ok := c.drv.(sensor.Controller)
+	d, ok := c.dev.(sensor.Controller)
 	if !ok {
 		return camera.ErrNoControls
 	}
@@ -201,7 +201,7 @@ func (c *Camera) SetControls(ctl sensor.Controls) error {
 
 // ReadControls reads the sensor's current exposure, gain and white balance.
 func (c *Camera) ReadControls() (sensor.Controls, error) {
-	d, ok := c.drv.(sensor.Controller)
+	d, ok := c.dev.(sensor.Controller)
 	if !ok {
 		return sensor.Controls{}, camera.ErrNoControls
 	}

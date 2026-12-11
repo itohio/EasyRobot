@@ -64,7 +64,7 @@ Solid = wired in-tree; dashed = **missing** (both ends exist as libraries, nothi
 
 | Stage | Packages | Wired consumers (reverse imports) |
 |---|---|---|
-| Bus/pin abstractions | `x/devices` (`I2C`, `SPI`, `Serial`, `Pin`, `PWM`; `*_linux.go`, `*_tinygo.go`, `*_stub.go`) — [[device-io]] | all device drivers |
+| Bus/pin abstractions | `x/devices` (`I2C`, `SPI`, `Serial`, `Pin`, `PWM`; `*_linux.go`, `*_tinygo.go`, `*_stub.go`) — [[device-io]] | all devices |
 | Sensors | `x/devices/{mpu6050,encoder,vl53l0x,lidar/vl53l0x,adns3080,as734x,cr30}` — [[sensors]]; `x/devices/lidar/{ld06,xwpftb}` — [[lidar]]; `x/devices/nmea` — [[nmea]]; `x/devices/crsf{,/rx,/tx}` — [[crsf-elrs]] | mpu6050, nmea, vl53l0x: **none**; encoder → `x/devices/motor`; lidar → `drivers/lidar`; crsf → `cmd/elrs-rx`; cr30/as734x → `cmd/cr30`, `cmd/spectrometer` |
 | Decoders | lidar packet decoders (`x/devices/lidar/ld06/decoder.go`), NMEA sentences, CRSF frames, `x/math/protocol/peg` (declarative packet parser, [[peg-protocol-parser]]) | peg → `cmd/monitor` only |
 | Estimation | `x/math/filter/*` — [[filters]]; `x/math/gps` — [[gps-geodesy]]; `x/math/grid` — [[grid-maps]] | `filter/slam` → `ekalman`, `grid`; `modulation/internal` → `fir`. **No device or app imports any filter** |

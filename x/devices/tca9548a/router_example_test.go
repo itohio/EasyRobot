@@ -27,12 +27,12 @@ func ExampleRouter() {
 	router.Configure(true) // Initialize and reset all channels
 
 	// Get I2C interfaces for different channels
-	// These can be used directly with any I2C device driver
+	// These can be used directly with any I2C device
 	channel0, _ := router.Channel(0)
 	channel1, _ := router.Channel(1)
 	channel2, _ := router.Channel(2)
 
-	// Use the channel interfaces with device drivers
+	// Use the channel interfaces with devices
 	// Each device will automatically use the correct channel
 	sensor0 := vl53l0x.New(channel0, 0x29)
 	sensor0.Configure(true)
