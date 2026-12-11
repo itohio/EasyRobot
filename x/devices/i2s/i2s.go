@@ -16,8 +16,8 @@
 // MCLK, BCK and LRCK are integer divisions of one clock: the state machine clock, which is the system clock divided
 // by an integer, runs a fixed number of cycles per bit clock period (8 in the port's programs), 64 bit clock periods
 // a frame, and the master clock period is a quarter of the bit clock period, so MCLK is 256 fs, BCK 64 fs and LRCK fs
-// exactly. Clock is the one configuration point (the PLL or none, the divider, the cycles); the sample rate is what
-// it makes, reported as SampleRate, never assumed.
+// exactly. The port does not own the system clock (package sysclock does): Configure reads it and derives the divider
+// from it for Config.SampleRate, or refuses; the sample rate is what that divider makes, reported as SampleRate, never assumed.
 package i2s
 
 import (
@@ -94,20 +94,24 @@ type Lines interface {
 
 // Config is the stream the peripheral runs.
 type Config struct {
-	// Clock is the clock plan: the system clock, the divider and the cycles that make the sample rate. DefaultConfig uses RowD, the owner's.
-	Clock Clock
+	// SampleRate is the frame rate asked for, in Hz. The port makes the nearest rate an integer divider of the system clock gives (Clock.FSHz,
+	// and the port's SampleRate method), or Configure refuses when that is further than MaxErrorPPM from this.
+	SampleRate uint32
+	// MaxErrorPPM is how far the rate the divider makes may be from SampleRate, in parts per million. 0 asks for it exactly.
+	MaxErrorPPM uint32
 	// BlockFrames is the frames in a block, 1 to MaxBlockFrames. A pass-through's latency is about two blocks.
 	BlockFrames int
 }
 
-// DefaultConfig is 64-frame blocks on RowD, the owner's clock: the system clock 196.8 MHz from the PLL, divider 8, 48,046.875 Hz. The program
-// sets the system clock first (SetSystemClock); Configure refuses a system clock that is not the plan's.
-func DefaultConfig() Config { return Config{Clock: RowD, BlockFrames: 64} }
+// DefaultConfig is 48 kHz within 2,000 ppm in 64-frame blocks. The system clock is not the port's: the program sets it first (package
+// sysclock) and Configure derives the divider from what it reads; at 196.8 MHz that is divider 8, 48,046.875 Hz (+976 ppm), and at TinyGo's
+// 200 MHz it is refused (divider 8 makes 48,828.125 Hz).
+func DefaultConfig() Config { return Config{SampleRate: 48000, MaxErrorPPM: 2000, BlockFrames: 64} }
 
 // Validate reports whether the configuration can be used.
 func (c Config) Validate() error {
-	if err := c.Clock.Validate(); err != nil {
-		return err
+	if c.SampleRate == 0 {
+		return fmt.Errorf("i2s: no sample rate asked for: %w", devices.ErrInvalidValue)
 	}
 	if c.BlockFrames < 1 || c.BlockFrames > MaxBlockFrames {
 		return fmt.Errorf("i2s: block of %d frames, want 1 to %d: %w", c.BlockFrames, MaxBlockFrames, devices.ErrInvalidValue)

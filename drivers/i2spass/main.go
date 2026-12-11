@@ -3,8 +3,8 @@
 // Command i2spass is the I2S passthrough of an RP2040 with a PCM1802 ADC board and a PCM5102A DAC board: what the ADC receives goes out
 // to the DAC unchanged. It uses only the I2S peripheral (x/devices/i2s) with the two chip drivers (x/devices/pcm1802, x/devices/pcm5102a)
 // and the USB serial port, with the pins and configuration of drivers/i2sloop and the lofi pedal: PCM1802 left-justified 24-bit in on
-// GP13, PCM5102A out on GP12 (FMT low: I2S), BCK GP10, LRCK GP11, MCLK GP14 (256 fs for the ADC), the owner's clock (i2s.RowD: the system
-// clock set to 196.8 MHz from the PLL by i2s.SetSystemClock, divider 8, 48,046.875 Hz), 64-frame blocks, the port in polled mode on core 1.
+// GP13, PCM5102A out on GP12 (FMT low: I2S), BCK GP10, LRCK GP11, MCLK GP14 (256 fs for the ADC), the owner's clock (sysclock.MHz196_8: the
+// system clock set to 196.8 MHz from the PLL by sysclock.Set, 48 kHz asked of the port: divider 8, 48,046.875 Hz), 64-frame blocks, the port in polled mode on core 1.
 //
 //	core 1   the port's blocks: copies each received block to the transmit block (i2sloop.Pass) and measures both, allocation-free.
 //	core 0   once a second takes the measurements and prints one REPORT line.
@@ -38,6 +38,7 @@ import (
 	"github.com/itohio/EasyRobot/x/devices/i2sloop"
 	"github.com/itohio/EasyRobot/x/devices/pcm1802"
 	"github.com/itohio/EasyRobot/x/devices/pcm5102a"
+	"github.com/itohio/EasyRobot/x/devices/sysclock"
 )
 
 // Core 0 raises req to ask for a window; core 1 answers with done = the request it served, after Pass.Window is complete.
@@ -92,11 +93,10 @@ func main() {
 	time.Sleep(time.Second) // a host has time to open the port
 	var err error
 	cfg := i2s.DefaultConfig()
-	cfg.Clock = i2s.RowD // the owner's choice: 196.8 MHz from the PLL, divider 8, 48,046.875 Hz
 	if cfg.BlockFrames != i2sloop.BlockFrames {
 		fatal("config", devices.ErrInvalidValue)
 	}
-	if err = i2s.SetSystemClock(cfg.Clock); err != nil { // the clock setup, once, before anything is configured
+	if err = sysclock.Set(sysclock.MHz196_8); err != nil { // the owner's clock, once, before anything is configured from it: divider 8, 48,046.875 Hz
 		fatal("system clock", err)
 	}
 	if port, err = i2s.New(i2s.ClockPins{BCK: 10}); err != nil {

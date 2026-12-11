@@ -11,6 +11,7 @@ import (
 	"unsafe"
 
 	"github.com/itohio/EasyRobot/x/devices"
+	"github.com/itohio/EasyRobot/x/devices/sysclock"
 )
 
 // ClockPins names the pins of the clocks every chip shares. BCK and the pin after it (LRCK) must be consecutive: the state machine drives
@@ -93,9 +94,6 @@ var active *RP2040
 
 // errTakeBeforeStart is Take's error before Start, built once so that Take, which is in RAM, calls nothing to make it.
 var errTakeBeforeStart = fmt.Errorf("i2s: take before start: %w", devices.ErrInvalidState)
-
-// sysClockHz is the system clock a plan's PLL set; 0 means the clock TinyGo started with.
-var sysClockHz uint32
 
 // DMA channels: TX ping-pong on 0 and 1, RX on 2 and 3.
 const (
@@ -231,20 +229,13 @@ func (p *RP2040) SetPolled(on bool) error {
 func (p *RP2040) Clock() Clock { return p.clock }
 
 // SampleRate is the frame rate the port runs at, in Hz, as the clock plan makes it. Anything that depends on the rate (a filter cutoff, a
-// tone, a delay in seconds) is designed from this: 48,046.875 for RowD, not 48,000.
+// tone, a delay in seconds) is designed from this: 48,046.875 at a 196.8 MHz system clock, not 48,000.
 func (p *RP2040) SampleRate() float64 { return p.clock.FSHz() }
 
-// sysHz is the system clock the chip runs at: the one a plan's PLL set, else TinyGo's.
-func sysHz() uint32 {
-	if sysClockHz != 0 {
-		return sysClockHz
-	}
-	return machine.CPUFrequency()
-}
-
-// Configure applies the clock plan, loads the programs and sets the clocks and pins. Both lines must be declared. It does not change the
-// system clock: a plan with a PLL needs the program to have called SetSystemClock once before, and Configure returns ErrInvalidState if
-// the system clock is not the plan's. Clock returns the plan.
+// Configure derives the clock plan from the system clock as the chip runs it now (sysclock.SysHz, set by the program with sysclock.Set before
+// this) and Config.SampleRate, loads the programs and sets the state machine clocks and pins. Both lines must be declared. It writes no
+// system clock state: when no integer divider makes the rate asked for within Config.MaxErrorPPM it returns ErrInvalidValue before it
+// touches the chip. Clock returns the plan it made.
 func (p *RP2040) Configure(cfg Config) error {
 	if p.started {
 		return fmt.Errorf("i2s: configure while running: %w", devices.ErrInvalidState)
@@ -264,13 +255,10 @@ func (p *RP2040) Configure(cfg Config) error {
 	if active != nil && active != p {
 		return fmt.Errorf("i2s: PIO0 and the DMA channels are in use by another port: %w", devices.ErrInvalidState)
 	}
-	if err := cfg.Clock.Supported(); err != nil {
+	clock, err := cfg.Resolve(sysclock.SysHz()) // reads the system clock the program set; the port never writes it
+	if err != nil {
 		return err
 	}
-	if err := cfg.Clock.CheckSystemClock(sysHz()); err != nil { // the program sets the clock (SetSystemClock); the port only checks
-		return err
-	}
-	clock := cfg.Clock
 	p.cfg, p.clock = cfg, clock
 	p.lead = txLead(p.rxLine.Format, p.txLine.Format)
 

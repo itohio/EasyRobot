@@ -7,10 +7,10 @@
 // together.
 //
 // Pins are the lofi pedal's: I2S BCK GP10, LRCK GP11, DOUT GP12, DIN GP13, MCLK GP14 (256 fs for the ADC), 64-frame blocks, PCM1802
-// left-justified, the port polled on core 1. The clock is i2s.RowD: the PLL makes a 196.8 MHz system clock, the divider is 8, and fs is
-// 48,046.875 Hz (0.098 % over 48 kHz), MCLK 12.3 MHz, BCK 3.075 MHz. The filter is designed for that rate (port.SampleRate()) and the
-// banner prints it. OLED SSD1306 on I2C0 SDA GP4 / SCL GP5 at 0x3C, 400 kHz (asked of TinyGo corrected for the 196.8 MHz clock:
-// i2s.Clock.TinyGoFreq); encoder A GP6, B GP7, push GP8.
+// left-justified, the port polled on core 1. The clock is sysclock.MHz196_8: the PLL makes a 196.8 MHz system clock, 48 kHz asked of the port
+// makes divider 8, and fs is 48,046.875 Hz (0.098 % over 48 kHz), MCLK 12.3 MHz, BCK 3.075 MHz. The filter is designed for that rate
+// (port.SampleRate()) and the banner prints it. OLED SSD1306 on I2C0 SDA GP4 / SCL GP5 at 0x3C, 400 kHz (asked of TinyGo corrected for the
+// 196.8 MHz clock: sysclock.Plan.TinyGoFreq); encoder A GP6, B GP7, push GP8.
 //
 //	core 1   the port's blocks: the filter (static state, no heap), the output scope ring, the level meter, and the cycles each block's
 //	         work took (the poll that found the block, the port's Take and Release, the filter, scope and meter), counted with the core's
@@ -61,6 +61,7 @@ import (
 	"github.com/itohio/EasyRobot/x/devices/pcm1802"
 	"github.com/itohio/EasyRobot/x/devices/pcm5102a"
 	"github.com/itohio/EasyRobot/x/devices/ssd1306"
+	"github.com/itohio/EasyRobot/x/devices/sysclock"
 )
 
 // Core 0 <-> core 1. One writer per word: core 0 writes ctl and req; core 1 writes started, done and, before done, win.
@@ -283,13 +284,14 @@ const commands = "unknown command: sweep | sweep off | filter on | filter off | 
 func main() {
 	time.Sleep(time.Second) // a host has time to open the port
 	cfg := i2s.DefaultConfig()
-	cfg.Clock = i2s.RowD // the owner's choice: 196.8 MHz from the PLL, divider 8, 48,046.875 Hz
 	if cfg.BlockFrames != i2slpf.BlockFrames {
 		fatal("config", devices.ErrInvalidValue)
 	}
-	// The clock setup, once, before anything else is configured: the PLL is re-programmed here, not as a side effect of opening the port, and
-	// what TinyGo derives from CPUFrequency() (I2C, UART, SPI, PWM) is wrong from here on (Clock.TinyGoFreq corrects it).
-	if err := i2s.SetSystemClock(cfg.Clock); err != nil {
+	// The clock setup, once, before anything else is configured from it: the owner's 196.8 MHz PLL is set here, not as a side effect of opening
+	// the port (which only reads it), and what TinyGo derives from CPUFrequency() (I2C, UART, SPI, PWM) is wrong from here on (Plan.TinyGoFreq
+	// corrects it).
+	plan := sysclock.MHz196_8
+	if err := sysclock.Set(plan); err != nil {
 		fatal("system clock", err)
 	}
 
@@ -324,7 +326,7 @@ func main() {
 	}
 	ctl.Set(state())
 
-	i2cHz := clk.TinyGoFreq(400*machine.KHz, machine.CPUFrequency()) // TinyGo divides 200 MHz; the clock is 196.8: ask for more to get 400 kHz
+	i2cHz := plan.TinyGoFreq(400*machine.KHz, machine.CPUFrequency()) // TinyGo divides 200 MHz; the clock is 196.8: ask for more to get 400 kHz
 	if err = machine.I2C0.Configure(machine.I2CConfig{SDA: machine.Pin(4), SCL: machine.Pin(5), Frequency: i2cHz}); err != nil {
 		say("i2slpf: i2c: " + err.Error())
 	}

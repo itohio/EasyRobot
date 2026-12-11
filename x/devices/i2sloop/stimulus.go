@@ -8,7 +8,7 @@
 // marker sample (L only, +0.9 of full scale) that replaces the left sine's sample: the tones measure level, noise and distortion, the
 // marker measures latency. Both are exact integer tables, so the signal repeats every 48 frames, the marker period (48000 frames) is a
 // whole number of them, and a block of 64 frames fits the marker period a whole number of times. The frequencies are fixed fractions of the
-// frame rate the port really runs at (Tones), not 1 kHz and 2 kHz: at the 48,046.875 Hz of i2s.RowD, 1,000.98 Hz and 2,001.95 Hz, and the
+// frame rate the port really runs at (Tones), not 1 kHz and 2 kHz: at the 48,046.875 Hz of the owner's clock (sysclock.MHz196_8), 1,000.98 Hz and 2,001.95 Hz, and the
 // marker comes every 0.999 s.
 package i2sloop
 
