@@ -219,3 +219,40 @@ func TestIIRProcessBuffer(t *testing.T) {
 func TestIIRProcessorInterface(t *testing.T) {
 	var _ filter.Processor[float32] = (*IIR)(nil)
 }
+
+// The low-pass has gain 1 at DC, -3 dB at the cutoff and falls at 12 dB an octave above it, from the coefficients' frequency response
+// (the earlier test only checked that the output is finite).
+func TestIIRButterworthLowPassResponse(t *testing.T) {
+	gain := func(b, a []float32, f, fs float64) float64 {
+		w := 2 * math.Pi * f / fs
+		var nr, ni, dr, di float64
+		for k, c := range b {
+			nr += float64(c) * math.Cos(w*float64(k))
+			ni -= float64(c) * math.Sin(w*float64(k))
+		}
+		for k, c := range a {
+			dr += float64(c) * math.Cos(w*float64(k))
+			di -= float64(c) * math.Sin(w*float64(k))
+		}
+		return math.Hypot(nr, ni) / math.Hypot(dr, di)
+	}
+	for _, tc := range []struct{ fc, fs float32 }{{100, 48000}, {1000, 44100}, {5000, 48000}, {20000, 48000}} {
+		b, a := NewButterworthLowPass(2, tc.fc, tc.fs).GetCoeffs()
+		if g := gain(b, a, 0, float64(tc.fs)); math.Abs(g-1) > 1e-3 {
+			t.Errorf("fc %v: DC gain %.4f", tc.fc, g)
+		}
+		if db := 20 * math.Log10(gain(b, a, float64(tc.fc), float64(tc.fs))); math.Abs(db+3.01) > 0.05 {
+			t.Errorf("fc %v fs %v: %.3f dB at the cutoff", tc.fc, tc.fs, db)
+		}
+		if f := 2 * float64(tc.fc); f < float64(tc.fs)/6 {
+			// the bilinear transform bends the slope towards Nyquist, so only well below it: one octave up is about -12 dB
+			if db := 20 * math.Log10(gain(b, a, f, float64(tc.fs))); db > -11 || db < -14 {
+				t.Errorf("fc %v: %.2f dB one octave up, want about -12", tc.fc, db)
+			}
+		}
+		// a stable filter: the poles are inside the unit circle (|a2| < 1 and |a1| < 1+a2)
+		if a2 := float64(a[2]); math.Abs(a2) >= 1 || math.Abs(float64(a[1])) >= 1+a2 {
+			t.Errorf("fc %v: unstable, a1 %v a2 %v", tc.fc, a[1], a[2])
+		}
+	}
+}

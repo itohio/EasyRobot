@@ -131,7 +131,12 @@ func (i *IIR) SetCoeffs(b, a []float32) {
 	copy(i.a, a)
 }
 
-// ButterworthLowPass creates a Butterworth low-pass IIR filter.
+// NewButterworthLowPass creates a 2nd-order Butterworth low-pass IIR filter with its -3 dB point at cutoffHz: the bilinear transform of
+// the analog prototype with the cutoff pre-warped, K = tan(pi*fc/fs):
+//
+//	b0 = b2 = K^2/D, b1 = 2*b0, a1 = 2*(K^2-1)/D, a2 = (1-sqrt2*K+K^2)/D, D = 1+sqrt2*K+K^2
+//
+// Its gain is 1 at DC. Only the 2nd order is implemented: order must be at least 1 and is otherwise not used.
 func NewButterworthLowPass(order int, cutoffHz, sampleRate float32) *IIR {
 	if order < 1 {
 		panic("filter order must be >= 1")
@@ -140,34 +145,17 @@ func NewButterworthLowPass(order int, cutoffHz, sampleRate float32) *IIR {
 		panic("cutoff frequency must be between 0 and Nyquist frequency")
 	}
 
-	// Simplified second-order Butterworth implementation
-	// Using standard coefficients for testing
+	k := math32.Tan(math32.Pi * cutoffHz / sampleRate)
+	k2 := k * k
+	denom := 1 + math32.Sqrt2*k + k2
 
-	// Pre-warp cutoff frequency
-	wc := 2.0 * math32.Pi * cutoffHz
-	k := wc / math32.Tan(wc/(2.0*sampleRate))
-
-	// Second order Butterworth analog: poles at -0.707 ± j*0.707
-	poleReal := -0.7071067811865476 * k
-	poleImag := 0.7071067811865476 * k
-
-	// Bilinear transform
-	T := 2.0 * sampleRate // Sample period (normalized)
-	denom := T*T + 2.0*poleReal*T + poleReal*poleReal + poleImag*poleImag
-	if denom == 0 {
-		denom = 1e-10
-	}
-
-	b0 := T * T / denom
-	b1 := 2.0 * b0
+	b0 := k2 / denom
+	b1 := 2 * b0
 	b2 := b0
-	a1 := (2.0*T*T - 2.0*poleReal*poleReal - 2.0*poleImag*poleImag) / denom
-	a2 := (T*T - 2.0*poleReal*T + poleReal*poleReal + poleImag*poleImag) / denom
+	a1 := 2 * (k2 - 1) / denom
+	a2 := (1 - math32.Sqrt2*k + k2) / denom
 
-	b := []float32{b0, b1, b2}
-	a := []float32{1.0, a1, a2}
-
-	return New(b[0], b[1], b[2], a[1], a[2])
+	return New(b0, b1, b2, a1, a2)
 }
 
 // ButterworthHighPass creates a Butterworth high-pass IIR filter.
