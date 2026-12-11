@@ -48,6 +48,7 @@ Examples of device nodes commonly managed here include:
 - **Custom Embedded Nodes:**  
   Support bespoke business logic, test harnesses, or other specialized embedded workflows.
   The I2S loopback test (`i2sloop/`: sends tones and a marker through the RP2040 I2S port and reports latency, gain, noise and glitches; see its README) is one.
+  The I2S passthrough (`i2spass/`: copies what the ADC board receives to the DAC board unchanged and prints levels, the in/out word mismatch and the port's drop counters once a second) is another.
 
 ---
 

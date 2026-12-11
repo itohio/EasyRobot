@@ -1,6 +1,7 @@
 //go:build rp2040
 
-package main
+// Package core1 starts a function on the RP2040's second core.
+package core1
 
 import (
 	"device/arm"
@@ -8,17 +9,17 @@ import (
 	"unsafe"
 )
 
-// startCore1 runs fn on the RP2040's second core with the bootrom's FIFO handshake (RP2040 datasheet 2.8.2); TinyGo's own
+// Start runs fn on the RP2040's second core with the bootrom's FIFO handshake (RP2040 datasheet 2.8.2); TinyGo's own
 // scheduler cannot pin a goroutine to a core, and the audio loop must have one to itself. fn must not allocate, block, sleep,
 // print or touch the heap: only core 0 runs the runtime, and its garbage collector does not scan core 1's stack. Call it from
 // core 0, once, after everything fn uses is set up.
-func startCore1(fn func()) {
-	core1Run = fn
-	top := uint32(uintptr(unsafe.Pointer(&core1Stack[0]))) + core1StackWords*4
+func Start(fn func()) {
+	run = fn
+	top := uint32(uintptr(unsafe.Pointer(&stack[0]))) + stackWords*4
 	seq := [...]uint32{0, 0, 1,
 		uint32(uintptr(unsafe.Pointer(&isrVector))),
 		top,
-		uint32(exportedFuncPtr(core1Entry)),
+		uint32(exportedFuncPtr(entry)),
 	}
 	for i := 0; i < len(seq); {
 		cmd := seq[i]
@@ -43,11 +44,11 @@ func startCore1(fn func()) {
 	}
 }
 
-const core1StackWords = 1024 // 4 KB: the loop is a call to Next, a table fill and two copies
+const stackWords = 1024 // 4 KB: the loop is a call to Next, a table fill and two copies
 
 var (
-	core1Stack [core1StackWords]uint32
-	core1Run   func()
+	stack [stackWords]uint32
+	run   func()
 )
 
 //go:extern __isr_vector
@@ -56,10 +57,10 @@ var isrVector [0]uint32
 //go:linkname exportedFuncPtr runtime.exportedFuncPtr
 func exportedFuncPtr(fn func()) uintptr
 
-//export i2sloop_core1_main
-func core1Entry() {
+//export rp2040_core1_main
+func entry() {
 	rp.SIO.FIFO_ST.Set(rp.SIO_FIFO_ST_ROE | rp.SIO_FIFO_ST_WOF) // the sticky flags the handshake left, as the runtime clears them
-	core1Run()
+	run()
 	for {
 		arm.Asm("wfe")
 	}

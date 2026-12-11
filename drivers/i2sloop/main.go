@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/itohio/EasyRobot/x/devices"
+	"github.com/itohio/EasyRobot/x/devices/core1"
 	"github.com/itohio/EasyRobot/x/devices/i2sloop"
 )
 
@@ -153,7 +154,7 @@ func main() {
 	if err = port.Start(); err != nil {
 		fatal("start", err)
 	}
-	startCore1(audio)
+	core1.Start(audio)
 	for i := 0; started.Get() == 0; i++ {
 		if i == 1500 {
 			fatal("core 1", devices.ErrInvalidState)
