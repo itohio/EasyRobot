@@ -58,6 +58,7 @@ import (
 	"github.com/itohio/EasyRobot/x/math/control/kinematics/chain"
 	kintypes "github.com/itohio/EasyRobot/x/math/control/kinematics/types"
 	"github.com/itohio/EasyRobot/x/math/control/motion/gait/scheduler"
+	"github.com/itohio/EasyRobot/x/math/ease"
 	"github.com/itohio/EasyRobot/x/math/vec"
 )
 
@@ -359,7 +360,7 @@ func (w *Walker) at(i int, s *segment, u float32) float32 {
 		r := (w.horizontal(tau) - s.h0) / (1 - s.h0)
 		f[0], f[1] = s.x[0]+r*(s.td[0]-s.x[0]), s.x[1]+r*(s.td[1]-s.x[1])
 	}
-	f[2] = s.lift[2] + (s.td[2]-s.lift[2])*minJerk(tau) + w.cfg.SwingHeight*bump(tau)
+	f[2] = s.lift[2] + (s.td[2]-s.lift[2])*ease.MinimumJerk(tau) + w.cfg.SwingHeight*bump(tau)
 	return w.marginAt(i, f, s.tw, s.t0+(tau-s.tau0)*s.dur)
 }
 
@@ -613,17 +614,11 @@ func bump(tau float32) float32 {
 	return (1 - math32.Cos(2*math32.Pi*tau)) / 2
 }
 
-// minJerk is 10τ³ − 15τ⁴ + 6τ⁵ for τ clamped to [0, 1].
-func minJerk(tau float32) float32 {
-	tau = math32.Max(0, math32.Min(1, tau))
-	return tau * tau * tau * (10 + tau*(-15+6*tau))
-}
-
 // horizontal is the horizontal swing progress: min jerk between the vertical
 // lift and landing phases.
 func (w *Walker) horizontal(tau float32) float32 {
 	a := w.cfg.LiftFraction
-	return minJerk((tau - a) / (1 - 2*a))
+	return ease.MinimumJerk((tau - a) / (1 - 2*a))
 }
 
 // Step advances the gait by dt seconds with commanded twist cmd and writes
@@ -725,7 +720,7 @@ func (w *Walker) updateFoot(i int) {
 		foot[0] += k * (st.target[0] - foot[0])
 		foot[1] += k * (st.target[1] - foot[1])
 	}
-	foot[2] = st.lift[2] + (st.target[2]-st.lift[2])*minJerk(tau) + w.cfg.SwingHeight*bump(tau)
+	foot[2] = st.lift[2] + (st.target[2]-st.lift[2])*ease.MinimumJerk(tau) + w.cfg.SwingHeight*bump(tau)
 	st.tau = tau
 }
 

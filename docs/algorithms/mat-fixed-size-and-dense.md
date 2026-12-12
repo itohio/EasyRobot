@@ -34,7 +34,7 @@ evidence: "go test -count=1 ./x/... (2026-11-09): x/math/mat 145/145 pass, of wh
 - `x/math/mat/mat.go:505-514` — `Mul` uses `ldC = N`; a destination wider than N (or non-contiguous: `Flat` copies) writes the wrong layout/loses results [INFERENCE; non-contiguous square case passed in probe].
 - `x/math/mat/benchmark_inverse.go:3-15` — non-test file imports `testing` and exports `Benchmark*` → `testing` linked into production deps (lead-reported via `go list -deps`).
 - `x/math/mat/mat.go:42-43` `Release` no-op while `SmartMatrix` implies pooling.
-- `x/math/math.go:7-8` `//go:generate go run ../../../cmd/codegen -i gen/vec.tpl …` — path resolves outside the repo and `x/math/gen/` does not exist; generator is gone. `x/math/math.go` `Quad`: for a==0 returns `b/c` (root of bx+c is −c/b); for b==0 returns `(t,t)` instead of `(±t)`. Only `TestClamp`, `TestFastISqrt`, `TestPytag`, `TestSQR` exist (pass).
+- `x/math/math.go:7-8` `//go:generate go run ../../../cmd/codegen -i gen/vec.tpl …` — path resolves outside the repo and `x/math/gen/` does not exist; generator is gone. `x/math/math.go` `Quadratic(a, b, c float32) (x1, x2 float32, n int)`: the real roots of a x^2 + b x + c = 0 in ascending order and how many distinct there are (n = 0, 1 or 2); a == 0 is the linear equation; no root is n == 0, never (0, 0). Tests: `TestClamp`, `TestFastISqrt`, `TestPytag`, `TestSQR`, `TestQuadraticTable`, `TestQuadraticRandomRootPairs` (pass).
 
 **Embedded suitability:** float32 throughout (good for ESP32-S3 single-precision FPU); fixed-size types are stack values but the interface-returning API boxes them; dense `Matrix` allocates row headers in `New`/`View`, `unsafe` in `Flat`/`IsContiguous`; Det/Inverse helpers allocate work buffers; type assertions on interfaces everywhere (`a.View().(Matrix)`), panics on mismatch.
 
@@ -45,7 +45,7 @@ evidence: "go test -count=1 ./x/... (2026-11-09): x/math/mat 145/145 pass, of wh
 - [ ] Fill the 59 empty table tests (Mat3x4/Mat4x3/dense rotations, Det, LU, Quaternion) — x/math/mat/mat3x4_test.go, mat4x3_test.go, mat_full_test.go:1309 #p2
 - [ ] Move benchmark_inverse.go to `_test.go` — x/math/mat/benchmark_inverse.go:3 #p3
 - [ ] Remove dead `//go:generate` lines or restore generator — x/math/math.go:7-8 #p3
-- [ ] Fix `Quad` linear/±root cases and test it — x/math/math.go:37 #p2
+- [x] `Quadratic(a, b, c float32) (x1, x2 float32, n int)` (the former quadratic solver, replaced): ascending roots, n real roots (0, 1 or 2), the linear case handled, tested — x/math/math.go:39 #p2
 
 ## Links
 
