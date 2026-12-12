@@ -18,9 +18,16 @@ the received stream is) and from then on counts every received word that is not 
 ## Check and compare (host)
 
     go run ./drivers/i2sloop/golden/goldcheck run.txt            # every word sent is the stream's; every word received is the word sent
-                                                                 # lag words before; the counters in the last GOLD line are 0
-    go run ./drivers/i2sloop/golden/goldcheck before.txt after.txt   # both good, and the same window, lag and words, bit for bit
+                                                                 # lag words before; every counter in the last GOLD line is 0, except
+                                                                 # late and hazards, which may be 1 (see below)
+    go run ./drivers/i2sloop/golden/goldcheck before.txt after.txt   # both good, and the same window, lag and words, bit for bit, and every
+                                                                 # counter (and the lag) equal to the other capture's
+
+The allowance: the image's own lag search (`FindLag`, run once by the audio core at block 79, when the window is complete) takes about
+330,000 cycles from flash, more than the 262,144 of a block, so that one block is released late: every capture of this image shows late=1 and
+hazards=1, and nothing else. By construction it happens once per run. `go test ./drivers/i2sloop/golden/goldcheck` holds the rule to real
+captures of the baseline and of a refactored step.
 
 It prints `bit-identical` (exit 0), or the first word that differs (exit 1): its index, frame, channel, and the two values. A log that lost a line
 or lacks the end line is refused, not compared. Host tests: `go test ./drivers/i2sloop/golden/...` (the synthetic pair: identical, and one word
-flipped).
+flipped; the real captures; late=2, a flipped word and a lag change refused).
