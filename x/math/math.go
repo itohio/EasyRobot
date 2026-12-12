@@ -33,33 +33,29 @@ func Pytag(a, b float32) float32 {
 	}
 }
 
-// Quadratic equation solver
-func Quad(a, b, c, eps float32) (float32, float32) {
+// Quadratic returns the real roots of a x^2 + b x + c = 0 in ascending order and how many distinct there are (0, 1 or 2).
+// a == 0 is the linear equation; no root is reported as n == 0, never as (0, 0). Cancellation-free (the larger-magnitude
+// root from the sign-matched sum, the other from c/q).
+func Quadratic(a, b, c float32) (x1, x2 float32, n int) {
 	if a == 0 {
-		if c == 0 {
-			return 0, 0
+		if b == 0 {
+			return 0, 0, 0
 		}
-		return b / c, b / c
+		return -c / b, 0, 1
 	}
-
-	if b == 0 {
-		t := -c / a
-		if t <= 0 {
-			return 0, 0
-		}
-		t = math32.Sqrt(t)
-		return t, t
+	d := b*b - 4*a*c
+	switch {
+	case d < 0:
+		return 0, 0, 0
+	case d == 0:
+		return -b / (2 * a), 0, 1
 	}
-
-	r := -b
-	z := b*b - 4*a*c
-	if z < eps {
-		z = 0
-	} else if z < 0 {
-		return 0, 0
+	q := -0.5 * (b + math32.Copysign(math32.Sqrt(d), b))
+	x1, x2 = q/a, c/q
+	if x1 > x2 {
+		x1, x2 = x2, x1
 	}
-	z = math32.Sqrt(z)
-	return (r + z) / (2 * a), (r - z) / (2 * a)
+	return x1, x2, 2
 }
 
 // https://medium.com/@adrien.za/fast-inverse-square-root-in-go-and-javascript-for-fun-6b891e74e5a8
