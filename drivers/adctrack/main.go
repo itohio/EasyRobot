@@ -9,12 +9,20 @@
 // watch Mean follow, RunLength fall to 0 at each turn and PRecent pulse.
 //
 // The rate is 30 Hz (period), the rate bocpd.HazardSensor assumes: 1/250 is "a level that changes about every 8 s at about 30 Hz". The
-// filter is bocpd.Config{Hazard: HazardSensor, Recent: RecentDefault, K: DefaultK, Prior.Beta: 0}: Beta, the squared noise of the signal,
-// is learned from the first bocpd.LearnSamples = 64 samples (2.1 s: hold the pot still; the lines of that time show the running mean, the
-// run length counts up, and PRecent is 0). No Beta constant fits a raw ADC count (they are in the units of the VL53L0X and the MPU-6050),
-// and the noise of the RP2040's ADC with a pot's wiring is not a datasheet number, so it is measured. Hazard and Recent are the package's
-// defaults for a level that holds for seconds (RecentDefault is 8 samples, 270 ms at 30 Hz). Just after the learning window the first run is
-// short by construction, so PRecent shows 1 for about Recent samples: ignore that pulse.
+// filter is bocpd.Config{Hazard: HazardSensor, Recent: RecentDefault, K: DefaultK, Prior: {Kappa 1, Alpha 1, Beta 0}}: Beta, the squared
+// noise of the signal, is learned from the first bocpd.LearnSamples = 64 samples (2.1 s: hold the pot still; the lines of that time show the
+// running mean, the run length counts up, and PRecent is 0). The learning window also sets the level the first run starts at (Prior.Mu is
+// left 0: it is the mean of the window), and a run born from a later change starts at the Mean reported just before it, so Mean does not
+// carry the level of the start. No Beta constant fits a raw ADC count (they are in the units of the VL53L0X and the MPU-6050), and the noise
+// of the RP2040's ADC with a pot's wiring is not a datasheet number, so it is measured. Hazard and Recent are the package's defaults for a
+// level that holds for seconds (RecentDefault is 8 samples, 270 ms at 30 Hz). PRecent reads 0 for the first Recent samples after the
+// learning window: no change has happened yet, so there is no pulse at start-up.
+//
+// KappaNew, the belief of a run born from a change in its start level, is left at its default (0 means bocpd.KappaNewDefault, 0.01): it
+// settles the Mean at the level within a few noise sigmas by 10 samples after a step of any size, and passes the package's spike test (a
+// 10-sigma outlier leaves the Mean within a sigma). For a pot moved in small steps (about as large as its noise), set KappaNew:
+// bocpd.KappaNewBalanced (0.03) to detect more of them; it costs a larger error in the first samples after a big step and it does not meet
+// the spike test (187 of 200 seeds against 190), so a noise spike can pull the Mean.
 //
 // The EMA is ma.Exponential with alpha 0.1 (emaAlpha): a time constant of about 9 samples, 0.3 s at 30 Hz, so that it is plainly smoother
 // than the raw reading and plainly slower than Mean after a step: the reason to compare them.
@@ -56,7 +64,7 @@ func main() {
 
 	f := bocpd.New(bocpd.Config{
 		Hazard: bocpd.HazardSensor,
-		Prior:  bocpd.Prior{Kappa: 1, Alpha: 1, Beta: 0}, // Beta 0: learned from the first LearnN samples
+		Prior:  bocpd.Prior{Kappa: 1, Alpha: 1, Beta: 0}, // Beta 0: Beta and the first run's level Mu are learned from the first LearnN samples
 		K:      bocpd.DefaultK,
 		Recent: bocpd.RecentDefault,
 		LearnN: bocpd.LearnSamples,
