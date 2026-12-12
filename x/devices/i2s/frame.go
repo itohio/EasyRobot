@@ -61,14 +61,6 @@ func clamp(v int32) int32 {
 	return v
 }
 
-// i2sBusy reports whether a DMA channel is still running, from its control word (bit 24 BUSY). A channel must never be re-armed while
-// it is: writing its read/write address and count restarts the block at an arbitrary word (an odd one swaps the channels). The service
-// leaves a busy channel alone and counts the fault. In RAM because the flash-write loop uses it.
-//
-//go:section .ramfuncs
-//go:noinline
-func i2sBusy(ctrl uint32) bool { return ctrl&(1<<24) != 0 }
-
 // PassUnity is the unity gain of the RAM pass loop (ServeInRAM): the gain is Q14, 1<<14 being x1.0, so 1<<12 is -12 dB and 1<<15 is +6 dB.
 // Q14 and not Q15 so that +6 dB fits: the loop multiplies a 16-bit sample by the gain in 32 bits, and a gain below 1<<16 (x4.0) cannot overflow.
 const PassUnity = 1 << 14

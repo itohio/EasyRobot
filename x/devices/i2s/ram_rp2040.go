@@ -5,17 +5,14 @@ package i2s
 import (
 	"runtime/volatile"
 	"unsafe"
+
+	"github.com/itohio/EasyRobot/x/devices/dma"
 )
 
 // While core 0 erases or programs the flash, no core may fetch from it (the RP2040 turns XIP off). Stopping the I2S for that would restart
 // the clocks the converters lock to (a DAC's PLL, an ADC's synchronisation) and can leave them locked wrong, so the port keeps streaming: the
 // audio core calls ServeInRAM, which runs from RAM and keeps the DMA ping-pong going with the received audio passed through until core 0
 // releases it. Everything it touches is in RAM: its own code and the RAM functions it calls, and the buffers and registers.
-
-const (
-	dmaBase     = 0x50000000
-	dmaIntrAddr = dmaBase + 0x400 // DMA INTR: the raw completion bits
-)
 
 // Park hand-shake between the cores: 0 running, 1 core 0 asks the audio core to park, 2 the audio core is in RAM (stored by ServeInRAM
 // itself: from then on it fetches nothing from flash).
@@ -36,21 +33,20 @@ func (p *RP2040) Unpark() { volatile.StoreUint32(&p.park, 0) }
 // rearm re-arms the receive channel of block half b and the transmit channel of the same half for their next turn, unless one of them is
 // still running: writing a running channel restarts its block at an arbitrary word (an odd one swaps the channels), so a running channel is
 // a fault, left alone, and rearm reports it (busy). The one place the DMA is re-armed: the interrupt, the polled service and the RAM loop all
-// call it, so it is in RAM and calls only i2sBusy, also in RAM.
+// call it, so it is in RAM and calls only dma.Busy, also in RAM.
 //
 //go:section .ramfuncs
 //go:noinline
 func rearm(p *RP2040, b, words uint32) (ok bool) {
 	b &= 1 // the index is provably in range: no bounds-check panic call, which would be a call into flash
-	rx := uintptr(dmaBase) + uintptr(i2sRXChan+b)*0x40
-	tx := uintptr(dmaBase) + uintptr(i2sTXChan+b)*0x40
-	if i2sBusy(volatile.LoadUint32((*uint32)(unsafe.Pointer(rx+0x10)))) || i2sBusy(volatile.LoadUint32((*uint32)(unsafe.Pointer(tx+0x10)))) {
+	rx, tx := dma.Channel(i2sRXChan+b), dma.Channel(i2sTXChan+b)
+	if dma.Busy(rx.Control()) || dma.Busy(tx.Control()) {
 		return false
 	}
-	volatile.StoreUint32((*uint32)(unsafe.Pointer(rx+0x04)), uint32(uintptr(unsafe.Pointer(&p.rx[b][0])))) // write address
-	volatile.StoreUint32((*uint32)(unsafe.Pointer(rx+0x08)), words)                                        // transfer count
-	volatile.StoreUint32((*uint32)(unsafe.Pointer(tx+0x00)), uint32(uintptr(unsafe.Pointer(&p.tx[b][0])))) // read address
-	volatile.StoreUint32((*uint32)(unsafe.Pointer(tx+0x08)), words)
+	rx.SetWrite(uint32(uintptr(unsafe.Pointer(&p.rx[b][0])))) // write address
+	rx.SetCount(words)                                        // transfer count
+	tx.SetRead(uint32(uintptr(unsafe.Pointer(&p.tx[b][0]))))  // read address
+	tx.SetCount(words)
 	return true
 }
 
@@ -71,11 +67,11 @@ func (p *RP2040) ServeInRAM(gainQ14 int32) (parked bool) {
 	words := volatile.LoadUint32(&p.words)
 	volatile.StoreUint32(&p.park, 2)
 	for volatile.LoadUint32(&p.park) == 2 {
-		ints := volatile.LoadUint32((*uint32)(unsafe.Pointer(uintptr(dmaIntrAddr)))) & (1<<i2sRXChan | 1<<(i2sRXChan+1))
+		ints := dma.Pending() & i2sRXMask
 		if ints == 0 {
 			continue
 		}
-		volatile.StoreUint32((*uint32)(unsafe.Pointer(uintptr(dmaIntrAddr))), ints) // write 1 to clear
+		dma.ClearPending(ints) // write 1 to clear
 		for b := uint32(0); b < 2; b++ {
 			if ints&(1<<(i2sRXChan+b)) == 0 {
 				continue

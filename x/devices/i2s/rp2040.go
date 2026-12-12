@@ -3,14 +3,13 @@
 package i2s
 
 import (
-	"device/rp"
 	"fmt"
-	"machine"
-	"runtime/interrupt"
 	"runtime/volatile"
 	"unsafe"
 
 	"github.com/itohio/EasyRobot/x/devices"
+	"github.com/itohio/EasyRobot/x/devices/dma"
+	"github.com/itohio/EasyRobot/x/devices/pio"
 	"github.com/itohio/EasyRobot/x/devices/sysfreq"
 )
 
@@ -20,7 +19,7 @@ type ClockPins struct {
 	BCK Pin // bit clock; LRCK is BCK+1
 }
 
-// RP2040 is a full-duplex I2S master on PIO0 and DMA channels 0 to 3: it makes MCLK, BCK and LRCK and moves 24-bit stereo samples in and
+// RP2040 is a full-duplex I2S master on PIO0 (state machines 0 and 1 and instruction slots from 0, claimed from x/devices/pio) and DMA channels 0 to 3 (claimed from x/devices/dma), both claimed by the program that makes it: it makes MCLK, BCK and LRCK and moves 24-bit stereo samples in and
 // out with PIO and DMA, without the CPU touching a sample until Take hands over a block. It knows no chip: the chips declare their lines
 // (SetRX, SetTX).
 //
@@ -58,7 +57,8 @@ type RP2040 struct {
 	started bool
 	lead    int32 // the offset of a port whose directions are in step (txLead)
 	park    uint32
-	mclkPin Pin // the master clock pin the declared lines ask for, or NoPin (set by Configure)
+	mclkPin Pin       // the master clock pin the declared lines ask for, or NoPin (set by Configure)
+	pio     pio.Claim // the state machines and instruction slots the program claimed and handed over (New)
 	bufs
 }
 
@@ -95,14 +95,7 @@ var active *RP2040
 // errTakeBeforeStart is Take's error before Start, built once so that Take, which is in RAM, calls nothing to make it.
 var errTakeBeforeStart = fmt.Errorf("i2s: take before start: %w", devices.ErrInvalidState)
 
-// DMA channels: TX ping-pong on 0 and 1, RX on 2 and 3.
 const (
-	i2sTXChan = 0
-	i2sRXChan = 2
-
-	dmaDREQPIO0TX0 = 0
-	dmaDREQPIO0RX0 = 4
-
 	smData = 0
 	smMCLK = 1
 )
@@ -114,71 +107,36 @@ const (
 	GuardAfterRX              // behind the receive buffers
 )
 
-type dmaChannel struct {
-	readAddr   volatile.Register32
-	writeAddr  volatile.Register32
-	transCount volatile.Register32
-	ctrlTrig   volatile.Register32 // writing starts the channel
-	al1Ctrl    volatile.Register32 // same control word, no start
-}
-
-func dmaCh(n uint32) *dmaChannel {
-	return (*dmaChannel)(unsafe.Add(unsafe.Pointer(rp.DMA), uintptr(n)*0x40))
-}
-
-// dmaCtrl is a channel control word: enabled, 32-bit transfers, chained to
-// chain when done, paced by the data request treq.
-func dmaCtrl(treq, chain uint32, incrRead, incrWrite bool) uint32 {
-	v := uint32(rp.DMA_CH0_CTRL_TRIG_EN) | 2<<rp.DMA_CH0_CTRL_TRIG_DATA_SIZE_Pos |
-		chain<<rp.DMA_CH0_CTRL_TRIG_CHAIN_TO_Pos | treq<<rp.DMA_CH0_CTRL_TRIG_TREQ_SEL_Pos
-	if incrRead {
-		v |= rp.DMA_CH0_CTRL_TRIG_INCR_READ_Msk
-	}
-	if incrWrite {
-		v |= rp.DMA_CH0_CTRL_TRIG_INCR_WRITE_Msk
-	}
-	return v
-}
-
-// PIO CTRL register fields (RP2040 data sheet 3.7, PIO0_CTRL), each four bits wide with one bit per state machine: the bit of state machine n is
-// 1<<n inside the field, so a field value is pioBit(n) shifted to the field's position. The names are the data sheet's.
-const (
-	pioCtrlSMEnable      = rp.PIO0_CTRL_SM_ENABLE_Pos      // SM_ENABLE, bits 3:0: the state machine runs (cleared: it stops, its state is kept)
-	pioCtrlSMRestart     = rp.PIO0_CTRL_SM_RESTART_Pos     // SM_RESTART, bits 7:4: clears the state machine's internal state (shift counters, ISR, delay counter, a stalled instruction), not its FIFOs, OSR or x/y; self-clearing
-	pioCtrlClkdivRestart = rp.PIO0_CTRL_CLKDIV_RESTART_Pos // CLKDIV_RESTART, bits 11:8: restarts the clock divider's phase, so dividers started together stay in phase; self-clearing
-	pioAllSMs            = 1<<4 - 1                        // the four state machines of one PIO, as a field value
-)
-
-// pioBit is the field value for state machine sm.
-func pioBit(sm int) uint32 { return 1 << sm }
-
-type pioSM struct {
-	clkdiv, execctrl, shiftctrl, addr, instr, pinctrl volatile.Register32
-}
-
-func smRegs(n int) *pioSM {
-	return (*pioSM)(unsafe.Add(unsafe.Pointer(&rp.PIO0.SM0_CLKDIV), uintptr(n)*0x18))
-}
-
-// setPindirs makes count pins from base outputs or inputs, by running a set
-// instruction on the state machine.
-func (s *pioSM) setPindirs(base, count uint32, out bool) {
-	saved := s.pinctrl.Get()
-	s.pinctrl.Set(count<<rp.PIO0_SM0_PINCTRL_SET_COUNT_Pos | base<<rp.PIO0_SM0_PINCTRL_SET_BASE_Pos)
-	var v uint16
-	if out {
-		v = 1<<count - 1
-	}
-	s.instr.Set(uint32(pioSetPindirs(v)))
-	s.pinctrl.Set(saved)
-}
-
-// New returns the port on the given clock pins. Nothing is touched until Configure.
-func New(pins ClockPins) (*RP2040, error) {
+// New returns the port on the given clock pins, DMA channels and PIO resources. Nothing is touched until Configure.
+//
+// The program claims the channels from the DMA device (dma.Chip.ClaimPair: the transmit pair first, then the receive pair) and hands them
+// over; the port configures them only through that device's methods. It does not claim or release anything itself. The audio path uses
+// the channel numbers as constants (no field, no load: the RAM loop's code is what it was), so the pairs must be the ones it is built for,
+// 0,1 for transmit and 2,3 for receive, which a fresh chip's first two claims are; New refuses others, and a program that must claim
+// something else first claims the port's pairs first. The port keeps its channels for the life of the program: there is no Close.
+//
+// The PIO resources are claimed the same way, pio.PIO0.Claim(PIOStateMachines, PIOSlots), and handed over as prog: the port enables, disables,
+// configures and loads only its own state machines and instruction slots, never the rest of PIO0. Its programs jump to absolute addresses
+// and the audio path reads state machine 0's flags with constants, so the claim must be state machines 0 and 1 and slots from 0, which a fresh
+// block's first claim is; New returns an error for any other.
+func New(pins ClockPins, tx, rx dma.Pair, prog pio.Claim) (*RP2040, error) {
 	if pins.BCK+1 > lastPin {
 		return nil, fmt.Errorf("i2s: BCK %d and LRCK %d are not both GPIOs of the chip: %w", pins.BCK, pins.BCK+1, devices.ErrInvalidValue)
 	}
-	return &RP2040{clocks: pins, mclkPin: NoPin}, nil
+	if !tx.Valid() || !rx.Valid() {
+		return nil, fmt.Errorf("i2s: DMA channels %d,%d and %d,%d are not chain pairs: %w", tx.A, tx.B, rx.A, rx.B, devices.ErrInvalidValue)
+	}
+	if tx.A.Num() != i2sTXChan || rx.A.Num() != i2sRXChan { // the audio path's numbers: not adaptable at run time
+		return nil, fmt.Errorf("i2s: the port is built for transmit channels %d,%d and receive channels %d,%d, not %d,%d and %d,%d: %w",
+			i2sTXChan, i2sTXChan+1, i2sRXChan, i2sRXChan+1, tx.A, tx.B, rx.A, rx.B, devices.ErrInvalidValue)
+	}
+	data, ok0 := prog.SM(0)
+	mclk, ok1 := prog.SM(1)
+	if !prog.Valid() || !ok0 || !ok1 || data != smData || mclk != smMCLK || prog.Offset != 0 || int(prog.Len) < i2sMCLKOrigin+i2sMCLKLen { // the programs jump to absolute addresses
+		return nil, fmt.Errorf("i2s: the port is built for state machines %d and %d and instruction slots 0 to %d, not the claim %+v: %w",
+			smData, smMCLK, i2sMCLKOrigin+i2sMCLKLen-1, prog, devices.ErrInvalidValue)
+	}
+	return &RP2040{clocks: pins, mclkPin: NoPin, pio: prog}, nil
 }
 
 var _ Lines = (*RP2040)(nil)
@@ -266,50 +224,44 @@ func (p *RP2040) Configure(cfg Config) error {
 	p.cfg, p.clock = cfg, clock
 	p.lead = txLead(p.rxLine.Format, p.txLine.Format)
 
-	// Bring PIO0 and the DMA out of reset.
-	const blocks = rp.RESETS_RESET_PIO0 | rp.RESETS_RESET_DMA
-	rp.RESETS.RESET.ClearBits(blocks)
-	for !rp.RESETS.RESET_DONE.HasBits(blocks) {
-	}
+	// Bring PIO0 and the DMA out of reset: each device does its own.
+	pio.Unreset()
+	dma.Unreset()
 
-	rp.PIO0.CTRL.ClearBits(pioAllSMs << pioCtrlSMEnable) // SM_ENABLE: all state machines off
+	p.pio.Disable() // the port's own state machines off (and no others)
 
-	mem := (*[32]volatile.Register32)(unsafe.Pointer(&rp.PIO0.INSTR_MEM0))
 	data := i2sPIOData()
-	for i, w := range data {
-		mem[i].Set(uint32(w))
+	if err := p.pio.Load(0, data[:]); err != nil {
+		return err
 	}
 	mclkProg := i2sPIOMCLK()
-	for i, w := range mclkProg {
-		mem[i2sMCLKOrigin+i].Set(uint32(w))
+	if err := p.pio.Load(i2sMCLKOrigin, mclkProg[:]); err != nil {
+		return err
 	}
 
-	for _, pin := range [...]machine.Pin{machine.Pin(p.clocks.BCK), machine.Pin(p.clocks.BCK + 1), machine.Pin(p.txLine.Pin), machine.Pin(p.rxLine.Pin)} {
-		pin.Configure(machine.PinConfig{Mode: machine.PinPIO0})
+	for _, pin := range [...]Pin{p.clocks.BCK, p.clocks.BCK + 1, p.txLine.Pin, p.rxLine.Pin} {
+		p.pio.ConfigurePin(uint8(pin))
 	}
 
-	div := clock.Div << rp.PIO0_SM0_CLKDIV_INT_Pos // integer divider: the fraction is 0
-	d := smRegs(smData)
-	d.clkdiv.Set(div)
-	d.execctrl.Set(i2sDataWrapBottom<<rp.PIO0_SM0_EXECCTRL_WRAP_BOTTOM_Pos | i2sDataWrapTop<<rp.PIO0_SM0_EXECCTRL_WRAP_TOP_Pos)
-	d.shiftctrl.Set(1<<rp.PIO0_SM0_SHIFTCTRL_AUTOPUSH_Pos | 1<<rp.PIO0_SM0_SHIFTCTRL_AUTOPULL_Pos) // shift left, 32-bit threshold
-	d.pinctrl.Set(uint32(p.txLine.Pin)<<rp.PIO0_SM0_PINCTRL_OUT_BASE_Pos |
-		uint32(p.clocks.BCK)<<rp.PIO0_SM0_PINCTRL_SIDESET_BASE_Pos |
-		uint32(p.rxLine.Pin)<<rp.PIO0_SM0_PINCTRL_IN_BASE_Pos |
-		1<<rp.PIO0_SM0_PINCTRL_OUT_COUNT_Pos |
-		2<<rp.PIO0_SM0_PINCTRL_SIDESET_COUNT_Pos)
-	d.setPindirs(uint32(p.clocks.BCK), 2, true)
-	d.setPindirs(uint32(p.rxLine.Pin), 1, false)
-	d.setPindirs(uint32(p.txLine.Pin), 1, true) // last: when the lines share a pin it stays an output, and the input reads the pad
+	if err := p.pio.Configure(smData, pio.SMConfig{ // integer divider: the fraction is 0; shift left, 32-bit threshold
+		ClkDivInt: clock.Div, WrapBottom: i2sDataWrapBottom, WrapTop: i2sDataWrapTop, AutoPush: true, AutoPull: true,
+		OutBase: uint32(p.txLine.Pin), OutCount: 1, SidesetBase: uint32(p.clocks.BCK), SidesetCount: 2, InBase: uint32(p.rxLine.Pin),
+	}); err != nil {
+		return err
+	}
+	p.pio.SetPindirs(smData, uint32(p.clocks.BCK), 2, true)
+	p.pio.SetPindirs(smData, uint32(p.rxLine.Pin), 1, false)
+	p.pio.SetPindirs(smData, uint32(p.txLine.Pin), 1, true) // last: when the lines share a pin it stays an output, and the input reads the pad
 
 	if needMCLK {
-		m := smRegs(smMCLK)
-		machine.Pin(p.mclkPin).Configure(machine.PinConfig{Mode: machine.PinPIO0})
-		m.clkdiv.Set(div)
-		m.execctrl.Set(i2sMCLKOrigin<<rp.PIO0_SM0_EXECCTRL_WRAP_BOTTOM_Pos | (i2sMCLKOrigin+i2sMCLKLen-1)<<rp.PIO0_SM0_EXECCTRL_WRAP_TOP_Pos)
-		m.shiftctrl.Set(0)
-		m.pinctrl.Set(uint32(p.mclkPin)<<rp.PIO0_SM0_PINCTRL_SIDESET_BASE_Pos | 1<<rp.PIO0_SM0_PINCTRL_SIDESET_COUNT_Pos)
-		m.setPindirs(uint32(p.mclkPin), 1, true)
+		p.pio.ConfigurePin(uint8(p.mclkPin))
+		if err := p.pio.Configure(smMCLK, pio.SMConfig{
+			ClkDivInt: clock.Div, WrapBottom: i2sMCLKOrigin, WrapTop: i2sMCLKOrigin + i2sMCLKLen - 1,
+			SidesetBase: uint32(p.mclkPin), SidesetCount: 1,
+		}); err != nil {
+			return err
+		}
+		p.pio.SetPindirs(smMCLK, uint32(p.mclkPin), 1, true)
 	}
 
 	p.armGuards()
@@ -344,52 +296,51 @@ func (p *RP2040) Start() error {
 
 	// State machines: reset the FIFOs (join twice drops their contents), restart, preload x and the shift registers for the two formats, and
 	// jump to the start.
-	d := smRegs(smData)
-	const fjoinRX = 1 << rp.PIO0_SM0_SHIFTCTRL_FJOIN_RX_Pos
-	d.shiftctrl.SetBits(fjoinRX)
-	d.shiftctrl.ClearBits(fjoinRX)
-	rp.PIO0.CTRL.SetBits(pioBit(smData) << pioCtrlSMRestart) // SM_RESTART for the data state machine
-	d.instr.Set(uint32(pioSetX(i2sInitialX)))
+	p.pio.ClearFIFOs(smData)
+	p.pio.Restart(smData) // SM_RESTART for the data state machine
+	p.pio.Exec(smData, pioSetX(i2sInitialX))
 	for _, ins := range i2sRXPreload(p.rxLine.Format) {
-		d.instr.Set(uint32(ins))
+		p.pio.Exec(smData, ins)
 	}
 	for _, ins := range i2sTXPreload(p.txLine.Format) {
-		d.instr.Set(uint32(ins))
+		p.pio.Exec(smData, ins)
 	}
-	d.instr.Set(uint32(pioJmp(0)))
-	enable := pioBit(smData)
+	p.pio.Exec(smData, pioJmp(0))
+	enable := uint8(1) << smData
 	if p.mclkPin != NoPin {
-		rp.PIO0.CTRL.SetBits(pioBit(smMCLK) << pioCtrlSMRestart) // SM_RESTART
-		smRegs(smMCLK).instr.Set(uint32(pioJmp(i2sMCLKOrigin)))
-		enable |= pioBit(smMCLK)
+		p.pio.Restart(smMCLK) // SM_RESTART
+		p.pio.Exec(smMCLK, pioJmp(i2sMCLKOrigin))
+		enable |= 1 << smMCLK
 	}
 
 	// DMA: ping-pong TX on 0/1 and RX on 2/3, each pair chained to the other.
-	txFIFO := uint32(uintptr(unsafe.Pointer(&rp.PIO0.TXF0)))
-	rxFIFO := uint32(uintptr(unsafe.Pointer(&rp.PIO0.RXF0)))
+	txFIFO, rxFIFO := pio.TXFIFO(smData), pio.RXFIFO(smData)
 	for b := range uint32(2) {
-		tx, rx := dmaCh(i2sTXChan+b), dmaCh(i2sRXChan+b)
-		tx.readAddr.Set(uint32(uintptr(unsafe.Pointer(&p.tx[b][0]))))
-		tx.writeAddr.Set(txFIFO)
-		tx.transCount.Set(words)
-		tx.al1Ctrl.Set(dmaCtrl(dmaDREQPIO0TX0, i2sTXChan+1-b, true, false))
-		rx.readAddr.Set(rxFIFO)
-		rx.writeAddr.Set(uint32(uintptr(unsafe.Pointer(&p.rx[b][0]))))
-		rx.transCount.Set(words)
-		rx.al1Ctrl.Set(dmaCtrl(dmaDREQPIO0RX0, i2sRXChan+1-b, false, true))
+		tx, rx := dma.Channel(i2sTXChan+b), dma.Channel(i2sRXChan+b)
+		tx.Setup(uint32(uintptr(unsafe.Pointer(&p.tx[b][0]))), txFIFO, words, dma.NewConfig(dma.TREQPIO0TX0, dma.Channel(i2sTXChan+1-b), true, false))
+		rx.Setup(rxFIFO, uint32(uintptr(unsafe.Pointer(&p.rx[b][0]))), words, dma.NewConfig(dma.TREQPIO0RX0, dma.Channel(i2sRXChan+1-b), false, true))
 	}
-	rp.DMA.INTR.Set(0xF) // clear stale completions
+	dma.ClearPending(i2sDMAMask) // clear stale completions
+	// the interrupt of the two receive channels goes through the DMA device: only their bits of INTE0, and its vector
 	if !p.polled {
-		rp.DMA.INTE0.Set(1<<i2sRXChan | 1<<(i2sRXChan+1))
-		interrupt.New(rp.IRQ_DMA_IRQ_0, i2sDMAHandler).Enable()
+		handler := completionHandler(serveActive)
+		for b := range dma.Channel(2) {
+			if err := dma.EnableInterrupt(dma.Channel(i2sRXChan)+b, handler); err != nil {
+				for ; b > 0; b-- {
+					dma.DisableInterrupt(dma.Channel(i2sRXChan) + b - 1)
+				}
+				active = nil // nothing is running yet: the transfers are triggered below
+				return fmt.Errorf("i2s: receive interrupt: %w", err)
+			}
+		}
 	}
 	// Trigger the first channel of each pair; the chain does the rest.
-	dmaCh(i2sRXChan).ctrlTrig.Set(dmaCtrl(dmaDREQPIO0RX0, i2sRXChan+1, false, true))
-	dmaCh(i2sTXChan).ctrlTrig.Set(dmaCtrl(dmaDREQPIO0TX0, i2sTXChan+1, true, false))
+	dma.Channel(i2sRXChan).Trigger(dma.NewConfig(dma.TREQPIO0RX0, i2sRXChan+1, false, true))
+	dma.Channel(i2sTXChan).Trigger(dma.NewConfig(dma.TREQPIO0TX0, i2sTXChan+1, true, false))
 
 	// Go: one write enables the state machines (SM_ENABLE) and restarts their clock dividers (CLKDIV_RESTART) in the same cycle, so the clocks
 	// stay in phase.
-	rp.PIO0.CTRL.SetBits(enable<<pioCtrlSMEnable | enable<<pioCtrlClkdivRestart)
+	p.pio.Start(enable)
 	p.started = true
 	return nil
 }
@@ -402,14 +353,12 @@ func (p *RP2040) Stop() error {
 		}
 		return nil
 	}
-	rp.PIO0.CTRL.ClearBits(pioAllSMs << pioCtrlSMEnable) // SM_ENABLE: the state machines stop
+	p.pio.Disable() // the port's state machines stop
 	if !p.polled {
-		interrupt.New(rp.IRQ_DMA_IRQ_0, i2sDMAHandler).Disable()
+		dma.DisableInterrupt(i2sRXChan)
+		dma.DisableInterrupt(i2sRXChan + 1)
 	}
-	rp.DMA.INTE0.Set(0)
-	rp.DMA.CHAN_ABORT.Set(0xF)
-	for rp.DMA.CHAN_ABORT.Get() != 0 {
-	}
+	dma.Abort(i2sDMAMask)
 	p.started = false
 	active = nil
 	return nil
@@ -426,7 +375,7 @@ func (p *RP2040) Ready() bool {
 		return false
 	}
 	if p.polled {
-		service(p, rp.DMA.INTR.Get()&(1<<i2sRXChan|1<<(i2sRXChan+1)))
+		service(p, dma.Pending()&i2sRXMask)
 	}
 	return volatile.LoadUint32(&p.done) != p.taken
 }
@@ -458,7 +407,7 @@ func (p *RP2040) Take() (Block, error) {
 	}
 	for volatile.LoadUint32(&p.done) == p.taken {
 		if p.polled {
-			service(p, rp.DMA.INTR.Get()&(1<<i2sRXChan|1<<(i2sRXChan+1)))
+			service(p, dma.Pending()&i2sRXMask)
 		}
 	}
 	blk, err := handOut(&p.book, &p.rx, &p.tx, volatile.LoadUint32(&p.done)) // skips what a late core or a refused re-arm left behind (book.go), writes nothing
@@ -478,8 +427,8 @@ func (p *RP2040) Release(b Block) error {
 	if p == nil { // explicit, so the compiler adds no nil-check panic call (a call into flash)
 		return ErrNotHeld
 	}
-	tx := dmaCh(i2sTXChan + b.Seq&1)
-	_, err := p.release(b.Seq, volatile.LoadUint32(&p.done), i2sBusy(tx.al1Ctrl.Get()))
+	tx := dma.Channel(i2sTXChan + b.Seq&1)
+	_, err := p.release(b.Seq, volatile.LoadUint32(&p.done), dma.Busy(tx.Control()))
 	return err
 }
 
@@ -525,10 +474,9 @@ func (p *RP2040) health(b uint32, rx []uint32) {
 	}
 	// The state machine's stall flags are sticky: set when it waited for a transmit word that was not there (underrun) or a receive FIFO slot
 	// that was not free (overrun). Block 0 holds no valid audio and the machines have just started: its flags are cleared, not counted.
-	const stallMask = 1<<(rp.PIO0_FDEBUG_TXSTALL_Pos+smData) | 1<<(rp.PIO0_FDEBUG_RXSTALL_Pos+smData)
-	tx, rxs := fifoStalls(rp.PIO0.FDEBUG.Get(), smData)
+	tx, rxs := fifoStalls(pio.StallFlags(), smData)
 	if tx || rxs {
-		rp.PIO0.FDEBUG.Set(stallMask) // write 1 to clear
+		pio.ClearStallFlags(smData)
 		if p.seq != 0 {
 			if tx {
 				volatile.StoreUint32(&p.txStall, volatile.LoadUint32(&p.txStall)+1)
@@ -546,14 +494,12 @@ func (p *RP2040) health(b uint32, rx []uint32) {
 //go:section .ramfuncs
 //go:noinline
 func i2sReadProgress(o uint32, words int32) (s i2sProgress) {
-	tx, rx := dmaCh(i2sTXChan+o), dmaCh(i2sRXChan+o)
-	s.pt0 = words - int32(tx.transCount.Get())
-	s.pr0 = words - int32(rx.transCount.Get())
-	fl := rp.PIO0.FLEVEL.Get() // levels of the data state machine: TX0 bits 3:0, RX0 bits 7:4
-	s.txLevel = int32(fl & rp.PIO0_FLEVEL_TX0_Msk >> rp.PIO0_FLEVEL_TX0_Pos)
-	s.rxLevel = int32(fl & rp.PIO0_FLEVEL_RX0_Msk >> rp.PIO0_FLEVEL_RX0_Pos)
-	s.pt1 = words - int32(tx.transCount.Get())
-	s.pr1 = words - int32(rx.transCount.Get())
+	tx, rx := dma.Channel(i2sTXChan+o), dma.Channel(i2sRXChan+o)
+	s.pt0 = words - int32(tx.Count())
+	s.pr0 = words - int32(rx.Count())
+	s.txLevel, s.rxLevel = pio.FIFOLevels(smData) // levels of the data state machine
+	s.pt1 = words - int32(tx.Count())
+	s.pr1 = words - int32(rx.Count())
 	return s
 }
 
@@ -577,13 +523,12 @@ func (p *RP2040) NewWindow() {
 	volatile.StoreUint32(&p.windowReq, volatile.LoadUint32(&p.windowReq)+1)
 }
 
-// i2sDMAHandler runs when a receive block is complete. It re-arms that receive channel and the transmit channel of the same block for their
-// next turn: the other channel of each pair is running by then, and the chain restarts these two without the CPU.
-func i2sDMAHandler(interrupt.Interrupt) {
-	ints := rp.DMA.INTS0.Get() & (1<<i2sRXChan | 1<<(i2sRXChan+1))
-	rp.DMA.INTS0.Set(ints)     // write 1 to clear
-	if p := active; p != nil { // cleared by Stop, after the interrupt is disabled: a late one finds nothing to serve
-		service(p, ints)
+// serveActive is what the completion handler does with the bits of a completed receive block: re-arm that block's receive channel and the
+// transmit channel of the same block for their next turn (the other channel of each pair is running by then, and the chain restarts these
+// two without the CPU), on the port that is running. Stop clears it after the interrupt is disabled: a late one finds nothing to serve.
+func serveActive(bits uint32) {
+	if p := active; p != nil {
+		service(p, bits)
 	}
 }
 
@@ -593,7 +538,7 @@ func i2sDMAHandler(interrupt.Interrupt) {
 //go:section .ramfuncs
 //go:noinline
 func service(p *RP2040, ints uint32) {
-	rp.DMA.INTR.Set(ints) // write 1 to clear the raw bits (INTS0 already cleared them in interrupt mode)
+	dma.ClearPending(ints) // write 1 to clear the raw bits (INTS0 already cleared them in interrupt mode)
 	for b := range uint32(2) {
 		if ints&(1<<(i2sRXChan+b)) == 0 {
 			continue

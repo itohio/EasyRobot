@@ -139,7 +139,6 @@ func TestPIOEncodingsMatchTheInstructionSet(t *testing.T) {
 		{"mov osr, null", pioMovOSRNull(), 0xA0E3},
 		{"jmp x--, 12", pioJmpXDec(12), 0x004C},
 		{"set x, 29", pioSetX(29), 0xE03D},
-		{"set pindirs, 31", pioSetPindirs(0x1F), 0xE09F},
 		{"jmp 5", pioJmp(5), 0x0005},
 		// Two side-set bits leave 3 delay bits: side in bits 12:11, delay in 10:8.
 		{"side-set 2 encoding", pioWithSide2(pioNop(), 0b10, 3), 0xA042 | 0b10<<11 | 3<<8},
