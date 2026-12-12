@@ -13,7 +13,7 @@ Decisions taken from the owner's answers (desk file `2026-12-12-er-bocpd`):
 4. Composition is the hand-built `[]filter.Processor[float32]` slice; no chain type.
 5. Beta is learned from the first N samples, overridable, and there are named Beta constants per scenario.
 
-Package path: `x/math/filter/bocpd/` (`bocpd.go`, `consts.go`, `bocpd_test.go`, this file). It follows the house layout of `fir/`, `ma/`, `kalman/` (one directory per filter, a SPEC.md beside).
+Package path: `x/math/filter/bocpd/` (`bocpd.go`, `constants.go`, `bocpd_test.go`, this file). It follows the house layout of `fir/`, `ma/`, `kalman/` (one directory per filter, a SPEC.md beside).
 
 ## Interfaces implemented
 
@@ -105,23 +105,33 @@ When `Config.Prior.Beta == 0` (the default) the filter learns the noise scale fr
 - **What it outputs while learning.** `Mean` = the running mean of the samples so far; `PRecent` = 0; `RunLength` = the number of samples seen; `Learning()` is true. No hypotheses are run: the window is calibration only and its samples are not filtered (a change inside the window biases the estimate up; documented in the doc comment of `LearnN`). At sample `LearnN` the filter starts one fresh run with the learned prior, the next sample is the first one filtered.
 - **Override.** `Prior.Beta > 0` is used exactly as given: `Learning()` is false from the first sample, `Mu` is the given one, and the first sample is filtered. `Reset()` after learning with `Beta == 0` learns again (the learned value is not kept); a caller who wants to keep it sets `Prior.Beta = f.Prior().Beta` in a new Config.
 
-## Predefined constants (`consts.go`)
+## Predefined constants (`constants.go`)
 
-Names only here; the values and their derivation are ER-BOCPD-CONST-1's. Each constant's doc comment states the applications and why that value (this is the owner's requirement).
+Constants only (no code), each with a doc comment naming the application and the source of the value; `go vet ./x/math/filter/bocpd/` passes on it alone. Hazard = 1 / (sample rate x seconds between real changes); Beta = Alpha x sigma^2 with Alpha = 1. A LARGER hazard believes a change sooner, detects faster and false-alarms more; a SMALLER one trusts long calm runs, is slower to believe a change and false-alarms less.
 
-Hazard (1 / expected run length in samples; a LARGER hazard believes a change sooner, detects faster and false-alarms more; a SMALLER one trusts long calm runs, is slower to believe a change and false-alarms less):
-- `HazardBursty` : signals that switch state every few dozen samples (motion/gesture classes from an IMU, button and contact bounce, line-follower edges).
-- `HazardSensor` : the default; a level that changes every few seconds at 50-100 Hz (distance, light, current, speed).
-- `HazardSlow` : slow processes sampled fast (temperature, battery voltage, pressure, humidity).
+| name | value | unit | application | source |
+|---|---|---|---|---|
+| `HazardBursty` | 1/50 | per sample | motion class, gait phase or gesture on the MPU-6050 at 100 Hz, a change about every 0.5 s | assumption: 1/(100 Hz x 0.5 s); rate from mpu6050 `Config.SampleRate` (mpu6050.go:126-132) |
+| `HazardSensor` (default) | 1/250 | per sample | VL53L0X distance at 30 Hz, a change about every 8 s; any 10-100 Hz level held for seconds | assumption: 1/(30 Hz x 8 s) = 1/240; rate: 33 ms timing budget, VL53L0X datasheet DS11555 Rev 6, section 6.3.2 Table 14 |
+| `HazardSlow` | 1/1000 | per sample | MPU-6050 die temperature (deg C) at 10 Hz, drift-like quantities | assumption: 1/(10 Hz x 100 s); unit from mpu6050 `Config.Scale` (mpu6050.go:149-150) |
+| `BetaNormalised` | 1 | signal units^2 | signal already scaled to sigma = 1 | definition |
+| `BetaVL53L0XIndoor33ms` | 2401 | mm^2 | VL53L0X, indoors, 33 ms budget, gray target at 70 cm | DS11555 Rev 6 section 6.3.1 Table 13: 7 % of 700 mm = 49 mm; unit mm from vl53l0x.go:134 |
+| `BetaVL53L0XIndoor66ms` | 1764 | mm^2 | same, 66 ms budget | Table 13: 6 % of 700 mm = 42 mm |
+| `BetaVL53L0XOutdoor33ms` | 2304 | mm^2 | 5 klx sunlight, 33 ms, gray target at 40 cm | Table 13: 12 % of 400 mm = 48 mm |
+| `BetaVL53L0XOutdoor66ms` | 1296 | mm^2 | 5 klx sunlight, 66 ms, gray target at 40 cm | Table 13: 9 % of 400 mm = 36 mm |
+| `BetaMPU6050Accel94Hz` | 1.4464e-3 | (m/s^2)^2 | MPU-6050 accelerometer, DLPF 94 Hz | PS-MPU-6000A-00 Rev 3.4 accelerometer noise density 400 ug/sqrt(Hz) (+-2 g, 1 kHz): 400e-6 x sqrt(94) x 9.80665 = 0.0380 m/s^2 (mpu6050.go:84 for g) |
+| `BetaMPU6050Accel21Hz` | 3.2313e-4 | (m/s^2)^2 | same, DLPF 21 Hz | 400e-6 x sqrt(21) x 9.80665 = 0.0180 m/s^2 |
+| `BetaMPU6050Gyro98Hz` | 7.6154e-7 | (rad/s)^2 | MPU-6050 gyroscope, DLPF 94 Hz (gyro bandwidth 98 Hz) | same datasheet, gyroscope total RMS noise 0.05 deg/s at DLPF_CFG 2 (+-250 deg/s) = 8.727e-4 rad/s |
+| `BetaMPU6050Gyro20Hz` | 1.5231e-7 | (rad/s)^2 | same, DLPF 21 Hz (gyro bandwidth 20 Hz) | gyroscope noise density 0.005 deg/s/sqrt(Hz): 0.005 x sqrt(20) deg/s = 3.903e-4 rad/s |
+| `RecentFast` | 4 | samples | control loop reacting within a few samples (40 ms at 100 Hz) | assumption |
+| `RecentDefault` | 8 | samples | default (80 ms at 100 Hz, 270 ms at 30 Hz) | assumption |
+| `RecentSlow` | 16 | samples | slow signal polled a few times a second (1.6 s at 10 Hz) | assumption |
+| `LearnSamples` | 64 | samples | Beta learning window | this SPEC |
+| `DefaultK` | 32 | runs | runs kept | this SPEC |
 
-Beta (variance of the signal in its own unit squared; with Alpha = 1 this is the Beta field). One constant per scenario family, with the unit named in the comment:
-- `BetaNormalised` : the signal is scaled to unit noise (sigma = 1).
-- `BetaTemperatureC`, `BetaIMUAccelG`, `BetaIMUGyroDPS`, `BetaDistanceCM`, `BetaADC12Counts`, `BetaBatteryV` : typical noise of that sensor class (values and sources in CONST-1; a constant not backed by a datasheet or measurement is dropped, not guessed).
+The datasheet figures are the sensor alone; a robot with motors and vibration is noisier, so a measured Beta or the filter's own learning (`Prior.Beta = 0`) is better where possible. The MPU-6050 bandwidth is taken as the DLPF corner (an approximation: the noise bandwidth is somewhat larger).
 
-Recent (the PRecent window m):
-- `RecentFast` (m for loops that must react within a few samples), `RecentDefault` = 8, `RecentSlow` (slow signals, a wider pulse so a poll at a lower rate still sees it).
-
-Also `LearnSamples` = 64 and `DefaultK` = 32.
+Not included, because no device in `x/devices` has a noise source for it: temperature (an MPU-6050 die temperature has no noise figure in the datasheet), battery voltage and an ADC (no such device package), the LD06 lidar (x/devices/lidar/ld06: no noise figure in the package), an audio envelope (its noise depends on the signal, not on a sensor figure). They come back when a source is given. This replaces the earlier draft names `BetaTemperatureC`, `BetaIMUAccelG`, `BetaIMUGyroDPS`, `BetaDistanceCM`, `BetaADC12Counts`, `BetaBatteryV`.
 
 ## Config table
 
