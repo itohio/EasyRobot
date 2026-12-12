@@ -742,3 +742,115 @@ func itoa(n int) string {
 	}
 	return s
 }
+
+// ER-BOCPD-BIAS-RED-1: the Mean's bias after a big step and the start-up pulse of PRecent (SPEC.md "Bias and start-up", items
+// 16 to 18). Written against main's unchanged API; items 17 (case i) and 18 are red on main.
+
+// adcCfg is the ADC example's configuration: Mu 0, Kappa 1, Beta learned (the defaults otherwise).
+func adcCfg() Config {
+	c := DefaultConfig()
+	c.Prior = Prior{Mu: 0, Kappa: 1, Alpha: 1}
+	return c
+}
+
+func TestLearnedMuIsTheWindowMean(t *testing.T) {
+	worst := 0.0
+	for seed := 0; seed < nSeeds; seed++ {
+		f := New(adcCfg())
+		var sum float64
+		xs := stationary(seed, LearnSamples, 20000, 30)
+		for _, x := range xs {
+			f.Update(0, x)
+			sum += float64(x)
+		}
+		if f.Learning() {
+			t.Fatalf("seed %d: still learning after LearnN samples", seed)
+		}
+		mean := sum / float64(len(xs))
+		if d := math.Abs(float64(f.Prior().Mu)-mean) / math.Abs(mean); d > worst {
+			worst = d
+		}
+	}
+	t.Logf("learned Mu vs the window mean: worst relative difference %.2e over %d seeds", worst, nSeeds)
+	if worst > 1e-5 {
+		t.Errorf("Prior().Mu differs from the window mean by %.2e of its magnitude, want <= 1e-5", worst)
+	}
+}
+
+// settled returns the median |Mean - post| and |EMA - post| over seeds at +k samples after the step, for each k.
+func settled(cfg Config, pre, post, sigma float64, ks ...int) (bocpd, ema map[int]float64) {
+	eb, ee := map[int][]float64{}, map[int][]float64{}
+	last := ks[len(ks)-1]
+	for seed := 0; seed < nSeeds; seed++ {
+		f, e := New(cfg), ma.NewEMA(0.1)
+		for i, x := range signal(seed, stepAt+last+1, stepAt, pre, post, sigma, sigma) {
+			f.Update(0, x)
+			y := e.Process(x)
+			for _, k := range ks {
+				if i == stepAt+k {
+					eb[k] = append(eb[k], math.Abs(float64(f.Output().Mean)-post))
+					ee[k] = append(ee[k], math.Abs(float64(y)-post))
+				}
+			}
+		}
+	}
+	bocpd, ema = map[int]float64{}, map[int]float64{}
+	for _, k := range ks {
+		bocpd[k], ema[k] = median(eb[k]), median(ee[k])
+	}
+	return
+}
+
+func TestSettledBiasAgainstEMA(t *testing.T) {
+	vl := DefaultConfig()
+	vl.Prior = Prior{Mu: 0, Kappa: 1, Alpha: 1, Beta: BetaVL53L0XIndoor33ms}
+	for _, c := range []struct {
+		name             string
+		cfg              Config
+		pre, post, sigma float64
+	}{
+		{"(i) ADC 20000 to 40000 counts, sigma 30, learned Beta", adcCfg(), 20000, 40000, 30},
+		{"(ii) VL53L0X 600 to 400 mm, sigma 49, BetaVL53L0XIndoor33ms", vl, 600, 400, 49},
+	} {
+		b, e := settled(c.cfg, c.pre, c.post, c.sigma, 10, 100)
+		t.Logf("%s: median |error| at +10: bocpd %.3f, EMA %.3f; at +100: bocpd %.3f, EMA %.3f", c.name, b[10], e[10], b[100], e[100])
+		if !(b[10] < e[10]) {
+			t.Errorf("%s: at +10 the median bocpd error %.3f is not below the EMA's %.3f", c.name, b[10], e[10])
+		}
+		if !(b[100] <= e[100]) {
+			t.Errorf("%s: at +100 the median bocpd error %.3f is above the EMA's %.3f", c.name, b[100], e[100])
+		}
+	}
+}
+
+func TestPRecentIsZeroForTheFirstRecentSamplesAfterStart(t *testing.T) {
+	given := base(HazardSensor, 32)
+	for _, c := range []struct {
+		name  string
+		cfg   Config
+		start int // samples before the first filtered one: the learning window, or none
+		level float64
+		sigma float64
+	}{
+		{"learned Beta", learnCfg(), LearnSamples, 0, 1},
+		{"given Beta", given, 0, 0, 1},
+	} {
+		for seed := 0; seed < nSeeds; seed++ {
+			f := New(c.cfg)
+			for round := 0; round < 2; round++ { // the second round follows Reset()
+				for i, x := range stationary(seed, c.start+c.cfg.Recent+1, c.level, c.sigma) {
+					f.Update(0, x)
+					j := i - c.start + 1 // the j-th filtered sample, 1-based; j <= 0 is the learning window
+					p := f.Output().PRecent
+					switch {
+					case j <= c.cfg.Recent && p != 0:
+						t.Fatalf("%s seed %d round %d: PRecent = %g at filtered sample %d of the first %d, want 0", c.name, seed, round, p, j, c.cfg.Recent)
+					case j == c.cfg.Recent+1 && !(p > 0 && p < 1):
+						t.Fatalf("%s seed %d round %d: PRecent = %g at filtered sample %d, want in (0,1): the rule ends after Recent samples", c.name, seed, round, p, j)
+					}
+				}
+				f.Reset()
+			}
+		}
+	}
+}

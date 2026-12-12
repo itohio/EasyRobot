@@ -105,6 +105,52 @@ When `Config.Prior.Beta == 0` (the default) the filter learns the noise scale fr
 - **What it outputs while learning.** `Mean` = the running mean of the samples so far; `PRecent` = 0; `RunLength` = the number of samples seen; `Learning()` is true. No hypotheses are run: the window is calibration only and its samples are not filtered (a change inside the window biases the estimate up; documented in the doc comment of `LearnN`). At sample `LearnN` the filter starts one fresh run with the learned prior, the next sample is the first one filtered.
 - **Override.** `Prior.Beta > 0` is used exactly as given: `Learning()` is false from the first sample, `Mu` is the given one, and the first sample is filtered. `Reset()` after learning with `Beta == 0` learns again (the learned value is not kept); a caller who wants to keep it sets `Prior.Beta = f.Prior().Beta` in a new Config.
 
+## Bias and start-up (ER-BOCPD-BIAS-RED-1; the fix is the next ticket)
+
+Found by the ADC example (d1b24e14, raw ADC counts on the host): a level of 20000, sigma 30, a step to 40000, `Prior{Mu: 0, Kappa: 1, Alpha: 1}` with Beta learned. Mean beats an EMA (alpha 0.1) at +1 and +10 samples after the step but is far from the level at +100, and PRecent reads 1.0 right after the learning window.
+
+**The bias.** Every run born from a change starts from the prior: the Normal-Gamma belief (Mu, Kappa). Its first sample behaves as Kappa pseudo-samples at Mu, so after n samples at a level L the run's mean is off by
+
+    bias = Kappa (L - Mu) / (Kappa + n).
+
+The learned Mu is the level before the step, so a run born at a step of size D = L - Mu carries Kappa D / (Kappa + n) forever, falling only as 1/n: with Kappa = 1 and D = 20000 counts (667 sigma), 198 counts at n = 100 (the EMA, which has forgotten the old level by then, is off by about 5). A step the size of the signal's noise does not show it; a step of hundreds of sigma does. Measured BEFORE (below): 275 counts at +100.
+
+**What main already does.** The learning window already sets Mu as well as Beta (`learn()` sets `prior.Mu = mean` of the window together with `prior.Beta`; `Prior()` returns it; the doc comment of `Prior.Mu` says so). The first run after the window starts at the window's mean, so it has no bias. The bias is in the runs born later, whose prior Mu is that same old level. A test pins the learned Mu (item 16); it is green BEFORE.
+
+**Required change (the next ticket).**
+1. Runs born from a change start with a SMALL belief in Mu (Kappa_new << Prior.Kappa), so that a step of D has bias Kappa_new D / (Kappa_new + n). The first run after the learning window keeps `Prior.Kappa`. How the value is given (a constant, or a Config field whose zero value means `Prior.Kappa`) is that ticket's choice; the tests of this ticket use only the existing API and so compile on main.
+2. Arithmetic for that choice: the bias in sigma at +n is Kappa_new (D/sigma) / (Kappa_new + n). For the ADC case (D/sigma = 667) holding it under 0.1 sigma at +100 needs Kappa_new <= 0.015. **A fixed small Kappa scales the bias, it does not remove it**: a step of 10,000 sigma at Kappa_new 0.01 is still 1 sigma at +100. The tests below fix the contract (the bounds), not the mechanism; another mechanism that meets them is as good (for example the fresh run's Mu taken from the data, or Kappa_new falling with D).
+3. The price to measure: a smaller Kappa_new makes the fresh run's predictive density wider, so a small step is detected later. BEFORE numbers are below; item 3's 1-sigma bound (>= 30% within 200 samples) and the 4-sigma bounds still hold and are the limit on how small Kappa_new can go.
+
+**PRecent at start-up (rule).** After a start (New, or Reset) the filter reports `PRecent` = 0 for the first `Recent` samples that it filters (the samples after the learning window when Beta is learned, from the first sample when Beta is given), then reports P(run length <= Recent) as before. Why: right after the start every run is younger than `Recent`, so PRecent is 1.0 for `Recent` samples without any change having happened; a reader that treats PRecent > 0.5 as "a change just happened" sees an alarm at every start. Not covered by the rule: the all-runs-impossible path (an outlier beyond float32), which is a real change and keeps PRecent = 1. `Mean` and `RunLength` are not affected. During the learning window PRecent is already 0 (Beta learning, above).
+
+### BEFORE (main 962e406b = e16f1cfc plus the ADC example; `x/math/filter/bocpd` identical to 63ae7cd4)
+
+Measured by ER-BOCPD-BIAS-RED-1 on an Apple M5, Go 1.27.2, 200 seeds, step at sample 400, K = 32, H = 1/250 (`HazardSensor`), Recent 8; EMA = `ma.NewEMA(0.1)`; "+k" = the output after sample 400+k (the step sample is +0); error = |value - new level|; median / 95th percentile over seeds.
+
+| case | +k | bocpd Mean error, median / p95 | EMA error, median / p95 |
+|---|---|---|---|
+| (i) ADC 20000 -> 40000 counts, sigma 30, Mu 0, Kappa 1, learned Beta | +1 | 6723 / 6751 | 16200 / 16211 |
+| | +10 | 1739 / 1752 | 6276 / 6287 |
+| | **+100** | **275.2 / 279.6** | 4.62 / 11.87 |
+| (ii) VL53L0X 600 -> 400 mm, sigma 49, `BetaVL53L0XIndoor33ms`, Mu 0, Kappa 1 | +1 | 150.8 / 193.4 | 162.8 / 178.6 |
+| | +10 | 29.6 / 52.8 | 63.1 / 79.5 |
+| | +100 | 5.49 / 12.58 | 7.40 / 19.18 |
+| (ii') same with Mu 600 | +100 | 4.03 / 11.89 | 7.40 / 19.18 |
+| (iii) 0 -> 4 sigma, Beta 1 (the existing tests' scale), Mu 0 | +10 | 0.334 / 0.818 | 1.249 / 1.626 |
+| | +100 | 0.080 / 0.213 | 0.151 / 0.392 |
+
+So only the ADC case (i) is wrong BEFORE: the bias there is 667 sigma times Kappa / (Kappa + n). Cases (ii) and (iii) have steps of 4 sigma, where the bias is below the noise; they are kept as guards against a fix that trades one for the other.
+
+| measure BEFORE | unit scale (Beta 1 given, Mu 0) | ADC scale (learned Beta, level 20000, sigma 30) |
+|---|---|---|
+| 1-sigma step: detected within 200 / median delay / p95 delay | 75/200 / 7 / 205 | 76/200 / 7 / 205 |
+| 2-sigma step: detected within 200 / median delay / p95 delay | 181/200 / 3 / 6 | 182/200 / 3 / 6 |
+| false alarms per 10,000 (200 seeds, counted from 50 samples after the start of filtering) | 3.28 | 3.40 |
+| PRecent, filtered samples 1 to 8 after the start | 1.000 in every seed | 1.000 in every seed |
+| PRecent, filtered sample 9 (median / max over seeds) | 0.029 / 0.172 | 0.030 / 0.228 |
+| learned Mu: max \|Prior().Mu - mean of the window\| over 200 seeds | | 0.0063 counts (float32 sum of 64 values near 20000) |
+
 ## Predefined constants (`constants.go`)
 
 Constants only (no code), each with a doc comment naming the application and the source of the value; `go vet ./x/math/filter/bocpd/` passes on it alone. Hazard = 1 / (sample rate x seconds between real changes); Beta = Alpha x sigma^2 with Alpha = 1. A LARGER hazard believes a change sooner, detects faster and false-alarms more; a SMALLER one trusts long calm runs, is slower to believe a change and false-alarms less.
@@ -183,6 +229,10 @@ Red then green, in this order:
 13. **Slow drift** (the item-5 gap of the first draft). A drift of 0 to 3 sigma linearly over 600 samples, Beta given = 1: the weights sum to 1 at every sample, the final Mean is > 1.5 sigma (above the halfway level of the drift: the filter follows it at all), and the number of alarms is logged only, with no limit (a drift looks like many small changes: a known weakness).
 14. **Noise levels with a learned Beta.** Stationary noise with sigma = 0.01, 1 and 100 (Beta learned, defaults, H = 1/250): each keeps item 6's bound, <= 10 false alarms per 10,000 samples (mean over 20 seeds), and `Learning()` is false and the learned Beta non-zero after 200 samples.
 15. **Each predefined Hazard and Beta pair.** For every pair of `constants.go` used together (the four VL53L0X Betas with `HazardSensor`; the four MPU-6050 Betas with `HazardBursty`; `BetaNormalised` with each of `HazardBursty`, `HazardSensor`, `HazardSlow`): the Beta is given, Alpha = 1 so sigma = sqrt(Beta); the signal is N(level, sigma^2) with a step of +4 sigma at sample 400 (the level is Prior.Mu: 600 and 400 mm for the VL53L0X rows, 0 otherwise); 200 seeds, K = `DefaultK`, Recent = `RecentDefault`. Each pair meets item 3's 4-sigma bound: detected in 100 % of seeds within 50 samples, median delay <= 3, 95th percentile <= 6.
+
+16. **Learned Mu (ER-BOCPD-BIAS-RED-1).** After the learning window, `Prior().Mu` equals the mean of the window's samples (computed by the test in float64) within 1e-5 of its magnitude, for a window around 20000 with sigma 30 and `Prior.Mu` configured as 0, in every one of 200 seeds. Green on main already.
+17. **Settled bias (ER-BOCPD-BIAS-RED-1).** Step at sample 400, 200 seeds, `ma.NewEMA(0.1)` beside the filter; case (i) ADC 20000 -> 40000, sigma 30, Mu 0, Kappa 1, learned Beta; case (ii) VL53L0X 600 -> 400 mm, sigma 49, `BetaVL53L0XIndoor33ms`, Mu 0, Kappa 1: at +100 the median |Mean - new level| is at most the EMA's; at +10 it is smaller than the EMA's. Red on main for case (i) at +100 (275 against 4.6 counts); green for (ii).
+18. **Start-up rule (ER-BOCPD-BIAS-RED-1).** `PRecent` is exactly 0 for the first `Recent` samples the filter filters after a start, for a learned Beta (after the learning window) and for a given Beta (from the first sample), and again after `Reset()`; at the next sample it is above 0 (the runs born since are young) and below 1. Red on main (PRecent is 1.000 for those samples in every seed).
 
 ## Results (measured by ER-BOCPD-GREEN-1: host Apple M5, Go 1.27.2 darwin/arm64, math32 v1.11.1; K = 32, H = 1/250, Beta = 1 given unless stated; 200 seeds)
 
