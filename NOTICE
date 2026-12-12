@@ -1,0 +1,12 @@
+Third-party material in this repository
+
+x/math/dsp/noise/bank_scratch_data.go holds eight short excerpts of recorded vinyl-record scratches. Each is one event cut from a recording published on
+Freesound under CC0 1.0 (public domain dedication); no attribution is required, it is given as good practice:
+
+  jupiterr         "vinyl record groove loop"   https://freesound.org/people/jupiterr/sounds/705990/       CC0 1.0
+  TheEndOfACycle   "Vinyl Ending"               https://freesound.org/people/TheEndOfACycle/sounds/660428/ CC0 1.0
+  benfractal       "ungrooved vinyl 2"          https://freesound.org/people/benfractal/sounds/831730/     CC0 1.0
+  TRP              "Record stuck at end"        https://freesound.org/people/TRP/sounds/577307/            CC0 1.0
+
+The cut (time ranges, processing) is in x/math/dsp/noise/bankgen/BANK.md; the generator is x/math/dsp/noise/bankgen/make_bank.py and the sources
+(file names, SHA-256) are in x/math/dsp/noise/bankgen/SOURCES.md.
