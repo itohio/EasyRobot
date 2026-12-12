@@ -8,6 +8,7 @@ import (
 	"time"
 
 	gaittypes "github.com/itohio/EasyRobot/x/math/control/motion/gait/types"
+	"github.com/itohio/EasyRobot/x/math/ease"
 	vec "github.com/itohio/EasyRobot/x/math/vec"
 )
 
@@ -372,7 +373,7 @@ func (linearShape) Interpolate(start, target gaittypes.EndpointPose, t float32) 
 type smoothShape struct{}
 
 func (smoothShape) Interpolate(start, target gaittypes.EndpointPose, t float32) gaittypes.EndpointPose {
-	s := minimumJerk(t)
+	s := ease.MinimumJerk(t)
 	return gaittypes.EndpointPose{
 		Position:    interpolateVec3(start.Position, target.Position, s),
 		Orientation: interpolateQuat(start.Orientation, target.Orientation, s),
@@ -388,25 +389,19 @@ type swingShape struct {
 }
 
 func (s swingShape) Interpolate(start, target gaittypes.EndpointPose, t float32) gaittypes.EndpointPose {
-	h := minimumJerk(t)
+	h := ease.MinimumJerk(t)
 	pos := interpolateVec3(start.Position, target.Position, h)
 	z0, z1 := start.Position[2], target.Position[2]
 	apex := max(z0, z1) + s.clearance
 	if t < 0.5 {
-		pos[2] = z0 + (apex-z0)*minimumJerk(2*t)
+		pos[2] = z0 + (apex-z0)*ease.MinimumJerk(2*t)
 	} else {
-		pos[2] = apex + (z1-apex)*minimumJerk(2*t-1)
+		pos[2] = apex + (z1-apex)*ease.MinimumJerk(2*t-1)
 	}
 	return gaittypes.EndpointPose{
 		Position:    pos,
 		Orientation: interpolateQuat(start.Orientation, target.Orientation, h),
 	}
-}
-
-// minimumJerk is the Flash–Hogan time scaling 10t³ − 15t⁴ + 6t⁵ on t ∈ [0,1].
-func minimumJerk(t float32) float32 {
-	t = clamp01(t)
-	return t * t * t * (10 + t*(-15+6*t))
 }
 
 // defaultPhaseShapes: the swing clearance is SwingHeight − LiftHeight on top of the

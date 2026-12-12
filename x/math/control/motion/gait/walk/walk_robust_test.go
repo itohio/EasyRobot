@@ -9,6 +9,7 @@ import (
 	"github.com/chewxy/math32"
 	"github.com/itohio/EasyRobot/x/math/control/kinematics/chain"
 	"github.com/itohio/EasyRobot/x/math/control/motion/gait/scheduler"
+	"github.com/itohio/EasyRobot/x/math/ease"
 	"github.com/itohio/EasyRobot/x/math/vec"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -203,7 +204,7 @@ func denseLegMargin(w *Walker, i int, tw Twist) float32 {
 				r := (w.horizontal(tau) - h0) / (1 - h0)
 				f[0], f[1] = x[0]+r*(td[0]-x[0]), x[1]+r*(td[1]-x[1])
 			}
-			f[2] = lift[2] + (td[2]-lift[2])*minJerk(tau) + w.cfg.SwingHeight*bump(tau)
+			f[2] = lift[2] + (td[2]-lift[2])*ease.MinimumJerk(tau) + w.cfg.SwingHeight*bump(tau)
 			m = min(m, w.marginAt(i, f, tw, t0+(tau-tau0)*tsw))
 		}
 		return m
