@@ -35,9 +35,11 @@ type Config struct {
 	// LearnN is the number of samples used to learn Beta when Prior.Beta is 0; >= 8. The window is calibration only: its
 	// samples are not filtered, and a change inside it biases the learned noise up.
 	LearnN int
-	// KappaNew is the samples' worth of belief in Prior.Mu that a run born from a change starts with; 0 = KappaNewRun, and
-	// it is never larger than Prior.Kappa. A run born after a step to level L carries KappaNew (L - Mu) / (KappaNew + n)
-	// as a bias n samples later, so it is small: see KappaNewRun for what a smaller value costs.
+	// KappaNew is the samples' worth of belief in its starting level (the Mean the filter was reporting) that a run born from a
+	// change starts with; 0 = KappaNewDefault (0.01), and it is never larger than Prior.Kappa. After a step of size D such a
+	// run is off by about KappaNew D / (KappaNew + n) at n samples, so it is small. Smaller settles cleaner after a big step
+	// and detects small steps later; larger the other way: KappaNewBalanced (0.03) and KappaNewSensitive (0.1) are the
+	// measured alternatives, and constants.go gives what each costs.
 	KappaNew float32
 }
 
@@ -68,7 +70,7 @@ type slot struct {
 type Filter struct {
 	cfg   Config
 	prior Prior   // the prior in use: cfg.Prior with Mu and Beta filled in once learned
-	kNew  float32 // Kappa of runs born from a change: min(KappaNew or KappaNewRun, prior.Kappa)
+	kNew  float32 // Kappa of runs born from a change: min(KappaNew or KappaNewDefault, prior.Kappa)
 	age   int     // samples filtered since the start (New, Reset or the end of the learning window)
 	c0    float32
 	s     []slot
@@ -101,14 +103,14 @@ func New(cfg Config) *Filter {
 	f := &Filter{cfg: cfg, s: make([]slot, cfg.K)}
 	f.kNew = cfg.KappaNew
 	if f.kNew == 0 {
-		f.kNew = KappaNewRun
+		f.kNew = KappaNewDefault
 	}
 	f.kNew = min(f.kNew, p.Kappa)
 	f.Reset()
 	return f
 }
 
-// DefaultConfig is HazardSensor, a learned Beta (so a learned Mu), Kappa 1 for the first run and KappaNewRun for the
+// DefaultConfig is HazardSensor, a learned Beta (so a learned Mu), Kappa 1 for the first run and KappaNewDefault (0.01) for the
 // runs born from a change, DefaultK, RecentDefault and LearnSamples.
 func DefaultConfig() Config {
 	return Config{Hazard: HazardSensor, Prior: Prior{Kappa: 1, Alpha: 1}, K: DefaultK, Recent: RecentDefault, LearnN: LearnSamples}

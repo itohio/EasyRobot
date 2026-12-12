@@ -41,7 +41,7 @@ One sample, for every live run i with hazard H:
 1. `pr = w_i * exp(lnp_i)` (growth times predictive).
 2. `cp += pr * H` (mass saying "a change happened now"); `w_i = pr * (1 - H)` (mass saying "no change"); `sum += pr`.
 3. Update run i's statistics with x as above.
-4. Pruning to K runs: the slot with the smallest `w` (or any unused slot) is overwritten by the fresh run: n = 0, k0 = the new-run Kappa (`Config.KappaNew`, default `KappaNewRun`, never above `Prior.Kappa`), mu = the Mean the filter reported before this sample (the first run, at New, Reset or the end of the learning window, starts at `Prior.Mu` with `Prior.Kappa` instead), beta0, c_0, `w = cp`. No shifting, no allocation; K slots are all the state.
+4. Pruning to K runs: the slot with the smallest `w` (or any unused slot) is overwritten by the fresh run: n = 0, k0 = the new-run Kappa (`Config.KappaNew`, default `KappaNewDefault` = 0.01, never above `Prior.Kappa`), mu = the Mean the filter reported before this sample (the first run, at New, Reset or the end of the learning window, starts at `Prior.Mu` with `Prior.Kappa` instead), beta0, c_0, `w = cp`. No shifting, no allocation; K slots are all the state.
 5. Normalise: every `w` of the kept runs (the fresh one included) divided by their total. This is `sum` when no run was pruned; when the lightest run was dropped its mass is dropped with it, so the total is smaller than `sum` and the weights still add to 1. The new run's weight is `cp` over that total.
 6. Outputs: `Mean = sum w_i mu_i`; `PRecent = sum of w_i with n_i <= Recent`; `RunLength` = n of the largest `w` (the lowest n on a tie).
 
@@ -71,7 +71,7 @@ type Config struct {
 	K      int     // run lengths kept; >= 2
 	Recent int     // m: PRecent is P(change within the last m samples); >= 1
 	LearnN int     // samples used to learn Beta when Prior.Beta == 0; >= 8
-	KappaNew float32 // Kappa of runs born from a change; 0 = KappaNewRun; >= 0, never above Prior.Kappa
+	KappaNew float32 // Kappa of runs born from a change; 0 = KappaNewDefault (0.01); >= 0, never above Prior.Kappa
 }
 
 // Estimate is everything one sample gives.
@@ -120,25 +120,25 @@ The learned Mu is the level before the step, so a run born at a step of size D =
 
 **Change made (ER-BOCPD-BIAS-GREEN-1).** Three causes, not two; the measurements found the largest one.
 1. **The run born at every sample reported the old level.** Each sample adds a run with n = 0 and weight H, and it enters the Mean at its prior Mu: a constant bias H (L - Mu) at EVERY sample (80 counts for the ADC step at H = 1/250; with only a small Kappa the median at +100 was still 82 counts). Fix: a run born from a change starts at the Mean the filter was reporting just before (its prior Mu is the current estimate; at the first sample that is `Prior.Mu`, so item 10's hand-computed value still holds). The first run (New, Reset, the end of the learning window) starts at `Prior.Mu`, which the learning window sets to the window's mean.
-2. **A run's Kappa pseudo-samples.** Runs born from a change use `Config.KappaNew` (default `KappaNewRun` = 0.01, never above `Prior.Kappa`); the first run keeps `Prior.Kappa`. A user's `Prior` (Mu, Kappa, Alpha, Beta) is used as given for the first run, and its Kappa caps the new-run Kappa.
+2. **A run's Kappa pseudo-samples.** Runs born from a change use `Config.KappaNew` (default `KappaNewDefault` = 0.01, never above `Prior.Kappa`; named alternatives `KappaNewBalanced` 0.03 and `KappaNewSensitive` 0.1); the first run keeps `Prior.Kappa`. A user's `Prior` (Mu, Kappa, Alpha, Beta) is used as given for the first run, and its Kappa caps the new-run Kappa.
 3. **PRecent's start-up pulse**: the rule below.
-A fixed small Kappa still only scales a bias that is measured from the level the run started at; with the start at the reported Mean the bias after a step is Kappa_new (L - Mean before) / (Kappa_new + n) on the FIRST post-step samples only and is gone by +100 (see AFTER), whatever the size of the step in sigma, because later runs start from the already-moved Mean. Measured at Kappa_new 0.01 (median sigma at +1 / +10 / +100): 667-sigma step 3.2 / 0.23 / 0.076; 6,670-sigma step 33 / 0.24 / 0.074; 66,700-sigma step 334 / 0.33 / 0.079. The +1 error still scales with the step (the first sample after a step is inherently a surprise); +10 and +100 do not.
+A fixed small Kappa still only scales a bias that is measured from the level the run started at; with the start at the reported Mean the bias after a step is Kappa_new (L - Mean before) / (Kappa_new + n) on the FIRST post-step samples only and is gone by +100 (see AFTER), whatever the size of the step in sigma, because later runs start from the already-moved Mean. Measured at Kappa_new 0.01 (median sigma at +1 / +10 / +100): 667-sigma step 3.2 / 0.23 / 0.076; 6,670-sigma step 33 / 0.24 / 0.074; 66,700-sigma step 334 / 0.33 / 0.079 (at 0.03: 9.8 / 0.24 / 0.078, 99 / 0.33 / 0.083 and 990 / 3.4 / 0.083). The +1 error still scales with the step (the first sample after a step is inherently a surprise); +10 and +100 do not.
 
 **The Kappa_new choice, measured** (final code, K = 32, H = 1/250, 200 seeds; bias in sigma, median at +1 / +10 / +100 for the ADC step 20000 -> 40000 (667 sigma); unit scale = Beta 1 given):
 
-| Kappa_new | ADC bias +1 | +10 | +100 | 1-sigma detected within 200 (unit / ADC) | median delay | 2-sigma detected | false alarms / 10,000 |
-|---|---|---|---|---|---|---|---|
-| 1 (Prior.Kappa) | 222.8 | 55.5 | 0.079 | 65 / 64 | 6 / 7 | 183 / 183 | 3.20 |
-| 0.3 | 87.2 | 3.91 | 0.084 | 92 / 95 | 6 / 6 | 188 / 187 | 4.60 |
-| 0.1 | 31.8 | 0.348 | 0.084 | 93 / 95 | 6 / 7 | 189 / 189 | 4.20 |
-| 0.03 | 9.76 | 0.238 | 0.078 | 81 / 80 | 7 / 7 | 188 / 186 | 3.20 |
-| **0.01** | **3.20** | **0.228** | **0.076** | **69 / 62** | **7 / 7** | **184 / 183** | **2.10** |
-| 0.003 | 0.89 | 0.218 | 0.074 | 46 / 46 | 7 / 7 | 178 / 177 | 1.15 |
-| 0.001 | 0.46 | 0.216 | 0.075 | 34 / 34 | 7 / 7 | 171 / 172 | 0.70 |
+| Kappa_new | ADC bias +1 | +10 | +100 | 1-sigma detected within 200 (unit / ADC) | median delay | 2-sigma detected | false alarms / 10,000 | spike test (item 5, 190 of 200 needed) |
+|---|---|---|---|---|---|---|---|---|
+| 1 (Prior.Kappa) | 222.8 | 55.5 | 0.079 | 65 / 64 | 6 / 7 | 183 / 183 | 3.20 | 195 |
+| 0.3 | 87.2 | 3.91 | 0.084 | 92 / 95 | 6 / 6 | 188 / 187 | 4.60 | 189 |
+| 0.1 | 31.8 | 0.348 | 0.084 | 93 / 95 | 6 / 7 | 189 / 189 | 4.20 | 186 |
+| 0.03 | 9.76 | 0.238 | 0.078 | 81 / 80 | 7 / 7 | 188 / 186 | 3.20 | 187 |
+| **0.01** | **3.20** | **0.228** | **0.076** | **69 / 62** | **7 / 7** | **184 / 183** | **2.10** | **190** |
+| 0.003 | 0.89 | 0.218 | 0.074 | 46 / 46 | 7 / 7 | 178 / 177 | 1.15 | 192 |
+| 0.001 | 0.46 | 0.216 | 0.075 | 34 / 34 | 7 / 7 | 171 / 172 | 0.70 | 196 |
 
 (The 4-sigma step is detected in 200/200 seeds with median delay 0 and p95 1 at every value from 1 to 0.003; at 0.001 median 1, p95 2. The noise floor of the Mean at +10 is 0.216 sigma and at +100 0.072 sigma, from the values at 0.001.)
 
-**Trade-off verdict.** "Worse than noise" is defined here as: the bias adds more than 10 percent to the median error at +10 over the 0.216-sigma floor, or the 1-sigma detection falls below the existing bound (30 percent, 60 of 200) or the median delay grows. At 0.01 the +10 error is 5.6 percent over the floor, +100 is 6 percent over, the 1-sigma share is 69/200 against 75/200 before this change (a difference of 6, the seed noise of a share near 35 percent over 200 seeds is about 6.7), the median delay is unchanged (7), and the false alarms fall from 3.28 to 2.05. **No real trade-off at 0.01.** The cost is real below it: 0.003 detects 46/200 of the 1-sigma steps, 0.001 detects 34/200 (the existing bound is 60). Above it the +10 bias grows (0.03: 10 percent over the floor, 0.1: 61 percent) and the 1-sigma detection rises (81 and 93 of 200). For Leader's desk: 0.01 favours clean levels after big steps (ADC-like signals); 0.03 would favour small-step detection, 10 percent more noise right after a big step; the value is one constant.
+**Why 0.01 is the default (ER-BOCPD-KAPPA-1; Leader's decision on the item 5 result).** "Worse than noise" is defined here as: the bias adds more than 10 percent to the median error at +10 over the 0.216-sigma floor, or the 1-sigma detection falls below the existing bound (30 percent, 60 of 200) or the median delay grows. The default has to meet the existing contract, and item 5 (the spike test) is part of it: a 10-sigma outlier leaves the Mean within 1 sigma from +10 to +100 samples after it, with RunLength above 40 at +100, in at least 95 percent of seeds (190 of 200). Among the values that still detect small steps, only 0.01 meets it with its +1 to +10 error small (190 of 200; 0.003 and 0.001 meet it with 192 and 196 but detect only 46 and 34 of 200 one-sigma steps; the values from 0.03 up give 187, 186, 189 and, at 1, the old default's bias, 195). So **the default is 0.01**: +10 error 5.6 percent over the floor, 0.076 sigma at +100 (half an EMA's 0.154), 3.2 sigma at +1 after a 667-sigma step (the EMA's is 540), false alarms 2.1 per 10,000, and 69 / 62 of 200 one-sigma steps detected against 75 / 76 before the Kappa change (the seed noise of that share is about 6.7; the median delay is 7 both times). **Its cost is a small loss of small-step detection, not a failed bound.** 0.03 (named `KappaNewBalanced`) detects more (81 / 80, 188 / 186 two-sigma), settles at 0.078 sigma at +100 and has a +1 transient of 9.8 sigma, but fails item 5 (187 of 200; the same window exceeds 1 sigma in 14 of 200 seeds with no spike at all at 0.03 and 9 of 200 at 0.01: the bound sits at the filter's own noise); it is the choice for a signal without outliers. 0.1 (`KappaNewSensitive`) detects most (93 / 95) and costs 32 sigma at +1, 61 percent over the floor at +10 and item 5 (186). `Config.KappaNew` = 0 means the default.
 
 **PRecent at start-up (rule).** After a start (New, or Reset) the filter reports `PRecent` = 0 for the first `Recent` samples that it filters (the samples after the learning window when Beta is learned, from the first sample when Beta is given), then reports P(run length <= Recent) as before. Why: right after the start every run is younger than `Recent`, so PRecent is 1.0 for `Recent` samples without any change having happened; a reader that treats PRecent > 0.5 as "a change just happened" sees an alarm at every start. Not covered by the rule: the all-runs-impossible path (an outlier beyond float32), which is a real change and keeps PRecent = 1. `Mean` and `RunLength` are not affected. During the learning window PRecent is already 0 (Beta learning, above).
 
@@ -169,29 +169,31 @@ So only the ADC case (i) is wrong BEFORE: the bias there is 667 sigma times Kapp
 | PRecent, filtered sample 9 (median / max over seeds) | 0.029 / 0.172 | 0.030 / 0.228 |
 | learned Mu: max \|Prior().Mu - mean of the window\| over 200 seeds | | 0.0063 counts (float32 sum of 64 values near 20000) |
 
-### AFTER (ER-BOCPD-BIAS-GREEN-1; `KappaNewRun` 0.01, same seeds and settings as BEFORE)
+### AFTER (`KappaNewDefault` 0.01, with the 0.03 column of ER-BOCPD-KAPPA-1; same 200 seeds and settings as BEFORE)
 
-| case | +k | BEFORE bocpd error, median / p95 | AFTER bocpd error, median / p95 | EMA error, median / p95 |
-|---|---|---|---|---|
-| (i) ADC 20000 -> 40000 counts, sigma 30, Mu 0, Kappa 1, learned Beta | +1 | 6723 / 6751 | 96.0 / 129.5 | 16200 / 16211 |
-| | +10 | 1739 / 1752 | 6.83 / 18.3 | 6276 / 6287 |
-| | **+100** | **275.2 / 279.6** | **2.28 / 6.08** | 4.62 / 11.87 |
-| (ii) VL53L0X 600 -> 400 mm, sigma 49, `BetaVL53L0XIndoor33ms`, Mu 0, Kappa 1 | +1 | 150.8 / 193.4 | 29.0 / 123.3 | 162.8 / 178.6 |
-| | +10 | 29.6 / 52.8 | 10.7 / 25.6 | 63.1 / 79.5 |
-| | +100 | 5.49 / 12.58 | 3.55 / 9.91 | 7.40 / 19.18 |
-| (ii') same with Mu 600 | +100 | 4.03 / 11.89 | 3.55 / 9.91 | 7.40 / 19.18 |
-| (iii) 0 -> 4 sigma, Beta 1, Mu 0 | +10 | 0.334 / 0.818 | 0.209 / 0.572 | 1.249 / 1.626 |
-| | +100 | 0.080 / 0.213 | 0.072 / 0.202 | 0.151 / 0.392 |
+| case | +k | BEFORE bocpd error, median / p95 | AFTER 0.01 (default) | AFTER 0.03 (`KappaNewBalanced`) | EMA error, median / p95 |
+|---|---|---|---|---|---|
+| (i) ADC 20000 -> 40000 counts, sigma 30, Mu 0, Kappa 1, learned Beta | +1 | 6723 / 6751 | 96.0 / 129.5 | 293 / 326 | 16200 / 16211 |
+| | +10 | 1739 / 1752 | 6.83 / 18.3 | 7.14 / 19.4 | 6276 / 6287 |
+| | **+100** | **275.2 / 279.6** | **2.28 / 6.08** | 2.34 / 6.07 | 4.62 / 11.87 |
+| (ii) VL53L0X 600 -> 400 mm, sigma 49, `BetaVL53L0XIndoor33ms`, Mu 0, Kappa 1 | +1 | 150.8 / 193.4 | 29.0 / 123.3 | 29.2 / 115.4 | 162.8 / 178.6 |
+| | +10 | 29.6 / 52.8 | 10.7 / 25.6 | 11.0 / 25.2 | 63.1 / 79.5 |
+| | +100 | 5.49 / 12.58 | 3.55 / 9.91 | 3.72 / 9.97 | 7.40 / 19.18 |
+| (ii') same with Mu 600 | +100 | 4.03 / 11.89 | 3.55 / 9.91 | 3.72 / 9.97 | 7.40 / 19.18 |
+| (iii) 0 -> 4 sigma, Beta 1, Mu 0 | +1 | 1.579 / 3.037 | 0.495 / 2.210 | 0.500 / 2.029 | 3.228 / 3.619 |
+| | +10 | 0.334 / 0.818 | 0.209 / 0.572 | 0.207 / 0.580 | 1.249 / 1.626 |
+| | +100 | 0.080 / 0.213 | 0.072 / 0.202 | 0.077 / 0.202 | 0.151 / 0.392 |
 
-| measure | BEFORE unit / ADC | AFTER unit / ADC |
-|---|---|---|
-| 1-sigma step: detected within 200 / median delay / p95 delay | 75 / 76 of 200, 7, 205 | 69 / 62 of 200, 7, 187 |
-| 2-sigma step: detected within 200 / median delay / p95 delay | 181 / 182, 3, 6 | 184 / 183, 3, 6 |
-| 4-sigma step: detected within 50 / median / p95 delay (unit) | 200, 0, 2 | 200, 0, 1 |
-| false alarms per 10,000 | 3.28 / 3.40 | 2.05 / 2.08 |
-| PRecent, filtered samples 1 to 8 after the start | 1.000 | 0.000 in every seed (learned and given Beta) |
-| PRecent, filtered sample 9, median / max | 0.029 / 0.172 and 0.030 / 0.228 | 0.008 / 0.054 and 0.008 / 0.083 |
-| learned Mu: max \|Prior().Mu - window mean\| | 0.0063 counts | 0.0063 counts (unchanged: it was already learned) |
+| measure | BEFORE unit / ADC | AFTER 0.01 unit / ADC | AFTER 0.03 unit / ADC |
+|---|---|---|---|
+| 1-sigma step: detected within 200 / median delay / p95 delay | 75 / 76 of 200, 7, 205 | 69 / 62, 7, 187 | 81 / 80, 7, 172 / 169 |
+| 2-sigma step: detected within 200 / median delay / p95 delay | 181 / 182, 3, 6 | 184 / 183, 3, 6 | 188 / 186, 3 / 2, 6 |
+| 4-sigma step: detected within 50 / median / p95 delay | 200, 0, 2 | 200, 0, 1 | 200, 0, 1 |
+| false alarms per 10,000 (200 seeds, from 50 samples after filtering starts) | 3.28 / 3.40 | 2.05 / 2.08 | 3.21 / 3.25 |
+| spike test, item 5 (190 of 200 needed) | passes | 190 | 187 (fails) |
+| PRecent, filtered samples 1 to 8 after the start | 1.000 | 0.000 in every seed (learned and given Beta) | same |
+| PRecent, filtered sample 9, median / max | 0.029 / 0.172 and 0.030 / 0.228 | 0.008 / 0.054 and 0.008 / 0.083 | 0.010 / 0.083 and 0.010 / 0.123 |
+| learned Mu: max \|Prior().Mu - window mean\| | 0.0063 counts | 0.0063 counts (unchanged: it was already learned) | same |
 
 ## Predefined constants (`constants.go`)
 
@@ -215,7 +217,9 @@ Constants only (no code), each with a doc comment naming the application and the
 | `RecentDefault` | 8 | samples | default (80 ms at 100 Hz, 270 ms at 30 Hz) | assumption |
 | `RecentSlow` | 16 | samples | slow signal polled a few times a second (1.6 s at 10 Hz) | assumption |
 | `LearnSamples` | 64 | samples | Beta learning window | this SPEC |
-| `KappaNewRun` | 0.01 | samples | Kappa of runs born from a change (Config.KappaNew = 0) | measured, see "Bias and start-up" |
+| `KappaNewDefault` | 0.01 | samples | Kappa of runs born from a change (Config.KappaNew = 0); the smallest error right after a big step that still meets item 5 | measured, see "Bias and start-up" |
+| `KappaNewBalanced` | 0.03 | samples | better small-step detection, a slightly larger error after a big step; misses item 5 (187 of 200) | same |
+| `KappaNewSensitive` | 0.1 | samples | the best small-step detection, a larger error over the first 10 samples; misses item 5 (186 of 200) | same |
 | `DefaultK` | 32 | runs | runs kept | this SPEC |
 
 The datasheet figures are the sensor alone; a robot with motors and vibration is noisier, so a measured Beta or the filter's own learning (`Prior.Beta = 0`) is better where possible. The MPU-6050 bandwidth is taken as the DLPF corner (an approximation: the noise bandwidth is somewhat larger).
@@ -234,7 +238,7 @@ Not included, because no device in `x/devices` has a noise source for it: temper
 | K | 32 | runs kept; cost and memory are linear in K; the lightest is dropped each sample |
 | Recent | `RecentDefault` | window of PRecent |
 | LearnN | `LearnSamples` | samples used to learn Beta |
-| KappaNew | 0 = `KappaNewRun` (0.01) | belief, in samples, in the starting level of a run born from a change; never above Prior.Kappa. Smaller = less bias after a big step, wider fresh prediction (small steps believed later) |
+| KappaNew | 0 = `KappaNewDefault` (0.01) | belief, in samples, in the starting level of a run born from a change; never above Prior.Kappa. Smaller = less bias after a big step, wider fresh prediction (small steps believed later) |
 
 Numbers: float32 everywhere, `github.com/chewxy/math32` for Exp, Log, Log1p, Lgamma (as the other filters, FILTERS-READ §4). No build tags. No fixed point. Memory: 24 B a run (20 B until ER-BOCPD-BIAS-GREEN-1 added `k0`), so 384 / 768 / 1,536 B for K = 16 / 32 / 64, plus a header of about 48 B. Zero heap allocation per sample (the slots are made once in `New`).
 
