@@ -91,7 +91,7 @@ func run(args []string, out io.Writer) int {
 		}
 		fmt.Fprintln(out, "bit-identical")
 	default:
-		fmt.Fprintln(out, "usage: goldcheck capture.txt | goldcheck before.txt after.txt")
+		fmt.Fprintln(out, "usage: goldcheck capture.txt | goldcheck before.txt after.txt\n  counters: all 0 except late and hazards, which may be 1 (the golden image's own lag search, once per run); two captures must have equal counters")
 		return 2
 	}
 	return 0
