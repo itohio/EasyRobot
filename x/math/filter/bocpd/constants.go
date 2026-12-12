@@ -96,3 +96,34 @@ const (
 	// DefaultK is 32: the run lengths kept.
 	DefaultK = 32
 )
+
+// Kappa for the runs born from a change (Config.KappaNew; 0 means KappaNewDefault; never above Prior.Kappa). A run born from a
+// change starts at the level the filter was reporting and believes in it for this many samples' worth, so after a step it is
+// off by about KappaNew (new level - old level) / (KappaNew + n) at n samples: a smaller value settles cleaner after a big
+// step, a larger one makes the fresh run's prediction narrower so a SMALL step is believed sooner. The figures are medians
+// over 200 seeds (SPEC.md "Bias and start-up"): the bias at +1 and +10 samples is for the ADC example's 667-sigma step in
+// sigma units (the noise floor of the Mean at +10 is 0.216 sigma; at +100 every value here is 0.072 to 0.084 sigma, half the
+// error of an EMA with alpha 0.1), "1-sigma steps" is how many of 200 one-sigma steps are detected within 200 samples
+// (unit scale / ADC scale; 75 / 76 before the Kappa change), and "spike test" is SPEC.md item 5, which a default must pass
+// (190 of 200 seeds needed): a 10-sigma outlier leaves the Mean within 1 sigma from +10 to +100 samples after it. H = 1/250.
+const (
+	// KappaNewDefault is 0.01, the default: the smallest value that keeps the whole contract. Right after a 667-sigma step the
+	// Mean is 3.2 sigma off at +1 and 0.23 sigma at +10 (an EMA 540 and 209 sigma); the spike test passes (190 of 200); 69 / 62
+	// of 200 one-sigma steps are detected (a little fewer than the 75 / 76 before the change, median delay 7 either way) and
+	// false alarms are 2.1 per 10,000. Do not go lower: 0.003 detects 46 / 46 of 200 and 0.001 only 34 / 34 (the filter's own
+	// bound is 60).
+	KappaNewDefault float32 = 0.01
+
+	// KappaNewBalanced is 0.03: better small-step detection (81 / 80 of 200 one-sigma steps, 188 / 186 of 200 two-sigma steps)
+	// for a slightly larger error right after a big step (9.8 sigma at +1, 0.24 sigma at +10, 10 percent above the noise
+	// floor) and false alarms of 3.2 per 10,000. It does NOT meet the spike test: a 10-sigma outlier leaves the Mean within
+	// 1 sigma in 187 of 200 seeds against the 190 required (a spike-free signal fails the same window in 14 of 200). For a
+	// signal without outliers whose steps are small compared with its noise.
+	KappaNewBalanced float32 = 0.03
+
+	// KappaNewSensitive is 0.1: the best small-step detection (93 / 95 of 200 one-sigma steps, 189 / 189 of 200 two-sigma
+	// steps) at the cost of the error right after a big step (32 sigma at +1, 0.35 sigma at +10, 61 percent above the
+	// 0.216-sigma floor), more false alarms (4.2 per 10,000) and the spike test (186 of 200). For a signal whose steps are
+	// about its noise (a slow level that drifts in small jumps) where the first ten samples after a big step are not read.
+	KappaNewSensitive float32 = 0.1
+)
