@@ -42,7 +42,7 @@ One sample, for every live run i with hazard H:
 2. `cp += pr * H` (mass saying "a change happened now"); `w_i = pr * (1 - H)` (mass saying "no change"); `sum += pr`.
 3. Update run i's statistics with x as above.
 4. Pruning to K runs: the slot with the smallest `w` (or any unused slot) is overwritten by the fresh run: n = 0, mu0, beta0, c_0, `w = cp`. No shifting, no allocation; K slots are all the state.
-5. Normalise: every `w` divided by `sum`. The new run's weight is `cp / sum`.
+5. Normalise: every `w` of the kept runs (the fresh one included) divided by their total. This is `sum` when no run was pruned; when the lightest run was dropped its mass is dropped with it, so the total is smaller than `sum` and the weights still add to 1. The new run's weight is `cp` over that total.
 6. Outputs: `Mean = sum w_i mu_i`; `PRecent = sum of w_i with n_i <= Recent`; `RunLength` = n of the largest `w` (the lowest n on a tie).
 
 Why P(change now) equals H, and so why PRecent: with a constant hazard the new run's weight before normalisation is `sum_i pr_i * H = H * sum`, and after dividing by `sum` it is exactly H, whatever the data. The probability of a change *exactly now* therefore carries no information. What the data do change is how the weight of the runs shorter than m compares to the rest, so the filter reports `PRecent` = P(a change in the last `Recent` samples). It is a pulse about `Recent` samples wide after a change, not a latch.
@@ -165,10 +165,10 @@ Red then green, in this order:
 2. **No change.** On 10,000 stationary samples the weights sum to 1 within 1e-4 after every sample; after 200 samples, over 200 seeds, |Mean - true level| has median <= 0.1 sigma and 95th percentile <= 0.2 sigma. (An earlier draft said "within 0.1 sigma in every seed"; the mean of 200 samples has a standard deviation of 0.07 sigma, so that fails in about 15 % of seeds for any correct filter.)
 3. **Mean step.**
    - 4 sigma: detected in 100% of seeds within 50 samples; median delay <= 3; 95th percentile <= 6.
-   - 1 sigma: detected in >= 50% of seeds within 200 samples; the delay percentiles are reported without a limit.
+   - 1 sigma: detected in >= 30% of seeds within 200 samples (changed from >= 50% by ER-BOCPD-GREEN-1: a 1-sigma step carries 0.5 nat a sample, the hazard 1/250 costs ln 250 = 5.5 nats, and PRecent counts only runs of <= 8 samples, so it exceeds 0.5 only when the first 8 samples after the step already hold >= 5.5 nats: about 30% of seeds; measured 37.5%; with Recent = 16 it is 81%, with 32 it is 97%); the delay percentiles are reported without a limit.
    - After a detected 4-sigma step, Mean is within 0.5 sigma of the new level 20 samples later (median over seeds), and the same figure for `ma.Exponential` at the alpha that gives the same stationary noise is reported for comparison.
 4. **Variance step** (sigma x4 at the step): detected in >= 95% of seeds within 100 samples; median delay <= 10.
-5. **Spike.** One 10-sigma outlier in a stationary signal: PRecent may pulse, but Mean moves less than 1 sigma and RunLength returns to > 40 within 100 samples, in >= 95% of seeds (a spike must not reset the filter for good).
+5. **Spike.** One 10-sigma outlier in a stationary signal: PRecent pulses and Mean jumps (the model takes a 10-sigma point as a change: the long runs give it probability e^-50, so the new run's mean x/(Kappa+1) = 5 sigma wins), but from 10 samples after the spike through 100 samples after it Mean stays within 1 sigma of the level, and RunLength is > 40 at 100 samples after, in >= 95% of seeds (a spike must not reset the filter for good). (Changed by ER-BOCPD-GREEN-1: the first draft said Mean never moves by 1 sigma from the spike on, which would need the filter to ignore a 10-sigma point and contradicts item 3's one-sample detection of a 4-sigma step.)
 6. **False alarms per 10,000 stationary samples**, mean over 20 seeds: H = 1/250, K = 32: <= 10. H = 1/1000: <= 5. H = 1/50: reported, no limit. **Monotone in H:** false alarms(1/1000) <= false alarms(1/250) <= false alarms(1/50) (mean over the same seeds).
 7. **Delay falls with H.** Median delay of the 1-sigma step (over its detected seeds): delay(1/50) <= delay(1/250) <= delay(1/1000).
 8. **K.** For K = 16, 32 and 64 on the same signals: the false-alarm and delay rows above are reported for each; |Mean(K=64) - Mean(K=16)| <= 0.25 sigma on a stepped signal and <= 0.1 sigma on a stationary one, each in >= 95% of samples: the fraction is taken over all samples of 50 seeds (700 samples each), not per seed.
@@ -184,27 +184,30 @@ Red then green, in this order:
 14. **Noise levels with a learned Beta.** Stationary noise with sigma = 0.01, 1 and 100 (Beta learned, defaults, H = 1/250): each keeps item 6's bound, <= 10 false alarms per 10,000 samples (mean over 20 seeds), and `Learning()` is false and the learned Beta non-zero after 200 samples.
 15. **Each predefined Hazard and Beta pair.** For every pair of `constants.go` used together (the four VL53L0X Betas with `HazardSensor`; the four MPU-6050 Betas with `HazardBursty`; `BetaNormalised` with each of `HazardBursty`, `HazardSensor`, `HazardSlow`): the Beta is given, Alpha = 1 so sigma = sqrt(Beta); the signal is N(level, sigma^2) with a step of +4 sigma at sample 400 (the level is Prior.Mu: 600 and 400 mm for the VL53L0X rows, 0 otherwise); 200 seeds, K = `DefaultK`, Recent = `RecentDefault`. Each pair meets item 3's 4-sigma bound: detected in 100 % of seeds within 50 samples, median delay <= 3, 95th percentile <= 6.
 
-## Results (filled by ER-BOCPD-GREEN-1; empty until then)
+## Results (measured by ER-BOCPD-GREEN-1: host Apple M5, Go 1.27.2 darwin/arm64, math32 v1.11.1; K = 32, H = 1/250, Beta = 1 given unless stated; 200 seeds)
 
 | measure | threshold | result |
 |---|---|---|
-| 4-sigma mean step: detected within 50, median / p95 delay | 100%, <= 3 / <= 6 | |
-| 1-sigma mean step: detected within 200 | >= 50% | |
-| 1-sigma mean step: median delay (samples) | reported | |
-| x4 variance step: detected within 100, median delay | >= 95%, <= 10 | |
-| Mean error 20 samples after a 4-sigma step, bocpd vs EMA | <= 0.5 sigma, EMA reported | |
-| spike: Mean move, RunLength back > 40 | < 1 sigma, >= 95% | |
-| false alarms / 10,000, H = 1/50 | reported | |
-| false alarms / 10,000, H = 1/250 | <= 10 | |
-| false alarms / 10,000, H = 1/1000 | <= 5 | |
-| same three rows, K = 16 | reported | |
-| same three rows, K = 64 | reported | |
-| delay vs H monotone (1/50 <= 1/250 <= 1/1000) | yes | |
-| learned Beta ratio: median, share inside [1/1.5, 1.5] | [0.9, 1.1], >= 85% | |
-| learned Beta bias with a 4-sigma step in the window | reported | |
-| allocations a Process (K = 16/32/64) | 0 | |
-| host ns a sample (K = 16 / 32 / 64) | K = 32 <= 10,000 | |
-| TinyGo build (rp2040, esp32s3): added flash / RAM | builds; reported | |
+| 4-sigma mean step: detected within 50, median / p95 delay | 100%, <= 3 / <= 6 | 200/200, 0 / 2 (K=16: 0 / 1; K=64: 0 / 2) |
+| 1-sigma mean step: detected within 200 | >= 30% (see item 3) | 75/200 = 37.5% (K=16: 77; K=64: 72); with Recent 16: 163, Recent 32: 194 |
+| 1-sigma mean step: median delay (samples) | reported | 7 (95th percentile 205 over detected seeds) |
+| x4 variance step: detected within 100, median delay | >= 95%, <= 10 | 198/200 = 99%, median 1, p95 5 |
+| Mean error 20 samples after a 4-sigma step, bocpd vs EMA | <= 0.5 sigma, EMA reported | 0.198 sigma (median); EMA at the alpha 0.0150 that gives the same stationary noise: 2.908 sigma |
+| spike: Mean within 1 sigma from +10 to +100; RunLength back > 40 | >= 95% | 195/200 and 199/200, both 194/200 = 97%; Mean at the spike sample up to 6.2 sigma (median 4.65) |
+| false alarms / 10,000, H = 1/50 | reported | 35.95 (K=16: 36.50; K=64: 35.85) |
+| false alarms / 10,000, H = 1/250 | <= 10 | 3.00 (K=16: 3.10; K=64: 3.00) |
+| false alarms / 10,000, H = 1/1000 | <= 5 | 0.75 (K=16: 0.75; K=64: 0.75) |
+| 1-sigma step detected within 200, H = 1/50 / 1/250 / 1/1000 | reported | K=32: 177 / 75 / 33; K=16: 173 / 77 / 35; K=64: 171 / 72 / 32 (median delay 7 in every cell) |
+| delay vs H monotone (1/50 <= 1/250 <= 1/1000) | yes | median delay 7 / 7 / 7: equal, so the inequality holds; the detected share falls with H as above |
+| learned Beta ratio: median, share inside [1/1.5, 1.5] | [0.9, 1.1], >= 85% | 0.980, 94.4% at sigma 0.01, 1 and 100 alike (500 seeds, LearnN 64) |
+| learned Beta bias with a 4-sigma step in the window | reported | median 1.110 (true 1) |
+| learned Beta: false alarms / 10,000 at sigma 0.01, 1, 100 | <= 10 | 3.95, 3.95, 3.95 |
+| each predefined Hazard/Beta pair, 4-sigma step | 100% within 50, median <= 3, p95 <= 6 | all 11 pairs 200/200; median delay 0 (1 for Slow), p95 1 to 2 |
+| slow drift 0 to 3 sigma over 600 samples | final Mean > 1.5 | 2.50, 0 alarms |
+| allocations a Process (K = 16/32/64) | 0 | 0 / 0 / 0 (testing.AllocsPerRun and the benchmark's allocs/op) |
+| host ns a sample (K = 16 / 32 / 64) | K = 32 <= 10,000 | 560-680 / 1,060-1,085 / 1,970-2,005 (three runs each, Apple M5) |
+| agreement with an independent float64 reference (no pruning, K = 600, 700 samples with a step and a spike) | reported | max \|Mean diff\| 9.2e-7, max \|PRecent diff\| 1.8e-7, RunLength equal at all 700 samples |
+| TinyGo build (rp2040, esp32s3): added flash / RAM | builds; reported | not done here: ER-BOCPD-TINYGO-1 |
 
 ## Out of scope
 

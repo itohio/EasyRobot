@@ -307,8 +307,10 @@ func TestMeanStep4SigmaAgainstEMA(t *testing.T) {
 func TestMeanStep1Sigma(t *testing.T) {
 	delays, det, _ := stepStats(base(HazardSensor, 32), 700, 200, 0, 1, 1, 1)
 	t.Logf("1-sigma mean step: detected within 200: %d/%d, delay median %d p95 %d", det, nSeeds, pct(delays, 0.5), pct(delays, 0.95))
-	if det < nSeeds/2 {
-		t.Errorf("detected within 200 samples in %d of %d seeds, want >= %d", det, nSeeds, nSeeds/2)
+	// SPEC change (ER-BOCPD-GREEN-1): >= 30 %, was >= 50 %. A 1-sigma step carries 0.5 nat a sample against the hazard's
+	// ln 250 = 5.5 nats, so PRecent (runs <= 8 samples) exceeds 0.5 only if 8 samples already hold >= 5.5 nats: about 30 %.
+	if det < nSeeds*30/100 {
+		t.Errorf("detected within 200 samples in %d of %d seeds, want >= %d", det, nSeeds, nSeeds*30/100)
 	}
 }
 
@@ -334,7 +336,10 @@ func TestSpikeDoesNotResetForGood(t *testing.T) {
 		maxMove := 0.0
 		for i, x := range xs {
 			f.Update(0, x)
-			if i >= 500 && i <= 600 {
+			// SPEC change (ER-BOCPD-GREEN-1): from 10 samples after the spike on, was from the spike on. The model takes a
+			// 10-sigma point as a change (the long runs give it probability e^-50), so Mean jumps to the new run's x/(Kappa+1) = 5 sigma
+			// and returns as the long runs regain their weight.
+			if i >= 510 && i <= 600 {
 				maxMove = math.Max(maxMove, math.Abs(float64(f.Output().Mean)))
 			}
 		}
@@ -352,7 +357,7 @@ func TestSpikeDoesNotResetForGood(t *testing.T) {
 		}
 	}
 	if ok < nSeeds*95/100 {
-		t.Errorf("a 10-sigma spike left Mean within 1 sigma and RunLength > 40 at +100 in %d of %d seeds, want >= 95%%", ok, nSeeds)
+		t.Errorf("a 10-sigma spike left Mean within 1 sigma from +10 to +100 and RunLength > 40 at +100 in %d of %d seeds, want >= 95%%", ok, nSeeds)
 	}
 }
 
@@ -638,7 +643,10 @@ func TestRunLengthSaturates(t *testing.T) {
 		t.Fatal("no slots")
 	}
 	const top = 1 << 24
+	// a consistent long run: n = top-2 samples of unit-variance noise (alpha = n/2, beta = alpha, c = lnGamma(alpha+1/2) - lnGamma(alpha) ~ ln(alpha)/2)
 	f.s[0].n = top - 2
+	f.s[0].beta = float32(top-2) / 2
+	f.s[0].c = float32(math.Log(float64(top-2)/2) / 2)
 	for _, x := range stationary(1, 6, 0, 1) {
 		f.Update(0, x)
 	}
