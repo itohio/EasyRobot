@@ -20,7 +20,7 @@ test_result: pass
 | `x/math/vec` | 6 | 2060 | `vec.go`, `vec2d/3d/4d.go`, `quaternion.go`, `smart_view.go` |
 | `x/math/vec/types` | 1 | 112 | vector interfaces |
 | `x/math/shape` | 3 | 348 | `Shape`, strides, `AdvanceOffsets*`, `MAX_DIMS=16` |
-| `x/math` | 1 | 117 | `math.go`: `SQR`, `Pytag`, `Quad`, `Number`; `//go:generate go run ../../../cmd/codegen -i gen/vec.tpl …` points to a `cmd/codegen` and `gen/` templates that do **not exist** in the repo |
+| `x/math` | 1 | 117 | `math.go`: `SQR`, `Pytag`, `Quadratic(a, b, c float32) (x1, x2 float32, n int)` (real roots ascending, n of them), `Number`; `//go:generate go run ../../../cmd/codegen -i gen/vec.tpl …` points to a `cmd/codegen` and `gen/` templates that do **not exist** in the repo |
 
 Declared docs: `mat/SPEC.md`, `vec/SPEC.md`, `x/math/SPEC.md`.
 
