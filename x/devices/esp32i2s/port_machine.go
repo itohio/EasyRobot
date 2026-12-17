@@ -2,7 +2,11 @@
 
 package esp32i2s
 
-import "machine"
+import (
+	"machine"
+
+	"github.com/itohio/EasyRobot/x/devices/sysfreq"
+)
 
 // NewMachine is the port on machine.I2S0 (TinyGo's I2S0: the only block it exposes, machine_esp32xx_i2s.go:99) with the two clock pins. Call
 // it once; the stream is TinyGo's global and is not shared.
@@ -32,3 +36,4 @@ func (machineStream) Configure(s Setup) error {
 func (machineStream) ReadStereo(b []uint32) (int, error)  { return machine.I2S0.ReadStereo(b) }
 func (machineStream) WriteStereo(b []uint32) (int, error) { return machine.I2S0.WriteStereo(b) }
 func (machineStream) Enable(on bool)                      { machine.I2S0.Enable(on) }
+func (machineStream) CPUHz() (uint32, error)              { return sysfreq.Hz() }

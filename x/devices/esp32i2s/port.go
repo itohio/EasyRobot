@@ -35,6 +35,8 @@ type stream interface {
 	ReadStereo(b []uint32) (int, error)
 	WriteStereo(b []uint32) (int, error)
 	Enable(on bool)
+	// CPUHz is the CPU clock now, read-only (x/devices/sysfreq): the port checks it is one the rate table was checked for.
+	CPUHz() (uint32, error)
 }
 
 // Port is i2s.Port over TinyGo's machine.I2S0 on the ESP32-S3 and ESP32-C6. The limits, as facts of TinyGo 0.43 (TG-I2S-READ.md):
@@ -143,6 +145,9 @@ func (p *Port) Configure(cfg i2s.Config) error {
 		return fmt.Errorf("esp32i2s: a block of %d frames: TinyGo's ring is %d words of 32 bits, %d frames, fixed (machine_esp32xx_i2s.go:57-58): %w",
 			cfg.BlockFrames, Words, BlockFrames, devices.ErrInvalidValue)
 	}
+	if err := p.checkCPUClock(); err != nil {
+		return err
+	}
 	hz, err := Check(cfg.SampleRate, cfg.MaxErrorPPM)
 	if err != nil {
 		return err
@@ -157,6 +162,28 @@ func (p *Port) Configure(cfg i2s.Config) error {
 	p.st.Enable(false) // TinyGo starts the stream inside Configure (x:201-202); Start does that here
 	p.hz, p.configured = hz, true
 	return nil
+}
+
+// The CPU clocks TinyGo's I2S divider was checked against (80, 160 and 240 MHz on the S3, 160 MHz on the C6, x/devices/sysclock's plans): the I2S source
+// is the 160 MHz PLL_F160M at every one of them (ESP-IDF components/soc/esp32s3/include/soc/clk_tree_defs.h:143; esp32c6 :157). On another CPU clock
+// (the crystal, the internal oscillator) whether the PLL runs is not known here, so Configure refuses rather than assume it (inferred guard).
+var checkedCPUHz = [...]uint32{80_000_000, 160_000_000, 240_000_000}
+
+func (p *Port) checkCPUClock() error {
+	hz, err := p.st.CPUHz()
+	if err != nil {
+		return err
+	}
+	for _, c := range checkedCPUHz {
+		if hz == c {
+			return nil
+		}
+	}
+	return errCPUClock(hz)
+}
+
+func errCPUClock(hz uint32) error {
+	return fmt.Errorf("esp32i2s: the CPU runs at %d Hz; the rate table was checked at 80, 160 and 240 MHz (the I2S source is the 160 MHz PLL there): %w", hz, ErrRate)
 }
 
 // SampleRate is the frame rate TinyGo's divider makes for the configured rate, in Hz (Rate), not the rate asked for.

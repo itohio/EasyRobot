@@ -18,7 +18,8 @@ type fakeStream struct {
 	written [][]uint32
 	readErr error
 	wrErr   error
-	quiet   bool // records nothing: to measure the port's own allocations, not the fake's
+	cpuHz   uint32 // the CPU clock the fake reports; 0 means 240 MHz
+	quiet   bool   // records nothing: to measure the port's own allocations, not the fake's
 }
 
 func (f *fakeStream) Configure(s Setup) error {
@@ -52,6 +53,13 @@ func (f *fakeStream) WriteStereo(b []uint32) (int, error) {
 		f.written = append(f.written, append([]uint32(nil), b...))
 	}
 	return len(b), f.wrErr
+}
+
+func (f *fakeStream) CPUHz() (uint32, error) {
+	if f.cpuHz == 0 {
+		return 240_000_000, nil
+	}
+	return f.cpuHz, nil
 }
 
 var _ stream = (*fakeStream)(nil)
@@ -292,6 +300,24 @@ func TestPassThroughRunsOnThePort(t *testing.T) {
 			if want := uint32(n*Words + i + 1); w != want {
 				t.Fatalf("block %d word %d: %d, want %d", n, i, w, want)
 			}
+		}
+	}
+}
+
+// the rate table was checked at the CPU clocks of the plans only
+func TestConfigureRefusesACPUClockTheRateTableWasNotCheckedAt(t *testing.T) {
+	for _, tc := range []struct {
+		hz uint32
+		ok bool
+	}{{80_000_000, true}, {160_000_000, true}, {240_000_000, true}, {40_000_000, false}, {17_500_000, false}} {
+		p, f := newPort(t)
+		f.cpuHz = tc.hz
+		err := p.Configure(i2s.DefaultConfig())
+		if (err == nil) != tc.ok {
+			t.Errorf("CPU at %d Hz: error %v, want ok=%v", tc.hz, err, tc.ok)
+		}
+		if !tc.ok && (!errors.Is(err, ErrRate) || len(f.calls) != 0) {
+			t.Errorf("CPU at %d Hz: error %v, stream calls %v: must refuse before touching the stream", tc.hz, err, f.calls)
 		}
 	}
 }
