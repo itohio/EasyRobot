@@ -168,8 +168,8 @@ var pictures = [...]picture{
 	}},
 }
 
-// the RAM the old driver left for each picture, 1024 bytes each in order, captured from the first version of this test
-// (Clear, SetPixel and Flush) before the frame buffer was removed.
+// the RAM the frame-buffer driver left for each picture, 1024 bytes each in order, captured with Clear, SetPixel and Flush before
+// they were removed.
 func expectedFrames(t *testing.T) [][]byte {
 	t.Helper()
 	b, err := os.ReadFile("testdata/pictures.bin")
@@ -192,29 +192,6 @@ func diff(t *testing.T, name string, got, want []byte) {
 		if got[i] != want[i] {
 			t.Fatalf("%s: RAM byte %d (page %d, column %d) is %#02x, want %#02x", name, i, i/128, i%128, got[i], want[i])
 		}
-	}
-}
-
-// the old driver's picture: Clear, draw with SetPixel, Flush.
-func oldFrame(t *testing.T, p picture) []byte {
-	t.Helper()
-	var panel ssd1306test.Panel
-	d := New(&panel, Address)
-	d.Clear()
-	p.draw(d.SetPixel)
-	if err := d.Flush(); err != nil {
-		t.Fatal(err)
-	}
-	return panel.RAM[:]
-}
-
-func TestThePicturesAreWhatTheOldDriverLeftOnThePanel(t *testing.T) {
-	if len(pictures) != 20 {
-		t.Fatalf("%d pictures, want 20", len(pictures))
-	}
-	want := expectedFrames(t)
-	for i, p := range pictures {
-		diff(t, p.name, oldFrame(t, p), want[i])
 	}
 }
 

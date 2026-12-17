@@ -65,6 +65,9 @@ import (
 	"github.com/itohio/EasyRobot/x/devices/scope"
 	"github.com/itohio/EasyRobot/x/devices/ssd1306"
 	"github.com/itohio/EasyRobot/x/devices/sysclock"
+	ui "github.com/itohio/tinygui"
+	"github.com/itohio/tinygui/draw"
+	"github.com/itohio/tinygui/fb"
 )
 
 // Core 0 <-> core 1. One writer per word: core 0 writes ctl and req; core 1 writes started, done and, before done, win.
@@ -226,36 +229,60 @@ func fatal(what string, err error) {
 	}
 }
 
-// The display: a header line (cutoff, ON/OFF, the trace's gain) and the trace below it, 50 rows around the centre line, drawn by scope.Plot.
+// The display: a header line (cutoff, ON/OFF, the trace's gain) and the trace below it, 50 rows around the centre line, drawn by draw.Plot.
+// The display holds no frame (ssd1306.New): Paint draws the screen a page at a time and calls paintScreen once per page, so everything that
+// is read once a paint (the ring, the trigger, the gain) is read into screen before it, and paintScreen only draws.
 var (
 	snap      [scope.Snapshot]int16
-	traceRect = scope.Rect{X: 0, Y: 14, W: ssd1306.Width, H: 50}
+	traceRect = draw.Rect{X: 0, Y: 14, W: ssd1306.Width, H: 50}
+	numBuf    [12]byte
+	paintFn   func(fb.Canvas) = paintScreen // a function value made once, not a closure made a paint
+	screen    struct {
+		hz, gain int
+		on, have bool
+		trace    []int16
+	}
 )
 
-// draw copies the scope ring, finds the trigger, draws the header and the trace into the frame buffer and sends it. It returns the
-// transfer's error.
-func draw(d *ssd1306.Device, c uint32) error {
-	have := ring.Copy(&snap)
-	d.Clear()
-	x := d.Int(0, 2, i2slpf.Cutoff(int(c&0xFF)))
-	d.Text(x, 2, " Hz")
-	if c&ctlOn != 0 {
-		d.Text(78, 2, "ON")
+// number draws v at x with its baseline at y and returns the x after it.
+func number(c fb.Canvas, x, y int16, v int) int16 {
+	b := strconv.AppendInt(numBuf[:0], int64(v), 10)
+	ui.DrawTextBytes(c, ui.DefaultFont, x, y, b, fb.Lit)
+	return x + ui.TextWidthBytes(ui.DefaultFont, b)
+}
+
+// paintScreen draws screen: the header, then the trace if the ring was full.
+func paintScreen(c fb.Canvas) {
+	const base = 10 // the header's baseline: rows 2..10 for its glyphs, above the trace's rows
+	x := number(c, 0, base, screen.hz)
+	ui.DrawText(c, ui.DefaultFont, x, base, " Hz", fb.Lit)
+	if screen.on {
+		ui.DrawText(c, ui.DefaultFont, 78, base, "ON", fb.Lit)
 	} else {
-		d.Text(78, 2, "OFF")
+		ui.DrawText(c, ui.DefaultFont, 78, base, "OFF", fb.Lit)
 	}
-	if have == scope.Snapshot {
+	if screen.have {
+		ui.DrawText(c, ui.DefaultFont, 104, base, "x", fb.Lit)
+		number(c, 104+ui.TextWidth(ui.DefaultFont, "x"), base, screen.gain)
+		draw.Plot(c, fb.Lit, traceRect, screen.trace, screen.gain)
+	}
+}
+
+// paint copies the scope ring, finds the trigger, and paints the header and the trace. It returns the transfer's error.
+func paint(d *ssd1306.Device, c uint32) error {
+	screen.hz = i2slpf.Cutoff(int(c & 0xFF))
+	screen.on = c&ctlOn != 0
+	screen.have = ring.Copy(&snap) == scope.Snapshot
+	if screen.have {
 		start, _ := scope.Trigger(snap[:], traceRect.W)
-		trace := snap[start : start+traceRect.W]
+		screen.trace = snap[start : start+traceRect.W]
 		peak := 0
-		for _, v := range trace {
+		for _, v := range screen.trace {
 			peak = max(peak, int(v), -int(v))
 		}
-		g := scope.Gain(peak)
-		d.Int(d.Text(104, 2, "x"), 2, g)
-		scope.Plot(d, traceRect, trace, g)
+		screen.gain = scope.Gain(peak)
 	}
-	return d.Flush()
+	return d.Paint(paintFn)
 }
 
 // The serial command line, in a static buffer.
@@ -425,7 +452,7 @@ func main() {
 			ctl.Set(state())
 		}
 		if displayOn && !now.Before(nextDraw) {
-			if err := draw(oled, state()); err != nil {
+			if err := paint(oled, state()); err != nil {
 				i2cErr++
 			}
 			nextDraw = time.Now().Add(30 * time.Millisecond)
