@@ -308,6 +308,12 @@ func newRouter(ctx context.Context, hostPeer, embeddedPeer dndm.Peer, rwc io.Rea
 }
 
 func sendConfig(ctx context.Context, producer *bus.Producer[*types.ManipulatorConfig], mode string) error {
+	return producer.Send(ctx, armConfig(mode))
+}
+
+// armConfig is the config the host sends for a mode: three servos, with the pulse range, the motion limits and, for
+// planar and dh, the joints.
+func armConfig(mode string) *types.ManipulatorConfig {
 	config := &types.ManipulatorConfig{
 		Motors: []*types.ServoMotorConfig{
 			{
@@ -358,7 +364,7 @@ func sendConfig(ctx context.Context, producer *bus.Producer[*types.ManipulatorCo
 		}
 	}
 
-	return producer.Send(ctx, config)
+	return config
 }
 
 func sendTarget(ctx context.Context, producer *bus.Producer[*types.ManipulatorTarget], args []string) error {

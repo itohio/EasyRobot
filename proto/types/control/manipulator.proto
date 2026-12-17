@@ -11,12 +11,17 @@ import "types/math/vectors.proto";
 // ServoMotorConfig represents configuration for a single servo motor
 // Note: This is for servos, not motors. Motor configs are in types/devices/motor.proto
 message ServoMotorConfig {
-  uint32 pin = 1;                    // GPIO pin number
+  // Deprecated: a raw chip pin number reaches different pads on different boards (8 is pad D4 on the XIAO SAMD21 and no
+  // pad on the XIAO RP2040). The firmware ignores it; name the pad in `pad`.
+  uint32 pin = 1;
   float min_us = 2;                  // Minimum pulse width in microseconds
   float max_us = 3;                  // Maximum pulse width in microseconds
   float default_us = 4;              // Default/center pulse width in microseconds
   float max_angle = 5;               // Maximum angle in degrees
   float default_angle = 6;           // Default angle in degrees
+  // Silk-screen name of the pad the servo signal is on ("D8", "D9", "D10"). Required: the firmware maps it to the chip
+  // pin of the board it runs on and refuses a config that names none. An older host leaves it empty and is refused.
+  string pad = 7;
 }
 
 // ManipulatorConfig represents configuration for a manipulator
