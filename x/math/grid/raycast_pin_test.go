@@ -232,3 +232,143 @@ func TestRayCastOptimizedPinLong(t *testing.T) {
 		t.Errorf("long: %d rays, %d hits, sha256 %s; want %d hits, sha256 %s", len(out), hits, got, wantHits, wantSHA)
 	}
 }
+
+// The scan functions that call RayCastOptimized once per ray are pinned the
+// same way: RayCastAllOptimized (distances) and GetOccupancyReadings
+// (occupancy at each hit point, which recomputes the ray's direction from the
+// heading). The slices they return are packed and hashed as above; the poses
+// with fewer than three numbers return maxRange for every ray and zeros.
+
+func pinScans(cells mat.Matrix, originX, originY, res, maxR float32, angles vec.Vector, poses []vec.Vector) (all, occ []float32) {
+	rd := NewRayDirections(angles)
+	dst := make(vec.Vector, len(angles))
+	for _, pose := range poses {
+		all = append(all, RayCastAllOptimized(pose, rd, cells, res, originX, originY, maxR, dst)...)
+		occ = append(occ, GetOccupancyReadings(pose, angles, cells, res, originX, originY, maxR, rd)...)
+	}
+	return
+}
+
+func pinCount(out []float32, f func(float32) bool) int {
+	n := 0
+	for _, v := range out {
+		if f(v) {
+			n++
+		}
+	}
+	return n
+}
+
+func TestScanPin(t *testing.T) {
+	angles := pinAngles()
+	want := map[string]struct {
+		allHits, occHits int
+		allSHA, occSHA   string
+	}{
+		"empty":     {0, 0, "adfdb418dfd6116b0cffe43a911b2dc44ee108a81830884956155b209b6d135f", "324306dcff6ea7bfcffdd7ae7a1976e06602cdd22757e728df114889ccee4dcc"},
+		"room":      {978, 929, "eb21c4d628bde54125f6f96a1a4da071eb062cbedd749821a24111d33cc049a0", "2d617fbebed0a81c775e43f121521b4c844218cb839474e890372539a2e5662f"},
+		"cluttered": {919, 704, "843f5fb53fa2d628194e9a3ef9d92301e231643446a99e36f7bf05f75aa24b16", "7c15829aa1e716265092e00c2815d8ff0816b74ece71053cd6a5e429f342c8f9"},
+	}
+	for _, name := range []string{"empty", "room", "cluttered"} {
+		pg := pinMakeGrid(name)
+		poses := append(pinPoses(pg), vec.Vector{4, 4}) // a pose of two numbers
+		all, occ := pinScans(pg.cells, pg.originX, pg.originY, pinRes, pinRange, angles, poses)
+		ah := pinCount(all, func(v float32) bool { return v < pinRange })
+		oh := pinCount(occ, func(v float32) bool { return v != 0 })
+		w := want[name]
+		if got := pinHash(all); got != w.allSHA || ah != w.allHits {
+			t.Errorf("%s RayCastAllOptimized: %d values, %d hits, sha256 %s; want %d hits, sha256 %s", name, len(all), ah, got, w.allHits, w.allSHA)
+		}
+		if got := pinHash(occ); got != w.occSHA || oh != w.occHits {
+			t.Errorf("%s GetOccupancyReadings: %d values, %d nonzero, sha256 %s; want %d nonzero, sha256 %s", name, len(occ), oh, got, w.occHits, w.occSHA)
+		}
+		// Without rayDirs, and with a destination that is too short, the
+		// results are the same bits.
+		var occNil, allShort []float32
+		rd := NewRayDirections(angles)
+		for _, pose := range poses {
+			occNil = append(occNil, GetOccupancyReadings(pose, angles, pg.cells, pinRes, pg.originX, pg.originY, pinRange, nil)...)
+			allShort = append(allShort, RayCastAllOptimized(pose, rd, pg.cells, pinRes, pg.originX, pg.originY, pinRange, nil)...)
+		}
+		if pinHash(occNil) != pinHash(occ) {
+			t.Errorf("%s: GetOccupancyReadings with nil rayDirs differs from with rayDirs", name)
+		}
+		if pinHash(allShort) != pinHash(all) {
+			t.Errorf("%s: RayCastAllOptimized with no destination differs from with one", name)
+		}
+	}
+}
+
+// TestScanPinLong: the same long map as TestRayCastOptimizedPinLong, which is
+// where one ulp in a direction component moves a hit point's cell.
+func TestScanPinLong(t *testing.T) {
+	const (
+		n     = 512
+		res   = 0.1
+		maxR  = 40
+		nAng  = 720
+		nPose = 120
+	)
+	g := make(mat.Matrix, n)
+	r := rand.New(rand.NewPCG(13, 17))
+	for y := range g {
+		g[y] = make([]float32, n)
+		for x := range g[y] {
+			if r.Float32() < 0.003 {
+				g[y][x] = 0.6 + r.Float32()*0.4 // graded occupancy, so a wrong cell shows as a wrong value
+			}
+		}
+	}
+	angles := make(vec.Vector, nAng)
+	for i := range angles {
+		angles[i] = float32(i) * 2 * float32(math.Pi) / nAng
+	}
+	poses := make([]vec.Vector, nPose)
+	for i := range poses {
+		poses[i] = vec.Vector{r.Float32() * n * res, r.Float32() * n * res, (r.Float32() - 0.5) * 12}
+	}
+	all, occ := pinScans(g, 0, 0, res, maxR, angles, poses)
+	ah := pinCount(all, func(v float32) bool { return v < maxR })
+	oh := pinCount(occ, func(v float32) bool { return v != 0 })
+	const (
+		wantAllHits = 37486
+		wantOccHits = 28059
+		wantAllSHA  = "70d1ded555f0ac7cc23639376a80220527a52bb02df1289c6350c5a210ee6e14"
+		wantOccSHA  = "cf9fc8c799af2c3ab32cdc42b20fb40b441d1bad1d64cea1ea0318662221a56c"
+	)
+	if got := pinHash(all); got != wantAllSHA || ah != wantAllHits {
+		t.Errorf("long RayCastAllOptimized: %d values, %d hits, sha256 %s; want %d hits, sha256 %s", len(all), ah, got, wantAllHits, wantAllSHA)
+	}
+	if got := pinHash(occ); got != wantOccSHA || oh != wantOccHits {
+		t.Errorf("long GetOccupancyReadings: %d values, %d nonzero, sha256 %s; want %d nonzero, sha256 %s", len(occ), oh, got, wantOccHits, wantOccSHA)
+	}
+}
+
+var pinSink float32
+
+// Benchmarks of the scan functions on the cluttered map: one scan of 36 and of
+// 360 rays from a pose in the middle of the map.
+func benchScan(b *testing.B, rays int, occ bool) {
+	pg := pinMakeGrid("cluttered")
+	angles := make(vec.Vector, rays)
+	for i := range angles {
+		angles[i] = float32(i) * 2 * float32(math.Pi) / float32(rays)
+	}
+	rd := NewRayDirections(angles)
+	pose := vec.Vector{pg.originX + 8, pg.originY + 8, 0.7}
+	dst := make(vec.Vector, rays)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		if occ {
+			pinSink = GetOccupancyReadings(pose, angles, pg.cells, pinRes, pg.originX, pg.originY, pinRange, rd)[0]
+		} else {
+			pinSink = RayCastAllOptimized(pose, rd, pg.cells, pinRes, pg.originX, pg.originY, pinRange, dst)[0]
+		}
+	}
+}
+
+func BenchmarkRayCastAllOptimized36(b *testing.B)   { benchScan(b, 36, false) }
+func BenchmarkRayCastAllOptimized360(b *testing.B)  { benchScan(b, 360, false) }
+func BenchmarkGetOccupancyReadings36(b *testing.B)  { benchScan(b, 36, true) }
+func BenchmarkGetOccupancyReadings360(b *testing.B) { benchScan(b, 360, true) }
