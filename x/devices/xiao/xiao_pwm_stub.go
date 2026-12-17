@@ -1,4 +1,4 @@
-//go:build !sam || !xiao
+//go:build !(sam && xiao) && !xiao_rp2040
 
 package xiao
 
