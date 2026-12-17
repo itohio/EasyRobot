@@ -9,6 +9,7 @@ import (
 
 	"github.com/itohio/EasyRobot/drivers/panel"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
+	ui "github.com/itohio/tinygui"
 )
 
 // keyPin is one fake key: its level is true (high) when released and false
@@ -586,11 +587,11 @@ func warmAssertions() {
 	r.Init(testBuildID)
 	r.SetView(View{Scene: SceneMenu})
 	for i := range 40000 {
-		r.menu.Move(1)
-		r.menu.Move(-1)
-		r.menu.Focus(i % Scenes)
-		r.menu.draw(r.band, i%Scenes)
-		r.menu.Pick()
+		r.menu.Interact(ui.NEXT)
+		r.menu.Interact(ui.PREV)
+		r.menu.SetIndex(i % Scenes)
+		r.drawMenuList(i % Scenes)
+		r.menu.Interact(ui.ENTER)
 	}
 }
 

@@ -203,13 +203,13 @@ func TestDemoIsEasyRobots(t *testing.T) {
 // 52), and every small line (footer, size labels, id line) is font8x8, 8 px
 // to the glyph.
 func TestFacesAreAsMapped(t *testing.T) {
-	if Wordmark.Font != &freesans.Regular18pt7b || Wordmark.Scale != 2 || Wordmark.capHeight() != 52 {
-		t.Fatalf("wordmark face is %p ×%d cap %d, want FreeSans Regular 18 pt ×2 cap 52", Wordmark.Font, Wordmark.Scale, Wordmark.capHeight())
+	if Wordmark.Font != &freesans.Regular18pt7b || Wordmark.Scale != 2 || capHeight(&Wordmark) != 52 {
+		t.Fatalf("wordmark face is %p ×%d cap %d, want FreeSans Regular 18 pt ×2 cap 52", Wordmark.Font, Wordmark.Scale, capHeight(&Wordmark))
 	}
 	if Small.Font != &font8x8 || Small.Scale != 1 {
 		t.Fatalf("small lines are not font8x8 at ×1")
 	}
-	if w := Small.advance(footerWord); w != 240 {
+	if w := Small.Advance(footerWord); w != 240 {
 		t.Fatalf("the footer word is %d px wide in the small face, want 240 (30 glyphs of 8)", w)
 	}
 	for _, r := range "·×" { // the glyphs the footer and id line need

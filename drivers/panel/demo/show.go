@@ -1,8 +1,12 @@
 package demo
 
 import (
+	"time"
+
 	"github.com/itohio/EasyRobot/drivers/panel"
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
+	ui "github.com/itohio/tinygui"
+	"github.com/itohio/tinygui/container"
 	"github.com/itohio/tinygui/gesture"
 )
 
@@ -70,9 +74,16 @@ type Show struct {
 	lastKeys uint32
 	keysOut  bool
 
-	menu      bool   // the menu page is up
-	menuFrom  int    // the scene he was on when he opened it
-	menuSince uint32 // clock at the menu's last key
+	menu     bool // the menu page is up
+	menuFrom int  // the scene he was on when he opened it
+	// idle is the menu's timeout: a container.Pages of the two screens (the
+	// scene, which is home, and the menu page) with container.WithHome. Showing
+	// the menu page, and every key while it is up, restart the timer; Tick
+	// says the idle time is up and it went home. idleClock is its clock, the
+	// show's millisecond clock made monotonic across a wrap.
+	idle      *container.Pages
+	idleClock time.Duration
+	idleLast  uint32
 
 	scene   int
 	since   uint32 // clock after the current scene's refresh, or the resume time less the dwell run so far
@@ -95,6 +106,12 @@ func NewShow(r *Renderer, now func() uint32, pins [panel.ButtonCount]uc8179.InPi
 	s.oldRow = func(y int, dst []byte) { s.r.SetView(s.oldView); s.r.Row(y, dst) }
 	s.newRow = func(y int, dst []byte) { s.r.SetView(s.newView); s.r.Row(y, dst) }
 	s.greyTab, _ = uc8179.GreyTables(uc8179.DefaultGreyDrive)
+	s.idleLast = now()
+	s.idle = container.NewPages(uint16(Width), uint16(Height), []container.PageSpec{
+		pageScene: {Name: "scene", Build: func() ui.Widget { return &scenePage{WidgetBase: ui.NewWidgetBase(Width, Height)} }},
+		pageMenu:  {Name: "menu", Build: func() ui.Widget { return r.menu }},
+	}, container.WithHome(container.Home{Page: pageScene, Idle: menuIdle, Clock: s.monotonic}))
+	s.idle.Show(pageScene)
 	for b := range pins {
 		s.raw[b] = pins[b].Get()
 		s.armed[b] = s.raw[b]
@@ -141,7 +158,7 @@ func (s *Show) Poll() {
 			}
 		default:
 			if s.menu {
-				s.menuSince = now // any key keeps the menu open
+				s.idle.Show(pageMenu) // any key keeps the menu open
 			}
 			s.det.Feed(gesture.Edge{Button: uint8(e.Button), Pressed: e.Kind == panel.Press, AtMs: e.AtMs})
 		}
@@ -221,7 +238,7 @@ func (s *Show) Step() bool {
 			refreshed = true
 		}
 	}
-	if s.menu && s.now()-s.menuSince >= menuIdleMs {
+	if s.menu && s.idle.Tick(0) {
 		s.logAct("menu-close", s.menuFrom)
 		s.closeMenu()
 		refreshed = true
@@ -321,16 +338,39 @@ func (s *Show) actShort(b panel.Button) bool {
 	case panel.Menu:
 		s.logAct("menu-open", s.scene)
 		s.menu, s.menuFrom = true, s.scene
-		s.r.menu.Focus(s.scene)
-		s.show(View{Scene: SceneMenu, Row: s.r.menu.Row()})
-		s.menuSince = s.now()
+		s.r.menu.SetIndex(s.scene)
+		s.show(View{Scene: SceneMenu, Row: s.r.menu.Index()})
+		s.idle.Show(pageMenu)
 		return true
 	}
 	return false
 }
 
-// menuIdleMs is how long the menu page stays up with no key.
-const menuIdleMs = 10000
+// menuIdle is how long the menu page stays up with no key.
+const menuIdle = 10 * time.Second
+
+// The two screens of the idle timer.
+const (
+	pageScene container.PageID = iota
+	pageMenu
+)
+
+// scenePage stands for the scenes in the idle timer: it draws nothing, the
+// renderer draws the scenes.
+type scenePage struct{ ui.WidgetBase }
+
+func (*scenePage) Draw(ui.Context)              {}
+func (*scenePage) Interact(ui.UserCommand) bool { return false }
+
+// monotonic is the show's clock as a time.Duration that does not go back when
+// the millisecond clock wraps (it must be read at least once in 49 days; the
+// timer reads it on every Step).
+func (s *Show) monotonic() time.Duration {
+	n := s.now()
+	s.idleClock += time.Duration(n-s.idleLast) * time.Millisecond
+	s.idleLast = n
+	return s.idleClock
+}
 
 // actMenu applies one press while the menu page is up: down and up move the
 // selection (one partial update each), confirm opens the selected scene with
@@ -343,18 +383,23 @@ func (s *Show) actMenu(b panel.Button) bool {
 		if b == panel.Up {
 			dir = -1
 		}
-		s.r.menu.Move(dir) // the Navigator moves the focus
-		row := s.r.menu.Row()
+		if dir < 0 {
+			s.r.menu.Interact(ui.PREV)
+		} else {
+			s.r.menu.Interact(ui.NEXT)
+		}
+		row := s.r.menu.Index()
 		s.logMove(row)
 		s.partial("menu", View{Scene: SceneMenu, Row: row})
-		s.menuSince = s.now()
+		s.idle.Show(pageMenu)
 	case panel.Confirm:
-		scene := s.r.menu.Pick() // the Navigator enters the row: Activate
-		if scene < 0 {
+		if !s.r.menu.Interact(ui.ENTER) { // the row's Do; the cursor row is the scene
 			return false
 		}
+		scene := s.r.menu.Index()
 		s.logAct("menu-pick", scene)
 		s.menu, s.paused = false, false
+		s.idle.Show(pageScene)
 		s.enter(scene)
 	case panel.Menu:
 		s.logAct("menu-close", s.menuFrom)
@@ -362,6 +407,7 @@ func (s *Show) actMenu(b panel.Button) bool {
 	case panel.Exit:
 		s.logAct("exit", SceneTitle)
 		s.menu, s.paused = false, false
+		s.idle.Show(pageScene)
 		s.enter(SceneTitle)
 	}
 	return true
@@ -371,6 +417,7 @@ func (s *Show) actMenu(b panel.Button) bool {
 // it, with a full refresh.
 func (s *Show) closeMenu() {
 	s.menu = false
+	s.idle.Show(pageScene)
 	s.scene = s.menuFrom
 	s.show(View{Scene: s.menuFrom, Paused: s.paused})
 	if !s.paused { // paused, the dwell clock stays stopped

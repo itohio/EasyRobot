@@ -120,9 +120,9 @@ func TestScene2LinesAreWholePhrases(t *testing.T) {
 		// The label's ink starts at labelLeft; the text's advance plus a
 		// margin of 8 px must end before it, and the 7 columns before the
 		// label are blank in the rendered line.
-		left, _ := Small.textInk(sp.label)
-		labelLeft := typeRight - Small.advance(sp.label) + left
-		if end := typeX + sp.face.advance(sp.text); end > labelLeft-8 {
+		left, _ := Small.Ink(sp.label)
+		labelLeft := typeRight - int(Small.Advance(sp.label)) + int(left)
+		if end := typeX + int(sp.face.Advance(sp.text)); end > labelLeft-8 {
 			t.Fatalf("line %d %q ends at x %d, its label starts at x %d: need 8 px between", i+1, sp.text, end, labelLeft)
 		}
 		if box, n := inkBox(buf, labelLeft-7, rows[i][0], labelLeft-1, rows[i][1]); n != 0 {

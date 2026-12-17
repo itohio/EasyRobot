@@ -3,7 +3,7 @@
 // driver the packed rows it asks for.
 //
 // The faces are tinyfont's FreeSans and Picopixel and the public-domain
-// font8x8 (see Face); the wordmark is an 18 pt face at ×2.
+// font8x8 (see faces.go); the wordmark is an 18 pt face at ×2.
 package demo
 
 import (
@@ -11,6 +11,7 @@ import (
 
 	ui "github.com/itohio/tinygui"
 	"github.com/itohio/tinygui/fb"
+	"github.com/itohio/tinygui/list"
 )
 
 // The glass, as the panel driver has it.
@@ -67,7 +68,6 @@ const (
 type Renderer struct {
 	pix    [Width * bandRows]uint16
 	band   *fb.RGB565
-	blocks blockDisplay
 	y0     int  // first row the band holds; -1 before the first draw
 	view   View // what Row draws
 	life   Life
@@ -76,7 +76,7 @@ type Renderer struct {
 	plate  plate
 	ctx    ui.ContextImpl // the widgets' drawing context, reused
 	old    bool           // Life only: the band holds the generation before the last step
-	menu   *menuPage
+	menu   *list.List
 	idLine string
 }
 
@@ -94,7 +94,7 @@ func (r *Renderer) Init(buildID string) {
 	r.band = fb.NewRGB565Band(Width, Height, bandRows, r.pix[:], nil)
 	r.y0 = -1
 	r.idLine = buildID + spec
-	r.menu = newMenuPage()
+	r.menu = newMenu()
 	r.plate.init()
 }
 
@@ -218,9 +218,9 @@ func (r *Renderer) drawTitle() {
 	_ = f.FillRectangle(frameX0, frameY1-frameT+1, frameX1-frameX0+1, frameT, black)
 	_ = f.FillRectangle(frameX0, frameY0, frameT, frameY1-frameY0+1, black)
 	_ = f.FillRectangle(frameX1-frameT+1, frameY0, frameT, frameY1-frameY0+1, black)
-	r.drawText(&Wordmark, Wordmark.centreX(wordmark), markBase, wordmark, black)
-	r.drawText(&Size16, Size16.centreX(subtitle), subBase, subtitle, black)
-	r.drawText(&Small, Small.centreX(r.idLine), idBase, r.idLine, black)
+	Wordmark.Draw(r.band, Wordmark.CentreX(wordmark, Width), markBase, wordmark, black)
+	Size16.Draw(r.band, Size16.CentreX(subtitle, Width), subBase, subtitle, black)
+	Small.Draw(r.band, Small.CentreX(r.idLine, Width), idBase, r.idLine, black)
 }
 
 // sceneTick is the footer tick each scene fills, counted from 0: ux's run
@@ -236,7 +236,7 @@ var sceneTick = [Scenes]int{SceneTitle: 0, SceneType: 1, ScenePicture: 2, SceneW
 func (r *Renderer) drawFurniture(name string, scene int, hint string) {
 	on := sceneTick[scene]
 	f := r.band
-	r.drawText(&Title, titleX, titleBase, name, black)
+	Title.Draw(r.band, titleX, titleBase, name, black)
 	_ = f.FillRectangle(0, ruleY, Width, ruleH, black)
 	for i := range tickCount {
 		x := tickX0 + tickPitch*i
@@ -254,7 +254,7 @@ func (r *Renderer) drawFurniture(name string, scene int, hint string) {
 		_ = f.FillRectangle(pauseBar1X, pauseBarY, pauseBarW, pauseBarH, black)
 		_ = f.FillRectangle(pauseBar2X, pauseBarY, pauseBarW, pauseBarH, black)
 	}
-	r.drawText(&Small, Small.rightX(hint, footerRight), footerBase, hint, black)
+	Small.Draw(r.band, Small.RightX(hint, footerRight), footerBase, hint, black)
 }
 
 // drawMenu draws the menu page: title band Scenes, the page built on tinygui's
@@ -262,5 +262,5 @@ func (r *Renderer) drawFurniture(name string, scene int, hint string) {
 // footer hint. The selected row's tick is filled.
 func (r *Renderer) drawMenu() {
 	r.drawFurniture("Scenes", r.view.Row, menuWord)
-	r.menu.draw(r.band, r.view.Row)
+	r.drawMenuList(r.view.Row)
 }

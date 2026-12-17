@@ -1,5 +1,7 @@
 package demo
 
+import ui "github.com/itohio/tinygui"
+
 // Scene 2, Type (ux/PANEL-DEMO.md): four specimens at 32, 16, 10 and 5 px
 // letters, each with its size in the Small face at the right margin, a 1 px
 // rule, and a 5 px paragraph of three lines. The 32 px and 16 px faces cannot
@@ -17,7 +19,7 @@ const (
 // specimens are the four lines, top is the y of the cap line (ux's y), so the
 // baseline is top plus the face's cap rise (see capRise).
 var specimens = [...]struct {
-	face  *Face
+	face  *ui.Face
 	top   int
 	text  string
 	label string
@@ -36,14 +38,14 @@ var paragraph = [...]string{
 }
 
 // capHeight is the face's cap height in px: the glyph H at the face's scale.
-func (f *Face) capHeight() int {
+func capHeight(f *ui.Face) int {
 	return int(f.Font.GetGlyph('H').Info().Height) * f.Scale
 }
 
 // capRise is how far the glyph H's top row stands above the baseline: its
 // YOffset, not its height (the two differ by 1 px in most faces), so a line's
 // baseline set at top + capRise puts the cap tops on y = top.
-func (f *Face) capRise() int {
+func capRise(f *ui.Face) int {
 	return -int(f.Font.GetGlyph('H').Info().YOffset) * f.Scale
 }
 
@@ -52,12 +54,12 @@ func (r *Renderer) drawType() {
 	r.drawFurniture("Type", SceneType, footerWord)
 	for i := range specimens {
 		s := &specimens[i]
-		base := s.top + s.face.capRise()
-		r.drawText(s.face, typeX, base, s.text, black)
-		r.drawText(&Small, Small.rightX(s.label, typeRight), base, s.label, black)
+		base := s.top + capRise(s.face)
+		s.face.Draw(r.band, typeX, int16(base), s.text, black)
+		Small.Draw(r.band, Small.RightX(s.label, typeRight), int16(base), s.label, black)
 	}
 	_ = r.band.FillRectangle(typeX, typeRuleY, typeRight-typeX, 1, black)
 	for i, line := range paragraph {
-		r.drawText(&Tiny, typeX, paraBase+paraLineDy*i, line, black)
+		Tiny.Draw(r.band, typeX, int16(paraBase+paraLineDy*i), line, black)
 	}
 }

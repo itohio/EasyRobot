@@ -129,8 +129,8 @@ github.com/inconshreveable/mousetrap v1.1.0 h1:wN+x4NVGpMsO7ErUn/mUI3vEoE6Jt13X2
 github.com/inconshreveable/mousetrap v1.1.0/go.mod h1:vpF70FUmC8bwa3OWnCshd2FqLfsEA9PFc4w1p2J65bw=
 github.com/itohio/dndm v0.0.0-20261115083927-adf255a29b34 h1:gRIbM5JmhyfYkGzvoNoxEelSIThKdWRvpGy1FhXVDRQ=
 github.com/itohio/dndm v0.0.0-20261115083927-adf255a29b34/go.mod h1:KuheMvvVu4zFeVDH43jii98y3m6fCXJh1lvrcIhUcNU=
-github.com/itohio/tinygui v0.0.0-20261217122300-cd92047646f5 h1:ehuQydEdyvCOslWJbmVFuV0UJFFGxLJF+nCZ3eQylac=
-github.com/itohio/tinygui v0.0.0-20261217122300-cd92047646f5/go.mod h1:/CnEDV+CXZrj2zqHVAPPZyatviMLIkY9PCMdhR99WI0=
+github.com/itohio/tinygui v0.0.0-20261217132249-eba49f0c8241 h1:lPEGf9a7yBTe8v8th/0JPH0227MYxNq5ECqxHCUu45Q=
+github.com/itohio/tinygui v0.0.0-20261217132249-eba49f0c8241/go.mod h1:/CnEDV+CXZrj2zqHVAPPZyatviMLIkY9PCMdhR99WI0=
 github.com/jung-kurt/gofpdf v1.0.0/go.mod h1:7Id9E/uU8ce6rXgefFLlgrJj/GYY22cpxn+r32jIOes=
 github.com/jung-kurt/gofpdf v1.0.3-0.20190309125859-24315acbbda5/go.mod h1:7Id9E/uU8ce6rXgefFLlgrJj/GYY22cpxn+r32jIOes=
 github.com/kisielk/errcheck v1.1.0/go.mod h1:EZBBE59ingxPouuu3KfxchcWSUPOHkagtvWXihfKN4Q=
