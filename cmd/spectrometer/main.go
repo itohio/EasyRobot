@@ -10,12 +10,12 @@ import (
 
 	"log/slog"
 
-	"github.com/itohio/EasyRobot/cmd/display/destination"
 	"github.com/itohio/EasyRobot/cmd/display/source"
 	"github.com/itohio/EasyRobot/cmd/spectrometer/cameras"
 	"github.com/itohio/EasyRobot/cmd/spectrometer/internal/calibrate"
 	"github.com/itohio/EasyRobot/cmd/spectrometer/measure"
 	"github.com/itohio/EasyRobot/cmd/spectrometer/ports"
+	"github.com/itohio/EasyRobot/x/marshaller/destination"
 	"github.com/spf13/cobra"
 )
 

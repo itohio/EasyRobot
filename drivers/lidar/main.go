@@ -14,11 +14,11 @@ import (
 	"github.com/itohio/dndm"
 	"github.com/itohio/dndm/endpoint/direct"
 
-	"github.com/itohio/EasyRobot/cmd/display/destination"
 	pbdevices "github.com/itohio/EasyRobot/types/devices"
 	devio "github.com/itohio/EasyRobot/x/devices"
 	"github.com/itohio/EasyRobot/x/devices/lidar/ld06"
 	"github.com/itohio/EasyRobot/x/devices/lidar/xwpftb"
+	"github.com/itohio/EasyRobot/x/marshaller/destination"
 	mat "github.com/itohio/EasyRobot/x/math/mat"
 	matTypes "github.com/itohio/EasyRobot/x/math/mat/types"
 

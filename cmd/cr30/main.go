@@ -15,9 +15,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/itohio/EasyRobot/cmd/display/destination"
 	"github.com/itohio/EasyRobot/x/devices"
 	"github.com/itohio/EasyRobot/x/devices/cr30"
+	"github.com/itohio/EasyRobot/x/marshaller/destination"
 	"github.com/itohio/EasyRobot/x/marshaller/types"
 	"github.com/itohio/EasyRobot/x/math/colorscience"
 	"github.com/itohio/EasyRobot/x/math/mat"
