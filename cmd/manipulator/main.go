@@ -47,6 +47,7 @@ func main() {
 		fmt.Println("  config - send manipulator configuration")
 		fmt.Println("  target <joint1> [joint2] [joint3] - set joint angle targets (raw mode)")
 		fmt.Println("  pose <x> <y> <z> [w] [x] [y] [z] - set end effector pose (planar/dh mode)")
+		fmt.Println("  timed <ms> <curve|-> <joint1> [joint2] [joint3] - move all joints in <ms> milliseconds along a curve (raw mode)")
 		fmt.Println("  state - show last received state")
 		fmt.Println("  quit - exit")
 		return
@@ -162,6 +163,10 @@ func main() {
 	} else {
 		fmt.Println("  pose <x> <y> <z> [w] [x] [y] [z] - set end effector pose (position in m, orientation as quaternion)")
 	}
+	if *mode == "raw" {
+		fmt.Println("  timed <ms> <curve|-> <joint1> [joint2] [joint3] - move all joints in <ms> milliseconds along a curve (- is minimum_jerk;")
+		fmt.Println("    also linear, smooth_step, cosine, in_quad, out_quad, in_out_quad, in_cubic, out_cubic, in_out_cubic)")
+	}
 	fmt.Println("  state - show last received state")
 	fmt.Println("  quit - exit")
 	fmt.Println()
@@ -199,6 +204,21 @@ func main() {
 				slog.Error("Failed to send target", "err", err)
 			} else {
 				slog.Info("Target sent")
+			}
+
+		case "timed":
+			if *mode != "raw" {
+				fmt.Printf("Timed command only works in raw mode, not %s mode.\n", *mode)
+				continue
+			}
+			target, err := timedTarget(parts[1:])
+			if err == nil {
+				err = targetProducer.Send(ctx, target)
+			}
+			if err != nil {
+				slog.Error("Failed to send timed target", "err", err)
+			} else {
+				slog.Info("Timed target sent")
 			}
 
 		case "pose":
@@ -386,6 +406,40 @@ func sendTarget(ctx context.Context, producer *bus.Producer[*types.ManipulatorTa
 	}
 
 	return producer.Send(ctx, target)
+}
+
+// timedTarget builds a TIMED target from the arguments of the timed command: a duration in milliseconds, a curve name (or -
+// for the default) and one to three joint angles in degrees.
+func timedTarget(args []string) (*types.ManipulatorTarget, error) {
+	if len(args) < 3 || len(args) > 5 {
+		return nil, fmt.Errorf("timed requires <ms> <curve|-> and 1-3 joint angles (degrees)")
+	}
+	ms, err := strconv.ParseUint(args[0], 10, 32)
+	if err != nil || ms == 0 {
+		return nil, fmt.Errorf("invalid duration %q: want a whole number of milliseconds above zero", args[0])
+	}
+	curve := types.EaseCurve_EASE_CURVE_MINIMUM_JERK
+	if args[1] != "-" {
+		v, ok := types.EaseCurve_value["EASE_CURVE_"+strings.ToUpper(args[1])]
+		if !ok {
+			return nil, fmt.Errorf("unknown curve %q", args[1])
+		}
+		curve = types.EaseCurve(v)
+	}
+	angles := make([]float32, 0, 3)
+	for _, arg := range args[2:] {
+		angle, err := strconv.ParseFloat(arg, 32)
+		if err != nil {
+			return nil, fmt.Errorf("invalid angle: %s", arg)
+		}
+		angles = append(angles, float32(angle))
+	}
+	return &types.ManipulatorTarget{
+		JointAngles: angles,
+		Mode:        types.ManipulatorMode_MANIPULATOR_MODE_TIMED,
+		DurationMs:  uint32(ms),
+		Curve:       curve,
+	}, nil
 }
 
 func sendPose(ctx context.Context, producer *bus.Producer[*types.ManipulatorTarget], args []string) error {
