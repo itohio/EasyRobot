@@ -10,12 +10,18 @@ TEST_CMD=go test -race ./...
 # Define CGO setting
 CGO_ENABLED?=0
 
+# Developer tools are pinned in tools/go.mod (mockery, air, govulncheck, protoc-gen-go) and tools/buf/go.mod (buf),
+# run with `go tool`: no @latest installs. Change a version with `cd tools && go get -tool <module>@<version>`.
+TOOL=GOTOOLCHAIN=local GOFLAGS=-mod=readonly go tool -modfile=$(CURDIR)/tools/go.mod
+BUF=GOTOOLCHAIN=local GOFLAGS=-mod=readonly go tool -modfile=$(CURDIR)/tools/buf/go.mod buf
+
 .PHONY: all
 all: test
 
 .PHONY: proto
 proto:
-	cd proto && buf generate
+	# buf finds the pinned protoc-gen-go on PATH
+	cd proto && PATH="$$(dirname "$$($(TOOL) -n protoc-gen-go)"):$$PATH" $(BUF) generate
 
 .PHONY: gen
 gen:
@@ -24,13 +30,11 @@ gen:
 
 .PHONY: mocks
 mocks:
-	mockery
+	$(TOOL) mockery
 
 .PHONY: vulncheck
 vulncheck:
-	@mkdir -p $(BUILD_PATH)
-	GOBIN=$(BUILD_PATH) go install golang.org/x/vuln/cmd/govulncheck@latest
-	$(BUILD_PATH)/govulncheck ./...
+	$(TOOL) govulncheck ./...
 
 .PHONY: test
 test:
@@ -48,7 +52,7 @@ cover:
 
 .PHONY: watch
 watch:
-	air --build.cmd "go build -o $(BUILD_PATH)/app" --build.bin "$(BUILD_PATH)/app" --build.exclude_dir "proto,scripts,build"
+	$(TOOL) air --build.cmd "go build -o $(BUILD_PATH)/app" --build.bin "$(BUILD_PATH)/app" --build.exclude_dir "proto,scripts,build"
 
 .PHONY: docs
 docs:
@@ -70,11 +74,9 @@ clean:
 
 .PHONY: install-tools
 install-tools:
-	go install github.com/vektra/mockery/v2@latest
-	go install github.com/air-verse/air@latest
-	go install golang.org/x/vuln/cmd/govulncheck@latest
-	go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
-	go install github.com/bufbuild/buf/cmd/buf@latest
+	# Build the pinned tools now instead of on first use
+	$(TOOL) -n mockery air govulncheck protoc-gen-go >/dev/null
+	GOTOOLCHAIN=local GOFLAGS=-mod=readonly go tool -modfile=$(CURDIR)/tools/buf/go.mod -n buf >/dev/null
 
 .PHONY: flash-manipulator
 flash-manipulator:
@@ -140,7 +142,7 @@ help:
 	@echo "Makefile for EasyRobot project"
 	@echo ""
 	@echo "Usage:"
-	@echo "  make install-tools    Install required development tools"
+	@echo "  make install-tools    Build the pinned development tools (tools/go.mod)"
 	@echo "  make proto            Generate code from proto files (requires buf)"
 	@echo "  make gen              Run go generate to generate necessary files"
 	@echo "  make mocks            Update interface mocks using mockery"
