@@ -1,4 +1,4 @@
-//go:build sam && xiao && dh && !planar
+//go:build ((sam && xiao) || xiao_rp2040) && dh && !planar
 
 package main
 
