@@ -1,0 +1,97 @@
+// Package esp32i2s is the ESP32 side of x/devices/i2s's Port: an I2S port over TinyGo's machine.I2S on the ESP32-S3 and ESP32-C6 (machine.I2S0:
+// GDMA channel 0, a CPU interrupt and the clock enables are inside TinyGo, see Port). This file is the part that needs no chip: the rate
+// TinyGo's I2S really makes, so the port can report it (TinyGo keeps only the rate asked for) and refuse one the user's precision does not allow.
+package esp32i2s
+
+import (
+	"errors"
+	"fmt"
+)
+
+// SourceHz is the clock TinyGo's I2S divides on the S3, C6 and C3: the 160 MHz PLL output (machine_esp32xx_i2s.go:85-86, i2sPLL160MClockFreq).
+// TinyGo does not read it back, so a change of the PLL elsewhere is not seen here (TG-I2S-READ §3).
+const SourceHz = 160_000_000
+
+// The constants of TinyGo's search (machine_esp32xx_i2s.go:87-89): the master clock is 256 times the frame rate, the fraction's denominator is
+// 1 to 511, and the integer part 2 to 255.
+const (
+	mclkMultiple = 256
+	denMax       = 511
+	integMax     = 255
+)
+
+// ErrRate is returned when no divider makes the rate asked for, or the one that does is further from it than the user allows.
+var ErrRate = errors.New("esp32i2s: rate not available")
+
+// Divider is the divider of the source clock that makes the master clock: Integ + Num/Den, with Den 1 (and Num 0) when it is whole.
+type Divider struct {
+	Integ, Num, Den uint32
+}
+
+// Rate is the divider TinyGo's setClock chooses for the frame rate req from the source clock srcHz, and the frame rate that divider makes:
+// srcHz / (Integ + Num/Den) / 256. It is TinyGo's arithmetic (machine_esp32xx_i2s.go:244-275, the fractional search of ESP-IDF
+// components/hal/i2s_hal.c, Apache-2.0, in TinyGo, BSD-3-Clause, Copyright The TinyGo Authors) up to the divider, without the register encoding
+// that follows it (x:277-295), so it runs on any host; it is checked against TinyGo's own function for every integer rate from 8,000 to
+// 192,000 Hz (ER-ESP-RATE-1). It fails with ErrRate when the integer part is outside 2 to 255 (TinyGo's ErrInvalidSampleFrequency), and where
+// TinyGo itself would crash: for 167 rates in that range (48,082 Hz is one; 44,100 and 48,000 are not) its search picks a fraction equal to 1 and
+// its register encoding divides by zero. Refusing those here keeps the port from reaching that panic.
+func Rate(srcHz, req uint32) (Divider, float64, error) {
+	if req == 0 || srcHz == 0 {
+		return Divider{}, 0, fmt.Errorf("esp32i2s: %d Hz from a %d Hz source: %w", req, srcHz, ErrRate)
+	}
+	mclk := uint64(req) * mclkMultiple
+	integ := uint64(srcHz) / mclk
+	rem := uint64(srcHz) % mclk
+	denom, numer := uint64(1), uint64(0)
+	if rem != 0 {
+		if rem*2*denMax <= mclk*(2*denMax-1) {
+			best := ^uint64(0)
+			for a := uint64(2); a <= denMax; a++ {
+				b := (a*rem*2 + mclk) / (2 * mclk)
+				ma, mb := rem*a, mclk*b
+				diff := ma - mb
+				if mb > ma {
+					diff = mb - ma
+				}
+				if diff < best {
+					denom, numer, best = a, b, diff
+				}
+				if diff == 0 {
+					break
+				}
+			}
+		} else {
+			integ++
+		}
+	}
+	if integ < 2 || integ > integMax {
+		return Divider{}, 0, fmt.Errorf("esp32i2s: %d Hz from a %d Hz source needs the integer part %d, the chip takes 2 to %d: %w",
+			req, srcHz, integ, integMax, ErrRate)
+	}
+	if numer == denom {
+		// the search chose a whole step (Num == Den): TinyGo's register encoding then takes z = Den - Num = 0 and divides by it
+		// (machine_esp32xx_i2s.go:280-286), a runtime panic inside Configure; 167 of the rates from 8,000 to 192,000 Hz do it
+		return Divider{}, 0, fmt.Errorf("esp32i2s: %d Hz makes the divider %d + %d/%d, which TinyGo's setClock divides by zero on: %w",
+			req, integ, numer, denom, ErrRate)
+	}
+	d := Divider{Integ: uint32(integ), Num: uint32(numer), Den: uint32(denom)}
+	return d, float64(srcHz) * float64(d.Den) / (float64(d.Integ*d.Den+d.Num) * mclkMultiple), nil
+}
+
+// ErrorPPM is how far the rate got is from the rate req asked for, in parts per million (positive when it is faster).
+func ErrorPPM(req uint32, got float64) float64 {
+	return (got - float64(req)) / float64(req) * 1e6
+}
+
+// Check is Rate from SourceHz with the user's precision applied: it returns the rate TinyGo will make for req, or ErrRate when none can be made
+// or it is further than maxErrPPM (i2s.Config.MaxErrorPPM, one of i2s's MaxError choices) from req. A rate exactly maxErrPPM off is accepted.
+func Check(req, maxErrPPM uint32) (float64, error) {
+	_, hz, err := Rate(SourceHz, req)
+	if err != nil {
+		return 0, err
+	}
+	if ppm := ErrorPPM(req, hz); ppm > float64(maxErrPPM) || -ppm > float64(maxErrPPM) {
+		return hz, fmt.Errorf("esp32i2s: %d Hz comes out as %.4f Hz, %.2f ppm off, at most %d ppm allowed: %w", req, hz, ppm, maxErrPPM, ErrRate)
+	}
+	return hz, nil
+}
