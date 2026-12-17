@@ -198,7 +198,7 @@ func TestExpLogAllocs(t *testing.T) {
 		"NewExp": func() { _ = NewExp(256) },
 		"NewLog": func() { _ = NewLog(256) },
 	} {
-		if a := testing.AllocsPerRun(20, f); a < 1 || a > 2 {
+		if a := testing.AllocsPerRun(20, f); a < minNewAllocs || a > 2 {
 			t.Errorf("%s: %v allocations, want 1 or 2 (the object and its table, nothing else)", name, a)
 		}
 	}
@@ -220,6 +220,9 @@ func TestExpLogSizeMustBeAPowerOfTwo(t *testing.T) {
 		}
 	}
 	for _, n := range []Size{4, 8, 64, 512, 1 << 16} {
+		if !hasTable(n) {
+			continue
+		}
 		if panics(func() { NewExp(n) }) || panics(func() { NewLog(n) }) {
 			t.Errorf("size %d panicked", n)
 		}

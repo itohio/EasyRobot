@@ -163,6 +163,9 @@ func TestSizeMustBeAPowerOfTwo(t *testing.T) {
 		}
 	}
 	for _, n := range []Size{4, 8, 64, 512, 1 << 16} {
+		if !hasTable(n) {
+			continue
+		}
 		if panics(func() { NewTable(n) }) || panics(func() { NewLerp(n) }) {
 			t.Errorf("size %d panicked", n)
 		}
@@ -186,7 +189,7 @@ func TestAllocs(t *testing.T) {
 		"NewLerp":   func() { _ = NewLerp(256) },
 		"NewAngles": func() { _ = NewAngles(256, 0, 0.1) },
 	} {
-		if a := testing.AllocsPerRun(20, f); a < 1 || a > 3 {
+		if a := testing.AllocsPerRun(20, f); a < minNewAllocs || a > 3 {
 			t.Errorf("%s: %v allocations, want 1 to 3 (the object and its tables, nothing else)", name, a)
 		}
 	}

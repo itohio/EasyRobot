@@ -239,6 +239,9 @@ func TestFixedSizeMustBeAPowerOfTwo(t *testing.T) {
 		}
 	}
 	for _, n := range []Size{4, 8, 64, 512, 1 << 16} {
+		if !hasTable(n) {
+			continue
+		}
 		if panics(func() { NewTableQ15(n); NewLerpQ15(n); NewExpQ16(n); NewLogQ16(n) }) {
 			t.Errorf("size %d panicked", n)
 		}
@@ -271,7 +274,7 @@ func TestFixedAllocs(t *testing.T) {
 		"NewExpQ16":    func() { _ = NewExpQ16(256) },
 		"NewLogQ16":    func() { _ = NewLogQ16(256) },
 	} {
-		if a := testing.AllocsPerRun(20, f); a < 1 || a > 3 {
+		if a := testing.AllocsPerRun(20, f); a < minNewAllocs || a > 3 {
 			t.Errorf("%s: %v allocations, want 1 to 3 (the object and its tables, nothing else)", name, a)
 		}
 	}

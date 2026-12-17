@@ -10,7 +10,9 @@ import (
 
 // TestWriteTables is what go generate runs: it rewrites tables_gen.go.
 func TestWriteTables(t *testing.T) {
-	t.Fatal("generator not written")
+	if err := os.WriteFile("tables_gen.go", tablesSource(), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // TestTablesCurrent fails when tables_gen.go is not what the generator writes now.

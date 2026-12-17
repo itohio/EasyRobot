@@ -78,3 +78,9 @@ func TestFlashConstructorAllocatesNoTable(t *testing.T) {
 }
 
 var sinkAny any
+
+// Under the tag only the named sizes have a table, and a constructor allocates no table: the existing tests that build a
+// size outside them, or count the table allocation, use these.
+const minNewAllocs = 0
+
+func hasTable(n Size) bool { return genSin(n) != nil }
