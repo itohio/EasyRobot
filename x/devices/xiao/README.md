@@ -91,6 +91,9 @@ channel.Stop()
 
 ### Build Tags
 
-- `sam && xiao`: XIAO-specific implementation
-- `!sam || !xiao`: Stub implementation (returns errors)
+- `sam && xiao`: the SAMD21 implementation (TCC, above)
+- `xiao_rp2040` (the `xiao-rp2040` target's tag): `xiao_pwm_rp2040.go`, the RP2040 servo PWM device on TinyGo's `machine.PWM0..7`. D8 and D10 share PWM slice 1 (channels A and B), which is fine at one 50 Hz period; the pulse-width → counts math is `PulseCounts` (`pwmcounts.go`), which has host tests.
+- everything else: stub implementation (returns errors)
+
+`pads.go` holds each board's pad → chip-pin table (`PadsSAMD21`, `PadsRP2040`); the arm's host config names pads and the firmware resolves them through it.
 

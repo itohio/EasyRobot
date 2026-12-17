@@ -1,11 +1,13 @@
-//go:build sam && xiao
+//go:build (sam && xiao) || xiao_rp2040
 
 // NOTE: This package is designed for building only on TinyGo for the Seeed Studio XIAO series microcontroller.
 // See https://tinygo.org/ for details on building and flashing.
 // Usage:
-//   - Raw mode: tinygo flash -target=xiao .
+//   - Raw mode: tinygo flash -target=xiao . (or -target=xiao-rp2040)
 //   - Planar mode: tinygo flash -target=xiao -tags planar .
 //   - DH mode: tinygo flash -target=xiao -tags dh .
+//
+// The board differences are the two board_*.go files: the serial port and the pad → chip-pin table.
 
 package main
 
@@ -19,6 +21,7 @@ import (
 	"github.com/itohio/dndm/x/bus"
 
 	"github.com/itohio/EasyRobot/drivers/manipulator/link"
+	"github.com/itohio/EasyRobot/drivers/manipulator/pads"
 	types "github.com/itohio/EasyRobot/types/control"
 	types_math "github.com/itohio/EasyRobot/types/math"
 	"github.com/itohio/EasyRobot/x/devices"
@@ -225,13 +228,19 @@ func handleConfig(config *types.ManipulatorConfig) {
 		return
 	}
 
-	// Convert proto motors to internal format
-	motors := make([]servo.Motor, len(config.Motors))
-	for i, m := range config.Motors {
-		motors[i] = servo.NewMotorConfig(
-			servo.WithPin(uint32(m.Pin)),
-			servo.WithMicroseconds(m.MinUs, m.MaxUs, m.DefaultUs, m.MaxAngle),
-		)
+	// The host names pads; this board's table turns them into chip pins. A config that names none is refused whole.
+	motors, err := pads.Motors(padTable, config.Motors)
+	if err != nil {
+		println("Config refused:", err.Error())
+		return
+	}
+	// Configure keeps the PWM channels opened at start (the pins of manipulatorConfig); a config naming other pads would be
+	// accepted and not driven, so it is refused.
+	for i := range motors {
+		if motors[i].Pin != manipulatorConfig[i].Pin {
+			println("Config refused: motor", i, "is on pin", motors[i].Pin, "but the firmware drives pin", manipulatorConfig[i].Pin)
+			return
+		}
 	}
 
 	motionLock.Lock()
