@@ -315,7 +315,7 @@ videoDest.Close()
 #### Display Destination
 
 - **Display is always enabled by default** (unless `--no-display` flag is provided)
-- Implemented in `cmd/display/destination/display.go`
+- Implemented in `x/marshaller/destination/display.go`
 - Uses `x/marshaller/gocv` display marshaller internally
 - Converts `types.Frame` → `gocv.Mat` → Window display
 - Support keyboard controls:
@@ -409,7 +409,7 @@ func matToProtoTensor(mat cv.Mat) (*core.Tensor, error) {
 5. Implement CameraSource (--camera)
 6. Validate mutually exclusive source flags
 
-### Phase 2: Destination Package (`cmd/display/destination`)
+### Phase 2: Destination Package (`x/marshaller/destination`)
 1. Define Destination interface (RegisterFlags, Start, AddFrame, Close)
 2. Implement base destination with common functionality
 3. Implement DisplayDestination (always on, --no-display to disable)
@@ -458,7 +458,7 @@ cmd/display/
 
 **Package Design:**
 - `cmd/display/source`: Provides Source interface and implementations
-- `cmd/display/destination`: Provides Destination interface and implementations
+- `x/marshaller/destination`: Provides Destination interface and implementations
 - Both packages can be imported by `calib_mono` and `calib_stereo` for reuse
 
 ## Dependencies

@@ -14,11 +14,11 @@ import (
 	"github.com/itohio/dndm"
 	"github.com/itohio/dndm/endpoint/direct"
 
-	"github.com/itohio/EasyRobot/cmd/display/destination"
 	pbdevices "github.com/itohio/EasyRobot/types/devices"
 	devio "github.com/itohio/EasyRobot/x/devices"
 	"github.com/itohio/EasyRobot/x/devices/lidar/ld06"
 	"github.com/itohio/EasyRobot/x/devices/lidar/xwpftb"
+	"github.com/itohio/EasyRobot/x/marshaller/destination"
 	mat "github.com/itohio/EasyRobot/x/math/mat"
 	matTypes "github.com/itohio/EasyRobot/x/math/mat/types"
 
@@ -36,7 +36,7 @@ var (
 	targetPts  = flag.Int("target-points", 0, "Target points per rotation (0 = auto-calibrate)")
 	baudRate   = flag.Int("baud", 0, "Serial port baud rate (0 = auto-detect based on LiDAR type: xwpftb=115200, ld06=230400)")
 
-	// Display options (reusing cmd/display/destination flags)
+	// Display options (reusing x/marshaller/destination flags)
 	imageWidth  = flag.Int("image-width", 2400, "Image width in pixels (default allows 12m range at 10mm/pixel)")
 	imageHeight = flag.Int("image-height", 2400, "Image height in pixels (default allows 12m range at 10mm/pixel)")
 	scaleFactor = flag.Float64("scale", 10.0, "Scaling factor in mm per pixel (default 10 = 1cm per pixel)")

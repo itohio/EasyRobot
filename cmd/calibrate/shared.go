@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/itohio/EasyRobot/cmd/display/destination"
+	"github.com/itohio/EasyRobot/x/marshaller/destination"
 	"github.com/itohio/EasyRobot/x/marshaller/types"
 	tensorgocv "github.com/itohio/EasyRobot/x/math/tensor/gocv"
 	cv "gocv.io/x/gocv"

@@ -4,9 +4,9 @@ import (
 	"fmt"
 
 	"github.com/itohio/EasyRobot/x/math/primitive/fp32"
-	"github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
 	types1 "github.com/itohio/EasyRobot/x/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // Conv2D performs 2D convolution (matches tf.nn.conv2d).

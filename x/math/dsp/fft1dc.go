@@ -4,9 +4,9 @@ package dsp
 import (
 	"github.com/itohio/EasyRobot/x/math/primitive/c64"
 	"github.com/itohio/EasyRobot/x/math/primitive/fp32"
-	"github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/math/tensor"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // FFT1DC performs forward and inverse Fast Fourier Transforms on complex-valued 1D tensors.

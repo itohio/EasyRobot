@@ -3,7 +3,7 @@ package fp32
 import (
 	"testing"
 
-	shp "github.com/itohio/EasyRobot/x/math/shape"
+	shp "github.com/itohio/EasyRobot/x/types/shape"
 )
 
 func BenchmarkElemAdd(b *testing.B) {

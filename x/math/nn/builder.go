@@ -6,7 +6,7 @@ import (
 	"github.com/itohio/EasyRobot/x/math/nn/layers"
 	"github.com/itohio/EasyRobot/x/math/nn/models"
 	"github.com/itohio/EasyRobot/x/math/nn/types"
-	"github.com/itohio/EasyRobot/x/math/shape"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // SequentialModelBuilder helps construct models by adding layers sequentially.

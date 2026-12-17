@@ -57,7 +57,7 @@ This document tracks the current work session progress, next session plans, and 
 - `x/chain` - Processor chaining infrastructure (`chain.Processor`, `chain.New`, `chain.NewAdapter`)
 - `x/marshaller/gocv` - GoCV marshaller and camera controller
 - `cmd/display/source` - Camera/video source interfaces
-- `cmd/display/destination` - Display/output interfaces
+- `x/marshaller/destination` - Display/output interfaces
 
 **Know exact types**: Cast directly (e.g., `vec.Vector3D(xyz).XYZ()`, `mat.Row(0).(vec.Vector)`)
 
@@ -507,7 +507,7 @@ Vision algorithms can now implement `chain.Processor[types.Tensor, types.Tensor]
      - [ ] Command structure (Cobra)
      - [ ] Subcommands: `mono`, `stereo`, `3d2d`
      - [ ] Source integration (`cmd/display/source`)
-     - [ ] Display integration (`cmd/display/destination`)
+     - [ ] Display integration (`x/marshaller/destination`)
      - [ ] Calibration loading
      - [ ] Pose output (file formats)
      - [ ] Visualization
@@ -558,7 +558,7 @@ Vision algorithms can now implement `chain.Processor[types.Tensor, types.Tensor]
 - `x/math/graph` available ✅
 - `x/math/vec` and `x/math/mat` available ✅
 - `x/marshaller/gocv` available ✅
-- `cmd/display/source` and `cmd/display/destination` available ✅
+- `cmd/display/source` and `x/marshaller/destination` available ✅
 - `cmd/calibrate` exists ✅
 
 ---
@@ -688,6 +688,6 @@ Vision algorithms can now implement `chain.Processor[types.Tensor, types.Tensor]
 
 ### Before Creating Commands
 - [ ] Read `cmd/calibrate` structure (Cobra integration)
-- [ ] Read `cmd/display/source` and `cmd/display/destination`
+- [ ] Read `cmd/display/source` and `x/marshaller/destination`
 - [ ] Read `cmd/spectrometer/main.go` (example Cobra command structure)
 

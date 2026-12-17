@@ -17,9 +17,9 @@ import (
 	"github.com/itohio/EasyRobot/x/math/dsp/coding/gray"
 	"github.com/itohio/EasyRobot/x/math/dsp/coding/hamming"
 	"github.com/itohio/EasyRobot/x/math/dsp/coding/rs"
-	"github.com/itohio/EasyRobot/x/math/shape"
 	tensortypes "github.com/itohio/EasyRobot/x/math/tensor/types"
 	"github.com/itohio/EasyRobot/x/math/vec"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // dbToAmplitude converts dB to linear amplitude

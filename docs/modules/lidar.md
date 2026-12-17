@@ -36,7 +36,7 @@ xwpftb.New(ctx, ser, motor, targetPoints, maxPoints) *Device
 vl53l0x.New(ctx, vl53l0x.Config{Router *tca9548a.Router, Angles []float32, SensorAddresses []uint8})
 ```
 
-Composition: `devices.Serial` (host: [[device-io]] `NewSerialWithConfig`; RP2040: `machine.UART` wrapper `drivers/lidar/main_rp2040.go:127-142`) → device goroutine → `OnRead` → `matrixToLIDARReading` (copies into new slices, `main.go:314-340`) → `bus.Producer[*LIDARReading]` on intent `LIDARReading@lidar.scan` (RP2040, `main_rp2040.go:79-80`) or `--intent` routes via `cmd/display/destination.IntentDestination.SetLIDARReading` (host, `main.go:248-256`); host also draws a GoCV polar plot (`main.go:346-387`, 0° up, clockwise).
+Composition: `devices.Serial` (host: [[device-io]] `NewSerialWithConfig`; RP2040: `machine.UART` wrapper `drivers/lidar/main_rp2040.go:127-142`) → device goroutine → `OnRead` → `matrixToLIDARReading` (copies into new slices, `main.go:314-340`) → `bus.Producer[*LIDARReading]` on intent `LIDARReading@lidar.scan` (RP2040, `main_rp2040.go:79-80`) or `--intent` routes via `x/marshaller/destination.IntentDestination.SetLIDARReading` (host, `main.go:248-256`); host also draws a GoCV polar plot (`main.go:346-387`, 0° up, clockwise).
 
 ## Algorithms
 

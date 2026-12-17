@@ -153,4 +153,4 @@ renderer.RenderPatchComparison(ctx, img, patch, refPatch, measuredPatch, 200, 20
 
 - `x/math/colorscience` - Colorimetry calculations, wavelength-to-RGB conversion ✅
 - `gocv` - Image drawing operations ✅
-- `cmd/display/destination` - Display window and event handling ✅
+- `x/marshaller/destination` - Display window and event handling ✅

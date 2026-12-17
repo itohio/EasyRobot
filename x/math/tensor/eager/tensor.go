@@ -5,9 +5,9 @@ import (
 	"unsafe"
 
 	"github.com/itohio/EasyRobot/x/iter"
-	"github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
 	types1 "github.com/itohio/EasyRobot/x/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // Tensor represents a multi-dimensional array of values of type specified by types.DataType.

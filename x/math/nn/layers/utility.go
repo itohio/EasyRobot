@@ -3,9 +3,9 @@ package layers
 import (
 	"fmt"
 
-	"github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/math/tensor"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // Flatten represents a layer that flattens multi-dimensional input to 2D.

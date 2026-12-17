@@ -1,8 +1,8 @@
 package iter
 
 import (
-	shp "github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/types"
+	shp "github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // ElemSign writes the sign of src into dst: -1 if src < 0, 0 if src == 0, 1 if src > 0 for contiguous arrays.

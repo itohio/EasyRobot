@@ -3,9 +3,9 @@ package layers
 import (
 	"fmt"
 
-	"github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/math/tensor"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // MaxPool2D represents a 2D max pooling layer.

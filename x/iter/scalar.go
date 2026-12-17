@@ -1,8 +1,8 @@
 package iter
 
 import (
-	shp "github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/types"
+	shp "github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // ElemFill writes constant value to dst for contiguous arrays.

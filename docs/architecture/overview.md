@@ -10,7 +10,7 @@ evidence: "GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=readonly go list -e -f '{{
 
 EasyRobot (`github.com/itohio/EasyRobot`, `go 1.25`, HEAD `abb5c9c`) is one Go module of ~175 k non-test lines: a float32 math core, signal/estimation/control/planning algorithms, a tensor + NN stack, marshallers for files/cameras/audio, devices for Linux and TinyGo boards, and a handful of CLIs and firmware mains. Package list: [[packages]]. Flows: [[data-flow]]. Messaging/schemas: [[dndm-and-protobuf]]. Targets: [[build-targets]]. Tensor/graph internals: [[source-inventory|source inventory]].
 
-`README.md` and `DESIGN.md` are **untrusted claims**: `DESIGN.md:47–125` describes a `pkg/core`, `pkg/robot`, `pkg/vision` tree that does not exist (the code lives under `x/`), and `DESIGN.md:131–133` lists a "NATS transport" and a "Robot transport" as current; no Go file mentions NATS (`grep -rli nats --include=*.go` → none) and no packet transport package exists besides dndm (imported by `cmd/manipulator`, `drivers/lidar`, `drivers/manipulator` and the `cmd/display/destination` package) and CRSF.
+`README.md` and `DESIGN.md` are **untrusted claims**: `DESIGN.md:47–125` describes a `pkg/core`, `pkg/robot`, `pkg/vision` tree that does not exist (the code lives under `x/`), and `DESIGN.md:131–133` lists a "NATS transport" and a "Robot transport" as current; no Go file mentions NATS (`grep -rli nats --include=*.go` → none) and no packet transport package exists besides dndm (imported by `cmd/manipulator`, `drivers/lidar`, `drivers/manipulator` and the `x/marshaller/destination` package) and CRSF.
 
 ## Layers
 
@@ -20,7 +20,7 @@ Derived from the actual import graph (families = vault module notes; how package
 |---|---|---|---|
 | L0 schemas / infra | `types/*` generated protobuf ([[dndm-and-protobuf]]); `x/crypto` | protobuf runtime, base58 | wire/config schemas; key helpers |
 | L1 core | [[bit-buffer]] (`x/buffer`), [[type-conversion]] (`x/types`), [[iter-workers]] (`x/iter`, `x/workers`), [[primitive-kernels]] (`x/math/primitive/*`), [[mat-vec]] (`x/math`, `x/math/mat`, `x/math/vec`) | `chewxy/math32` | float32 vectors/matrices, BLAS-like kernels, quantised int kernels, element casts, threaded loops, ring/bit buffers |
-| L2 numeric | [[tensor]] (`x/math/shape`, `x/math/tensor/*`), [[nn]], [[learn]] | L1, gorgonia | tensor API (eager + gorgonia graph), layers, training, quantisation |
+| L2 numeric | [[tensor]] (`x/types/shape`, `x/math/tensor/*`), [[nn]], [[learn]] | L1, gorgonia | tensor API (eager + gorgonia graph), layers, training, quantisation |
 | L3 algorithms | [[filters]], [[dsp-core]], [[modulation]], [[line-coding-and-fec]], [[peg-protocol-parser]], [[kinematics]], [[motion-and-gait]], [[pid-control]], [[graph-and-planning]], [[grid-maps]], [[interpolation]], [[gps-geodesy]], [[colorscience]] | L1 (mostly `mat`/`vec`), some L2 | the algorithm catalogue |
 | L4 composition / IO | [[pipeline-and-chain]] (`x/chain`), [[store-and-plugin]] (only `x/crypto` remains), [[marshallers]], [[camera-io]], [[audio-io]], [[tflite]], [[vision]] | L1–L3, GoCV, malgo, go4vl, go-tflite | processor chains, (de)serialisation, capture/playback, OpenCV vision steps |
 | L5 devices | [[device-io]] (`x/devices` bus/pin/serial abstractions), [[sensors]], [[actuators]], [[lidar]], [[crsf-elrs]], [[nmea]] | L1, [[pid-control]] | devices over I2C/SPI/UART/PWM, Linux and TinyGo |
@@ -28,7 +28,7 @@ Derived from the actual import graph (families = vault module notes; how package
 
 ## Dependency graph (families, excluding apps)
 
-Edges are aggregated package imports (label = number of package→package import edges between the two families); 98 family edges in total incl. apps. Family-level cycles (`tensor` ↔ `iter-workers`/`type-conversion`/`primitive-kernels`) exist only because `x/math/shape` is filed under [[tensor]] while L1 packages import it.
+Edges are aggregated package imports (label = number of package→package import edges between the two families); 98 family edges in total incl. apps. Family-level cycles (`tensor` ↔ `iter-workers`/`type-conversion`/`primitive-kernels`) exist only because `x/math/shape` (now `x/types/shape`, ER-V3-DELAYER-1) was filed under [[tensor]] while L1 packages import it.
 
 ```mermaid
 flowchart TB
@@ -222,7 +222,7 @@ flowchart LR
   cmd_display --> dndm
 ```
 
-`cmd/elrs-rx`, `drivers/manipulator` and the `rp2040` half of `drivers/lidar` are TinyGo firmware; the rest are desktop tools. Only `cmd/manipulator`, `cmd/display/destination`, `drivers/lidar` and `drivers/manipulator` import dndm; `cmd/display` registers an `--intent` flag (`cmd/display/main.go:32`) but nothing calls `NewIntentFromCobra`, so the flag is inert ([[dndm-and-protobuf]]).
+`cmd/elrs-rx`, `drivers/manipulator` and the `rp2040` half of `drivers/lidar` are TinyGo firmware; the rest are desktop tools. Only `cmd/manipulator`, `x/marshaller/destination`, `drivers/lidar` and `drivers/manipulator` import dndm; `cmd/display` registers an `--intent` flag (`cmd/display/main.go:32`) but nothing calls `NewIntentFromCobra`, so the flag is inert ([[dndm-and-protobuf]]).
 
 ## Key design patterns
 

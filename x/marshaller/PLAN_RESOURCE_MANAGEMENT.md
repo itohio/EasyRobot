@@ -35,7 +35,7 @@ This document identifies memory leaks, goroutine leaks, missing `Release()` call
 **Conclusion:** No fix needed - all goroutines properly respect context cancellation.
 
 #### 1.3 Display Destination Monitor Goroutine
-**Location:** `cmd/display/destination/display.go:78-98`
+**Location:** `x/marshaller/destination/display.go:78-98`
 
 **Status:** ✅ Verified - Properly implemented
 
@@ -50,8 +50,8 @@ This document identifies memory leaks, goroutine leaks, missing `Release()` call
 ### 2. Memory Leaks - Missing Release() Calls
 
 #### ✅ 2.1-2.4 High Priority Issues - COMPLETED
-- ✅ **cmd/display/destination/display.go** - Added `WithRelease()` option to display sink
-- ✅ **cmd/display/destination/video.go** - Removed manual defer Release(), relies on destinations
+- ✅ **x/marshaller/destination/display.go** - Added `WithRelease()` option to display sink
+- ✅ **x/marshaller/destination/video.go** - Removed manual defer Release(), relies on destinations
 - ✅ **cmd/display/main.go** - Removed manual Release() calls from main loop
 - ✅ **cmd/calib_mono/main.go** - Added proper defer cleanup for Mat objects on error paths
 - ✅ **cmd/calib_mono/loop.go** - Fixed error paths with defer for Mat cleanup
@@ -115,7 +115,7 @@ This document identifies memory leaks, goroutine leaks, missing `Release()` call
 ### 4. Resource Cleanup Order Issues
 
 #### 4.1 Display Destination Close Order
-**Location:** `cmd/display/destination/display.go:119-152`
+**Location:** `x/marshaller/destination/display.go:119-152`
 
 **Problem:**
 - Close order may cause issues:
@@ -165,8 +165,8 @@ This document identifies memory leaks, goroutine leaks, missing `Release()` call
    - Verification tests confirm proper exit
 
 3. ✅ **Add Release() Calls** - **COMPLETED** (All High Priority Fixes Done)
-   - ✅ Fix cmd/display/destination/display.go - Added `WithRelease()` option to display sink
-   - ✅ Fix cmd/display/destination/video.go - Removed manual defer Release(), relies on destinations
+   - ✅ Fix x/marshaller/destination/display.go - Added `WithRelease()` option to display sink
+   - ✅ Fix x/marshaller/destination/video.go - Removed manual defer Release(), relies on destinations
    - ✅ Fix cmd/display/main.go - Removed manual Release() calls
    - ✅ Fix cmd/calib_mono/main.go - Added proper defer cleanup for Mat objects on error paths
    - ✅ Fix cmd/calib_mono/loop.go - Fixed error paths with defer for Mat cleanup

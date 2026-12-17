@@ -3,8 +3,8 @@ package gocv
 import (
 	"fmt"
 
-	"github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
 	cv "gocv.io/x/gocv"
 )
 

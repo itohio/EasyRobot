@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
 	"gorgonia.org/gorgonia"
 	"gorgonia.org/tensor"
 )

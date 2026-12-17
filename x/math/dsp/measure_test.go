@@ -5,10 +5,10 @@ import (
 	"testing"
 
 	"github.com/itohio/EasyRobot/x/math/mat"
-	"github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/math/tensor"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
 	"github.com/itohio/EasyRobot/x/math/vec"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 func TestMeasurements_Measure1D(t *testing.T) {

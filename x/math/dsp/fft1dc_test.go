@@ -3,9 +3,9 @@ package dsp
 import (
 	"testing"
 
-	"github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/math/tensor"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 func TestFFT1DC_ForwardBackward(t *testing.T) {

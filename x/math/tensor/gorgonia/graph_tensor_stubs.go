@@ -1,8 +1,8 @@
 package gorgonia
 
 import (
-	"github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // This file contains stub implementations for operations not yet implemented

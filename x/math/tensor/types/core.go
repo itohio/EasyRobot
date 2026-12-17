@@ -1,6 +1,6 @@
 package types
 
-import "github.com/itohio/EasyRobot/x/math/shape"
+import "github.com/itohio/EasyRobot/x/types/shape"
 
 // Core defines the core tensor properties and metadata access.
 // This interface contains fundamental operations for tensor identity and element access.

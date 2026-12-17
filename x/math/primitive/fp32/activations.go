@@ -3,7 +3,7 @@ package fp32
 import (
 	"math"
 
-	"github.com/itohio/EasyRobot/x/math/shape"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 const float32ExpMax = 88.0 // max value for exp to avoid overflow

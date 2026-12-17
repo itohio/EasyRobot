@@ -92,7 +92,7 @@ This document tracks the high-level implementation progress for the spectrometer
 **Dependencies**:
 - `x/devices/cr30` - CR30 device communication ✅ (already implemented)
 - `x/math/colorscience` - XYZ, LAB, RGB calculations ✅ (already implemented)
-- `cmd/display/destination` - Display window ✅ (already implemented)
+- `x/marshaller/destination` - Display window ✅ (already implemented)
 - `x/marshaller/yaml` - YAML patch file loading ✅ (already implemented)
 - `x/marshaller/json` - JSON patch file loading ✅ (already implemented)
 
@@ -534,7 +534,7 @@ This document tracks the high-level implementation progress for the spectrometer
 
 **Infrastructure**:
 - `cmd/display/source` - Camera capture
-- `cmd/display/destination` - Display/window management
+- `x/marshaller/destination` - Display/window management
 - `x/math/mat` - Matrix operations (polynomial fitting, R² calculation)
 - `x/math/vec` - Vector operations
 - `x/marshaller/gocv` - Image/camera handling, GUI controls (**to be implemented in `gocv/controls/`**)

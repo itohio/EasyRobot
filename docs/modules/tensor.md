@@ -9,7 +9,7 @@ test_result: pass
 ---
 # tensor
 
-**Purpose:** a backend-neutral N-d tensor interface (`types.Tensor`, 119 methods) with an eager, slice-backed FP32 implementation (the CPU reference used by [[nn]]), a lazy Gorgonia graph backend, and a GoCV `Mat` wrapper. Kernels delegate to [[primitive-kernels]]; iteration to [[iter-workers]]; dtype casts to [[type-conversion]]; shapes/strides to `x/math/shape` ([[shape-strides-iteration]]).
+**Purpose:** a backend-neutral N-d tensor interface (`types.Tensor`, 119 methods) with an eager, slice-backed FP32 implementation (the CPU reference used by [[nn]]), a lazy Gorgonia graph backend, and a GoCV `Mat` wrapper. Kernels delegate to [[primitive-kernels]]; iteration to [[iter-workers]]; dtype casts to [[type-conversion]]; shapes/strides to `x/types/shape` ([[shape-strides-iteration]]).
 
 Architecture-level context (three meanings of "graph", ownership, backend limits) is in [[source-inventory]] §3–6; not repeated here.
 

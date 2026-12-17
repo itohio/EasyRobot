@@ -23,7 +23,7 @@ This document identifies issues in `cmd/display`, `cmd/calib_mono`, and `cmd/cal
 - ✅ Let marshallers handle release via `Releaser` interface - COMPLETED
 
 #### 1.2 Context Value Pattern for Cancel Function ✅ FIXED
-**Location:** `cmd/display/main.go:80`, `cmd/display/destination/display.go:59`
+**Location:** `cmd/display/main.go:80`, `x/marshaller/destination/display.go:59`
 
 **Status:** ✅ Fixed
 
@@ -38,7 +38,7 @@ This document identifies issues in `cmd/display`, `cmd/calib_mono`, and `cmd/cal
 - ✅ Use proper context cancellation - COMPLETED
 
 #### 1.3 Source/Destination Factory Design
-**Location:** `cmd/display/source/factory.go`, `cmd/display/destination/factory.go`
+**Location:** `cmd/display/source/factory.go`, `x/marshaller/destination/factory.go`
 
 **Problem:**
 - Factory pattern with global flags - makes testing difficult
@@ -170,7 +170,7 @@ defer mat.Close()
 ### 5. API Design Issues
 
 #### 5.1 Source/Destination Interface
-**Location:** `cmd/display/source/interface.go`, `cmd/display/destination/interface.go`
+**Location:** `cmd/display/source/interface.go`, `x/marshaller/destination/interface.go`
 
 **Problem:**
 - `Source` and `Destination` interfaces are in `cmd/display` package
