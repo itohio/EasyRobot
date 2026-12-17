@@ -1,0 +1,297 @@
+package esp32i2s
+
+import (
+	"errors"
+	"math"
+	"reflect"
+	"testing"
+
+	"github.com/itohio/EasyRobot/x/devices"
+	"github.com/itohio/EasyRobot/x/devices/i2s"
+)
+
+// fakeStream is machine.I2S0 as the port sees it: it records every call, Reads counting words, and keeps what was Written.
+type fakeStream struct {
+	calls   []string
+	setup   Setup
+	read    uint32 // the next word ReadStereo produces
+	written [][]uint32
+	readErr error
+	wrErr   error
+	quiet   bool // records nothing: to measure the port's own allocations, not the fake's
+}
+
+func (f *fakeStream) Configure(s Setup) error {
+	f.calls = append(f.calls, "Configure")
+	f.setup = s
+	return nil
+}
+func (f *fakeStream) Enable(on bool) {
+	if on {
+		f.calls = append(f.calls, "Enable(true)")
+	} else {
+		f.calls = append(f.calls, "Enable(false)")
+	}
+}
+func (f *fakeStream) ReadStereo(b []uint32) (int, error) {
+	if !f.quiet {
+		f.calls = append(f.calls, "Read")
+	}
+	if f.readErr != nil {
+		return 0, f.readErr
+	}
+	for i := range b {
+		f.read++
+		b[i] = f.read
+	}
+	return len(b), nil
+}
+func (f *fakeStream) WriteStereo(b []uint32) (int, error) {
+	if !f.quiet {
+		f.calls = append(f.calls, "Write")
+		f.written = append(f.written, append([]uint32(nil), b...))
+	}
+	return len(b), f.wrErr
+}
+
+var _ stream = (*fakeStream)(nil)
+
+func newPort(t *testing.T) (*Port, *fakeStream) {
+	t.Helper()
+	f := &fakeStream{}
+	p, err := New(f, Pins{SCK: 4, WS: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.SetRX(i2s.RXLine{Pin: 7, Format: i2s.Philips}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.SetTX(i2s.TXLine{Pin: 6, Format: i2s.Philips}); err != nil {
+		t.Fatal(err)
+	}
+	return p, f
+}
+
+func ready(t *testing.T) (*Port, *fakeStream) {
+	t.Helper()
+	p, f := newPort(t)
+	if err := p.Configure(i2s.DefaultConfig()); err != nil {
+		t.Fatal(err)
+	}
+	f.calls = nil
+	if err := p.Start(); err != nil {
+		t.Fatal(err)
+	}
+	return p, f
+}
+
+func TestConfigureMapsTheConfigAndLeavesTheStreamStopped(t *testing.T) {
+	p, f := newPort(t)
+	if err := p.Configure(i2s.DefaultConfig()); err != nil {
+		t.Fatal(err)
+	}
+	want := Setup{SCK: 4, WS: 5, SDO: 6, SDI: 7, Rate: 48000}
+	if f.setup != want {
+		t.Fatalf("setup %+v, want %+v", f.setup, want)
+	}
+	// TinyGo starts the stream inside its Configure (machine_esp32xx_i2s.go:201-202): the port stops it again, so Start is the one that starts it
+	if want := []string{"Configure", "Enable(false)"}; !reflect.DeepEqual(f.calls, want) {
+		t.Fatalf("calls %v, want %v", f.calls, want)
+	}
+	if got := p.SampleRate(); got != 48000 {
+		t.Fatalf("SampleRate %v, want 48000", got)
+	}
+}
+
+func TestFormatMapsToTinyGosStandard(t *testing.T) {
+	f := &fakeStream{}
+	p, _ := New(f, Pins{SCK: 4, WS: 5})
+	_ = p.SetRX(i2s.RXLine{Pin: 7, Format: i2s.LeftJustified})
+	_ = p.SetTX(i2s.TXLine{Pin: 6, Format: i2s.LeftJustified})
+	if err := p.Configure(i2s.DefaultConfig()); err != nil || !f.setup.LeftJustified {
+		t.Fatalf("Configure = %v, setup %+v: left-justified lines must set LeftJustified", err, f.setup)
+	}
+	// TinyGo has one Standard for both directions (machine_esp32xx_i2s.go:150-153, 160, 168): two formats cannot be made
+	q, _ := New(&fakeStream{}, Pins{SCK: 4, WS: 5})
+	_ = q.SetRX(i2s.RXLine{Pin: 7, Format: i2s.Philips})
+	_ = q.SetTX(i2s.TXLine{Pin: 6, Format: i2s.LeftJustified})
+	if err := q.Configure(i2s.DefaultConfig()); !errors.Is(err, devices.ErrInvalidValue) {
+		t.Fatalf("Configure with two formats = %v, want ErrInvalidValue", err)
+	}
+}
+
+func TestOrderRulesMatchTheRP2040Port(t *testing.T) {
+	p, _ := newPort(t)
+	if _, err := p.Take(); !errors.Is(err, devices.ErrInvalidState) {
+		t.Fatalf("Take before Start = %v, want ErrInvalidState", err)
+	}
+	if err := p.Start(); !errors.Is(err, devices.ErrInvalidState) {
+		t.Fatalf("Start before Configure = %v, want ErrInvalidState", err)
+	}
+	p, _ = ready(t)
+	b, err := p.Take()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Take(); !errors.Is(err, i2s.ErrBlockHeld) {
+		t.Fatalf("second Take = %v, want ErrBlockHeld", err)
+	}
+	if err := p.Release(i2s.Block{Seq: b.Seq + 1}); !errors.Is(err, i2s.ErrNotHeld) {
+		t.Fatalf("Release of another block = %v, want ErrNotHeld", err)
+	}
+	if err := p.Release(b); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Release(b); !errors.Is(err, i2s.ErrNotHeld) {
+		t.Fatalf("second Release = %v, want ErrNotHeld", err)
+	}
+	if err := p.SetRX(i2s.RXLine{Pin: 7}); !errors.Is(err, devices.ErrInvalidState) {
+		t.Fatalf("SetRX while running = %v, want ErrInvalidState", err)
+	}
+	if err := p.Configure(i2s.DefaultConfig()); !errors.Is(err, devices.ErrInvalidState) {
+		t.Fatalf("Configure while running = %v, want ErrInvalidState", err)
+	}
+	if err := p.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Take(); !errors.Is(err, devices.ErrInvalidState) {
+		t.Fatalf("Take after Stop = %v, want ErrInvalidState", err)
+	}
+}
+
+func TestTakeHandsOutExactlyWhatReadProducedAndReleaseWritesExactlyTX(t *testing.T) {
+	p, f := ready(t)
+	for n := range 3 {
+		b, err := p.Take()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(b.RX) != Words || len(b.TX) != Words || b.Seq != uint32(n) {
+			t.Fatalf("block %d: %d RX words, %d TX words, Seq %d, want %d words and Seq %d", n, len(b.RX), len(b.TX), b.Seq, Words, n)
+		}
+		for i, w := range b.RX {
+			if want := uint32(n*Words + i + 1); w != want {
+				t.Fatalf("block %d RX[%d] = %d, want %d: Take must hand out what ReadStereo produced", n, i, w, want)
+			}
+		}
+		for i := range b.TX {
+			b.TX[i] = ^b.RX[i]
+		}
+		if err := p.Release(b); err != nil {
+			t.Fatal(err)
+		}
+		got := f.written[n]
+		if len(got) != Words {
+			t.Fatalf("block %d: %d words written, want %d", n, len(got), Words)
+		}
+		for i := range got {
+			if got[i] != ^b.RX[i] {
+				t.Fatalf("block %d: Write got %d at %d, want TX word %d", n, got[i], i, ^b.RX[i])
+			}
+		}
+	}
+	if want := []string{"Enable(true)", "Read", "Write", "Read", "Write", "Read", "Write"}; !reflect.DeepEqual(f.calls, want) {
+		t.Fatalf("calls %v, want %v", f.calls, want)
+	}
+}
+
+func TestReadAndWriteErrorsReachTheCaller(t *testing.T) {
+	p, f := ready(t)
+	f.readErr = errors.New("read")
+	if _, err := p.Take(); err != f.readErr {
+		t.Fatalf("Take = %v, want the read error", err)
+	}
+	f.readErr = nil
+	b, err := p.Take() // the failed Take did not leave a block held
+	if err != nil {
+		t.Fatalf("Take after a failed Take: %v", err)
+	}
+	f.wrErr = errors.New("write")
+	if err := p.Release(b); err != f.wrErr {
+		t.Fatalf("Release = %v, want the write error", err)
+	}
+	if _, err := p.Take(); err != nil {
+		t.Fatalf("Take after a failed Release: %v: the block is not held any more", err)
+	}
+}
+
+func TestRefusals(t *testing.T) {
+	// a block of another size: TinyGo's ring is 128 words of 32 bits, 64 frames, fixed (machine_esp32xx_i2s.go:57-58)
+	p, f := newPort(t)
+	cfg := i2s.DefaultConfig()
+	cfg.BlockFrames = 128
+	if err := p.Configure(cfg); !errors.Is(err, devices.ErrInvalidValue) {
+		t.Fatalf("128-frame block = %v, want ErrInvalidValue", err)
+	}
+	// a master clock: TinyGo's I2S routes none (machine_esp32xx_i2s.go:123); ER-ESP-MCLK-1 will
+	q, _ := New(&fakeStream{}, Pins{SCK: 4, WS: 5})
+	err := q.SetRX(i2s.RXLine{Pin: 7, MCLK: i2s.MCLKRatio, MCLKPin: 8})
+	if err == nil || !errors.Is(err, devices.ErrInvalidValue) {
+		t.Fatalf("SetRX with a master clock = %v, want ErrInvalidValue", err)
+	}
+	// beyond the user's precision, and a rate TinyGo's own arithmetic crashes on
+	for _, tc := range []struct {
+		rate uint32
+		ppm  uint32
+	}{{47999, i2s.MaxErrorExact}, {48082, i2s.MaxErrorLoose}, {400000, i2s.MaxErrorLoose}} {
+		cfg = i2s.DefaultConfig()
+		cfg.SampleRate, cfg.MaxErrorPPM = tc.rate, tc.ppm
+		if err := p.Configure(cfg); !errors.Is(err, ErrRate) {
+			t.Fatalf("%d Hz within %d ppm = %v, want ErrRate", tc.rate, tc.ppm, err)
+		}
+	}
+	if len(f.calls) != 0 {
+		t.Fatalf("refused configurations reached the stream: %v", f.calls)
+	}
+	// both lines are needed
+	r, _ := New(&fakeStream{}, Pins{SCK: 4, WS: 5})
+	if err := r.Configure(i2s.DefaultConfig()); !errors.Is(err, devices.ErrInvalidState) {
+		t.Fatalf("Configure with no lines = %v, want ErrInvalidState", err)
+	}
+	if _, err := New(&fakeStream{}, Pins{SCK: i2s.NoPin, WS: 5}); !errors.Is(err, devices.ErrInvalidValue) {
+		t.Fatalf("New with no clock pin = %v, want ErrInvalidValue", err)
+	}
+}
+
+func TestSampleRateIsTheRateTheDividerMakes(t *testing.T) {
+	p, _ := newPort(t)
+	cfg := i2s.DefaultConfig()
+	cfg.SampleRate, cfg.MaxErrorPPM = 47999, 1 // 47,999 Hz comes out -0.27 ppm off, as 47,998.98683 Hz
+	if err := p.Configure(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.SampleRate(); math.Abs(got-47998.98682877406) > 1e-4 {
+		t.Fatalf("SampleRate %.6f, want the achieved 47998.986829, not the 47999 asked for", got)
+	}
+}
+
+func TestTakeAndReleaseDoNotAllocate(t *testing.T) {
+	p, f := ready(t)
+	f.quiet = true
+	if n := testing.AllocsPerRun(100, func() {
+		b, err := p.Take()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := p.Release(b); err != nil {
+			t.Fatal(err)
+		}
+	}); n != 0 {
+		t.Fatalf("%v allocations for Take+Release, want 0", n)
+	}
+}
+
+// the port drives i2s.PassThrough, the caller every example is
+func TestPassThroughRunsOnThePort(t *testing.T) {
+	p, f := newPort(t)
+	if err := i2s.PassThrough(p, i2s.DefaultConfig(), 2); err != nil {
+		t.Fatal(err)
+	}
+	for n := range 2 {
+		for i, w := range f.written[n] {
+			if want := uint32(n*Words + i + 1); w != want {
+				t.Fatalf("block %d word %d: %d, want %d", n, i, w, want)
+			}
+		}
+	}
+}
