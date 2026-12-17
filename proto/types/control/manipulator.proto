@@ -34,6 +34,33 @@ message ManipulatorConfig {
   repeated Constraints motion = 3;
 }
 
+// ManipulatorMode chooses how the driver walks the joints to a target.
+enum ManipulatorMode {
+  // The joints follow the target through their velocity, acceleration and jerk limits (the driver's own timing). A target
+  // that names no mode is TRACK, so a host written before the modes existed works unchanged.
+  MANIPULATOR_MODE_TRACK = 0;
+  // The joints move together to the target in `duration_ms` along `curve`, and all arrive at the same instant. A move
+  // whose speed would pass a joint's limit is refused, not stretched.
+  MANIPULATOR_MODE_TIMED = 1;
+  // Reserved: the driver applies each target as it arrives, with no filter. Not implemented; a target naming it is refused.
+  MANIPULATOR_MODE_DIRECT = 2;
+}
+
+// EaseCurve is the shape of a TIMED move: how far along the way the joints are at each fraction of the duration.
+enum EaseCurve {
+  // Zero speed and zero acceleration at both ends. The zero value, so a TIMED target that names no curve gets it.
+  EASE_CURVE_MINIMUM_JERK = 0;
+  EASE_CURVE_LINEAR = 1;
+  EASE_CURVE_SMOOTH_STEP = 2;
+  EASE_CURVE_COSINE = 3;
+  EASE_CURVE_IN_QUAD = 4;
+  EASE_CURVE_OUT_QUAD = 5;
+  EASE_CURVE_IN_OUT_QUAD = 6;
+  EASE_CURVE_IN_CUBIC = 7;
+  EASE_CURVE_OUT_CUBIC = 8;
+  EASE_CURVE_IN_OUT_CUBIC = 9;
+}
+
 // ManipulatorTarget represents target for the manipulator
 // Depending on build mode:
 // - Raw mode: uses joint_angles (direct servo control)
@@ -47,6 +74,13 @@ message ManipulatorTarget {
   types.math.Vector3D end_effector_position = 2;
   // Orientation as quaternion [w, x, y, z] (optional for planar)
   types.math.Quaternion end_effector_orientation = 3;
+
+  // How the joints get there. Absent is TRACK (today's behaviour).
+  ManipulatorMode mode = 4;
+  // TIMED only: how long the move takes, in milliseconds. Must be above zero.
+  uint32 duration_ms = 5;
+  // TIMED only: the shape of the move. Absent is MINIMUM_JERK.
+  EaseCurve curve = 6;
 }
 
 // ManipulatorState represents current state of the manipulator
