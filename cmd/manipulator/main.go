@@ -317,7 +317,7 @@ func armConfig(mode string) *types.ManipulatorConfig {
 	config := &types.ManipulatorConfig{
 		Motors: []*types.ServoMotorConfig{
 			{
-				Pin:          8,
+				Pad:          "D8",
 				MinUs:        500,
 				MaxUs:        2500,
 				DefaultUs:    1500,
@@ -325,7 +325,7 @@ func armConfig(mode string) *types.ManipulatorConfig {
 				DefaultAngle: 90,
 			},
 			{
-				Pin:          9,
+				Pad:          "D9",
 				MinUs:        500,
 				MaxUs:        2500,
 				DefaultUs:    1500,
@@ -333,7 +333,7 @@ func armConfig(mode string) *types.ManipulatorConfig {
 				DefaultAngle: 90,
 			},
 			{
-				Pin:          10,
+				Pad:          "D10",
 				MinUs:        500,
 				MaxUs:        2500,
 				DefaultUs:    1500,
