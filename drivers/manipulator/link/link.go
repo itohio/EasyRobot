@@ -28,12 +28,7 @@ const (
 func Attach(ctx context.Context, local, peer dndm.Peer, rwc io.ReadWriteCloser, container *dndm.Container) error {
 	conn := stream.NewWithContext(ctx, local, peer, rwc, nil)
 	ep := remote.New(local, conn, QueueSize, PingEvery, PingTimeout)
-	err := ep.Init(ctx, dndm.NopLogger(),
-		func(dndm.Intent, dndm.Endpoint) error { return nil },
-		func(dndm.Interest, dndm.Endpoint) error { return nil },
-	)
-	if err != nil {
-		return err
-	}
+	// Add initialises the endpoint (container.go: initializeEndpoint). Initialising
+	// it here as well would start a second message handler on the same stream.
 	return container.Add(ep)
 }

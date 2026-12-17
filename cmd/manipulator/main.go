@@ -290,18 +290,14 @@ func newRouter(ctx context.Context, hostPeer, embeddedPeer dndm.Peer, rwc io.Rea
 
 	// Create remote endpoint
 	remoteEP := remote.New(hostPeer, conn, 10, time.Second*10, time.Second*3)
-	err := remoteEP.Init(ctx, slogadapter.New(slog.Default()),
-		func(intent dndm.Intent, ep dndm.Endpoint) error { return nil },
-		func(interest dndm.Interest, ep dndm.Endpoint) error { return nil },
-	)
-	if err != nil {
-		return nil, err
-	}
+	// dndm.New initialises the endpoint (dndm.go: New); initialising it here as
+	// well would start a second message handler on the same stream.
 
 	// Create router with remote endpoint
 	router, err := dndm.New(
 		dndm.WithContext(ctx),
 		dndm.WithQueueSize(10),
+		dndm.WithLogger(slogadapter.New(slog.Default())),
 		dndm.WithEndpoint(remoteEP),
 	)
 	if err != nil {
