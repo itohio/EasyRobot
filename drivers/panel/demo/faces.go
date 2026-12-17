@@ -1,18 +1,13 @@
 package demo
 
 import (
+	ui "github.com/itohio/tinygui"
 	"tinygo.org/x/tinyfont"
 	"tinygo.org/x/tinyfont/freesans"
 )
 
-// Face is a tinyfont face drawn at an integer scale: each ink pixel of the
-// glyph becomes a Scale×Scale block.
-type Face struct {
-	Font  *tinyfont.Font
-	Scale int
-}
-
-// The demo's faces: the FreeSans family (tinyfont, from the GNU FreeFont
+// The demo's faces, tinygui's ui.Face (a font at an integer scale: each ink
+// pixel of the glyph becomes a Scale×Scale block): the FreeSans family (tinyfont, from the GNU FreeFont
 // pack) wherever it has a size, Picopixel (tinyfont) for the 5 px role, and
 // font8x8 (public domain) for the small lines. Cap heights are the glyph 'H'
 // in px at Scale 1 (measured from the font tables; font8x8's H is 7 rows in an
@@ -27,15 +22,11 @@ type Face struct {
 //	Small               8        font8x8                     7
 //	Tiny                5        Picopixel                   5
 var (
-	Wordmark = Face{Font: &freesans.Regular18pt7b, Scale: 2}
-	Size32   = Face{Font: &freesans.Regular24pt7b, Scale: 1}
-	Size16   = Face{Font: &freesans.Regular12pt7b, Scale: 1}
-	Title    = Face{Font: &freesans.Bold12pt7b, Scale: 1}
-	Size10   = Face{Font: &freesans.Regular9pt7b, Scale: 1}
-	Small    = Face{Font: &font8x8, Scale: 1}
-	Tiny     = Face{Font: &tinyfont.Picopixel, Scale: 1}
+	Wordmark = ui.Face{Font: &freesans.Regular18pt7b, Scale: 2}
+	Size32   = ui.Face{Font: &freesans.Regular24pt7b, Scale: 1}
+	Size16   = ui.Face{Font: &freesans.Regular12pt7b, Scale: 1}
+	Title    = ui.Face{Font: &freesans.Bold12pt7b, Scale: 1}
+	Size10   = ui.Face{Font: &freesans.Regular9pt7b, Scale: 1}
+	Small    = ui.Face{Font: &font8x8, Scale: 1}
+	Tiny     = ui.Face{Font: &tinyfont.Picopixel, Scale: 1}
 )
-
-// glyph returns the glyph for r, or the blank glyph when the face lacks it
-// (the FreeSans and Picopixel faces hold ASCII only).
-func (f *Face) glyph(r rune) tinyfont.Glypher { return f.Font.GetGlyph(r) }
