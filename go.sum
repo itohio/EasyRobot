@@ -131,6 +131,8 @@ github.com/itohio/dndm v0.0.0-20261115083927-adf255a29b34 h1:gRIbM5JmhyfYkGzvoNo
 github.com/itohio/dndm v0.0.0-20261115083927-adf255a29b34/go.mod h1:KuheMvvVu4zFeVDH43jii98y3m6fCXJh1lvrcIhUcNU=
 github.com/itohio/dndm v0.0.0-20261217145347-8febd1a3440f h1:Ybm37qqKZl7dDhkQp3q680w0VKpM/r2OXqiDZ7AsxWM=
 github.com/itohio/dndm v0.0.0-20261217145347-8febd1a3440f/go.mod h1:KuheMvvVu4zFeVDH43jii98y3m6fCXJh1lvrcIhUcNU=
+github.com/itohio/dndm v0.0.0-20261217184137-019b651871d4 h1:aFkgHLiKWFDyG5OofmyYxIpqRCq/Lw1Gz7JYTLRJqKI=
+github.com/itohio/dndm v0.0.0-20261217184137-019b651871d4/go.mod h1:KuheMvvVu4zFeVDH43jii98y3m6fCXJh1lvrcIhUcNU=
 github.com/itohio/tinygui v0.0.0-20261217132249-eba49f0c8241 h1:lPEGf9a7yBTe8v8th/0JPH0227MYxNq5ECqxHCUu45Q=
 github.com/itohio/tinygui v0.0.0-20261217132249-eba49f0c8241/go.mod h1:/CnEDV+CXZrj2zqHVAPPZyatviMLIkY9PCMdhR99WI0=
 github.com/jung-kurt/gofpdf v1.0.0/go.mod h1:7Id9E/uU8ce6rXgefFLlgrJj/GYY22cpxn+r32jIOes=
