@@ -69,3 +69,7 @@ func usable(joint int, field string, x float32) error {
 	}
 	return nil
 }
+
+// Speeds returns each joint's speed limit in degrees per second: the host's MaxSpeed, with the same defaults and refusals
+// as Profiles.
+func Speeds(motion []*types.Constraints, joints int) ([]float32, error) { return nil, nil }

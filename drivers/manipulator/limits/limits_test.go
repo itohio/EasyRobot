@@ -97,3 +97,24 @@ func TestLimitsForTheWrongNumberOfJointsAreRefused(t *testing.T) {
 		}
 	}
 }
+
+// TIMED moves are held to the same speed limit VAJ1D gets: Speeds returns the host's max_speed per joint, with the same
+// defaults and the same refusals as Profiles.
+func TestSpeedsAreTheHostsMaxSpeedPerJoint(t *testing.T) {
+	got, err := Speeds([]*types.Constraints{c(50, 200, 1000), c(20, 40, 400), c(80, 160, 800)}, 3)
+	if err != nil || len(got) != 3 || got[0] != 50 || got[1] != 20 || got[2] != 80 {
+		t.Errorf("Speeds = %v, %v, want [50 20 80]", got, err)
+	}
+	for name, m := range map[string][]*types.Constraints{"absent": nil, "all zero": {{}, {}, {}}, "nil entries": {nil, nil, nil}} {
+		got, err := Speeds(m, 3)
+		if err != nil || len(got) != 3 || got[0] != DefaultSpeed || got[1] != DefaultSpeed || got[2] != DefaultSpeed {
+			t.Errorf("%s: Speeds = %v, %v, want the default %v for each joint", name, got, err, DefaultSpeed)
+		}
+	}
+	if got, err := Speeds([]*types.Constraints{c(50, 50, 50), c(-1, 10, 10)}, 2); !errors.Is(err, ErrBadLimit) || got != nil {
+		t.Errorf("bad limit: %v, %v, want ErrBadLimit and none", got, err)
+	}
+	if got, err := Speeds([]*types.Constraints{c(1, 1, 1)}, 3); !errors.Is(err, ErrCount) || got != nil {
+		t.Errorf("wrong count: %v, %v, want ErrCount and none", got, err)
+	}
+}
