@@ -20,6 +20,7 @@ import (
 	"github.com/itohio/dndm"
 	"github.com/itohio/dndm/x/bus"
 
+	"github.com/itohio/EasyRobot/drivers/manipulator/limits"
 	"github.com/itohio/EasyRobot/drivers/manipulator/link"
 	"github.com/itohio/EasyRobot/drivers/manipulator/pads"
 	types "github.com/itohio/EasyRobot/types/control"
@@ -243,6 +244,13 @@ func handleConfig(config *types.ManipulatorConfig) {
 		}
 	}
 
+	// The host's Motion limits apply per joint; limits the profile cannot take refuse the config before anything changes.
+	profiles, err := limits.Profiles(config.Motion, len(motors))
+	if err != nil {
+		println("Config refused:", err.Error())
+		return
+	}
+
 	motionLock.Lock()
 	defer motionLock.Unlock()
 
@@ -252,7 +260,7 @@ func handleConfig(config *types.ManipulatorConfig) {
 	}
 
 	// Initialize motion controllers
-	motion = NewMotion(len(motors))
+	motion = profiles
 	for i := range motors {
 		motion[i].Input = motors[i].Default
 		motion[i].Output = motors[i].Default
@@ -313,14 +321,6 @@ func handleTarget(target *types.ManipulatorTarget) {
 			}
 		}
 	}
-}
-
-func NewMotion(N int) []vaj.VAJ1D {
-	m := make([]vaj.VAJ1D, N)
-	for i := range m {
-		m[i] = vaj.New1D(100, 100, 100)
-	}
-	return m
 }
 
 var now = time.Now()
