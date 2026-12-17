@@ -1,5 +1,5 @@
 // Package demo draws the CrowPanel demo's scenes into a 400×300 1-bit frame
-// with tinygui's framebuffer, a band of rows at a time, and hands the panel
+// with tinygui's fb.RGB565, a band of rows at a time, and hands the panel
 // driver the packed rows it asks for.
 //
 // The faces are tinyfont's FreeSans and Picopixel and the public-domain
@@ -10,7 +10,7 @@ import (
 	"image/color"
 
 	ui "github.com/itohio/tinygui"
-	"github.com/itohio/tinygui/examples/framebuffer"
+	"github.com/itohio/tinygui/fb"
 )
 
 // The glass, as the panel driver has it.
@@ -29,7 +29,7 @@ var (
 )
 
 // white565 is a white pixel as the framebuffer stores it.
-var white565 = framebuffer.To565(white)
+var white565 = fb.To565(white)
 
 // Layout of scene 1 and the common furniture (ux/PANEL-DEMO.md). Baselines
 // are the y of the bottom of a letter with no descender.
@@ -66,7 +66,7 @@ const (
 // Renderer holds the band and the strings. The zero value needs Init.
 type Renderer struct {
 	pix    [Width * bandRows]uint16
-	band   *framebuffer.RGB565
+	band   *fb.RGB565
 	blocks blockDisplay
 	y0     int  // first row the band holds; -1 before the first draw
 	view   View // what Row draws
@@ -91,7 +91,7 @@ type View struct {
 // Init sets the renderer up: the band over its buffer and the build-id line.
 // It is the only place that allocates.
 func (r *Renderer) Init(buildID string) {
-	r.band = framebuffer.NewBand(Width, Height, bandRows, r.pix[:], nil)
+	r.band = fb.NewRGB565Band(Width, Height, bandRows, r.pix[:], nil)
 	r.y0 = -1
 	r.idLine = buildID + spec
 	r.menu = newMenuPage()
@@ -101,28 +101,20 @@ func (r *Renderer) Init(buildID string) {
 // Row fills row y of the frame (bit 7 the leftmost pixel, bit 1 white, 0
 // black), as the panel driver's row callback wants it. Rows may come in any
 // order; the band is redrawn when y leaves it. It allocates nothing.
-func (r *Renderer) Row(y int, dst []byte) {
-	r.setGeneration(false)
-	r.row(y, dst)
-}
+func (r *Renderer) Row(y int, dst []byte) { r.pack(false, y, dst) }
 
 // OldRow is Row for the generation before the last Life step: the old plane
 // of a partial update. Other scenes have no earlier generation, so it is the
 // same as Row.
-func (r *Renderer) OldRow(y int, dst []byte) {
-	r.setGeneration(true)
-	r.row(y, dst)
-}
+func (r *Renderer) OldRow(y int, dst []byte) { r.pack(true, y, dst) }
 
-// setGeneration selects the Life generation the band shows; a change redraws it.
-func (r *Renderer) setGeneration(old bool) {
+// pack selects the Life generation the band shows (a change redraws it), redraws the band when row y is outside it, and
+// packs row y into dst with the band's PackRow. The Picture is not drawn into the band: its rows come from the packed planes.
+func (r *Renderer) pack(old bool, y int, dst []byte) {
 	if r.old != old {
 		r.old = old
 		r.y0 = -1
 	}
-}
-
-func (r *Renderer) row(y int, dst []byte) {
 	if r.view.Scene == ScenePicture {
 		pictureRow(y, dst)
 		return
@@ -132,16 +124,7 @@ func (r *Renderer) row(y int, dst []byte) {
 		r.band.SetY0(int16(r.y0))
 		r.draw()
 	}
-	line := r.pix[(y-r.y0)*Width : (y-r.y0+1)*Width]
-	for i := range dst {
-		var b byte
-		for bit, p := range line[i*8 : i*8+8] {
-			if p == white565 {
-				b |= 0x80 >> bit
-			}
-		}
-		dst[i] = b
-	}
+	r.band.PackRow(y, white565, dst)
 }
 
 // The scenes, in run order.

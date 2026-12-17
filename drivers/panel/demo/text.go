@@ -3,7 +3,7 @@ package demo
 import (
 	"image/color"
 
-	"github.com/itohio/tinygui/examples/framebuffer"
+	"github.com/itohio/tinygui/fb"
 )
 
 // blockDisplay is the display tinyfont draws a scaled glyph into: every
@@ -11,7 +11,7 @@ import (
 // drawn on the framebuffer. It lives in the Renderer, so passing it to a
 // glyph's Draw does not allocate.
 type blockDisplay struct {
-	f      *framebuffer.RGB565
+	f      *fb.RGB565
 	ox, oy int16
 	k      int16
 }
