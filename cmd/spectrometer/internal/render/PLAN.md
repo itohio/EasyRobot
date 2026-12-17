@@ -60,7 +60,7 @@
 
 - `x/math/colorscience` - Colorimetry calculations ✅ (already implemented)
 - `gocv` - Image drawing ✅ (already available)
-- `cmd/display/destination` - Display window and events ✅ (already implemented)
+- `x/marshaller/destination` - Display window and events ✅ (already implemented)
 
 ## Notes
 

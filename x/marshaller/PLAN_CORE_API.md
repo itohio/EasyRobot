@@ -39,13 +39,13 @@ This document identifies API inconsistencies, constructor naming issues, and int
 - Release logic now: `if cfg.ReleaseAfterProcessing { ... }` (removed incorrect writer count check)
 
 #### 2.2 Context Handling ✅ FIXED
-**Location:** `x/marshaller/gocv/marshaller.go:164-173`, `cmd/display/main.go`, `cmd/display/destination/display.go`
+**Location:** `x/marshaller/gocv/marshaller.go:164-173`, `cmd/display/main.go`, `x/marshaller/destination/display.go`
 
 **Status:** ✅ Fixed
 
 **What was fixed:**
 - Removed context.Value anti-pattern from `gocv/marshaller.go`
-- Removed context.Value usage from `cmd/display/main.go` and `cmd/display/destination/display.go`
+- Removed context.Value usage from `cmd/display/main.go` and `x/marshaller/destination/display.go`
 - Added `WithCancel()` option to pass cancel function explicitly
 - Added `WithOnClose()` callback option to handle window close events properly
 - Simplified context handling - destinations derive cancellable contexts from parent

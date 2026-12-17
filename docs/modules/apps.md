@@ -28,7 +28,7 @@ test_result: none
 
 ## Public API
 
-Apps, not libraries. Reused pieces: `cmd/display/destination` (`AddDestinationFlags` and `NewFromCobra` for the display and video destinations; `AddIntentFlags`, `NewIntentFromCobra` and `IntentDestination.SetLIDARReading` for dndm publishing) is imported by `cmd/display`, `cmd/calibrate`, `cmd/cr30`, `cmd/spectrometer` and `drivers/lidar/main.go:17` — a `cmd/` package used as a library (should live under `x/`). `drivers/lidar/main.go` still calls the pre-cobra `RegisterAllFlags`, `RegisterIntentFlags` and `NewIntentFromFlags`, which were removed in `20e28caf`, so it does not compile (parked: port or delete is the owner's call).
+Apps, not libraries. Reused pieces: `x/marshaller/destination` (`AddDestinationFlags` and `NewFromCobra` for the display and video destinations; `AddIntentFlags`, `NewIntentFromCobra` and `IntentDestination.SetLIDARReading` for dndm publishing) is imported by `cmd/display`, `cmd/calibrate`, `cmd/cr30`, `cmd/spectrometer` and `drivers/lidar/main.go:17` — a `cmd/` package used as a library (should live under `x/`). `drivers/lidar/main.go` still calls the pre-cobra `RegisterAllFlags`, `RegisterIntentFlags` and `NewIntentFromFlags`, which were removed in `20e28caf`, so it does not compile (parked: port or delete is the owner's call).
 
 ## Algorithms
 
@@ -57,7 +57,7 @@ App-level logic only; algorithms live in the device notes: [[ld06-packet-decoder
 
 - Strong pattern: device node = device + `bus.Producer`/`Consumer` on a named intent; host client mirrors it (`cmd/manipulator` ↔ `drivers/manipulator`). Topic naming is ad hoc (`LIDARReading@lidar.scan` vs `easyrobot.manipulator.raw`) — a naming convention doc would help ([[dndm-and-protobuf]]).
 - Each app re-implements router setup (`setupRouter` in `drivers/lidar/main.go:297-312`, `main_rp2040.go:154-215`, `drivers/manipulator/main.go:192-...`, `cmd/manipulator`) — a shared `x/node` helper (serial peer, container endpoint, remote endpoint init) would remove ~60 lines per app.
-- Shared code living in `cmd/display/destination` couples device apps to the GoCV display package; moving `IntentDestination` to `x/` would let `drivers/lidar` host mode build without OpenCV when `--display` is off.
+- Shared code living in `x/marshaller/destination` couples device apps to the GoCV display package; moving `IntentDestination` to `x/` would let `drivers/lidar` host mode build without OpenCV when `--display` is off.
 
 ## TODOs
 
@@ -66,7 +66,7 @@ Algorithm defects are tracked in the algorithm notes (table above) and rolled up
 - [x] Remove committed binary `cmd/manipulator/manipulator` and gitignore it — ER-cleanup #p3
 - [x] Remove `//go:generate tinygo flash` (or guard it) so `make gen` cannot flash hardware — ER-cleanup #p1 #ER-026
 - [ ] Implement planar/DH kinematics hooks in the manipulator node (now stubs) — drivers/manipulator/kinematics.planar.go:26-55; kinematics.dh.go:26-55 #p2
-- [ ] Move `cmd/display/destination.IntentDestination` to `x/` and make GoCV display optional in `drivers/lidar` — drivers/lidar/main.go:17,194-216 #p2
+- [ ] Move `x/marshaller/destination.IntentDestination` to `x/` and make GoCV display optional in `drivers/lidar` — drivers/lidar/main.go:17,194-216 #p2
 - [ ] Fix rp2040 duplicate consts in drivers/lidar — drivers/lidar/main_rp2040.go:41-42 #p1 #backlog
 - [ ] Add real CRC options (CRC-8 polys 0x4D/0xD5/0x07, CRC-16 CCITT/Modbus) to `cmd/monitor` — cmd/monitor/crc.go:84-118 #p3
 - [ ] Spectrometer subcommands return "not implemented yet" — cmd/spectrometer/main.go:184-233 #p3

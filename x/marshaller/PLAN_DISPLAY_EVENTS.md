@@ -131,7 +131,7 @@ MouseHandler func(types.MouseEvent) bool
 - Add error handling examples
 
 #### 3.2 Window Close Detection
-**Location:** `cmd/display/destination/display.go:77-98`
+**Location:** `x/marshaller/destination/display.go:77-98`
 
 **Problem:**
 - Polls window state every 100ms to detect close
@@ -196,7 +196,7 @@ for {
 ### 5. Integration with cmd/display
 
 #### 5.1 Destination Interface ✅ FIXED
-**Location:** `cmd/display/destination/display.go`
+**Location:** `x/marshaller/destination/display.go`
 
 **Status:** ✅ Fixed
 
@@ -212,7 +212,7 @@ for {
 - Document event loop interaction (documentation needed)
 
 #### 5.2 Display Disable Flag
-**Location:** `cmd/display/destination/display.go:48-52`
+**Location:** `x/marshaller/destination/display.go:48-52`
 
 **Problem:**
 - `--no-display` flag disables display but destination still created

@@ -16,7 +16,7 @@ Every Go directory in `github.com/itohio/EasyRobot` at `abb5c9c`, mapped to a fa
 
 **Status legend** (all from the 2026-11-08 baseline, same HEAD; not rerun here): `build ok` = `go build -o /dev/null <pkg>` passed on darwin/arm64; `not built (OpenCV missing)` = depends on GoCV, OpenCV not installed, compile status **unknown** (not proof that it compiles); `FAIL darwin gap` = missing darwin platform file; `FAIL arm64 asm gap` = Go declarations backed only by `*_amd64.s`; `test-only pkg` = only `_test.go` files. Test counts are top-level tests.
 
-**Mapping rules.** Family = module note from the vault registry. Packages with no registry note are listed as `—`: `x/logger`, `x/options`, `x/crypto`, `internal/concurrency` (122 LOC together; used only by `x/pipeline*`, `x/plugin`, `x/store`; `x/crypto` has no importer). `x/math/tensor/gocv` sits in [[tensor]] but is the OpenCV bridge used by [[camera-io]] and [[vision]]. `x/math/shape` is grouped with [[tensor]] although 20 packages across [[iter-workers]], [[type-conversion]], [[primitive-kernels]], [[dsp-core]], [[nn]] and [[marshallers]] import it; that grouping is the only reason the family graph in [[overview]] shows cycles (Go packages themselves cannot cycle).
+**Mapping rules.** Family = module note from the vault registry. Packages with no registry note are listed as `—`: `x/logger`, `x/options`, `x/crypto`, `internal/concurrency` (122 LOC together; used only by `x/pipeline*`, `x/plugin`, `x/store`; `x/crypto` has no importer). `x/math/tensor/gocv` sits in [[tensor]] but is the OpenCV bridge used by [[camera-io]] and [[vision]]. `x/math/shape` (now `x/types/shape`, ER-V3-DELAYER-1) was grouped with [[tensor]] although 20 packages across [[iter-workers]], [[type-conversion]], [[primitive-kernels]], [[dsp-core]], [[nn]] and [[marshallers]] import it; that grouping is the only reason the family graph in [[overview]] shows cycles (Go packages themselves cannot cycle).
 
 ## Families
 
@@ -440,7 +440,7 @@ Every Go directory in `github.com/itohio/EasyRobot` at `abb5c9c`, mapped to a fa
 | `cmd/calibrate` | 7/0 | 1906 |  | [[apps]] | not built (OpenCV missing) |
 | `cmd/cr30` | 1/0 | 1035 |  | [[apps]] | not built (OpenCV missing) |
 | `cmd/display` | 1/0 | 226 |  | [[apps]] | not built (OpenCV missing) |
-| `cmd/display/destination` | 6/0 | 615 |  | [[apps]] | not built (OpenCV missing) |
+| `x/marshaller/destination` | 6/0 | 615 |  | [[apps]] | not built (OpenCV missing) |
 | `cmd/display/source` | 7/0 | 1150 |  | [[apps]] | not built (OpenCV missing) |
 | `cmd/manipulator` | 1/0 | 473 |  | [[apps]] / [[kinematics]] | build ok; no tests |
 | `cmd/monitor` | 3/0 | 685 |  | [[apps]] | FAIL darwin gap; test: FAIL build |

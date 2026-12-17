@@ -131,7 +131,7 @@ if err := dest.AddFrame(frame); err != nil {
 - ✅ Use helper functions for complex cleanup - COMPLETED
 
 #### 4.2 Inconsistent Release Patterns ✅ FIXED
-**Location:** `cmd/display/main.go`, `cmd/display/destination/video.go`
+**Location:** `cmd/display/main.go`, `x/marshaller/destination/video.go`
 
 **Status:** ✅ Fixed
 
@@ -185,7 +185,7 @@ if err := dest.AddFrame(frame); err != nil {
 ### 7. Context Usage Violations
 
 #### 7.1 Context Value Anti-Pattern ✅ FIXED
-**Location:** `cmd/display/main.go:80`, `cmd/display/destination/display.go:59`
+**Location:** `cmd/display/main.go:80`, `x/marshaller/destination/display.go:59`
 
 **Status:** ✅ Fixed
 

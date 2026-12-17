@@ -35,8 +35,8 @@ This document provides a high-level summary of the analysis performed on the mar
 ### 2. Resource Management Issues ✅ MOSTLY FIXED
 - ~~**Goroutine leaks**~~ - ✅ Verified - GUI event loop and V4L streams properly respect context cancellation
 - ~~**Memory leaks - Missing `Release()` calls**~~ - ✅ **FIXED** - All high-priority issues resolved:
-  - ✅ `cmd/display/destination/display.go` - Added `WithRelease()` option to display sink
-  - ✅ `cmd/display/destination/video.go` - Removed manual defer release, relies on destinations
+  - ✅ `x/marshaller/destination/display.go` - Added `WithRelease()` option to display sink
+  - ✅ `x/marshaller/destination/video.go` - Removed manual defer release, relies on destinations
   - ✅ `cmd/display/main.go` - Removed manual `Release()` calls, destinations handle release
   - ✅ `cmd/calib_mono/main.go` - Added proper defer cleanup for Mat objects on error paths
   - ✅ `cmd/calib_mono/loop.go` - Fixed error paths with defer for Mat cleanup
@@ -142,8 +142,8 @@ This document provides a high-level summary of the analysis performed on the mar
 2. ✅ Fix context value anti-pattern - FIXED (removed, added WithCancel/WithOnClose)
 3. ✅ Add window close callback API - FIXED (WithOnClose with actual window parameter)
 4. ✅ Fix memory leaks (missing Release() calls) - **FIXED** - All high-priority issues resolved:
-   - ✅ cmd/display/destination/display.go - Added `WithRelease()` option
-   - ✅ cmd/display/destination/video.go - Removed manual defer Release()
+   - ✅ x/marshaller/destination/display.go - Added `WithRelease()` option
+   - ✅ x/marshaller/destination/video.go - Removed manual defer Release()
    - ✅ cmd/display/main.go - Removed manual Release() calls
    - ✅ cmd/calib_mono/main.go - Added proper defer cleanup on error paths
    - ✅ cmd/calib_stereo/main.go - Fixed all error paths with defer cleanup

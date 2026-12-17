@@ -3,7 +3,7 @@ type: architecture
 status: active
 tags: [easyrobot, architecture, dndm, protobuf]
 workstream: [W1, W4]
-source: [go.mod, proto/buf.yaml, proto/buf.gen.yaml, proto/buf.lock, cmd/manipulator/main.go, cmd/display/destination/intent.go, cmd/display/source/interest.go, drivers/lidar/main.go, drivers/lidar/main_rp2040.go, drivers/manipulator/main.go, x/marshaller/proto/convert.go, x/marshaller/gocv/sink.go]
+source: [go.mod, proto/buf.yaml, proto/buf.gen.yaml, proto/buf.lock, cmd/manipulator/main.go, x/marshaller/destination/intent.go, cmd/display/source/interest.go, drivers/lidar/main.go, drivers/lidar/main_rp2040.go, drivers/manipulator/main.go, x/marshaller/proto/convert.go, x/marshaller/gocv/sink.go]
 evidence: "grep -rn itohio/dndm --include=*.go (2026-11-09); probes run with GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=mod go run . (2026-11-09)"
 ---
 # dndm and protobuf
@@ -21,7 +21,7 @@ How EasyRobot uses [dndm](../../../dndm) (Decentralised Named Data Mesh) and its
 | `drivers/manipulator/main.go` | TinyGo `sam && xiao` (not built) | same set | `setupRouter` (`main.go:192–240`): peer `serial:///easyrobot.manipulator`, `dndm.NewContainer("manipulator", 10)`, `factory.Serve` → per connection `remote.New` added to the container |
 | `drivers/lidar/main_rp2040.go` | TinyGo `rp2040` (not built) | same set | `setupRouter` (`main_rp2040.go:154–205`): as the manipulator firmware, peer `serial:///easyrobot.lidar` |
 | `drivers/lidar/main.go` | desktop, `!rp2040 && cgo` (OpenCV missing → not built) | `dndm`, `endpoint/direct` | `setupRouter` (`main.go:297–306`): in-process `direct.New(queueSize)` only — no network endpoint |
-| `cmd/display/destination/intent.go` | desktop (OpenCV missing → not built) | `dndm`, `x/bus` | `IntentDestination` holds one `bus.Producer[*pbdevices.LIDARReading]` per `--intent` route (`intent.go:65–75`) |
+| `x/marshaller/destination/intent.go` | desktop (OpenCV missing → not built) | `dndm`, `x/bus` | `IntentDestination` holds one `bus.Producer[*pbdevices.LIDARReading]` per `--intent` route (`intent.go:65–75`) |
 
 ### Routes (intents and interests)
 
@@ -40,7 +40,7 @@ The mode suffix is chosen at compile time on the firmware (`drivers/manipulator/
 ### Defects and gaps in the dndm wiring (static reading)
 
 1. `drivers/lidar/main_rp2040.go:79` — invalid route path (above).
-2. `drivers/lidar/main.go:52,93` call `destination.RegisterIntentFlags()` and `destination.NewIntentFromFlags(router)`, which do not exist (API removed in `20e28caf`; `drivers/lidar` is parked, the owner decides port or delete); the package exports `AddIntentFlags(cmd)` and `NewIntentFromCobra(cmd, router)` (`cmd/display/destination/intent.go:137,143`). The OpenCV absence masks this compile error in the baseline.
+2. `drivers/lidar/main.go:52,93` call `destination.RegisterIntentFlags()` and `destination.NewIntentFromFlags(router)`, which do not exist (API removed in `20e28caf`; `drivers/lidar` is parked, the owner decides port or delete); the package exports `AddIntentFlags(cmd)` and `NewIntentFromCobra(cmd, router)` (`x/marshaller/destination/intent.go:137,143`). The OpenCV absence masks this compile error in the baseline.
 3. `cmd/display` registers `--intent` (`cmd/display/main.go:32`) but nothing calls `NewIntentFromCobra`, and `IntentDestination.AddFrame` is a no-op (`intent.go:85–98`): frames are never published.
 4. `cmd/display/source/interest.go:28–45` — the dndm Interest source is a placeholder that always returns "DNDM interest source not yet implemented". No in-tree consumer receives camera frames or lidar readings over dndm.
 5. Firmware transport: dndm's `network/serial` opens ports with `github.com/tarm/serial` (`dndm/network/serial/serial.go:9,76`), and `Serve` just dials its own peer (`serial.go:81–87`). The firmware mains never hand their `machine.UART` to dndm. [INFERENCE] tarm/serial targets OS serial devices and is unlikely to work on TinyGo bare metal; `stream.NewWithContext(ctx, local, remote, rw io.ReadWriter, …)` accepts any `io.ReadWriter`, so the UART could be passed directly. Not verified (no TinyGo build, no board).
@@ -93,7 +93,7 @@ Generated code: 27 `.proto` files → 28 `types/**/*.pb.go`. 27 headers say `pro
 - [ ] Fix the firmware lidar route path (drop `LIDARReading@`) — `drivers/lidar/main_rp2040.go:79` #p1 #ER-027
 - [ ] Fix the desktop lidar driver's calls to non-existent `RegisterIntentFlags`/`NewIntentFromFlags` (API removed in `20e28caf`; parked, port or delete is the owner's call) — `drivers/lidar/main.go:52,93` #p1 #ER-027
 - [ ] Implement the dndm Interest source (proto `Frame` → `types.Frame`) — `cmd/display/source/interest.go:28–45` #p2
-- [ ] Wire `--intent` in `cmd/display` and publish frames in `IntentDestination.AddFrame` — `cmd/display/main.go:32`, `cmd/display/destination/intent.go:85–98` #p2
+- [ ] Wire `--intent` in `cmd/display` and publish frames in `IntentDestination.AddFrame` — `cmd/display/main.go:32`, `x/marshaller/destination/intent.go:85–98` #p2
 - [ ] Add INT8/INT16/UINT8/FP16 to `x/marshaller/proto` encode/decode, with round-trip tests — `x/marshaller/proto/convert.go:88–122`, probe above #p1 #ER-027
 - [ ] Delete the orphan `types/core/types.pb.go` or restore its `.proto`; converge on `types.math.Tensor` — `types/core/types.pb.go:1–5` #p2
 - [ ] Document/encode int8 tensors via `data_bytes` (or change `data_i8`/`data_i16` to `sint32`) — `proto/types/math/tensor.proto`, probe above #p2
