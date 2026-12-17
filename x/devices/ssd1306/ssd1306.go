@@ -1,10 +1,11 @@
 // Package ssd1306 drives a 128x64 SSD1306 OLED on I2C. It has no drawing of its own: a program paints with tinygui (fb.Canvas, package draw,
 // text) through Paint, in one of two ways that differ only in memory.
 //
-//   - New holds no frame. Paint draws the screen one page at a time into a single 129-byte transfer buffer that is the page's data
-//     transfer itself (a control byte, then 128 columns), so a device short of RAM pays 129 bytes, not 1024, and draw runs once per page.
-//   - NewWithBuffer is given the frame (a 128x64 fb.Pages fb.Mono, static or allocated once by the caller). Paint draws into it once and
-//     sends its 8 pages, so draw runs once and the caller may keep the frame between paints.
+//   - New holds no frame. Paint draws the screen one page at a time into a single 141-byte transfer buffer that is the page's whole
+//     I2C transaction (the window commands, a control byte, then 128 columns), so a device short of RAM pays 141 bytes, not 1024, and draw
+//     runs once per page.
+//   - NewWithBuffer is given the frame (a 128x64 fb.Pages fb.Mono, static or allocated once by the caller). Paint clears it, draws into it once
+//     and sends its 8 pages, so draw runs once.
 //
 // Neither allocates after construction. For a program, like the I2S audio tests, that must show that it makes no heap allocation after
 // start-up, the frame and the page buffer are the only memory the display needs.
@@ -28,16 +29,22 @@ const (
 	pages   = Height / 8
 	dataCtl = 0x40 // control byte: the bytes that follow are display data
 	cmdCtl  = 0x00 // control byte: the bytes that follow are commands
+	coCmd   = 0x80 // control byte, Co=1: the one byte that follows is a command, then comes another control byte (datasheet 8.1.5.1, figure 8-7)
+
+	// A page is one transaction: the window (0x21 first, last column; 0x22 first, last page) as six command bytes each behind coCmd, then dataCtl
+	// and the 128 columns.
+	winLen  = 2 * 6
+	pageLen = winLen + 1 + Width // 141
 )
 
 // Device is one display. The zero value is not usable: use New or NewWithBuffer.
 type Device struct {
 	bus     devices.I2C
 	addr    uint16
-	cmd     [10]byte        // a command transaction: control byte, then up to nine command bytes
-	page    [1 + Width]byte // dataCtl, then one page: byte x holds the 8 pixels of column x of the page, LSB on top
-	frame   *fb.Mono        // the caller's frame, nil when there is none
-	scratch *fb.Mono        // the one-page band over page[1:] that an unbuffered Paint draws into; nil when there is a frame
+	cmd     [10]byte      // a command transaction: control byte, then up to nine command bytes
+	page    [pageLen]byte // a page's transaction: the window commands, dataCtl, then the page: byte x holds the 8 pixels of column x, LSB on top
+	frame   *fb.Mono      // the caller's frame, nil when there is none
+	scratch *fb.Mono      // the one-page band over page[1:] that an unbuffered Paint draws into; nil when there is a frame
 }
 
 // Both constructors are checked at compile time against the device-side interfaces of tinygui.
@@ -46,8 +53,8 @@ var (
 	_ fb.PageWriter = (*Device)(nil)
 )
 
-// New returns a display on bus at addr (Address, normally) that holds no frame: Paint draws it a page at a time through one 129-byte
-// buffer. It allocates the display and its one-page band; it does not talk to the display.
+// New returns a display on bus at addr (Address, normally) that holds no frame: Paint draws it a page at a time through one 141-byte
+// buffer (one transaction a page). It allocates the display and its one-page band; it does not talk to the display.
 func New(bus devices.I2C, addr uint16) *Device { return newDevice(bus, addr, nil) }
 
 // NewWithBuffer returns a display on bus at addr that draws into frame, which the caller made once, as fb.NewMono(Width, Height, fb.Pages)
@@ -64,9 +71,9 @@ func NewWithBuffer(bus devices.I2C, addr uint16, frame *fb.Mono) (*Device, error
 // newDevice is what both constructors call: frame is nil for the unbuffered display.
 func newDevice(bus devices.I2C, addr uint16, frame *fb.Mono) *Device {
 	d := &Device{bus: bus, addr: addr, frame: frame}
-	d.page[0] = dataCtl
+	d.page = [pageLen]byte{coCmd, 0x21, coCmd, 0, coCmd, Width - 1, coCmd, 0x22, coCmd, 0, coCmd, 0, dataCtl}
 	if frame == nil {
-		d.scratch = fb.WrapMono(Width, Height, fb.Pages, d.page[1:], fb.WithBand(0, 8))
+		d.scratch = fb.WrapMono(Width, Height, fb.Pages, d.page[winLen+1:], fb.WithBand(0, 8))
 	}
 	return d
 }
@@ -140,16 +147,18 @@ func (d *Device) Configure() error {
 	return nil
 }
 
-// Paint puts the picture draw makes on the display, whichever way the display holds its pixels (fb.Painter).
+// Paint puts the picture draw makes on the display, whichever way the display holds its pixels (fb.Painter). The picture starts from a dark
+// screen on both constructors, so draw need not clear it and one draw gives the same panel on either.
 //
-// With a frame (NewWithBuffer) draw is called once with the frame, which keeps what it held: a draw that must give the same picture as on an
-// unbuffered display clears it first (Fill with fb.Dark). The 8 pages are then sent. Without one (New) draw is called once per page, 8
-// times, with a canvas that is one page of the screen and starts dark: it must draw the whole screen each time and nothing that has to
-// happen once a paint (read the sensor before Paint, not in draw). It returns the first bus error, wrapped.
+// With a frame (NewWithBuffer) the frame is cleared, draw is called once with it, and its 8 pages are sent; the frame holds the picture
+// afterwards. Without one (New) draw is called once per page, 8 times, with a canvas that is one page of the screen and starts dark: it
+// must draw the whole screen each time and nothing that has to happen once a paint (read the sensor before Paint, not in draw). It
+// returns the first bus error, wrapped.
 func (d *Device) Paint(draw func(fb.Canvas)) error {
 	if d.frame == nil {
 		return fb.PaintPages(d, d.scratch, Width, Height, draw)
 	}
+	d.frame.Clear(fb.Dark)
 	draw(d.frame)
 	b := d.frame.Bytes()
 	for p := range pages {
@@ -160,18 +169,17 @@ func (d *Device) Paint(draw func(fb.Canvas)) error {
 	return nil
 }
 
-// WritePage puts data, the 128 columns of one page in the Pages layout, on page 0..7 of the display (fb.PageWriter): the window is set to
-// that page, then the page goes in one transaction. It is devices.ErrInvalidValue for a page or length that is not the panel's.
-// data is copied into the display's page buffer unless it is that buffer already, as an unbuffered Paint has it.
+// WritePage puts data, the 128 columns of one page in the Pages layout, on page 0..7 of the display (fb.PageWriter), in one transaction:
+// the window set to that page, then the page (each command behind a Co=1 control byte, then the data control byte: datasheet 8.1.5.1).
+// It is devices.ErrInvalidValue for a page or length that is not the panel's. data is copied into the display's page buffer unless it is that
+// buffer already, as an unbuffered Paint has it.
 func (d *Device) WritePage(page int, data []byte) error {
 	if uint(page) >= pages || len(data) != Width {
 		return fmt.Errorf("ssd1306: page %d with %d bytes: %w", page, len(data), devices.ErrInvalidValue)
 	}
-	if err := d.command(0x21, 0, Width-1, 0x22, byte(page), byte(page)); err != nil { // column and page address ranges
-		return fmt.Errorf("ssd1306: window: %w", err)
-	}
-	if unsafe.SliceData(data) != &d.page[1] {
-		copy(d.page[1:], data)
+	d.page[9], d.page[11] = byte(page), byte(page) // the window's first and last page
+	if unsafe.SliceData(data) != &d.page[winLen+1] {
+		copy(d.page[winLen+1:], data)
 	}
 	if err := d.bus.Tx(d.addr, d.page[:], nil); err != nil {
 		return fmt.Errorf("ssd1306: page %d: %w", page, err)
