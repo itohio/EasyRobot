@@ -11,19 +11,17 @@ package main
 
 import (
 	"context"
-	"io"
 	"machine"
 	"sync"
 	"time"
 
 	"github.com/itohio/dndm"
-	"github.com/itohio/dndm/network"
-	"github.com/itohio/dndm/network/serial"
 	"github.com/itohio/dndm/x/bus"
 
 	"github.com/itohio/EasyRobot/drivers/manipulator/link"
 	types "github.com/itohio/EasyRobot/types/control"
 	types_math "github.com/itohio/EasyRobot/types/math"
+	"github.com/itohio/EasyRobot/x/devices"
 	"github.com/itohio/EasyRobot/x/devices/servo"
 	"github.com/itohio/EasyRobot/x/devices/xiao"
 	vaj "github.com/itohio/EasyRobot/x/math/control/motion"
@@ -194,19 +192,6 @@ func setupRouter(ctx context.Context) (*dndm.Router, error) {
 		return nil, err
 	}
 
-	// Create serial network node
-	// Note: This may need adjustment for TinyGo compatibility
-	serialNode, err := serial.New(embeddedPeer)
-	if err != nil {
-		return nil, err
-	}
-
-	// Create network factory
-	factory, err := network.New(serialNode)
-	if err != nil {
-		return nil, err
-	}
-
 	// Create container endpoint that can accept endpoints dynamically
 	containerEP := dndm.NewContainer("manipulator", 10)
 
@@ -220,22 +205,12 @@ func setupRouter(ctx context.Context) (*dndm.Router, error) {
 		return nil, err
 	}
 
-	// Serve (accept connections from host)
-	// For serial, this opens the port and waits for host to connect
-	go func() {
-		err := factory.Serve(ctx, func(connectedPeer dndm.Peer, rwc io.ReadWriteCloser) error {
-			if err := link.Attach(ctx, embeddedPeer, connectedPeer, rwc, containerEP); err != nil {
-				println("Failed to attach remote endpoint:", err.Error())
-				return err
-			}
-
-			println("Connection established from:", connectedPeer.String())
-			return nil
-		})
-		if err != nil {
-			println("Serve error:", err.Error())
-		}
-	}()
+	// The host talks over the board's serial port. TinyGo's machine.Serial has no
+	// blocking Read (USB CDC returns 0, nil when empty), so dndm's stream gets it
+	// through devices.BlockingSerial.
+	if err := link.Attach(ctx, embeddedPeer, embeddedPeer, devices.NewBlockingSerial(uart), containerEP); err != nil {
+		return nil, err
+	}
 
 	return router, nil
 }
