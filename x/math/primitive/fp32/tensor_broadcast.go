@@ -3,7 +3,7 @@ package fp32
 import (
 	"fmt"
 
-	shp "github.com/itohio/EasyRobot/x/math/shape"
+	shp "github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // BroadcastStrides computes effective strides when broadcasting a tensor with the given shape/strides to the target shape.

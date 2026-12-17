@@ -1,7 +1,7 @@
 package mt
 
 import (
-	. "github.com/itohio/EasyRobot/x/math/shape"
+	. "github.com/itohio/EasyRobot/x/types/shape"
 	"github.com/itohio/EasyRobot/x/workers"
 
 	st "github.com/itohio/EasyRobot/x/iter/st"

@@ -3,8 +3,8 @@ package tensor
 import (
 	"sync/atomic"
 
-	"github.com/itohio/EasyRobot/x/math/shape"
 	tensorTypes "github.com/itohio/EasyRobot/x/math/tensor/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // refCount is a shared atomic reference counter used by all views of the same object.

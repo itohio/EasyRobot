@@ -1,8 +1,8 @@
 package st
 
 import (
-	. "github.com/itohio/EasyRobot/x/math/shape"
 	. "github.com/itohio/EasyRobot/x/types/internal"
+	. "github.com/itohio/EasyRobot/x/types/shape"
 
 	"math"
 )

@@ -3,7 +3,7 @@ package iter
 import (
 	"testing"
 
-	. "github.com/itohio/EasyRobot/x/math/shape"
+	. "github.com/itohio/EasyRobot/x/types/shape"
 )
 
 func TestElemWhere(t *testing.T) {

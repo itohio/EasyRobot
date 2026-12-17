@@ -1,7 +1,7 @@
 package types
 
 import (
-	. "github.com/itohio/EasyRobot/x/math/shape"
+	. "github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // Copy copies x into y for contiguous arrays.

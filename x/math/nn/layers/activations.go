@@ -5,9 +5,9 @@ import (
 	"math/rand"
 
 	"github.com/itohio/EasyRobot/x/math/nn/types"
-	"github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/math/tensor"
 	tensorTypes "github.com/itohio/EasyRobot/x/math/tensor/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // Alias for tensor.Tensor to match Layer interface

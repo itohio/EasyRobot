@@ -3,10 +3,10 @@ package tensor
 import (
 	"testing"
 
-	"github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/math/tensor/eager"
 	"github.com/itohio/EasyRobot/x/math/tensor/gorgonia"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // Comparative benchmarks between different tensor implementations

@@ -3,8 +3,8 @@ package eager
 import (
 	"testing"
 
-	"github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
 	"github.com/stretchr/testify/assert"
 )
 

@@ -4,8 +4,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 func TestTensorAvgPool2DBackwardMatchesPrimitive(t *testing.T) {

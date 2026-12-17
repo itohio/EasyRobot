@@ -1,8 +1,8 @@
 package st
 
 import (
-	. "github.com/itohio/EasyRobot/x/math/shape"
 	. "github.com/itohio/EasyRobot/x/types"
+	. "github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // ElemGreaterThan writes 1 where a > b, 0 otherwise for contiguous arrays.

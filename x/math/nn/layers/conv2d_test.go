@@ -4,9 +4,9 @@ import (
 	"testing"
 
 	nntypes "github.com/itohio/EasyRobot/x/math/nn/types"
-	"github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/math/tensor"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

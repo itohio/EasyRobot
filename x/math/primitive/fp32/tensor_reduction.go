@@ -2,7 +2,7 @@ package fp32
 
 import (
 	"github.com/chewxy/math32"
-	"github.com/itohio/EasyRobot/x/math/shape"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 func ReduceSum(dst []float32, dstShape []int, dstStrides []int, src []float32, srcShape []int, srcStrides []int, axes []int) {

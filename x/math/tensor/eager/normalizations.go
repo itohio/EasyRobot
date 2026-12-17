@@ -4,8 +4,8 @@ import (
 	"fmt"
 
 	"github.com/itohio/EasyRobot/x/math/primitive/fp32"
-	"github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // BatchNormForward performs batch normalization: (x - mean) / sqrt(var + eps) * gamma + beta

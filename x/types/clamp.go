@@ -3,7 +3,7 @@ package types
 import (
 	"math"
 
-	shp "github.com/itohio/EasyRobot/x/math/shape"
+	shp "github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // ClampToInt8Value clamps a single value to int8 range [-128, 127].

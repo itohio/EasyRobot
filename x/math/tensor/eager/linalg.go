@@ -7,8 +7,8 @@ import (
 	"github.com/itohio/EasyRobot/x/math/primitive/fp32"
 	types1 "github.com/itohio/EasyRobot/x/types"
 
-	"github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // MatMul performs matrix multiplication (matches tf.matmul).

@@ -5,7 +5,7 @@ import (
 
 	"github.com/chewxy/math32"
 	"github.com/itohio/EasyRobot/x/iter"
-	"github.com/itohio/EasyRobot/x/math/shape"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // ElemAdd writes element-wise sum of a and b into dst for the provided shape/strides.

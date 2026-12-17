@@ -6,8 +6,8 @@ import (
 	"fmt"
 
 	nnTypes "github.com/itohio/EasyRobot/x/math/nn/types"
-	"github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/math/tensor"
+	"github.com/itohio/EasyRobot/x/types/shape"
 	tflite "github.com/mattn/go-tflite"
 )
 

@@ -1,8 +1,8 @@
 package st
 
 import (
-	. "github.com/itohio/EasyRobot/x/math/shape"
 	. "github.com/itohio/EasyRobot/x/types"
+	. "github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // ElemApplyBinary applies a binary function element-wise to contiguous arrays: dst[i] = op(a[i], b[i]).

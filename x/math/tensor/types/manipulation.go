@@ -1,6 +1,6 @@
 package types
 
-import "github.com/itohio/EasyRobot/x/math/shape"
+import "github.com/itohio/EasyRobot/x/types/shape"
 
 // Manipulation defines operations for copying, cloning, reshaping, and manipulating tensor structure.
 // This interface contains operations that modify tensor shape or create new tensor views.

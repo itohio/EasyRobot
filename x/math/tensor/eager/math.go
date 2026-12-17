@@ -5,10 +5,10 @@ import (
 
 	"github.com/itohio/EasyRobot/x/iter"
 	"github.com/itohio/EasyRobot/x/math/primitive/fp32"
-	"github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
 	convert "github.com/itohio/EasyRobot/x/types"
 	types1 "github.com/itohio/EasyRobot/x/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // Add performs element-wise addition: dst = t + other (matches tf.add).

@@ -2,7 +2,7 @@ package fp32
 
 import (
 	"github.com/chewxy/math32"
-	shp "github.com/itohio/EasyRobot/x/math/shape"
+	shp "github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // BatchNormForward performs batch normalization: (x - mean) / sqrt(var + eps) * gamma + beta

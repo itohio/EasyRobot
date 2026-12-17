@@ -1,7 +1,7 @@
 package types
 
 import (
-	shp "github.com/itohio/EasyRobot/x/math/shape"
+	shp "github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // ConvertAny converts src to dst with proper scaling between type ranges.

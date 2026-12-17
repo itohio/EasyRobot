@@ -1,8 +1,8 @@
 package iter
 
 import (
-	shp "github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/types"
+	shp "github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // ElemWhere writes elements from a where condition is true, otherwise from b.

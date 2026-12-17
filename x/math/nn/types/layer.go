@@ -1,8 +1,8 @@
 package types
 
 import (
-	"github.com/itohio/EasyRobot/x/math/shape"
 	"github.com/itohio/EasyRobot/x/math/tensor"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // Layer represents a neural network layer with forward and backward operations.
