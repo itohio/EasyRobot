@@ -108,23 +108,25 @@ func TestPaintReplacesWhatWasOnThePanel(t *testing.T) {
 	}
 }
 
-func TestPaintTransactionsAreAWindowThenAPagePerPage(t *testing.T) {
+// each page is ONE transaction: every command byte behind a 0x80 control byte (Co=1), then 0x40 and the 128 columns (datasheet
+// 8.1.5.1, figure 8-7): 6 commands of 2 bytes, the data control byte and 128 data bytes.
+func TestPaintIsOneTransactionPerPage(t *testing.T) {
 	for name, d := range displays(t, nil) {
 		b := &fakeBus{}
 		d.bus = b
 		if err := d.Paint(drawPicture(pictures[6])); err != nil {
 			t.Fatal(err)
 		}
-		if len(b.txs) != 2*pages {
-			t.Fatalf("%s: %d transactions, want a window and a page for each of %d pages", name, len(b.txs), pages)
+		if len(b.txs) != pages {
+			t.Fatalf("%s: %d transactions, want one for each of %d pages", name, len(b.txs), pages)
 		}
 		for p := range pages {
-			win, data := b.txs[2*p].w, b.txs[2*p+1].w
-			if want := []byte{0x00, 0x21, 0, 127, 0x22, byte(p), byte(p)}; string(win) != string(want) {
-				t.Fatalf("%s: page %d window %x, want %x", name, p, win, want)
+			w := b.txs[p].w
+			if len(w) != 12+1+Width {
+				t.Fatalf("%s: page %d: %d bytes, want 141", name, p, len(w))
 			}
-			if len(data) != 1+Width || data[0] != 0x40 {
-				t.Fatalf("%s: page %d: %d bytes, control %#x", name, p, len(data), data[0])
+			if want := []byte{0x80, 0x21, 0x80, 0, 0x80, 127, 0x80, 0x22, 0x80, byte(p), 0x80, byte(p), 0x40}; string(w[:13]) != string(want) {
+				t.Fatalf("%s: page %d starts %x, want %x", name, p, w[:13], want)
 			}
 		}
 	}
@@ -143,44 +145,87 @@ func TestDrawCallsPerPaint(t *testing.T) {
 	}
 }
 
-// the frame is the caller's: it keeps its content between paints, and what draw leaves in it is what is sent. Without a frame every page
-// starts dark.
-func TestFrameKeepsItsContentAndAPageStartsDark(t *testing.T) {
-	var panel ssd1306test.Panel
+// Paint starts from a dark screen on both constructors: what an earlier paint left, in the frame or on the panel, is not in the next one, and a
+// draw that draws nothing leaves a dark panel. The caller's frame holds the last picture afterwards.
+func TestPaintStartsDarkForBoth(t *testing.T) {
+	for name := range displays(t, &fakeBus{}) {
+		var panel ssd1306test.Panel
+		d := displays(t, &panel)[name]
+		if err := d.Paint(func(c fb.Canvas) { c.SetPixel(3, 4, fb.Lit) }); err != nil {
+			t.Fatal(err)
+		}
+		if !panel.Lit(3, 4) {
+			t.Fatalf("%s: the first pixel is not on the panel", name)
+		}
+		if err := d.Paint(func(c fb.Canvas) { c.SetPixel(5, 6, fb.Lit) }); err != nil {
+			t.Fatal(err)
+		}
+		if panel.Lit(3, 4) || !panel.Lit(5, 6) {
+			t.Fatalf("%s: the second paint kept the first one's pixel, or lost its own", name)
+		}
+		for i, v := range panel.RAM {
+			if v != 0 && i != 5 {
+				t.Fatalf("%s: RAM byte %d = %#x: only one pixel should be set", name, i, v)
+			}
+		}
+		if err := d.Paint(func(fb.Canvas) {}); err != nil {
+			t.Fatal(err)
+		}
+		if panel.RAM != [ssd1306test.RAMSize]byte{} {
+			t.Fatalf("%s: an empty draw left pixels on the panel", name)
+		}
+	}
 	frame := fb.NewMono(Width, Height, fb.Pages)
-	d, err := NewWithBuffer(&panel, Address, frame)
+	d, err := NewWithBuffer(&ssd1306test.Panel{}, Address, frame)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := d.Paint(func(c fb.Canvas) { c.SetPixel(3, 4, fb.Lit) }); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Paint(func(c fb.Canvas) { c.SetPixel(5, 6, fb.Lit) }); err != nil {
+	if !frame.IsLit(3, 4) {
+		t.Fatal("the frame does not hold what the last paint drew")
+	}
+}
+
+// two constructors, one contract: the same draws that never clear the screen themselves, painted in turn through New and NewWithBuffer, leave
+// the same RAM after each paint, and it is what the captured picture was.
+func TestSameDrawsLeaveTheSameRAMThroughBothConstructors(t *testing.T) {
+	want := expectedFrames(t)
+	var a, b ssd1306test.Panel
+	unbuffered := New(&a, Address)
+	buffered, err := NewWithBuffer(&b, Address, fb.NewMono(Width, Height, fb.Pages))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if !panel.Lit(3, 4) || !panel.Lit(5, 6) || !frame.IsLit(3, 4) {
-		t.Fatal("the second paint lost the first one's pixel: the frame must keep its content")
-	}
-	var p2 ssd1306test.Panel
-	u := New(&p2, Address)
-	for range 2 {
-		if err := u.Paint(func(c fb.Canvas) { c.SetPixel(5, 6, fb.Lit) }); err != nil {
+	for _, i := range []int{14, 1, 19, 0, 15, 3, 7, 16, 2} {
+		draw := func(c fb.Canvas) {
+			pictures[i].draw(func(x, y int, on bool) {
+				if uint(x) < Width && uint(y) < Height {
+					if on {
+						c.SetPixel(int16(x), int16(y), fb.Lit)
+					} else {
+						c.SetPixel(int16(x), int16(y), fb.Dark)
+					}
+				}
+			})
+		}
+		if err := unbuffered.Paint(draw); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if p2.Lit(3, 4) || !p2.Lit(5, 6) {
-		t.Fatal("an unbuffered paint kept a pixel of the paint before")
-	}
-	for i, v := range p2.RAM {
-		if v != 0 && i != 5 {
-			t.Fatalf("RAM byte %d = %#x: only the one pixel should be set", i, v)
+		if err := buffered.Paint(draw); err != nil {
+			t.Fatal(err)
 		}
+		if a.RAM != b.RAM {
+			t.Fatalf("after %s: New and NewWithBuffer left different RAM", pictures[i].name)
+		}
+		diff(t, "after "+pictures[i].name, a.RAM[:], want[i])
 	}
 }
 
 func TestPaintReturnsTheBusError(t *testing.T) {
 	for name := range displays(t, &fakeBus{}) {
-		for fail := 1; fail <= 2*pages; fail++ {
+		for fail := 1; fail <= pages; fail++ {
 			b := &fakeBus{fail: fail}
 			err := displays(t, b)[name].Paint(drawPicture(pictures[6]))
 			if err == nil || err.Error() == "" {

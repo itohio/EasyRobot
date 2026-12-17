@@ -72,3 +72,56 @@ func TestMalformedAndFailingTransactions(t *testing.T) {
 		t.Error("the second transaction must fail, the first must not")
 	}
 }
+
+// the same window and data as the first test, each command byte behind its own Co=1 control byte and the data behind 0x40.
+func TestCommandsAndDataInOneTransaction(t *testing.T) {
+	var p Panel
+	tx := []byte{CoCmd, 0x21, CoCmd, 10, CoCmd, 12, CoCmd, 0x22, CoCmd, 2, CoCmd, 3, Data, 1, 2, 3, 4, 5, 6, 7}
+	if err := p.Tx(0x3C, tx, nil); err != nil {
+		t.Fatal(err)
+	}
+	want := map[[2]int]byte{{2, 10}: 7, {2, 11}: 2, {2, 12}: 3, {3, 10}: 4, {3, 11}: 5, {3, 12}: 6}
+	for k, v := range want {
+		if got := p.RAM[k[0]*Width+k[1]]; got != v {
+			t.Errorf("page %d column %d = %d, want %d", k[0], k[1], got, v)
+		}
+	}
+	if p.Txs != 1 || p.Commands != 6 || p.DataBytes != 7 {
+		t.Errorf("%d transactions, %d command bytes, %d data bytes; want 1, 6, 7", p.Txs, p.Commands, p.DataBytes)
+	}
+}
+
+func TestCoDataIsOneByteThenAControlByte(t *testing.T) {
+	var p Panel
+	// 0xC0 puts the one byte 9 on the panel, then 0x40 takes the rest
+	if err := p.Tx(0x3C, []byte{CoData, 9, Data, 8, 7}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if p.RAM[0] != 9 || p.RAM[1] != 8 || p.RAM[2] != 7 {
+		t.Errorf("RAM %v", p.RAM[:4])
+	}
+}
+
+func TestArgumentsAcrossCoBytesAreNotCommands(t *testing.T) {
+	var p Panel
+	// 0xD5 takes 0x22 as its argument: that is not the page window command
+	if err := p.Tx(0x3C, []byte{CoCmd, 0xD5, CoCmd, 0x22, CoCmd, 0xAF}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if p.Commands != 3 || p.page0 != 0 || p.page1 != Pages-1 {
+		t.Errorf("%d command bytes, page window %d..%d", p.Commands, p.page0, p.page1)
+	}
+}
+
+func TestMalformedCoTransactions(t *testing.T) {
+	for name, w := range map[string][]byte{
+		"Co=1 with nothing after": {CoCmd},
+		"Co=1 cut short":          {CoCmd, 0x21, CoCmd, 1},
+		"reserved bits":           {0x81, 0xAE},
+	} {
+		var p Panel
+		if p.Tx(0x3C, w, nil) == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
