@@ -19,7 +19,7 @@ type Exp struct {
 // NewExp builds an Exp of n entries; n must be a power of two of 4 or more (SizeError otherwise).
 func NewExp(n Size) *Exp {
 	check(n)
-	return &Exp{expTable(n), float32(n), int32(n - 1)}
+	return &Exp{expSource(n), float32(n), int32(n - 1)}
 }
 
 // pow2 is 2^k for the float32 exponent range, +Inf above it and 0 below it (no denormals).
@@ -75,7 +75,7 @@ func NewLog(n Size) *Log {
 	for m := n; m > 1; m >>= 1 {
 		shift--
 	}
-	return &Log{logTable(n), shift, 1 / float32(uint32(1)<<shift)}
+	return &Log{logSource(n), shift, 1 / float32(uint32(1)<<shift)}
 }
 
 // Call returns ln x. For 0, a negative number, a denormal, +Inf and NaN it returns float32(math.Log(x)): exact, and slow.

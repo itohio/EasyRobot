@@ -72,7 +72,7 @@ type Table struct {
 
 func newTable(n Size) Table {
 	check(n)
-	return Table{sinTable(n), int32(n - 1), int32(n / 4), float32(n) / (2 * math.Pi)}
+	return Table{sinSource(n), int32(n - 1), int32(n / 4), float32(n) / (2 * math.Pi)}
 }
 
 // NewTable builds a Table of n entries; n must be a power of two of 4 or more (SizeError otherwise).

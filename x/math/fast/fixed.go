@@ -49,7 +49,7 @@ type TableQ15 struct {
 
 func newTableQ15(n Size) TableQ15 {
 	check(n)
-	return TableQ15{sinTableQ15(n), int32(n - 1), int32(n / 4), 48 - log2(n)}
+	return TableQ15{sinQ15Source(n), int32(n - 1), int32(n / 4), 48 - log2(n)}
 }
 
 // NewTableQ15 builds a TableQ15 of n entries; n must be a power of two of 4 or more (SizeError otherwise).
@@ -127,7 +127,7 @@ type ExpQ16 struct {
 // NewExpQ16 builds an ExpQ16 of n entries; n must be a power of two of 4 or more (SizeError otherwise).
 func NewExpQ16(n Size) *ExpQ16 {
 	check(n)
-	return &ExpQ16{expTableQ30(n), 46 - log2(n)}
+	return &ExpQ16{expQ30Source(n), 46 - log2(n)}
 }
 
 // Call returns e^x as Q16.
@@ -168,7 +168,7 @@ func NewLogQ16(n Size) *LogQ16 {
 	if n > 1<<16 {
 		panic(SizeError(n))
 	}
-	return &LogQ16{logTableQ16(n), 31 - log2(n)}
+	return &LogQ16{logQ16Source(n), 31 - log2(n)}
 }
 
 // Call returns ln(x/65536) as Q16, x > 0.
