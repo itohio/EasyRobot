@@ -37,36 +37,20 @@ var (
 	black = color.RGBA{R: 0, G: 0, B: 0, A: 255}
 )
 
-// windowBand is the 400×40 band that holds the window's rows, drawn by
-// tinygui's framebuffer. It is set up once.
+// windowPix holds the window as tinygui's fb.Mono in the Rows layout: 80×40, 10 bytes a row, MSB the leftmost pixel. A lit
+// (white) pixel is a 1 bit, which is the panel's white, so no WithLitZero. It is set up once over a static array.
 var (
-	windowPix  [uc8179.Width * windowH]uint16
-	windowBand = fb.NewRGB565Band(uc8179.Width, uc8179.Height, windowH, windowPix[:], nil)
-	windowImg  [windowBytes]byte
+	windowPix  [windowBytes]byte
+	windowMono = fb.WrapMono(windowW, windowH, fb.Rows, windowPix[:])
 )
 
-// WindowImage draws the window with tinygui's framebuffer (white 80×40 at
-// 40,184 with a black 80×8 bar at y 200) and packs it for the panel: 10 bytes
-// per row, MSB the leftmost pixel, bit 1 white, bit 0 black. A pixel is white
-// only when it holds tinygui's white.
-func WindowImage() *[windowBytes]byte {
-	windowBand.SetY0(windowY)
-	_ = windowBand.FillRectangle(windowX, windowY, windowW, windowH, white)
-	_ = windowBand.FillRectangle(windowX, windowBarY, windowW, windowBarH, black)
-	whitePix := fb.To565(white)
-	for row := range windowH {
-		line := windowPix[row*uc8179.Width+windowX : row*uc8179.Width+windowX+windowW]
-		for i := range windowW / 8 {
-			var b byte
-			for bit, p := range line[i*8 : i*8+8] {
-				if p == whitePix {
-					b |= 0x80 >> bit
-				}
-			}
-			windowImg[row*windowW/8+i] = b
-		}
-	}
-	return &windowImg
+// WindowImage draws the window with tinygui's fb.Mono (white 80×40 with a black 80×8 bar at y 200; coordinates are the
+// window's own, origin at 40,184) and returns its packed bytes for the panel: 10 bytes per row, MSB the leftmost pixel,
+// bit 1 white, bit 0 black.
+func WindowImage() []byte {
+	windowMono.Fill(0, 0, windowW, windowH, white)
+	windowMono.Fill(0, windowBarY-windowY, windowW, windowBarH, black)
+	return windowMono.Bytes()
 }
 
 // windowRow fills row y of the glass `pattern window` leaves: a white page
@@ -74,7 +58,7 @@ func WindowImage() *[windowBytes]byte {
 func windowRow(y int, dst []byte) {
 	uc8179.WhiteRow(y, dst)
 	if r := y - windowY; r >= 0 && r < windowH {
-		copy(dst[windowByteCol:], windowImg[r*windowW/8:(r+1)*windowW/8])
+		copy(dst[windowByteCol:], windowPix[r*windowW/8:(r+1)*windowW/8])
 	}
 }
 
@@ -145,50 +129,36 @@ func fastMove(d *uc8179.Device, oldRow, newRow func(y int, dst []byte), ptl *[9]
 // maxBandH is the tallest band a fast update redraws: the 24-row path mark.
 const maxBandH = 24
 
-// band is h packed glass rows from y (50 bytes each, MSB the leftmost pixel,
-// bit 1 white), drawn with tinygui's framebuffer: white with black
-// rectangles. Every other row of its plane is white.
-type band struct {
+// plane is h glass rows from y (50 bytes each, MSB the leftmost pixel, bit 1 white), drawn with tinygui's fb.Mono in the Rows
+// layout: white with black rectangles, in the plane's own coordinates (row 0 is glass row y). Every other row of its glass
+// is white.
+type plane struct {
+	m    *fb.Mono
 	y, h int16
-	img  [maxBandH * uc8179.RowBytes]byte
 }
 
-// The old and new planes of the next fast update.
-var oldBand, newBand band
+var (
+	oldPix, newPix [maxBandH * uc8179.RowBytes]byte
+	// The old and new planes of the next fast update.
+	oldBand = plane{m: fb.WrapMono(uc8179.Width, maxBandH, fb.Rows, oldPix[:])}
+	newBand = plane{m: fb.WrapMono(uc8179.Width, maxBandH, fb.Rows, newPix[:])}
+)
 
-// begin starts the band at rows y..y+h-1, all white.
-func (b *band) begin(y, h int16) {
-	b.y, b.h = y, h
-	windowBand.SetY0(y)
-	_ = windowBand.FillRectangle(0, y, uc8179.Width, h, white)
+// begin starts the plane at rows y..y+h-1, all white.
+func (p *plane) begin(y, h int16) {
+	p.y, p.h = y, h
+	p.m.Clear(white)
 }
 
-// rect draws a black w-wide rectangle over the band's rows at x.
-func (b *band) rect(x, w int16) {
-	_ = windowBand.FillRectangle(x, b.y, w, b.h, black)
+// rect draws a black w-wide rectangle over the plane's rows at x.
+func (p *plane) rect(x, w int16) {
+	p.m.Fill(x, 0, w, p.h, black)
 }
 
-// pack packs the band's rows into img.
-func (b *band) pack() {
-	whitePix := fb.To565(white)
-	for row := range int(b.h) {
-		line := windowPix[row*uc8179.Width : (row+1)*uc8179.Width]
-		for i := range uc8179.RowBytes {
-			var v byte
-			for bit, p := range line[i*8 : i*8+8] {
-				if p == whitePix {
-					v |= 0x80 >> bit
-				}
-			}
-			b.img[row*uc8179.RowBytes+i] = v
-		}
-	}
-}
-
-// row fills glass row y: the band's row, or white outside it.
-func (b *band) row(y int, dst []byte) {
-	if r := y - int(b.y); r >= 0 && r < int(b.h) {
-		copy(dst, b.img[r*uc8179.RowBytes:(r+1)*uc8179.RowBytes])
+// row fills glass row y: the plane's row, or white outside it.
+func (p *plane) row(y int, dst []byte) {
+	if r := y - int(p.y); r >= 0 && r < int(p.h) {
+		p.m.Row(r, dst)
 		return
 	}
 	uc8179.WhiteRow(y, dst)
@@ -238,10 +208,8 @@ func (m *March) Step(c *PartialCounter, b uc8179.Boot, d *uc8179.Device) Partial
 	from, to := marchXs[m.at], marchXs[next]
 	oldBand.begin(windowBarY, windowBarH)
 	oldBand.rect(from, windowW)
-	oldBand.pack()
 	newBand.begin(windowBarY, windowBarH)
 	newBand.rect(to, windowW)
-	newBand.pack()
 	uc8179.SetPTL(min(from, to), max(from, to)+windowW-1, windowBarY, windowBarY+windowBarH-1)
 	r := fastBands(c, b, d)
 	if r.Err == nil {
@@ -325,7 +293,6 @@ func (p *Path) Open(c *PartialCounter, b uc8179.Boot, d *uc8179.Device) PartialR
 	p.powered = false
 	newBand.begin(pathY0, pathH)
 	newBand.rect(pathX0, pathW)
-	newBand.pack()
 	uc8179.SetPTL(0, uc8179.Width-1, 0, uc8179.Height-1)
 	b.PowerUp(false)
 	b.Restore()
@@ -369,10 +336,8 @@ func (p *Path) Step(c *PartialCounter, d *uc8179.Device) PartialResult {
 	nx, ny, ndx, ndy := pathNext(p.x, p.y, p.dx, p.dy)
 	oldBand.begin(p.y, pathH)
 	oldBand.rect(p.x, pathW)
-	oldBand.pack()
 	newBand.begin(ny, pathH)
 	newBand.rect(nx, pathW)
-	newBand.pack()
 	uc8179.SetPTL(0, uc8179.Width-1, 0, uc8179.Height-1)
 	lowMs, err := slideOneStep(d)
 	if err == nil {
