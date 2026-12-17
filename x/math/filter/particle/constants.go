@@ -38,10 +38,13 @@ const MotionSigma1D float32 = 0.004
 // Source: ROS amcl odom_alpha1..4 default 0.2.
 const MotionAlpha2D float32 = 0.2
 
-// RecoverySlow is AlphaSlow, the rate of the slow average of the mean weight in augmented MCL (kidnapped-robot recovery) at
-// 30 Hz. Recovery stays off unless both rates are set. 0.01 and not amcl's 0.001: SPEC.md decision D2 (the sketch recovered
-// 16/100 at 0.001 and 0.1 where 0.01 and 0.3 gave 50/100).
-const RecoverySlow float32 = 0.01
+// RecoverySlow is AlphaSlow, the rate of the slow average of the mean likelihood in augmented MCL (kidnapped-robot recovery),
+// updated at every Correct (the ROS amcl rule). Recovery stays off unless both rates are set. 0.0005 at 30 Hz: the best of the
+// 4 x 4 sweep in SPEC.md item 12 (RecoverySlow {0.0005, 0.001, 0.002, 0.005} x RecoveryFast {0.05, 0.1, 0.2, 0.3}, 100 seeds
+// per pair): with RecoveryFast 0.3 the filter recovered 90 of 100 seeds within 30 s, median 8.0 s, against 69 of 100 and 10.9 s
+// at the earlier 0.01 / 0.3. A larger value makes the slow average follow the loss and hides it.
+const RecoverySlow float32 = 0.0005
 
-// RecoveryFast is AlphaFast, the rate of the fast average of the mean weight in augmented MCL. See RecoverySlow.
+// RecoveryFast is AlphaFast, the rate of the fast average of the mean likelihood in augmented MCL. 0.3 reacts within a few
+// updates at 30 Hz. See RecoverySlow.
 const RecoveryFast float32 = 0.3
