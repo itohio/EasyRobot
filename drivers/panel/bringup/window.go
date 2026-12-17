@@ -9,7 +9,7 @@ import (
 	"image/color"
 
 	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
-	"github.com/itohio/tinygui/examples/framebuffer"
+	"github.com/itohio/tinygui/fb"
 )
 
 // The window `pattern window` draws: x 40–119 (frame bytes 5–14) and
@@ -41,7 +41,7 @@ var (
 // tinygui's framebuffer. It is set up once.
 var (
 	windowPix  [uc8179.Width * windowH]uint16
-	windowBand = framebuffer.NewBand(uc8179.Width, uc8179.Height, windowH, windowPix[:], nil)
+	windowBand = fb.NewRGB565Band(uc8179.Width, uc8179.Height, windowH, windowPix[:], nil)
 	windowImg  [windowBytes]byte
 )
 
@@ -53,7 +53,7 @@ func WindowImage() *[windowBytes]byte {
 	windowBand.SetY0(windowY)
 	_ = windowBand.FillRectangle(windowX, windowY, windowW, windowH, white)
 	_ = windowBand.FillRectangle(windowX, windowBarY, windowW, windowBarH, black)
-	whitePix := framebuffer.To565(white)
+	whitePix := fb.To565(white)
 	for row := range windowH {
 		line := windowPix[row*uc8179.Width+windowX : row*uc8179.Width+windowX+windowW]
 		for i := range windowW / 8 {
@@ -170,7 +170,7 @@ func (b *band) rect(x, w int16) {
 
 // pack packs the band's rows into img.
 func (b *band) pack() {
-	whitePix := framebuffer.To565(white)
+	whitePix := fb.To565(white)
 	for row := range int(b.h) {
 		line := windowPix[row*uc8179.Width : (row+1)*uc8179.Width]
 		for i := range uc8179.RowBytes {
