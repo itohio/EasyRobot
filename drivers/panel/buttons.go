@@ -4,7 +4,10 @@
 // bring-up experiments in bringup.
 package panel
 
-import "github.com/itohio/EasyRobot/x/devices/epd/uc8179"
+import (
+	"github.com/itohio/EasyRobot/x/devices/epd/uc8179"
+	"github.com/itohio/tinygui/gesture"
+)
 
 // Button is one of the five panel keys. The CrowPanel wires each to ground
 // with the pin's pull-up on, so a pressed key reads low: menu GPIO2, exit
@@ -38,50 +41,43 @@ type Event struct {
 	AtMs   uint32
 }
 
-// buttonDebounceMs is how long a level must hold before it counts.
-const buttonDebounceMs = 20
-
 // Buttons turns the five key pins into debounced Press and Release events.
-// The pins are configured by the caller (input with pull-up). All state is
-// in the value: no goroutine, no interrupt, no allocation.
+// The pins are configured by the caller (input with pull-up). The debounce is
+// tinygui's gesture.Debouncer: a level counts once it has held for
+// gesture.DefaultDebounceMs (20 ms); this type reads the pins and maps the
+// edges to the panel's Event. All state is in the value: no goroutine, no
+// interrupt, no allocation.
 type Buttons struct {
-	pins     [ButtonCount]uc8179.InPin
-	raw      [ButtonCount]bool   // last level read, true = pressed
-	since    [ButtonCount]uint32 // ms when raw last changed
-	stable   [ButtonCount]bool   // level held for buttonDebounceMs
-	reported [ButtonCount]bool   // level the last returned event announced
+	pins [ButtonCount]uc8179.InPin
+	deb  *gesture.Debouncer
 }
 
 // NewButtons returns a reader that starts with every button released.
 func NewButtons(pins [ButtonCount]uc8179.InPin) *Buttons {
-	return &Buttons{pins: pins}
+	return &Buttons{pins: pins, deb: gesture.NewDebouncer(int(ButtonCount), gesture.DefaultDebounceMs)}
 }
 
 // Poll samples the pins at nowMs, a millisecond clock that may wrap, and
-// returns at most one event, stamped with the ms its level changed. A level counts once it has held for 20 ms; a held
-// button gives one Press, then one Release when let go. A button that is down
-// at the first Poll counts as pressed after 20 ms. When several buttons change
-// on the same call, one event comes per call, the lowest-numbered button
-// first, and the others follow on the next calls.
+// returns at most one event, stamped with the ms its level changed. A level
+// counts once it has held for 20 ms; a held button gives one Press, then one
+// Release when let go. A button that is down at the first Poll counts as
+// pressed after 20 ms. When several buttons change on the same call, one event
+// comes per call, the lowest-numbered button first, and the others follow on
+// the next calls.
 func (b *Buttons) Poll(nowMs uint32) (Event, bool) {
+	var down uint8
 	for i := range b.pins {
-		pressed := !b.pins[i].Get()
-		if pressed != b.raw[i] {
-			b.raw[i] = pressed
-			b.since[i] = nowMs
-		} else if pressed != b.stable[i] && nowMs-b.since[i] >= buttonDebounceMs {
-			b.stable[i] = pressed
+		if !b.pins[i].Get() { // pull-up: a pressed key reads low
+			down |= 1 << i
 		}
 	}
-	for i := range b.stable {
-		if b.stable[i] != b.reported[i] {
-			b.reported[i] = b.stable[i]
-			kind := Press
-			if !b.stable[i] {
-				kind = Release
-			}
-			return Event{Button(i), kind, b.since[i]}, true
-		}
+	e, ok := b.deb.Poll(down, nowMs)
+	if !ok {
+		return Event{}, false
 	}
-	return Event{}, false
+	kind := Press
+	if !e.Pressed {
+		kind = Release
+	}
+	return Event{Button(e.Button), kind, e.AtMs}, true
 }
