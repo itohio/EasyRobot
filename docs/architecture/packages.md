@@ -142,7 +142,7 @@ Every Go directory in `github.com/itohio/EasyRobot` at `abb5c9c`, mapped to a fa
 
 | Package | src/test files | LOC (non-test) | build tags (first `//go:build` per file) | Module note | darwin/arm64 status (baseline §5) |
 |---|---|---|---|---|---|
-| `x/math/shape` | 3/6 | 348 |  | [[tensor]] | build ok; test: ok (18 pass) |
+| `x/types/shape` | 3/6 | 348 |  | [[tensor]] | build ok; test: ok (18 pass) |
 | `x/math/tensor` | 2/1 | 281 |  | [[tensor]] | build ok; test: ok (no Test funcs) |
 | `x/math/tensor/eager` | 8/12 | 7926 |  | [[tensor]] | build ok; test: ok (112 pass) |
 | `x/math/tensor/gocv` | 14/0 | 1446 |  | [[tensor]] / [[camera-io]] | not built (OpenCV missing) |
@@ -466,4 +466,4 @@ Every Go directory in `github.com/itohio/EasyRobot` at `abb5c9c`, mapped to a fa
 
 - [ ] Delete the committed binary `cmd/manipulator/manipulator` and ignore build outputs — `git ls-files cmd/manipulator/manipulator` #p3
 - [ ] Decide the fate of unused `x/crypto` and `x/math/primitive/bytes` (delete, or wire into dndm auth per the owner's zone/auth decisions) — reverse-import scan #p3
-- [ ] Give `x/math/shape` its own family or move it under `x/math/tensor/types` so the family graph has no cycles — [[overview]] #p3
+- [x] `x/math/shape` moved to `x/types/shape`, so `x/iter` and `x/types` no longer import `x/math` and the family graph has no cycle (ER-V3-DELAYER-1; `internal/layercheck` holds the rule) — [[overview]] #p3

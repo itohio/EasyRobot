@@ -20,7 +20,7 @@ Derived from the actual import graph (families = vault module notes; how package
 |---|---|---|---|
 | L0 schemas / infra | `types/*` generated protobuf ([[dndm-and-protobuf]]); `x/crypto` | protobuf runtime, base58 | wire/config schemas; key helpers |
 | L1 core | [[bit-buffer]] (`x/buffer`), [[type-conversion]] (`x/types`), [[iter-workers]] (`x/iter`, `x/workers`), [[primitive-kernels]] (`x/math/primitive/*`), [[mat-vec]] (`x/math`, `x/math/mat`, `x/math/vec`) | `chewxy/math32` | float32 vectors/matrices, BLAS-like kernels, quantised int kernels, element casts, threaded loops, ring/bit buffers |
-| L2 numeric | [[tensor]] (`x/math/shape`, `x/math/tensor/*`), [[nn]], [[learn]] | L1, gorgonia | tensor API (eager + gorgonia graph), layers, training, quantisation |
+| L2 numeric | [[tensor]] (`x/types/shape`, `x/math/tensor/*`), [[nn]], [[learn]] | L1, gorgonia | tensor API (eager + gorgonia graph), layers, training, quantisation |
 | L3 algorithms | [[filters]], [[dsp-core]], [[modulation]], [[line-coding-and-fec]], [[peg-protocol-parser]], [[kinematics]], [[motion-and-gait]], [[pid-control]], [[graph-and-planning]], [[grid-maps]], [[interpolation]], [[gps-geodesy]], [[colorscience]] | L1 (mostly `mat`/`vec`), some L2 | the algorithm catalogue |
 | L4 composition / IO | [[pipeline-and-chain]] (`x/chain`), [[store-and-plugin]] (only `x/crypto` remains), [[marshallers]], [[camera-io]], [[audio-io]], [[tflite]], [[vision]] | L1–L3, GoCV, malgo, go4vl, go-tflite | processor chains, (de)serialisation, capture/playback, OpenCV vision steps |
 | L5 devices | [[device-io]] (`x/devices` bus/pin/serial abstractions), [[sensors]], [[actuators]], [[lidar]], [[crsf-elrs]], [[nmea]] | L1, [[pid-control]] | devices over I2C/SPI/UART/PWM, Linux and TinyGo |

@@ -97,7 +97,7 @@ cmd/spectrometer/
 The application integrates with EasyRobot packages:
 
 - **`cmd/display/source`**: Reuses camera source abstraction for frame capture (camera sources only, no need for internal camera package)
-- **`cmd/display/destination`**: Reuses display destination for window management and video export (no need for internal display package)
+- **`x/marshaller/destination`**: Reuses display destination for window management and video export (no need for internal display package)
 - **`x/devices/as734x`**: AS734x spectrum sensor device (reads spectral bands directly, requires spectral reconstruction)
 - **`x/math/mat`**: Matrix operations for polynomial fitting, calibration matrices
 - **`x/math/vec`**: Vector operations for spectrum data, wavelength arrays
@@ -240,7 +240,7 @@ The application integrates with EasyRobot packages:
 
 ### Flag Reuse from display/source and display/destination
 
-The spectrometer application integrates with `cmd/display/source` and `cmd/display/destination` packages, which register the following flags. These flags are reused by spectrometer commands and must not be duplicated:
+The spectrometer application integrates with `cmd/display/source` and `x/marshaller/destination` packages, which register the following flags. These flags are reused by spectrometer commands and must not be duplicated:
 
 **Flags from `cmd/display/source`**:
 - `--camera <id>` (FlagArray): Camera device ID (can repeat) - **Used for camera source selection**
@@ -254,7 +254,7 @@ The spectrometer application integrates with `cmd/display/source` and `cmd/displ
 
 **Note**: Camera flags are used when `--camera` is specified. Sensor sources use `--sensor` flag instead (see below).
 
-**Flags from `cmd/display/destination`**:
+**Flags from `x/marshaller/destination`**:
 - `--no-display` (bool): Omit display window - **Used to disable display**
 - `--title <string>` (string): Display window title (default: "Display") - **Used for window title**
 - `--window-width <n>` (int): Display window width (0 = auto, -1 = fullscreen) - **Used for window size**
@@ -430,7 +430,7 @@ patches:
 **Implementation Notes**:
 - Uses `x/devices/cr30` package for CR30 device communication
 - Uses `x/math/colorscience` for XYZ/LAB/RGB calculations
-- Uses `cmd/display/destination` for display window
+- Uses `x/marshaller/destination` for display window
 - Uses marshallers for patch file loading/saving: `x/marshaller/proto`, `x/marshaller/json`, `x/marshaller/yaml`, `x/marshaller/csv`
 - Patch format auto-detected from file extension (`.pb`, `.json`, `.yaml`, `.csv`) or specified via `--output` flag
 - Framework should be extensible to support other devices (e.g., `as734x`)

@@ -53,7 +53,7 @@ Kernels also documented from the tensor side (they live in `fp32/tensor.go` / `n
 ## Build targets and dependencies
 
 - Pure Go, float32 math via `chewxy/math32` — but several activation/softmax paths call float64 `math.Exp`/`math.Tanh` (`fp32/activations.go:57,83,121,157,196`), soft-float on ESP32.
-- No goroutines; deps `x/iter` (st), `x/types`, `x/buffer`, `x/math/shape`. Builds for linux/riscv64/arm/386; wasm fails via `x/types/st`.
+- No goroutines; deps `x/iter` (st), `x/types`, `x/buffer`, `x/types/shape`. Builds for linux/riscv64/arm/386; wasm fails via `x/types/st`.
 - Allocation: BLAS routines allocate nothing; conv/pool/LA paths use `fp32.Pool` or `make` for workspaces (per call); `Gesvd`/QR allocate.
 - **Int8 kernels** exist only in `qi8` (NHWC, generic Go, [[int8-nn-kernels]]); no int16 kernels; no SIMD/asm in the generic path (ESP32-S3 PIE is a separate backend).
 

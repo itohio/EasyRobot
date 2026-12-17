@@ -828,7 +828,7 @@ Implement missing filters, program structure, config loading/outputting, CR30 su
 
 2. **Phase 0 - Render Module** (COMPLETED): ✅
    - [x] **Task**: Mark as in_progress ✅
-   - [x] Read `cmd/display/destination` package API ✅
+   - [x] Read `x/marshaller/destination` package API ✅
    - [x] Implement Delta E calculation (CIE76 formula) ✅
    - [x] Implement colorimetry formatting (XYZ, LAB, RGB HEX) ✅
    - [x] Implement Patch struct definition ✅
