@@ -125,10 +125,23 @@ func RayCastOptimized(
 	if len(pose) < 3 || rayIdx < 0 || rayIdx >= rayDirs.numRays {
 		return maxRange
 	}
+	heading := pose[2]
+	return rayCastHeading(pose, rayIdx, rayDirs, math32.Cos(heading), math32.Sin(heading), mapGrid, mapResolution, mapOriginX, mapOriginY, maxRange)
+}
 
+// rayCastHeading is RayCastOptimized with the cosine and sine of the pose's
+// heading given, so a scan computes them once instead of once per ray. pose
+// must have three numbers and rayIdx must be in range.
+func rayCastHeading(
+	pose vec.Vector,
+	rayIdx int,
+	rayDirs *RayDirections,
+	cosHeading, sinHeading float32,
+	mapGrid mat.Matrix,
+	mapResolution, mapOriginX, mapOriginY, maxRange float32,
+) float32 {
 	px := pose[0]
 	py := pose[1]
-	heading := pose[2]
 
 	// Convert world coordinates to grid coordinates
 	gridX := (px - mapOriginX) / mapResolution
@@ -148,8 +161,6 @@ func RayCastOptimized(
 	// Use pre-computed ray direction and apply robot heading
 	rayCos := rayDirs.cosAngles[rayIdx]
 	raySin := rayDirs.sinAngles[rayIdx]
-	cosHeading := math32.Cos(heading)
-	sinHeading := math32.Sin(heading)
 
 	// Rotate ray direction by robot heading
 	dirX := rayCos*cosHeading - raySin*sinHeading
@@ -247,8 +258,18 @@ func RayCastAllOptimized(
 		distances = vec.New(rayDirs.numRays)
 	}
 
+	if len(pose) < 3 {
+		for i := 0; i < rayDirs.numRays; i++ {
+			distances[i] = maxRange
+		}
+		return distances
+	}
+
+	// The heading's cosine and sine are the same for every ray of the scan.
+	cosHeading := math32.Cos(pose[2])
+	sinHeading := math32.Sin(pose[2])
 	for i := 0; i < rayDirs.numRays; i++ {
-		distances[i] = RayCastOptimized(pose, i, rayDirs, mapGrid, mapResolution, mapOriginX, mapOriginY, maxRange)
+		distances[i] = rayCastHeading(pose, i, rayDirs, cosHeading, sinHeading, mapGrid, mapResolution, mapOriginX, mapOriginY, maxRange)
 	}
 
 	return distances
@@ -375,21 +396,30 @@ func GetOccupancyReadings(
 		rayDirs = NewRayDirections(rayAngles)
 	}
 
+	// A pose of fewer than three numbers hits nothing: every reading is 0.
+	if len(pose) < 3 {
+		return readings
+	}
+
+	// The heading's cosine and sine are the same for every ray of the scan.
+	px := pose[0]
+	py := pose[1]
+	cosHeading := math32.Cos(pose[2])
+	sinHeading := math32.Sin(pose[2])
+
 	// Cast rays and get occupancy at endpoints
 	for i := 0; i < numRays; i++ {
-		distance := RayCastOptimized(pose, i, rayDirs, mapGrid, mapResolution, mapOriginX, mapOriginY, maxRange)
+		// A ray the directions do not have hits nothing.
+		distance := maxRange
+		if i < rayDirs.numRays {
+			distance = rayCastHeading(pose, i, rayDirs, cosHeading, sinHeading, mapGrid, mapResolution, mapOriginX, mapOriginY, maxRange)
+		}
 
 		// If distance is less than maxRange, ray hit something
 		if distance < maxRange {
 			// Get occupancy at hit point
-			px := pose[0]
-			py := pose[1]
-			heading := pose[2]
-
 			rayCos := rayDirs.cosAngles[i]
 			raySin := rayDirs.sinAngles[i]
-			cosHeading := math32.Cos(heading)
-			sinHeading := math32.Sin(heading)
 
 			dirX := rayCos*cosHeading - raySin*sinHeading
 			dirY := raySin*cosHeading + rayCos*sinHeading

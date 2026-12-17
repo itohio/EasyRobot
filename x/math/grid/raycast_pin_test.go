@@ -372,3 +372,22 @@ func BenchmarkRayCastAllOptimized36(b *testing.B)   { benchScan(b, 36, false) }
 func BenchmarkRayCastAllOptimized360(b *testing.B)  { benchScan(b, 360, false) }
 func BenchmarkGetOccupancyReadings36(b *testing.B)  { benchScan(b, 36, true) }
 func BenchmarkGetOccupancyReadings360(b *testing.B) { benchScan(b, 360, true) }
+
+// GetOccupancyReadings with directions for fewer rays than angles: the extra
+// rays hit nothing and read 0, as RayCastOptimized returns maxRange for them.
+func TestGetOccupancyReadingsShortDirections(t *testing.T) {
+	pg := pinMakeGrid("room")
+	angles := pinAngles()
+	rd := NewRayDirections(angles[:10])
+	pose := vec.Vector{8, 8, 0.4}
+	got := GetOccupancyReadings(pose, angles, pg.cells, pinRes, 0, 0, pinRange, rd)
+	full := GetOccupancyReadings(pose, angles, pg.cells, pinRes, 0, 0, pinRange, NewRayDirections(angles))
+	for i := range got {
+		if i < 10 && math.Float32bits(got[i]) != math.Float32bits(full[i]) {
+			t.Errorf("ray %d: %v, want %v", i, got[i], full[i])
+		}
+		if i >= 10 && got[i] != 0 {
+			t.Errorf("ray %d has no direction but reads %v", i, got[i])
+		}
+	}
+}
