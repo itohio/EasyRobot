@@ -15,8 +15,15 @@ const (
 type Clock struct{ n int }
 
 // Tick counts one tick of TimedPeriod and reports whether it is a TRACK tick.
-func (c *Clock) Tick() (track bool) { return false }
+func (c *Clock) Tick() (track bool) {
+	c.n++
+	if c.n < TrackEvery {
+		return false
+	}
+	c.n = 0
+	return true
+}
 
 // Seconds converts an elapsed time to seconds in float32, without float64: the TIMED path is float32 only, and the chips
 // it runs on have no float64 hardware.
-func Seconds(d time.Duration) float32 { return 0 }
+func Seconds(d time.Duration) float32 { return float32(d.Microseconds()) * 1e-6 }

@@ -23,6 +23,7 @@ import (
 	"github.com/itohio/EasyRobot/drivers/manipulator/limits"
 	"github.com/itohio/EasyRobot/drivers/manipulator/link"
 	"github.com/itohio/EasyRobot/drivers/manipulator/pads"
+	"github.com/itohio/EasyRobot/drivers/manipulator/timed"
 	types "github.com/itohio/EasyRobot/types/control"
 	types_math "github.com/itohio/EasyRobot/types/math"
 	"github.com/itohio/EasyRobot/x/devices"
@@ -42,6 +43,13 @@ var (
 		{},
 		{},
 	}
+
+	// TIMED moves (the timed package): the running move, each joint's speed limit, and the angles and speeds the 50 Hz
+	// step writes. Allocated once, so the step allocates nothing. All guarded by motionLock.
+	timedMove   = timed.NewController(len(manipulatorConfig))
+	timedSpeed  []float32
+	timedAngle  = make([]float32, len(manipulatorConfig))
+	timedSpeeds = make([]float32, len(manipulatorConfig))
 
 	manipulator *servo.ServoArray
 	motionLock  sync.Mutex
@@ -81,11 +89,19 @@ func main() {
 
 	defer blink(led, time.Millisecond*1500)
 
+	var err error
+
+	// Until the host sends a Motion, TIMED moves are held to the default speed limit.
+	timedSpeed, err = limits.Speeds(nil, len(manipulatorConfig))
+	if err != nil {
+		println("Failed to set speed limits:", err.Error())
+		return
+	}
+
 	// Create PWM device for servos
 	pwm := xiao.NewPWMDevice()
 
 	// Create servo array for array of servos
-	var err error
 	manipulator, err = servo.NewServoArray(pwm, manipulatorConfig)
 	if err != nil {
 		println("Failed to create servo array:", err.Error())
@@ -168,22 +184,29 @@ func main() {
 		}
 	}()
 
-	// Main loop: update motion and publish state
-	ticker := time.NewTicker(100 * time.Millisecond)
+	// Main loop at 50 Hz: a TIMED move steps on every tick; TRACK and the state message run on every fifth, 10 Hz as before.
+	ticker := time.NewTicker(timed.TimedPeriod)
 	defer ticker.Stop()
 
+	var clock timed.Clock
+	last := time.Now()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			state := updateMotion()
-			if state != nil {
-				if err := stateProducer.Send(ctx, state); err != nil {
-					println("State send error:", err.Error())
+			t := time.Now()
+			stepTimed(timed.Seconds(t.Sub(last)))
+			last = t
+			if clock.Tick() {
+				state := updateMotion()
+				if state != nil {
+					if err := stateProducer.Send(ctx, state); err != nil {
+						println("State send error:", err.Error())
+					}
 				}
+				led.Set(!led.Get())
 			}
-			led.Set(!led.Get())
 		}
 	}
 }
@@ -250,6 +273,11 @@ func handleConfig(config *types.ManipulatorConfig) {
 		println("Config refused:", err.Error())
 		return
 	}
+	speeds, err := limits.Speeds(config.Motion, len(motors))
+	if err != nil {
+		println("Config refused:", err.Error())
+		return
+	}
 
 	motionLock.Lock()
 	defer motionLock.Unlock()
@@ -259,7 +287,9 @@ func handleConfig(config *types.ManipulatorConfig) {
 		return
 	}
 
-	// Initialize motion controllers
+	// Initialize motion controllers; a TIMED move under way ends where the arm is, and later ones keep the new speed limits.
+	timedMove.Stop()
+	timedSpeed = speeds
 	motion = profiles
 	for i := range motors {
 		motion[i].Input = motors[i].Default
@@ -281,12 +311,51 @@ func handleTarget(target *types.ManipulatorTarget) {
 	motionLock.Lock()
 	defer motionLock.Unlock()
 
+	angles, ok := targetAngles(target)
+	if !ok {
+		return
+	}
+
+	switch target.Mode {
+	case types.ManipulatorMode_MANIPULATOR_MODE_TRACK:
+		// A TRACK target takes over from a TIMED move: the move's last angle and speed are already in motion, so the profile
+		// carries on from them and brakes smoothly.
+		timedMove.Stop()
+		for i := range motion {
+			motion[i].Target = angles[i]
+		}
+	case types.ManipulatorMode_MANIPULATOR_MODE_TIMED:
+		// The move starts from where the joints are now. A refused move changes nothing.
+		for i := range motion {
+			timedAngle[i] = motion[i].Output
+		}
+		if err := timedMove.Begin(timedAngle, angles, target.DurationMs, target.Curve, timedSpeed); err != nil {
+			println("Timed move refused:", err.Error())
+			return
+		}
+		for i := range motion {
+			motion[i].Target = angles[i]
+		}
+	default:
+		// DIRECT is reserved, and an unknown mode is a newer host: neither is guessed at.
+		println("Target mode", int32(target.Mode), "is not supported")
+	}
+}
+
+// targetAngles returns the joint angles in degrees a target asks for, from the end effector through the kinematics in the
+// planar and DH builds and from joint_angles in the raw build. A joint the kinematics gives no angle for keeps its target.
+func targetAngles(target *types.ManipulatorTarget) ([]float32, bool) {
+	angles := make([]float32, len(motion))
+	for i := range motion {
+		angles[i] = motion[i].Target
+	}
+
 	// Check if we have kinematics (planar/dh mode)
 	if kinematics != nil {
 		// Kinematics mode: use end effector position
 		if target.EndEffectorPosition == nil {
 			println("End effector position required for kinematics mode")
-			return
+			return nil, false
 		}
 
 		// Calculate joint angles using inverse kinematics
@@ -298,29 +367,44 @@ func handleTarget(target *types.ManipulatorTarget) {
 		)
 		if err != nil {
 			println("IK error:", err.Error())
-			return
+			return nil, false
 		}
 
-		// Convert from radians to degrees and set targets
-		for i := range motion {
+		// Convert from radians to degrees
+		for i := range angles {
 			if i < len(jointAngles) {
-				// Convert radians to degrees
-				motion[i].Target = jointAngles[i] * 180.0 / 3.14159265359
+				angles[i] = jointAngles[i] * 180.0 / 3.14159265359
 			}
 		}
-	} else {
-		// Raw mode: use joint angles directly
-		if len(target.JointAngles) != len(manipulatorConfig) {
-			println("Target count mismatch")
-			return
-		}
-
-		for i := range motion {
-			if i < len(target.JointAngles) {
-				motion[i].Target = target.JointAngles[i]
-			}
-		}
+		return angles, true
 	}
+
+	// Raw mode: use joint angles directly
+	if len(target.JointAngles) != len(manipulatorConfig) {
+		println("Target count mismatch")
+		return nil, false
+	}
+	copy(angles, target.JointAngles)
+	return angles, true
+}
+
+// stepTimed advances a TIMED move by dt seconds and drives the servos. It runs every tick and allocates nothing. The angle
+// and speed go into motion too, so a TRACK target that arrives mid-move carries on from them.
+func stepTimed(dt float32) {
+	motionLock.Lock()
+	defer motionLock.Unlock()
+
+	if !timedMove.Active() {
+		return
+	}
+	timedMove.Step(dt, timedAngle, timedSpeeds)
+	for i := range motion {
+		motion[i].Input = timedAngle[i]
+		motion[i].Output = timedAngle[i]
+		motion[i].Velocity = timedSpeeds[i]
+		motion[i].Acceleration = 0
+	}
+	manipulator.Set(timedAngle)
 }
 
 var now = time.Now()
@@ -331,12 +415,18 @@ func updateMotion() *types.ManipulatorState {
 
 	motionLock.Lock()
 	d := time.Since(now)
+	// While a TIMED move runs it owns the servos (stepTimed); the TRACK profile is not updated.
+	timedRunning := timedMove.Active()
 	for i := range motion {
-		motion[i].Update(float32(d.Seconds()))
+		if !timedRunning {
+			motion[i].Update(float32(d.Seconds()))
+		}
 		state[i] = motion[i].Output
 		velocities[i] = motion[i].Velocity
 	}
-	manipulator.Set(state[:len(motion)])
+	if !timedRunning {
+		manipulator.Set(state[:len(motion)])
+	}
 	motionLock.Unlock()
 
 	now = time.Now()
