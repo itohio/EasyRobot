@@ -11,6 +11,16 @@ import (
 	"github.com/itohio/dndm"
 )
 
+const (
+	// settleDeadline bounds every wait for the handler count to reach a value.
+	settleDeadline = 5 * time.Second
+	// holdWindow is how long the count must stay at one handler: a second
+	// handler from a double Init appears well inside it.
+	holdWindow = 200 * time.Millisecond
+	// pollEvery is the polling period of the waits above.
+	pollEvery = 5 * time.Millisecond
+)
+
 // handlers counts the goroutines running the remote endpoint's message handler:
 // each one reads the serial stream, so more than one splits frames between them.
 func handlers() int {
@@ -19,8 +29,39 @@ func handlers() int {
 	return strings.Count(string(buf), "remote.(*Endpoint).messageHandler")
 }
 
+// waitFor polls until ok(handlers()) holds and reports whether it did before
+// settleDeadline.
+func waitFor(ok func(n int) bool) bool {
+	deadline := time.Now().Add(settleDeadline)
+	for !ok(handlers()) {
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(pollEvery)
+	}
+	return true
+}
+
+func none(n int) bool       { return n == 0 }
+func atLeastOne(n int) bool { return n >= 1 }
+
+// holdsAt reports whether handlers() stays equal to want for the whole holdWindow.
+func holdsAt(want int) (got int, ok bool) {
+	end := time.Now().Add(holdWindow)
+	for time.Now().Before(end) {
+		if got = handlers(); got != want {
+			return got, false
+		}
+		time.Sleep(pollEvery)
+	}
+	return want, true
+}
+
 func TestNewRouterStartsOneReaderOnTheStream(t *testing.T) {
-	before := handlers() // goroutines left over from earlier runs of this test
+	// A previous run's handler may still be exiting: measure from none.
+	if !waitFor(none) {
+		t.Fatalf("%d message handlers left over before the test", handlers())
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -41,8 +82,10 @@ func TestNewRouterStartsOneReaderOnTheStream(t *testing.T) {
 	}
 	defer router.Close()
 
-	time.Sleep(100 * time.Millisecond) // let the handler goroutines start
-	if got := handlers() - before; got != 1 {
+	if !waitFor(atLeastOne) {
+		t.Fatalf("no message handler started: %d", handlers())
+	}
+	if got, ok := holdsAt(1); !ok {
 		t.Fatalf("message handlers on one stream = %d, want 1", got)
 	}
 }
