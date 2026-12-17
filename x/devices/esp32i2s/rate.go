@@ -37,7 +37,7 @@ type Divider struct {
 // its register encoding divides by zero. Refusing those here keeps the port from reaching that panic.
 func Rate(srcHz, req uint32) (Divider, float64, error) {
 	if req == 0 || srcHz == 0 {
-		return Divider{}, 0, fmt.Errorf("esp32i2s: %d Hz from a %d Hz source: %w", req, srcHz, ErrRate)
+		return Divider{}, 0, errNoRate(req, srcHz)
 	}
 	mclk := uint64(req) * mclkMultiple
 	integ := uint64(srcHz) / mclk
@@ -65,14 +65,12 @@ func Rate(srcHz, req uint32) (Divider, float64, error) {
 		}
 	}
 	if integ < 2 || integ > integMax {
-		return Divider{}, 0, fmt.Errorf("esp32i2s: %d Hz from a %d Hz source needs the integer part %d, the chip takes 2 to %d: %w",
-			req, srcHz, integ, integMax, ErrRate)
+		return Divider{}, 0, errInteg(req, srcHz, integ)
 	}
 	if numer == denom {
 		// the search chose a whole step (Num == Den): TinyGo's register encoding then takes z = Den - Num = 0 and divides by it
 		// (machine_esp32xx_i2s.go:280-286), a runtime panic inside Configure; 167 of the rates from 8,000 to 192,000 Hz do it
-		return Divider{}, 0, fmt.Errorf("esp32i2s: %d Hz makes the divider %d + %d/%d, which TinyGo's setClock divides by zero on: %w",
-			req, integ, numer, denom, ErrRate)
+		return Divider{}, 0, errWholeStep(req, integ, numer)
 	}
 	d := Divider{Integ: uint32(integ), Num: uint32(numer), Den: uint32(denom)}
 	return d, float64(srcHz) * float64(d.Den) / (float64(d.Integ*d.Den+d.Num) * mclkMultiple), nil
@@ -91,7 +89,26 @@ func Check(req, maxErrPPM uint32) (float64, error) {
 		return 0, err
 	}
 	if ppm := ErrorPPM(req, hz); ppm > float64(maxErrPPM) || -ppm > float64(maxErrPPM) {
-		return hz, fmt.Errorf("esp32i2s: %d Hz comes out as %.4f Hz, %.2f ppm off, at most %d ppm allowed: %w", req, hz, ppm, maxErrPPM, ErrRate)
+		return hz, errTooFar(req, hz, ppm, maxErrPPM)
 	}
 	return hz, nil
+}
+
+// The errors are built in functions of their own: formatting boxes the numbers, and TinyGo then allocates the variables that feed it where they
+// are declared, on the success path too (it showed in -print-allocs). Here only the failing call allocates.
+
+func errNoRate(req, srcHz uint32) error {
+	return fmt.Errorf("esp32i2s: %d Hz from a %d Hz source: %w", req, srcHz, ErrRate)
+}
+
+func errInteg(req, srcHz uint32, integ uint64) error {
+	return fmt.Errorf("esp32i2s: %d Hz from a %d Hz source needs the integer part %d, the chip takes 2 to %d: %w", req, srcHz, integ, integMax, ErrRate)
+}
+
+func errWholeStep(req uint32, integ, whole uint64) error {
+	return fmt.Errorf("esp32i2s: %d Hz makes the divider %d + %d/%d, which TinyGo's setClock divides by zero on: %w", req, integ, whole, whole, ErrRate)
+}
+
+func errTooFar(req uint32, hz, ppm float64, maxErrPPM uint32) error {
+	return fmt.Errorf("esp32i2s: %d Hz comes out as %.4f Hz, %.2f ppm off, at most %d ppm allowed: %w", req, hz, ppm, maxErrPPM, ErrRate)
 }
