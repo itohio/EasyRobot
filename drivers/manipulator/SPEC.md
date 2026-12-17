@@ -129,17 +129,17 @@ All modes subscribe to: `easyrobot.manipulator.{mode}.target`
 ## Hardware
 
 ### Supported Hardware
-- **Platform**: Seeed Studio XIAO series (SAM D21)
-- **Interface**: UART for DNDM communication
-- **Motors**: 3 servo motors on pins D8, D9, D10
-- **Timer Mapping**: See `xiao.go` for PWM timer assignments
+- **Platform**: Seeed Studio XIAO SAMD21 and XIAO RP2040 (`-target=xiao`, `-target=xiao-rp2040`)
+- **Interface**: USB serial for DNDM communication
+- **Motors**: 3 servo motors on pads D8, D9, D10 (wiring: `WIRING.md`)
+- **Pads**: the host config names pads; `board_samd21.go` and `board_rp2040.go` hold each board's pad → chip-pin table (`x/devices/xiao/pads.go`). A config that names no pad is refused.
 
 ### Pin Configuration
-```go
-Motor 0: Pin D8  → TCC1
-Motor 1: Pin D9  → TCC0
-Motor 2: Pin D10 → TCC1
-```
+| Motor | Pad | SAMD21 | RP2040 |
+|---|---|---|---|
+| 0 | D8 | PA07 (TCC1) | GPIO2 (PWM slice 1 A) |
+| 1 | D9 | PA05 (TCC0) | GPIO4 (PWM slice 2 A) |
+| 2 | D10 | PA06 (TCC1) | GPIO3 (PWM slice 1 B) |
 
 ## Motion Control
 
