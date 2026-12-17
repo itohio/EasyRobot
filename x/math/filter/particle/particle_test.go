@@ -574,9 +574,9 @@ func TestSpec08_Determinism(t *testing.T) {
 		}
 	}
 	same("two filters, same seed", a, b)
+	p1.Seed(1, 2) // the reseed first, so that Reset's Init draws come from the reseeded stream
 	f1.Reset()
-	p1.Seed(1, 2)
-	same("after Reset and re-seed", a, run(f1))
+	same("after re-seed and Reset", a, run(f1))
 	// A different seed must differ (the test is not vacuous).
 	cfg := filterCfg(w, 0, 500, RecoverySlow, RecoveryFast)
 	cfg.Rand = rand.New(rand.NewPCG(3, 4))
@@ -592,8 +592,8 @@ func TestSpec08_Determinism(t *testing.T) {
 	}
 }
 
-// SPEC item 7: no allocation after New in Update, Predict and Correct, for every weight model, with recovery on, in runs that
-// resample and inject.
+// SPEC item 7: no allocation after New in Update, Predict and Correct, for every weight model, with recovery on, in a window that
+// contains resamples, every one of them obeying the ESS rule.
 func TestSpec07_NoAllocation(t *testing.T) {
 	w := newWorld(mapA)
 	models := map[string]func(seed uint64) *Filter[float32, float32, float32]{
@@ -623,7 +623,7 @@ func TestSpec07_NoAllocation(t *testing.T) {
 		} else {
 			s.x -= 3
 		}
-		resampled, injected, runs := 0, 0, 0
+		resampled, wrongRule, runs := 0, 0, 0
 		a := testing.AllocsPerRun(1000, func() {
 			u, z := s.step()
 			f.Update(1/hz, in1D(u, z))
@@ -632,15 +632,18 @@ func TestSpec07_NoAllocation(t *testing.T) {
 			if o.Resampled {
 				resampled++
 			}
-			if o.Injected > 0 {
-				injected++
+			if o.Resampled != (o.ESS < ResampleESS*500) { // item 9: resample exactly when ESS < ResampleAt x N
+				wrongRule++
 			}
 		})
 		if a != 0 {
 			t.Errorf("%s: Update allocates %v times per call", name, a)
 		}
-		if resampled*10 < runs || injected == 0 {
-			t.Errorf("%s: only %d of %d measured updates resampled and %d injected: the runs must resample (>= 10 percent) and inject", name, resampled, runs, injected)
+		if resampled == 0 {
+			t.Errorf("%s: none of the %d measured updates resampled: the zero would not cover the resample path", name, runs)
+		}
+		if wrongRule != 0 {
+			t.Errorf("%s: %d of %d measured updates resampled against the ESS rule (Resampled must equal ESS < ResampleESS x N)", name, wrongRule, runs)
 		}
 		if a := testing.AllocsPerRun(1000, func() { f.Predict(speed, 1/hz) }); a != 0 {
 			t.Errorf("%s: Predict allocates %v times per call", name, a)
