@@ -51,7 +51,13 @@ import (
 )
 ```
 
-The module currently resolves `github.com/itohio/dndm` from a sibling checkout (`replace github.com/itohio/dndm => ../dndm` in `go.mod`). Until that is a released version, a module that depends on EasyRobot needs the same: clone [dndm](https://github.com/itohio/dndm) next to it and add the same `replace` line to its own `go.mod`. Packages that don't import dndm (most of `x/math` and `x/devices`) build without it.
+Everything EasyRobot needs, `dndm` and `tinygui` included, is required by version in `go.mod`, so `go get` is the whole install: no other checkout is needed. `scripts/check-goget.sh` proves it: it builds a fresh module that does nothing but `go get` a pushed revision, for the host and for TinyGo.
+
+To develop against your own checkouts of EasyRobot, dndm and tinygui, put them in one folder and use a workspace that you do not commit (`go.work` is local to your machine):
+
+```sh
+go work init . ../dndm ../tinygui    # from the EasyRobot checkout; each path is the main checkout of that module
+```
 
 ## Build and test
 
