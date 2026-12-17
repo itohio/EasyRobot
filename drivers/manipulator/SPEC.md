@@ -97,7 +97,7 @@ All modes subscribe to: `easyrobot.manipulator.{mode}.config`
 **Message**: `types.control.ManipulatorConfig`
 - `motors`: Motor configurations (always required)
 - `joints`: Joint kinematics configuration (required for planar/dh modes, ignored in raw mode)
-- `motion`: Motion constraints per joint (velocity, acceleration, jerk limits)
+- `motion`: Motion constraints per joint; `max_speed`, `max_acceleration` and `max_jerk` of each entry are the joint's limits (see Motion Control)
 
 #### Target Consumer
 All modes subscribe to: `easyrobot.manipulator.{mode}.target`
@@ -144,8 +144,10 @@ All modes subscribe to: `easyrobot.manipulator.{mode}.target`
 ## Motion Control
 
 All modes use VAJ (Velocity-Acceleration-Jerk) motion profiles for smooth motion:
-- Motion profiles are created per joint
-- Default limits: 100 deg/s velocity, 100 deg/s² acceleration, 100 deg/s³ jerk
+- Motion profiles are created per joint, from the host's `motion` limits (`max_speed`, `max_acceleration`, `max_jerk` of entry i for joint i; the profile has one deceleration limit, so `max_deceleration` and the turn fields are not used)
+- No `motion`, or a nil or all-zero entry, keeps the defaults: 100 deg/s velocity, 100 deg/s² acceleration, 100 deg/s³ jerk (`limits.DefaultSpeed` and its siblings)
+- A config whose limits are zero in one field of a filled entry, negative, NaN or infinite, or whose `motion` count differs from the motors (and is not zero), is refused whole with a logged error: the profile would never move or have no limit (`x/math/control/motion/vaj1d.go`, "Limits"). The arm keeps its previous configuration
+- The mapping is `drivers/manipulator/limits`, which has host tests
 - Update rate: 100ms (10 Hz)
 
 ## Kinematics Integration
