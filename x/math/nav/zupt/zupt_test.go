@@ -386,6 +386,10 @@ func TestRestIsEnteredAndLeft(t *testing.T) {
 
 // The wrapper is an estimator.Motion and passes the conformance suite
 // (estimatortest, ce789015), set up as eskf's own is: a calibration's prior.
+// TranslationResponse runs one noise draw: its strokes pass within 20 % on
+// it, and across draws they are off by up to 62 % (3 cm over 2 s; eskf alone
+// 34 %): a known limit, as in eskf's own conformance note, with the numbers
+// per case in SPEC.md, Limits.
 func TestConformance(t *testing.T) {
 	estimatortest.Motion(t, func(t *testing.T) estimator.Motion {
 		in := new(eskf.Filter)

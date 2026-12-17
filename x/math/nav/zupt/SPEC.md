@@ -94,7 +94,20 @@ The wrapper passes `estimatortest.Motion`, with no exception and no loosened bou
 
 - **Rest-entry latency:** a window is needed before the first rest and after each stroke. Measured (a 5 cm stroke in 0.7 s, the still-hand model): rest entered 168 samples (1.7 s) after the stroke ends with gravity calibrated, 238 (2.4 s) uncalibrated. During it the output follows the wrapped estimator, with the offsets taken at the stroke.
 - **What the output holds after a stroke is the weak spot.** After that 5 cm stroke and 8 s still, the output is 4-21 cm from the start with gravity calibrated (8 seeds: 19.3, 5.3, 19.9, 7.3, 8.5, 8.2, 21.0, 4.1 cm) and 25-32 cm uncalibrated. The wrapped estimator's velocity after a hand's stroke is off by 5-15 cm/s, and during the latency the output moves with it. ER-ZUPT-1, which zeroed the wrapped state, had the rest in 0.3 s. The still bounds hold because they are about a body that does not move; a body that has just moved is shown where the wrapped estimator, offset at the stroke, puts it until the rest is entered. Rolling the output back to where it was half a window ago at the entry was tried and cut the 21 cm case to 10 cm but broke a conformance stroke (3 cm in 2 s); dropped.
-- **Stroke error against eskf alone** (40 noise draws of the conformance model × 3 axes, stroke minus its no-stroke twin, error as a share of the stroke): 3 cm in 1 s mean 15 % (eskf alone 3 %), 10 cm in 1 s 5 % (1 %), 3 cm in 2 s 32 % (14 %), 10 cm in 2 s 17 % (4 %). The suite's own draw passes all twelve strokes at 20 %; other draws do not always (3 cm in 2 s: worst 65 %). The extra error is the stroke's start, which the tests see late.
+- **Stroke error against eskf alone: the known limit.** Measured over 40 noise draws of the conformance model (seeds 7-46), the axis cycling over the draws, stroke minus its no-stroke twin, error as a share of the stroke:
+
+  | Stroke | wrapper mean | wrapper worst | eskf alone mean | eskf alone worst |
+  |---|---|---|---|---|
+  | 3 cm in 1 s | 14.7 % | 30.5 % | 3.0 % | 5.7 % |
+  | 10 cm in 1 s | 4.5 % | 9.4 % | 0.9 % | 1.8 % |
+  | 3 cm in 2 s | 32.4 % | 62.2 % | 14.4 % | 33.9 % |
+  | 10 cm in 2 s | 17.2 % | 43.2 % | 3.8 % | 8.4 % |
+
+  `estimatortest.Motion`'s `TranslationResponse` is one noise draw (`noisy(7)`): all twelve strokes pass at 20 % on it. eskf's own `TestConformance` states a known limit for the same reason (eskf_test.go:236-241: its 3 cm strokes over 2 s pass with 15-20 % on that draw and are off by 0-41 % across draws). The wrapper carries that limit on 3 cm in 2 s (worst 62.2 % against eskf's 33.9 %), and is worse than eskf alone on every case; on 3 cm in 1 s and 10 cm in 2 s its worst draw is over 20 % too (30.5 %, 43.2 %). The extra error is the stroke's start, which the tests see late.
+- **Why a gentle stroke is at the noise edge: the window residuals** (the still-hand model, 1.5 s window, 4 seeds x 60 s, after a 10 s boot):
+  - the **mean** world acceleration over the window, norm: gravity calibrated p50 0.0071, p99 0.0381, max 0.0470 m/s2; uncalibrated p50 0.0512, p99 0.0654, max 0.0691. The tremor's own mean goes to near zero; the rest is the wrapped attitude's tilt error and the accelerometer offset, a constant;
+  - the **half-window difference** (`StepAccel`'s statistic): p99 0.021, max 0.029 m/s2; the velocity second difference (`StepVel`'s): p99 0.016, max 0.022 m/s.
+  A 3 cm stroke in 2 s has a lobe of 0.028 m/s2 mean over a second: under the still window mean (0.047 max), so an absolute mean test cannot see it, and at the edge of the half-window difference (its halves differ by up to 0.056 at best alignment, against a noise maximum of 0.029). Hence the wrapper sees it late or not at all on some draws.
 - A stroke whose lobes stay under about 0.03 m/s² over a second (3 cm in 2 s at the edge, 3 cm in 3 s below) may not be seen.
 - A coast at constant velocity longer than `MaxGlide` is taken for rest.
 - The wrapper tightens no covariance: eskf's `Sigma` is not hers to change.
