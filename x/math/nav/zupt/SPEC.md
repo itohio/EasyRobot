@@ -28,20 +28,28 @@ zupt **reads** `inner` through the `estimator.Motion` interface only: `Update` (
 
 ## Rest
 
-Rest begins after the body has looked still for `StillTime`, and ends on the first sample that does not look still. Looks still = all of:
+Rest is judged from the sample and from the wrapped estimator's public output. A body is at rest after it has looked still for `StillTime`; the rest ends on the first sample that does not.
 
-1. quiet: the rate, less `Config.GyroBias`, low-passed with time constant `GyroTime`, has a norm under `StillGyro`;
-2. steady: the force low-passed over `ForceTime` (a tremor average) is within `StillForce` (norm of the difference) of the force low-passed over `AvgTime`;
-3. slow, or long enough: the output speed `|Velocity()|` is at most `MoveSpeed`; a body faster than that that merely looks still is a stroke's middle, so rest then needs `MaxGlide` of looking still instead of `StillTime`.
+Looks still = all of:
 
-`Config.GyroBias` is the calibration's gyro bias (zero without one). It is not learnt at rest: a slow turn would be learnt as bias.
+1. **quiet:** the rate, less `Config.GyroBias`, low-passed with time constant `GyroTime`, has a norm under `StillGyro`;
+2. **steady** (the instant test): the force low-passed over `ForceTime` (a tremor average) is within `StillForce` of the force low-passed over `AvgTime`;
+3. **windowed** (the window test), over the last `Window` seconds, in two halves, the older and the newer:
+   - (i) the **world acceleration** a = R(q)·f − g·ẑ, with q the wrapped `Attitude()`, f the sample's force and g = `Config.Gravity`: the mean over the newer half differs from the mean over the older half by less than `StepAccel`. A constant bias (a tilt error, an accelerometer offset) is in both means and cancels; a stroke's two lobes, of opposite sign, are not. (An absolute mean test cannot be set from the noise: the wrapped filter's own bias leaves 0.04 m/s² of residual acceleration at rest, the size of a gentle stroke.)
+   - (ii) the **velocity change**: the wrapped velocity's second difference v(now) − 2·v(half a window ago) + v(a window ago) is under `StepVel`: the integral of (i)'s difference, from the wrapped estimator's own integration, with a constant drift's slope removed;
+4. **slow, or long enough:** the output speed is at most `MoveSpeed`; a body faster than that that merely looks still is a stroke's middle, so rest then needs `MaxGlide` of looking still instead of `StillTime`.
+
+The rest also ends on 1 or 2 failing (a push, a turn, a stroke's strong part: at once) or on 3 failing (a gentle stroke: after the window has seen enough of its lobes).
+
+`Config.GyroBias` is the calibration's gyro bias (zero without one), not learnt at rest: a slow turn would be learnt as bias. `Config.Gravity` is the local gravity as the accelerometer reads it at rest, the same number `eskf.Config.Gravity` takes (eskf's doc: the calibration's mean |f| at rest, StandardGravity without one). The tests set both from the sensor model's |f| at rest: `Gravity = sqrt(off_x² + off_y² + (g + off_z)²)`, the accelerometer offset in it, for the "calibrated" runs, and leave `StandardGravity` for the "uncalibrated" ones.
 
 ## Output rule
 
-Let vE and pE be inner's `Velocity()` and `Position()` after this sample. zupt keeps vOff (a velocity offset), pOut (its position) and pPrev (inner's position at the last accepted sample).
+Let vE and pE be the wrapped `Velocity()` and `Position()` after this sample. zupt keeps vOff (a velocity offset), pOut (its position) and pPrev (the wrapped position at the last sample).
 
-- **At rest:** `Velocity()` is 0 and `Position()` is held at pOut. vOff is set to vE on every sample of the rest, so at the moment rest ends it is eskf's velocity then: the velocity eskf drifted by while the body rested. pPrev follows pE.
-- **In motion:** `Velocity()` = vE − vOff (inner's velocity less the last rest's velocity offset). `Position()`: pOut moves each sample by inner's position change over the sample less the offset's own integration: `pOut += (pE − pPrev) − vOff·dt`. That is inner's position less the position offset accumulated since the rest began (the held position, plus vOff·t for the time since the rest ended).
+- **At rest:** `Velocity()` is 0 and `Position()` is held at pOut. vOff follows vE.
+- **In motion:** `Velocity()` = vE − vOff. `Position()`: pOut moves each sample by the wrapped position's change over the sample, less the offset's own integration: `pOut += (pE − pPrev) − vOff·dt`. That is the wrapped position less the position offset accumulated since the rest ended.
+- **When the rest ends,** the stroke has been under way for a while without the tests seeing it. The offsets are taken from the wrapped values `lag` samples ago, before it: vL, pL. `lag` is `ExitLag` when the instant tests ended the rest and the whole window when the window test did (a gentle stroke is seen late), at most the samples the rest has lasted. The wrapped drift in the rest before that, aD = (vL − v(a window before vL)) / window, is read from the ring, and the offsets become: `vOff = vL + aD·lag·dt`; `pOut += (pE − pL) − vL·lag·dt − ½·aD·(lag·dt)²`. aD is only used across the lag, not carried on: with a noise-only wrapped velocity (a random walk, no drift) a carried slope was wrong by as much as the stroke (measured: 21 % mean error on 10 cm in 2 s).
 - Before the first rest vOff is zero and pOut follows inner.
 
 Nothing of this goes back into inner: inner's own velocity and position keep drifting inside it.
@@ -51,16 +59,23 @@ Nothing of this goes back into inner: inner's own velocity and position keep dri
 | Name | Default | Meaning |
 |---|---|---|
 | `GyroBias` | 0 | the calibration's gyro bias, rad/s |
-| `StillGyro` | 0.05 rad/s | quiet gyro: the low-passed rate, less the bias, under this |
+| `Gravity` | 9.80665 | local gravity as read at rest, m/s² |
+| `StillGyro` | 0.05 rad/s | quiet gyro |
 | `GyroTime` | 0.1 s | the rate's low-pass |
-| `StillForce` | 0.1 m/s² | steady force: its short average within this of its long average |
-| `ForceTime` | 0.05 s | the short average (averages a hand's 8 Hz tremor out) |
-| `AvgTime` | 0.5 s | the long average (the reference) |
-| `StillTime` | 0.3 s | looking still for this long is rest |
+| `StillForce` | 0.1 m/s² | steady force (instant test): short average within this of the long |
+| `ForceTime` | 0.05 s | the short average |
+| `AvgTime` | 0.5 s | the long average |
+| `StillTime` | 0.3 s | the hold: looking still this long is rest |
 | `MoveSpeed` | 0.1 m/s | faster than this, looking still is not rest yet |
 | `MaxGlide` | 1 s | looking still this long is rest whatever the speed |
+| `Window` | 1.5 s | the window (at most ringLen/2 − 1 = 159 samples) |
+| `StepAccel` | 0.05 m/s² | the window's mean world acceleration, newer half less older half |
+| `StepVel` | 0.04 m/s | the window's velocity second difference |
+| `ExitLag` | 0.2 s | the lag when the instant tests end a rest |
 
-The values are the ones of ER-ZUPT-1 (the deleted eskf's, with MoveSpeed and MaxGlide retuned on a hand's tremor). All must be above zero, `ForceTime` under `AvgTime`, `StillTime` not above `MaxGlide`, none NaN or infinite.
+**The noise model the thresholds come from** (the still-hand model: white noise 0.016 m/s² and 0.0006 rad/s per sample, a translational tremor of 0.031 m/s² (a damped 8 Hz oscillator) and a rotational tremor of 0.016 rad/s (a real rotation, tilt mean-reverting over about 1 s), an accelerometer offset and a gyro bias): over 4 seeds × 60 s the newer-half minus older-half mean of the world acceleration has a 99th percentile of 0.021 and a maximum of 0.029 m/s² at a 1.5 s window (0.019 / 0.024 at 2 s; 0.025 / 0.033 at 1 s); the velocity second difference 0.016 / 0.022 at 1.5 s. That is dominated by the rotational tremor and the wrapped attitude's lag, not by the white noise (0.016/√75 = 0.002 would give a threshold of 0.01), so the thresholds are set above the maximum, not from σ/√N. A 3 cm stroke in 2 s has lobes of 0.028 m/s² mean over a second, so its halves differ by up to 0.056 at best alignment: only a 2 s window sees it clear of the noise; at 1.5 s it sits at the edge (see the table).
+
+All must be above zero, `ForceTime` under `AvgTime`, `StillTime` not above `MaxGlide`, `ExitLag` not above `Window`, none NaN or infinite.
 
 ## The bound (tufty's still-badge tests, HEAD 45e6ad2; BOUND.md)
 
@@ -73,11 +88,14 @@ If the wrapper cannot meet it without writing into eskf, the ticket stops with t
 
 ## Conformance
 
-The wrapper passes `estimatortest.Motion`. Its `TranslationResponse` runs 3 cm in 2 s strokes (peak force 0.043 m/s², under `StillForce`); how the wrapper meets that is part of the red/green record.
+The wrapper passes `estimatortest.Motion`, with no exception and no loosened bound. Its `TranslationResponse` is one fixed noise draw (`noisy(7)`); over 40 draws on the same strokes the wrapper's error is larger than eskf's own, see Limits.
 
-## Limits (carried from ER-ZUPT-1, to be re-measured)
+## Limits
 
-- A stroke whose peak acceleration stays under `StillForce` may be taken for rest.
+- **Rest-entry latency:** a window is needed before the first rest and after each stroke: about `Window + StillTime` = 1.8 s after a stroke ends. During it the output follows the wrapped estimator, with the offsets taken at the stroke.
+- **Stroke error against eskf alone** (40 noise draws of the conformance model × 3 axes, stroke minus its no-stroke twin, error as a share of the stroke): 3 cm in 1 s mean 15 % (eskf alone 3 %), 10 cm in 1 s 5 % (1 %), 3 cm in 2 s 32 % (14 %), 10 cm in 2 s 17 % (4 %). The suite's own draw passes all twelve strokes at 20 %; other draws do not always (3 cm in 2 s: worst 65 %). The extra error is the stroke's start, which the tests see late.
+- A stroke whose lobes stay under about 0.03 m/s² over a second (3 cm in 2 s at the edge, 3 cm in 3 s below) may not be seen.
 - A coast at constant velocity longer than `MaxGlide` is taken for rest.
 - The wrapper tightens no covariance: eskf's `Sigma` is not hers to change.
-- Thresholds are from the deleted code and a synthetic hand; a recorded hold is not tested.
+- The ring costs 3 × 320 × 12 B = 11.5 kB in the value.
+- Thresholds are from the deleted code and a synthetic hand; a recorded hold is not tested. Nothing was measured on a board.
