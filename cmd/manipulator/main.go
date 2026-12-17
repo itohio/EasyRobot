@@ -5,6 +5,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -279,12 +280,17 @@ func setupRouter(ctx context.Context, port string, baud int) (*dndm.Router, erro
 		return nil, err
 	}
 
+	return newRouter(ctx, hostPeer, embeddedPeer, rwc)
+}
+
+// newRouter builds the host's router around one remote endpoint on rwc.
+func newRouter(ctx context.Context, hostPeer, embeddedPeer dndm.Peer, rwc io.ReadWriteCloser) (*dndm.Router, error) {
 	// Create stream connection
 	conn := stream.NewWithContext(ctx, hostPeer, embeddedPeer, rwc, nil)
 
 	// Create remote endpoint
 	remoteEP := remote.New(hostPeer, conn, 10, time.Second*10, time.Second*3)
-	err = remoteEP.Init(ctx, slogadapter.New(slog.Default()),
+	err := remoteEP.Init(ctx, slogadapter.New(slog.Default()),
 		func(intent dndm.Intent, ep dndm.Endpoint) error { return nil },
 		func(interest dndm.Interest, ep dndm.Endpoint) error { return nil },
 	)

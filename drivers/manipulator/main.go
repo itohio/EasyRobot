@@ -17,12 +17,11 @@ import (
 	"time"
 
 	"github.com/itohio/dndm"
-	"github.com/itohio/dndm/endpoint/remote"
 	"github.com/itohio/dndm/network"
 	"github.com/itohio/dndm/network/serial"
-	"github.com/itohio/dndm/network/stream"
 	"github.com/itohio/dndm/x/bus"
 
+	"github.com/itohio/EasyRobot/drivers/manipulator/link"
 	types "github.com/itohio/EasyRobot/types/control"
 	types_math "github.com/itohio/EasyRobot/types/math"
 	"github.com/itohio/EasyRobot/x/devices/servo"
@@ -225,22 +224,8 @@ func setupRouter(ctx context.Context) (*dndm.Router, error) {
 	// For serial, this opens the port and waits for host to connect
 	go func() {
 		err := factory.Serve(ctx, func(connectedPeer dndm.Peer, rwc io.ReadWriteCloser) error {
-			// Create stream connection
-			conn := stream.NewWithContext(ctx, embeddedPeer, connectedPeer, rwc, nil)
-
-			// Create remote endpoint
-			remoteEP := remote.New(embeddedPeer, conn, 10, time.Second*10, time.Second*3)
-			err := remoteEP.Init(ctx, dndm.NopLogger(), // TinyGo may not have slog
-				func(intent dndm.Intent, ep dndm.Endpoint) error { return nil },
-				func(interest dndm.Interest, ep dndm.Endpoint) error { return nil },
-			)
-			if err != nil {
-				return err
-			}
-
-			// Add remote endpoint to container
-			if err := containerEP.Add(remoteEP); err != nil {
-				println("Failed to add remote endpoint:", err.Error())
+			if err := link.Attach(ctx, embeddedPeer, connectedPeer, rwc, containerEP); err != nil {
+				println("Failed to attach remote endpoint:", err.Error())
 				return err
 			}
 
