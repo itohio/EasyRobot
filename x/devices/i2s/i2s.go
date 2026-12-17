@@ -97,16 +97,38 @@ type Config struct {
 	// SampleRate is the frame rate asked for, in Hz. The port makes the nearest rate an integer divider of the system clock gives (Clock.FSHz,
 	// and the port's SampleRate method), or Configure refuses when that is further than MaxErrorPPM from this.
 	SampleRate uint32
-	// MaxErrorPPM is how far the rate the divider makes may be from SampleRate, in parts per million. 0 asks for it exactly.
+	// MaxErrorPPM is how far the rate the port makes may be from SampleRate, in parts per million. It is the user's choice, not a rule of the
+	// port: how precise a clock the program needs depends on what it is for. Pick one of MaxErrorExact, MaxErrorAudio and MaxErrorLoose, or
+	// any other number. Configure refuses a rate further than this from SampleRate, and the port's SampleRate method reports the rate it
+	// actually makes, whatever the choice (read it back; do not assume the rate asked for).
+	//
+	// On the RP2040 the rate is the system clock over an integer divider (Clock.FSHz), so the choice decides which system clocks are usable
+	// for 48 kHz: MaxErrorExact only 196.608 MHz (8 x 24.576 MHz, a clock no sysclock plan makes), MaxErrorAudio the owner's 196.8 MHz
+	// (+976 ppm) but not TinyGo's 200 MHz (+17,252 ppm), which only MaxErrorLoose takes. On the ESP with TinyGo's machine.I2S the divider has
+	// a fractional part, and 44.1 and 48 kHz come out exact (0 ppm) from its 160 MHz source, so every choice takes them; other rates get the
+	// nearest fraction.
 	MaxErrorPPM uint32
 	// BlockFrames is the frames in a block, 1 to MaxBlockFrames. A pass-through's latency is about two blocks.
 	BlockFrames int
 }
 
-// DefaultConfig is 48 kHz within 2,000 ppm in 64-frame blocks. The system clock is not the port's: the program sets it first (package
+// The named precision choices for Config.MaxErrorPPM. A parts-per-million error e is a pitch error of 1200 x log2(1 + e/1e6) cents.
+const (
+	// MaxErrorExact refuses any rate that is not exactly the one asked for.
+	MaxErrorExact = 0
+	// MaxErrorAudio is 2,000 ppm, 1200 x log2(1.002) = 3.46 cents: below what a listener hears as out of tune, and what the examples use.
+	MaxErrorAudio = 2000
+	// MaxErrorLoose is 20,000 ppm, 1200 x log2(1.02) = 34.3 cents (a third of a semitone), for a program whose pitch does not matter (noise,
+	// a monitor, a meter) and that wants to keep TinyGo's own 200 MHz system clock: 48 kHz at 200 MHz is +17,252 ppm, 29.6 cents.
+	MaxErrorLoose = 20000
+)
+
+// DefaultConfig is 48 kHz within MaxErrorAudio (2,000 ppm) in 64-frame blocks. The system clock is not the port's: the program sets it first (package
 // sysclock) and Configure derives the divider from what it reads; at 196.8 MHz that is divider 8, 48,046.875 Hz (+976 ppm), and at TinyGo's
 // 200 MHz it is refused (divider 8 makes 48,828.125 Hz).
-func DefaultConfig() Config { return Config{SampleRate: 48000, MaxErrorPPM: 2000, BlockFrames: 64} }
+func DefaultConfig() Config {
+	return Config{SampleRate: 48000, MaxErrorPPM: MaxErrorAudio, BlockFrames: 64}
+}
 
 // Validate reports whether the configuration can be used.
 func (c Config) Validate() error {
