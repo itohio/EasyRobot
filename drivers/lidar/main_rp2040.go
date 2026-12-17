@@ -189,7 +189,7 @@ func setupRouter(ctx context.Context) (*dndm.Router, error) {
 
 			// Create remote endpoint
 			remoteEP := remote.New(embeddedPeer, conn, 10, time.Second*10, time.Second*3)
-			err := remoteEP.Init(ctx, nil,
+			err := remoteEP.Init(ctx, dndm.NopLogger(),
 				func(intent dndm.Intent, ep dndm.Endpoint) error { return nil },
 				func(interest dndm.Interest, ep dndm.Endpoint) error { return nil },
 			)

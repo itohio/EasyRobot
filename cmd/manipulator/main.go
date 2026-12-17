@@ -16,6 +16,7 @@ import (
 
 	"github.com/itohio/dndm"
 	"github.com/itohio/dndm/endpoint/remote"
+	"github.com/itohio/dndm/log/slogadapter"
 	"github.com/itohio/dndm/network"
 	dndm_serial "github.com/itohio/dndm/network/serial"
 	"github.com/itohio/dndm/network/stream"
@@ -283,7 +284,7 @@ func setupRouter(ctx context.Context, port string, baud int) (*dndm.Router, erro
 
 	// Create remote endpoint
 	remoteEP := remote.New(hostPeer, conn, 10, time.Second*10, time.Second*3)
-	err = remoteEP.Init(ctx, slog.Default(),
+	err = remoteEP.Init(ctx, slogadapter.New(slog.Default()),
 		func(intent dndm.Intent, ep dndm.Endpoint) error { return nil },
 		func(interest dndm.Interest, ep dndm.Endpoint) error { return nil },
 	)
