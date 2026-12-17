@@ -5,6 +5,7 @@ package esp32i2s
 import (
 	"machine"
 
+	"github.com/itohio/EasyRobot/x/devices/i2s"
 	"github.com/itohio/EasyRobot/x/devices/sysfreq"
 )
 
@@ -36,4 +37,12 @@ func (machineStream) Configure(s Setup) error {
 func (machineStream) ReadStereo(b []uint32) (int, error)  { return machine.I2S0.ReadStereo(b) }
 func (machineStream) WriteStereo(b []uint32) (int, error) { return machine.I2S0.WriteStereo(b) }
 func (machineStream) Enable(on bool)                      { machine.I2S0.Enable(on) }
-func (machineStream) CPUHz() (uint32, error)              { return sysfreq.Hz() }
+func (machineStream) RouteMCLK(pin uint8) error {
+	o, err := NewMCLKOut(gpioMatrix{}, thisChip, i2s.Pin(pin))
+	if err != nil {
+		return err
+	}
+	o.Route()
+	return nil
+}
+func (machineStream) CPUHz() (uint32, error) { return sysfreq.Hz() }

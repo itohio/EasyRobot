@@ -2,8 +2,10 @@ package esp32i2s
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/itohio/EasyRobot/x/devices"
@@ -12,14 +14,15 @@ import (
 
 // fakeStream is machine.I2S0 as the port sees it: it records every call, Reads counting words, and keeps what was Written.
 type fakeStream struct {
-	calls   []string
-	setup   Setup
-	read    uint32 // the next word ReadStereo produces
-	written [][]uint32
-	readErr error
-	wrErr   error
-	cpuHz   uint32 // the CPU clock the fake reports; 0 means 240 MHz
-	quiet   bool   // records nothing: to measure the port's own allocations, not the fake's
+	calls    []string
+	setup    Setup
+	read     uint32 // the next word ReadStereo produces
+	written  [][]uint32
+	readErr  error
+	wrErr    error
+	cpuHz    uint32 // the CPU clock the fake reports; 0 means 240 MHz
+	routeErr error
+	quiet    bool // records nothing: to measure the port's own allocations, not the fake's
 }
 
 func (f *fakeStream) Configure(s Setup) error {
@@ -55,6 +58,12 @@ func (f *fakeStream) WriteStereo(b []uint32) (int, error) {
 	return len(b), f.wrErr
 }
 
+func (f *fakeStream) RouteMCLK(pin uint8) error {
+	if !f.quiet {
+		f.calls = append(f.calls, fmt.Sprintf("RouteMCLK %d", pin))
+	}
+	return f.routeErr
+}
 func (f *fakeStream) CPUHz() (uint32, error) {
 	if f.cpuHz == 0 {
 		return 240_000_000, nil
@@ -231,11 +240,12 @@ func TestRefusals(t *testing.T) {
 	if err := p.Configure(cfg); !errors.Is(err, devices.ErrInvalidValue) {
 		t.Fatalf("128-frame block = %v, want ErrInvalidValue", err)
 	}
-	// a master clock: TinyGo's I2S routes none (machine_esp32xx_i2s.go:123); ER-ESP-MCLK-1 will
+	// a master clock of another ratio, or with no pin
 	q, _ := New(&fakeStream{}, Pins{SCK: 4, WS: 5})
-	err := q.SetRX(i2s.RXLine{Pin: 7, MCLK: i2s.MCLKRatio, MCLKPin: 8})
-	if err == nil || !errors.Is(err, devices.ErrInvalidValue) {
-		t.Fatalf("SetRX with a master clock = %v, want ErrInvalidValue", err)
+	for _, l := range []i2s.RXLine{{Pin: 7, MCLK: 512, MCLKPin: 8}, {Pin: 7, MCLK: i2s.MCLKRatio, MCLKPin: i2s.NoPin}} {
+		if err := q.SetRX(l); !errors.Is(err, devices.ErrInvalidValue) {
+			t.Fatalf("SetRX(%+v) = %v, want ErrInvalidValue", l, err)
+		}
 	}
 	// beyond the user's precision, and a rate TinyGo's own arithmetic crashes on
 	for _, tc := range []struct {
@@ -319,5 +329,60 @@ func TestConfigureRefusesACPUClockTheRateTableWasNotCheckedAt(t *testing.T) {
 		if !tc.ok && (!errors.Is(err, ErrRate) || len(f.calls) != 0) {
 			t.Errorf("CPU at %d Hz: error %v, stream calls %v: must refuse before touching the stream", tc.hz, err, f.calls)
 		}
+	}
+}
+
+// The PCM1802's SCKI: a line that wants a master clock gets its pin routed once, after the stream is configured, and before Start.
+func TestConfigureRoutesTheMasterClockOnceAfterTheStreamIsSetUp(t *testing.T) {
+	f := &fakeStream{}
+	p, _ := New(f, Pins{SCK: 4, WS: 5})
+	if err := p.SetRX(i2s.RXLine{Pin: 7, Format: i2s.Philips, MCLK: i2s.MCLKRatio, MCLKPin: 8}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.SetTX(i2s.TXLine{Pin: 6, Format: i2s.Philips, MCLK: i2s.MCLKRatio, MCLKPin: 8}); err != nil { // the same pin from both lines
+		t.Fatal(err)
+	}
+	if err := p.Configure(i2s.DefaultConfig()); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Configure", "Enable(false)", "RouteMCLK 8"}
+	if !reflect.DeepEqual(f.calls, want) {
+		t.Fatalf("calls = %v, want %v", f.calls, want)
+	}
+}
+
+func TestTwoMasterClockPinsAreBothRoutedAndNoneWhenNotAsked(t *testing.T) {
+	f := &fakeStream{}
+	p, _ := New(f, Pins{SCK: 4, WS: 5})
+	_ = p.SetRX(i2s.RXLine{Pin: 7, MCLK: i2s.MCLKRatio, MCLKPin: 8})
+	_ = p.SetTX(i2s.TXLine{Pin: 6, MCLK: i2s.MCLKRatio, MCLKPin: 9})
+	if err := p.Configure(i2s.DefaultConfig()); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Configure", "Enable(false)", "RouteMCLK 8", "RouteMCLK 9"}
+	if !reflect.DeepEqual(f.calls, want) {
+		t.Fatalf("calls = %v, want %v", f.calls, want)
+	}
+	g := &fakeStream{}
+	q, _ := New(g, Pins{SCK: 4, WS: 5})
+	_ = q.SetRX(i2s.RXLine{Pin: 7})
+	_ = q.SetTX(i2s.TXLine{Pin: 6})
+	if err := q.Configure(i2s.DefaultConfig()); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range g.calls {
+		if strings.HasPrefix(c, "RouteMCLK") {
+			t.Fatalf("a port with no master clock routed one: %v", g.calls)
+		}
+	}
+}
+
+func TestAFailedRouteIsReturned(t *testing.T) {
+	f := &fakeStream{routeErr: devices.ErrInvalidValue}
+	p, _ := New(f, Pins{SCK: 4, WS: 5})
+	_ = p.SetRX(i2s.RXLine{Pin: 7, MCLK: i2s.MCLKRatio, MCLKPin: 8})
+	_ = p.SetTX(i2s.TXLine{Pin: 6})
+	if err := p.Configure(i2s.DefaultConfig()); !errors.Is(err, devices.ErrInvalidValue) {
+		t.Fatalf("Configure = %v, want the route's error", err)
 	}
 }

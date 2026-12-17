@@ -35,6 +35,8 @@ type stream interface {
 	ReadStereo(b []uint32) (int, error)
 	WriteStereo(b []uint32) (int, error)
 	Enable(on bool)
+	// RouteMCLK puts the I2S block's master clock on a pin (MCLKOut), once Configure has set the block up.
+	RouteMCLK(pin uint8) error
 	// CPUHz is the CPU clock now, read-only (x/devices/sysfreq): the port checks it is one the rate table was checked for.
 	CPUHz() (uint32, error)
 }
@@ -49,7 +51,8 @@ type stream interface {
 //     scheduler (x:338-344, x:375-380), so call them from one goroutine.
 //   - The sample rate is TinyGo's fractional divider of 160 MHz (Rate, Check); the port refuses what the user's MaxErrorPPM does not allow, and
 //     SampleRate reports what the divider makes.
-//   - No master clock is routed yet (x:123 refuses MainClockOutput), so a chip that needs one (the PCM1802) is refused: ER-ESP-MCLK-1.
+//   - TinyGo's I2S refuses a master clock output (x:123), so a line with MCLK = i2s.MCLKRatio gets its MCLKPin from MCLKOut: the same block's own
+//     256 fs clock, routed to the pin through the GPIO matrix after Configure, locked to BCK and LRCK. That write is outside TinyGo's API (MCLKOut).
 //
 // Block.TX, after Take, holds the words of the block released before (zero for the first): write all of it or copy RX into it.
 type Port struct {
@@ -59,6 +62,8 @@ type Port struct {
 	tx     i2s.TXLine
 	haveRX bool
 	haveTX bool
+
+	mclk [2]i2s.Pin // the master clock pins the lines asked for, NoPin when unused, the second never equal to the first
 
 	configured bool
 	started    bool
@@ -84,15 +89,15 @@ func New(st stream, pins Pins) (*Port, error) {
 	if pins.SCK == i2s.NoPin || pins.WS == i2s.NoPin {
 		return nil, fmt.Errorf("esp32i2s: the bit clock pin %d and the word clock pin %d must both be set: %w", pins.SCK, pins.WS, devices.ErrInvalidValue)
 	}
-	return &Port{st: st, pins: pins}, nil
+	return &Port{st: st, pins: pins, mclk: [2]i2s.Pin{i2s.NoPin, i2s.NoPin}}, nil
 }
 
-// SetRX declares the receive line, before Configure. A chip that needs a master clock is refused: TinyGo's I2S does not route one.
+// SetRX declares the receive line, before Configure. A master clock the line asks for (l.MCLK, l.MCLKPin) is routed by Configure.
 func (p *Port) SetRX(l i2s.RXLine) error {
 	if p.started {
 		return fmt.Errorf("esp32i2s: declare a line while running: %w", devices.ErrInvalidState)
 	}
-	if err := checkLine(l.Pin, l.Format, l.MCLK); err != nil {
+	if err := checkLine(l.Pin, l.Format, l.MCLK, l.MCLKPin); err != nil {
 		return err
 	}
 	p.rx, p.haveRX = l, true
@@ -104,25 +109,40 @@ func (p *Port) SetTX(l i2s.TXLine) error {
 	if p.started {
 		return fmt.Errorf("esp32i2s: declare a line while running: %w", devices.ErrInvalidState)
 	}
-	if err := checkLine(l.Pin, l.Format, l.MCLK); err != nil {
+	if err := checkLine(l.Pin, l.Format, l.MCLK, l.MCLKPin); err != nil {
 		return err
 	}
 	p.tx, p.haveTX = l, true
 	return nil
 }
 
-func checkLine(pin i2s.Pin, f i2s.Format, mclk int) error {
+func checkLine(pin i2s.Pin, f i2s.Format, mclk int, mclkPin i2s.Pin) error {
 	if pin == i2s.NoPin {
 		return fmt.Errorf("esp32i2s: no data pin: %w", devices.ErrInvalidValue)
 	}
 	if f > i2s.LeftJustified {
 		return fmt.Errorf("esp32i2s: format %d: %w", f, devices.ErrInvalidValue)
 	}
-	if mclk != 0 {
-		return fmt.Errorf("esp32i2s: the chip wants a master clock (%d fs) and TinyGo's I2S routes none (machine_esp32xx_i2s.go:123); that is ER-ESP-MCLK-1: %w",
-			mclk, devices.ErrInvalidValue)
+	if mclk != 0 && (mclk != i2s.MCLKRatio || mclkPin == i2s.NoPin) {
+		return fmt.Errorf("esp32i2s: master clock %d fs on pin %d: only %d fs, with a pin: %w", mclk, mclkPin, i2s.MCLKRatio, devices.ErrInvalidValue)
 	}
 	return nil
+}
+
+// masterClockPins lists the master clock pins of the declared lines once each, in p.mclk.
+func (p *Port) masterClockPins() {
+	p.mclk = [2]i2s.Pin{i2s.NoPin, i2s.NoPin}
+	n := 0
+	for _, l := range [...]struct {
+		mclk int
+		pin  i2s.Pin
+	}{{p.rx.MCLK, p.rx.MCLKPin}, {p.tx.MCLK, p.tx.MCLKPin}} {
+		if l.mclk == 0 || (n > 0 && p.mclk[0] == l.pin) {
+			continue
+		}
+		p.mclk[n] = l.pin
+		n++
+	}
 }
 
 // Configure checks the request, sets the stream up and leaves it stopped. It refuses, before it touches the stream, a block that is not
@@ -160,6 +180,15 @@ func (p *Port) Configure(cfg i2s.Config) error {
 		return err
 	}
 	p.st.Enable(false) // TinyGo starts the stream inside Configure (x:201-202); Start does that here
+	p.masterClockPins()
+	for _, pin := range p.mclk {
+		if pin == i2s.NoPin {
+			continue
+		}
+		if err := p.st.RouteMCLK(uint8(pin)); err != nil {
+			return err
+		}
+	}
 	p.hz, p.configured = hz, true
 	return nil
 }
