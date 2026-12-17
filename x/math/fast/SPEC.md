@@ -57,7 +57,16 @@ A size is a power of two >= 4; any other value panics in the constructor. Maximu
 | `Size1024` (default) | audio LFO, rays | 3.07e-3 | 4.79e-6 | 1.22e-6 | 5.95e-7 |
 | `Size4096` | float32 noise floor | 7.68e-4 | 5.57e-7 | 1.18e-6 | 5.18e-7 |
 
-Table error is pi/N and Lerp error is (2 pi/N)^2/8 [S]. The Lerp and Exp floors at 4096 are float32 rounding of `x*k` and `y-k` at |x| up to 4 pi and 80, not table error. Fixed point: "to be measured" for every size and format by ER-FAST-FIXED-SWEEP; an analytic bound to check it against, not a test threshold: `TableQ15` is within pi/N + 3.1e-5 (half a Q15 step for the stored value, half an angle quantum), `LerpQ15` within (2 pi/N)^2/8 + 6.2e-5 [inf].
+Table error is pi/N and Lerp error is (2 pi/N)^2/8 [S]. The Lerp and Exp floors at 4096 are float32 rounding of `x*k` and `y-k` at |x| up to 4 pi and 80, not table error. Fixed point, measured by a throwaway sweep program (`go run .` in its scratch directory; its output is kept beside it and quoted in the ticket report), rounded UP to two significant digits. Angles: every int32 angle in [-4 pi, 4 pi] (1,647,099 points) and 2^22 evenly strided over the whole int32 range, against `math.Sincos(a/65536)`; `ExpQ16`: every int32 x from -726,819 to 681,394, against `math.Exp`; `LogQ16`: every x below 2^17 and 2^17 evenly spaced points in each higher binade, against `math.Log(x/65536)`. Each threshold is the larger of the sin and cos maxima:
+
+| Size | TableQ15 abs | LerpQ15 abs | ExpQ16 rel, x >= 0 | ExpQ16 abs, x < 0 (result quanta) | LogQ16 abs |
+|---|---|---|---|---|---|
+| `Size64` | 5.0e-2 (measured 4.9087e-2) | 1.3e-3 (1.2378e-3) | 2.2e-5 (2.1960e-5) | 1.5 (1.425443) | 4.6e-5 (4.5389e-5) |
+| `Size256` | 1.3e-2 (1.2291e-2) | 1.1e-4 (1.0804e-4) | 8.4e-6 (8.3842e-6) | 1.0 (0.999992) | 2.3e-5 (2.2714e-5) |
+| `Size1024` | 3.1e-3 (3.0926e-3) | 5.0e-5 (4.9040e-5) | 7.6e-6 (7.5897e-6) | 1.0 (0.999992) | 2.3e-5 (2.2236e-5) |
+| `Size4096` | 8.0e-4 (7.9951e-4) | 5.0e-5 (4.9040e-5) | 7.6e-6 (7.5897e-6) | 1.0 (0.999992) | 2.2e-5 (2.1908e-5) |
+
+The `ExpQ16` rows measure relative error where the result is at least 1.0 (x >= 0) and absolute error in result quanta (1 quantum = 1.53e-5) where it is below 1.0 (x < 0, down to the saturation to 0 at x < -11.0904, which is where the 1.0 comes from); the 7.6e-6 floor is half a result quantum at x = 0. The 4096-entry `LerpQ15` figure is the Q15 rounding of the stored value and of the fraction, and the angle rounding at large angles (4.9e-5 over the whole int32 range, 3.1e-5 in [-4 pi, 4 pi]); the sweep figures are inside the analytic bounds above.
 
 ## 3. Run-time or flash tables (one constructor call either way)
 - The caller writes `fast.NewLerp(fast.Size1024)` in both modes. **Default build:** `New*` builds the table once, on the heap, by `build.go` (float64 `math.Sin/Exp/Log`, rounded to the stored type).
@@ -71,7 +80,7 @@ Table error is pi/N and Lerp error is (2 pi/N)^2/8 [S]. The Lerp and Exp floors 
 Each row of §2 is a test threshold: the measured maximum of the sweep above, rounded up in the third digit, over the same 4,194,304 points and the same references. Table, Lerp, Exp and Log fail the test if any point exceeds it. Further thresholds:
 - `Angles`: |sin - float32(math.Sin)| <= 6e-8 and the same for cos at every index [S: 3.0e-8].
 - `AnglesQ15`: |value - round(32768 sin(start+i step))| <= 1 (a correctly rounded float64 value, off by at most one step because it is saturated at 32767).
-- Fixed-point `TableQ15`, `LerpQ15`, `ExpQ16`, `LogQ16`: no threshold until ER-FAST-FIXED-SWEEP measures it; the fixed code is not merged before then.
+- Fixed-point `TableQ15`, `LerpQ15`, `ExpQ16`, `LogQ16`: the thresholds of the §2 fixed-point table, over the sweep points described there; a point above its threshold fails the test.
 
 ## 5. Invariants (each a test)
 1. **0 allocations per call** (`testing.AllocsPerRun`) for every method and constructor result, in both modes.
