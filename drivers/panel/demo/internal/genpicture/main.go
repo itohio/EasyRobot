@@ -18,10 +18,10 @@ import (
 	"flag"
 	"fmt"
 	"image"
-	"image/color"
 	_ "image/jpeg"
 	"os"
 
+	"github.com/itohio/tinygui/fb"
 	"tinygo.org/x/tinyfont"
 )
 
@@ -114,39 +114,12 @@ func dither(g *[w * h]int32, x0, x1 int32, taps []tap, den int32) {
 
 // label draws s in the 5 px Picopixel face with its baseline at y and its
 // left edge at x, on a white plate one pixel larger on each side.
-type bitmap [h * rowBytes]byte
-
-func (b *bitmap) set(x, y int, white bool) {
-	if x < 0 || x >= w || y < 0 || y >= h {
-		return
-	}
-	if white {
-		b[y*rowBytes+x/8] |= 0x80 >> (x % 8)
-	} else {
-		b[y*rowBytes+x/8] &^= 0x80 >> (x % 8)
-	}
-}
-
-type pen struct{ b *bitmap }
-
-func (p pen) Size() (int16, int16)              { return w, h }
-func (p pen) Display() error                    { return nil }
-func (p pen) SetPixel(x, y int16, c color.RGBA) { p.b.set(int(x), int(y), c.R > 127) }
-
-func (b *bitmap) label(x, base int, s string) {
-	adv := 0
-	for _, ch := range s {
-		adv += int(tinyfont.Picopixel.GetGlyph(ch).Info().XAdvance)
-	}
-	for yy := base - 6; yy <= base+2; yy++ {
-		for xx := x - 2; xx < x+adv+1; xx++ {
-			b.set(xx, yy, true)
-		}
-	}
-	px := pen{b}
+func label(m *fb.Mono, x, base int, s string) {
+	adv := textWidth(s)
+	m.Fill(int16(x-2), int16(base-6), int16(adv+3), 9, fb.Lit)
 	for _, ch := range s {
 		g := tinyfont.Picopixel.GetGlyph(ch)
-		g.Draw(px, int16(x), int16(base), color.RGBA{A: 255})
+		g.Draw(m, int16(x), int16(base), fb.Dark)
 		x += int(g.Info().XAdvance)
 	}
 }
@@ -156,18 +129,18 @@ func render(img image.Image) []byte {
 	g := gray(img)
 	dither(g, 0, hairlineX, floydSteinberg, 16)
 	dither(g, hairlineX+1, w, atkinson, 8)
-	var b bitmap
+	m := fb.NewMono(w, h, fb.Rows)
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
-			b.set(x, y, g[y*w+x] == 255)
+			if g[y*w+x] == 255 {
+				m.SetPixel(int16(x), int16(y), fb.Lit)
+			}
 		}
 	}
-	for y := 0; y < h; y++ {
-		b.set(hairlineX, y, false)
-	}
-	b.label(6, 296, "FLOYD-STEINBERG")
-	b.label(w-6-textWidth("ATKINSON"), 296, "ATKINSON")
-	return b[:]
+	m.Fill(hairlineX, 0, 1, h, fb.Dark)
+	label(m, 6, 296, "FLOYD-STEINBERG")
+	label(m, w-6-textWidth("ATKINSON"), 296, "ATKINSON")
+	return m.Bytes()
 }
 
 func textWidth(s string) int {
