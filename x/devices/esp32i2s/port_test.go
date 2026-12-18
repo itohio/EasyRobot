@@ -23,6 +23,15 @@ type fakeStream struct {
 	cpuHz    uint32 // the CPU clock the fake reports; 0 means 240 MHz
 	routeErr error
 	quiet    bool // records nothing: to measure the port's own allocations, not the fake's
+
+	// SetMSBShift as the stream saw it: how many times, with what, and how many other calls came before it
+	msbCalls     int
+	msbRX, msbTX bool
+	msbAt        int
+}
+
+func (f *fakeStream) SetMSBShift(rx, tx bool) {
+	f.msbCalls, f.msbRX, f.msbTX, f.msbAt = f.msbCalls+1, rx, tx, len(f.calls)
 }
 
 func (f *fakeStream) Configure(s Setup) error {
@@ -120,20 +129,39 @@ func TestConfigureMapsTheConfigAndLeavesTheStreamStopped(t *testing.T) {
 	}
 }
 
-func TestFormatMapsToTinyGosStandard(t *testing.T) {
-	f := &fakeStream{}
-	p, _ := New(f, Pins{SCK: 4, WS: 5})
-	_ = p.SetRX(i2s.RXLine{Pin: 7, Format: i2s.LeftJustified})
-	_ = p.SetTX(i2s.TXLine{Pin: 6, Format: i2s.LeftJustified})
-	if err := p.Configure(i2s.DefaultConfig()); err != nil || !f.setup.LeftJustified {
-		t.Fatalf("Configure = %v, setup %+v: left-justified lines must set LeftJustified", err, f.setup)
+// The ESP32-S3 has one MSB shift bit for each direction: I2S_RX_CONF1_REG (0x0028) RX_MSB_SHIFT and I2S_TX_CONF1_REG (0x002C) TX_MSB_SHIFT, bit 29 in
+// both (TRM v1.8 pp. 1063 and 1069; 1: the MSB comes one BCK after the WS edge, I2S/Philips; 0: aligned with the edge, left-justified). The
+// ESP32-C6 has the same two bits (esp32c6.i2s_struct.h, bitpos 29). The stream is handed what each bit must be.
+func TestEachDirectionKeepsItsOwnFormat(t *testing.T) {
+	cases := []struct {
+		name         string
+		rx, tx       i2s.Format
+		wantRX, want bool
+	}{
+		{"both Philips", i2s.Philips, i2s.Philips, true, true},
+		{"both left-justified", i2s.LeftJustified, i2s.LeftJustified, false, false},
+		// drivers/esp-i2spass: the PCM1802 with its FMT0 pad open is left-justified, the PCM5102A is Philips
+		{"receive left-justified, transmit Philips", i2s.LeftJustified, i2s.Philips, false, true},
+		{"receive Philips, transmit left-justified", i2s.Philips, i2s.LeftJustified, true, false},
 	}
-	// TinyGo has one Standard for both directions (machine_esp32xx_i2s.go:150-153, 160, 168): two formats cannot be made
-	q, _ := New(&fakeStream{}, Pins{SCK: 4, WS: 5})
-	_ = q.SetRX(i2s.RXLine{Pin: 7, Format: i2s.Philips})
-	_ = q.SetTX(i2s.TXLine{Pin: 6, Format: i2s.LeftJustified})
-	if err := q.Configure(i2s.DefaultConfig()); !errors.Is(err, devices.ErrInvalidValue) {
-		t.Fatalf("Configure with two formats = %v, want ErrInvalidValue", err)
+	for _, c := range cases {
+		c := c
+		t.Run(c.name, func(t *testing.T) {
+			f := &fakeStream{}
+			p, _ := New(f, Pins{SCK: 4, WS: 5})
+			_ = p.SetRX(i2s.RXLine{Pin: 7, Format: c.rx})
+			_ = p.SetTX(i2s.TXLine{Pin: 6, Format: c.tx})
+			if err := p.Configure(i2s.DefaultConfig()); err != nil {
+				t.Fatalf("%s: Configure = %v, want the two formats accepted", c.name, err)
+			}
+			if f.msbCalls != 1 || f.msbRX != c.wantRX || f.msbTX != c.want {
+				t.Fatalf("%s: SetMSBShift called %d times, with rx %v tx %v; want once, rx %v tx %v", c.name, f.msbCalls, f.msbRX, f.msbTX, c.wantRX, c.want)
+			}
+			// after TinyGo's Configure and the stop that follows it (TinyGo starts the stream there), so that Start's register update carries it
+			if f.msbAt != 2 {
+				t.Fatalf("%s: SetMSBShift came after %d calls %v, want after Configure and Enable(false)", c.name, f.msbAt, f.calls)
+			}
+		})
 	}
 }
 
