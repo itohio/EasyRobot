@@ -66,9 +66,12 @@ type Arm struct {
 	motion []vaj.VAJ1D
 	move   *timed.Controller
 	speeds []float32
-	// timedAngle and timedSpeeds are the TIMED step's output, and angles a target's, allocated once so a step allocates
-	// nothing.
+	// timedAngle and timedSpeeds are the TIMED step's output, allocated once so a step allocates nothing.
 	timedAngle, timedSpeeds []float32
+
+	// DIRECT: the host's latest angles, and whether DIRECT owns the servos.
+	direct   []float32
+	directOn bool
 }
 
 // New opens the servo outputs for initial and returns the arm. The arm holds no motion profile until the host's config
@@ -92,6 +95,7 @@ func New(table xiao.PadMap, open Opener, initial []servo.Motor) (*Arm, error) {
 		speeds:      speeds,
 		timedAngle:  make([]float32, n),
 		timedSpeeds: make([]float32, n),
+		direct:      make([]float32, n),
 	}, nil
 }
 
@@ -150,6 +154,8 @@ func (a *Arm) Config(config *types.ManipulatorConfig) error {
 	a.move = timed.NewController(n)
 	a.timedAngle = make([]float32, n)
 	a.timedSpeeds = make([]float32, n)
+	a.direct = make([]float32, n)
+	a.directOn = false
 	for i := range motors {
 		a.motion[i].Input = motors[i].Default
 		a.motion[i].Output = motors[i].Default
@@ -163,6 +169,9 @@ func (a *Arm) Target(target *types.ManipulatorTarget) error {
 	if target == nil {
 		return nil
 	}
+	if target.Mode == types.ManipulatorMode_MANIPULATOR_MODE_DIRECT {
+		return a.setDirect(target)
+	}
 	angles, err := a.targetAngles(target)
 	if err != nil {
 		return err
@@ -173,6 +182,7 @@ func (a *Arm) Target(target *types.ManipulatorTarget) error {
 		// A TRACK target takes over from a TIMED move: the move's last angle and speed are already in motion, so the profile
 		// carries on from them and brakes smoothly.
 		a.move.Stop()
+		a.directOn = false
 		for i := range a.motion {
 			a.motion[i].Target = angles[i]
 		}
@@ -184,13 +194,26 @@ func (a *Arm) Target(target *types.ManipulatorTarget) error {
 		if err := a.move.Begin(a.timedAngle, angles, target.DurationMs, target.Curve, a.speeds); err != nil {
 			return err
 		}
+		a.directOn = false
 		for i := range a.motion {
 			a.motion[i].Target = angles[i]
 		}
 	default:
-		// DIRECT is reserved, and an unknown mode is a newer host: neither is guessed at.
+		// An unknown mode is a newer host: it is not guessed at.
 		return fmt.Errorf("mode %d: %w", int32(target.Mode), ErrMode)
 	}
+	return nil
+}
+
+// setDirect takes the host's angles as the DIRECT setpoint: the next ticks walk the joints to them. The angles are joint
+// angles in every build; a message with some other count changes nothing. It allocates nothing.
+func (a *Arm) setDirect(target *types.ManipulatorTarget) error {
+	if len(target.JointAngles) != len(a.direct) {
+		return fmt.Errorf("%d joint angles for an arm of %d servos: %w", len(target.JointAngles), len(a.direct), ErrCount)
+	}
+	copy(a.direct, target.JointAngles)
+	a.move.Stop()
+	a.directOn = true
 	return nil
 }
 
@@ -231,29 +254,55 @@ func (a *Arm) targetAngles(target *types.ManipulatorTarget) ([]float32, error) {
 	return angles, nil
 }
 
-// Tick is the 50 Hz step: it advances a TIMED move by dt and drives the servos. It allocates nothing. The angle and speed go
-// into motion too, so a TRACK target that arrives mid-move carries on from them.
+// Tick is the 50 Hz step. It advances a TIMED move by dt, or walks the joints toward the DIRECT angles, and drives the servos.
+// It allocates nothing. The angle and speed go into motion too, so a TRACK target that arrives later carries on from them.
 func (a *Arm) Tick(dt time.Duration) error {
-	if !a.move.Active() {
-		return nil
+	switch {
+	case a.move.Active():
+		a.move.Step(timed.Seconds(dt), a.timedAngle, a.timedSpeeds)
+		for i := range a.motion {
+			a.motion[i].Input = a.timedAngle[i]
+			a.motion[i].Output = a.timedAngle[i]
+			a.motion[i].Velocity = a.timedSpeeds[i]
+			a.motion[i].Acceleration = 0
+		}
+		return a.out.Set(a.timedAngle)
+	case a.directOn:
+		return a.stepDirect(timed.Seconds(dt))
 	}
-	a.move.Step(timed.Seconds(dt), a.timedAngle, a.timedSpeeds)
+	return nil
+}
+
+// stepDirect moves each joint toward its DIRECT angle by at most the host's speed limit times sec, and drives the servos.
+// There is no other filter: a gait already makes smooth setpoints.
+func (a *Arm) stepDirect(sec float32) error {
 	for i := range a.motion {
-		a.motion[i].Input = a.timedAngle[i]
-		a.motion[i].Output = a.timedAngle[i]
-		a.motion[i].Velocity = a.timedSpeeds[i]
+		step := a.speeds[i] * sec
+		d := a.direct[i] - a.motion[i].Output
+		if d > step {
+			d = step
+		} else if d < -step {
+			d = -step
+		}
+		a.motion[i].Output += d
+		a.motion[i].Input = a.motion[i].Output
 		a.motion[i].Acceleration = 0
+		a.motion[i].Velocity = 0
+		if sec > 0 {
+			a.motion[i].Velocity = d / sec
+		}
+		a.timedAngle[i] = a.motion[i].Output
 	}
 	return a.out.Set(a.timedAngle)
 }
 
 // Track is the 10 Hz step: it moves the TRACK profiles by d and drives the servos, and returns the arm's state. While a TIMED
-// move runs it owns the servos and the profiles are not updated.
+// move or DIRECT runs it owns the servos and the profiles are not updated.
 func (a *Arm) Track(d time.Duration) (*types.ManipulatorState, error) {
 	state := make([]float32, len(a.motion))
 	velocities := make([]float32, len(a.motion))
 
-	running := a.move.Active()
+	running := a.move.Active() || a.directOn
 	for i := range a.motion {
 		if !running {
 			a.motion[i].Update(float32(d.Seconds()))
