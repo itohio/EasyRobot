@@ -48,7 +48,7 @@ func threeServos() []servo.Motor {
 func newArm(t *testing.T) (*Arm, *out) {
 	t.Helper()
 	o := &out{}
-	a, err := New(padTable, o, threeServos())
+	a, err := New(padTable, func([]servo.Motor) (Output, error) { return o, nil }, threeServos())
 	if err != nil {
 		t.Fatal(err)
 	}

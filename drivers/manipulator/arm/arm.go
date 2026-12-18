@@ -26,9 +26,23 @@ var (
 	ErrPads = errors.New("arm: the config names pads the arm does not drive")
 	// ErrMode is returned for a target mode the arm does not know: a newer host.
 	ErrMode = errors.New("arm: unknown target mode")
+	// ErrNoServos is returned for a config with no motors.
+	ErrNoServos = errors.New("arm: the config has no motors")
+	// ErrTooManyServos is returned for a config with more motors than MaxServos.
+	ErrTooManyServos = errors.New("arm: the config has more motors than the arm can drive")
+	// ErrDuplicatePad is returned for a config that puts two servos on one pad.
+	ErrDuplicatePad = errors.New("arm: two servos on one pad")
+	// ErrNoPWM is returned when the servo outputs cannot be opened on the config's pads: a pad has no PWM output.
+	ErrNoPWM = errors.New("arm: a pad has no PWM output")
 	// ErrNoEndEffector is returned for a target without an end effector position in a kinematics build.
 	ErrNoEndEffector = errors.New("arm: the target has no end effector position")
 )
+
+// MaxServos is the most servos a config may name: a gait robot's twelve.
+const MaxServos = 12
+
+// Opener opens the servo outputs for motors, one output per motor on its pin.
+type Opener func(motors []servo.Motor) (Output, error)
 
 // Output is the servo outputs the arm drives: a pulse range per servo and one angle in degrees per servo.
 type Output interface {
@@ -47,6 +61,7 @@ type Kinematics interface {
 // Arm is the arm's control state.
 type Arm struct {
 	pads xiao.PadMap
+	open Opener
 	out  Output
 	pins []uint32
 
@@ -61,9 +76,13 @@ type Arm struct {
 	timedAngle, timedSpeeds []float32
 }
 
-// New returns an arm that drives out, on the pins of initial. The arm holds no motion profile until the host's config
+// New opens the servo outputs for initial and returns the arm. The arm holds no motion profile until the host's config
 // arrives: the joints do not move until then.
-func New(table xiao.PadMap, out Output, initial []servo.Motor) (*Arm, error) {
+func New(table xiao.PadMap, open Opener, initial []servo.Motor) (*Arm, error) {
+	out, err := open(initial)
+	if err != nil {
+		return nil, err
+	}
 	n := len(initial)
 	speeds, err := limits.Speeds(nil, n)
 	if err != nil {
@@ -75,6 +94,7 @@ func New(table xiao.PadMap, out Output, initial []servo.Motor) (*Arm, error) {
 	}
 	return &Arm{
 		pads:        table,
+		open:        open,
 		out:         out,
 		pins:        pins,
 		motion:      make([]vaj.VAJ1D, n),

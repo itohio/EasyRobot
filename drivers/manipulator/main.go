@@ -66,12 +66,10 @@ func main() {
 	defer blink(led, time.Millisecond*1500)
 
 	// Create PWM device for servos and the servo array on the arm's three pins
-	servos, err := servo.NewServoArray(xiao.NewPWMDevice(), manipulatorConfig)
-	if err != nil {
-		println("Failed to create servo array:", err.Error())
-		return
-	}
-	theArm, err = arm.New(padTable, servos, manipulatorConfig)
+	pwm := xiao.NewPWMDevice()
+	open := func(motors []servo.Motor) (arm.Output, error) { return servo.NewServoArray(pwm, motors) }
+	var err error
+	theArm, err = arm.New(padTable, open, manipulatorConfig)
 	if err != nil {
 		println("Failed to create the arm:", err.Error())
 		return
