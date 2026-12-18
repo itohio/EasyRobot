@@ -22,8 +22,6 @@ import (
 var (
 	// ErrCount is returned when a message names some other number of servos or angles than the arm has.
 	ErrCount = errors.New("arm: the count does not match the arm's servos")
-	// ErrPads is returned for a config that names pads other than the ones the arm drives.
-	ErrPads = errors.New("arm: the config names pads the arm does not drive")
 	// ErrMode is returned for a target mode the arm does not know: a newer host.
 	ErrMode = errors.New("arm: unknown target mode")
 	// ErrNoServos is returned for a config with no motors.
@@ -44,10 +42,8 @@ const MaxServos = 12
 // Opener opens the servo outputs for motors, one output per motor on its pin.
 type Opener func(motors []servo.Motor) (Output, error)
 
-// Output is the servo outputs the arm drives: a pulse range per servo and one angle in degrees per servo.
+// Output is the servo outputs the arm drives: one angle in degrees per servo.
 type Output interface {
-	// Configure sets the pulse range of each servo.
-	Configure(motors []servo.Motor) error
 	// Set drives each servo to its angle in degrees.
 	Set(angles []float32) error
 }
@@ -63,7 +59,6 @@ type Arm struct {
 	pads xiao.PadMap
 	open Opener
 	out  Output
-	pins []uint32
 
 	// Kinematics, when set, makes TRACK and TIMED targets name an end effector pose instead of joint angles.
 	Kinematics Kinematics
@@ -88,15 +83,10 @@ func New(table xiao.PadMap, open Opener, initial []servo.Motor) (*Arm, error) {
 	if err != nil {
 		return nil, err
 	}
-	pins := make([]uint32, n)
-	for i := range initial {
-		pins[i] = initial[i].Pin
-	}
 	return &Arm{
 		pads:        table,
 		open:        open,
 		out:         out,
-		pins:        pins,
 		motion:      make([]vaj.VAJ1D, n),
 		move:        timed.NewController(n),
 		speeds:      speeds,
@@ -108,47 +98,58 @@ func New(table xiao.PadMap, open Opener, initial []servo.Motor) (*Arm, error) {
 // Servos is the number of servos the arm drives.
 func (a *Arm) Servos() int { return len(a.motion) }
 
-// Config applies the host's configuration: the pads the servos are on, the pulse range of each and the motion limits. A
+// Config applies the host's configuration: the pads the servos are on, the pulse range of each and the motion limits. The
+// servo count is the number of motors, from one to MaxServos; a different count opens the outputs again on the new pads. A
 // config the arm refuses changes nothing. A TIMED move under way ends where the arm is.
 func (a *Arm) Config(config *types.ManipulatorConfig) error {
 	if config == nil {
 		return nil
 	}
-	if len(config.Motors) != len(a.motion) {
-		return fmt.Errorf("%d motors for an arm of %d servos: %w", len(config.Motors), len(a.motion), ErrCount)
+	n := len(config.Motors)
+	if n == 0 {
+		return ErrNoServos
+	}
+	if n > MaxServos {
+		return fmt.Errorf("%d motors, at most %d: %w", n, MaxServos, ErrTooManyServos)
 	}
 
-	// The host names pads; this board's table turns them into chip pins. A config that names none is refused whole.
+	// The host names pads; this board's table turns them into chip pins. A config that names none, or a pad twice, is refused
+	// whole.
 	motors, err := pads.Motors(a.pads, config.Motors)
 	if err != nil {
 		return err
 	}
-	// Configure keeps the outputs opened at start; a config naming other pads would be accepted and not driven, so it is
-	// refused.
 	for i := range motors {
-		if motors[i].Pin != a.pins[i] {
-			return fmt.Errorf("motor %d is on pin %d but the arm drives pin %d: %w", i, motors[i].Pin, a.pins[i], ErrPads)
+		for j := 0; j < i; j++ {
+			if motors[i].Pin == motors[j].Pin {
+				return fmt.Errorf("motors %d and %d are both on pad %q: %w", j, i, config.Motors[i].Pad, ErrDuplicatePad)
+			}
 		}
 	}
 
 	// The host's Motion limits apply per joint; limits the profile cannot take refuse the config before anything changes.
-	profiles, err := limits.Profiles(config.Motion, len(motors))
+	profiles, err := limits.Profiles(config.Motion, n)
 	if err != nil {
 		return err
 	}
-	speeds, err := limits.Speeds(config.Motion, len(motors))
+	speeds, err := limits.Speeds(config.Motion, n)
 	if err != nil {
 		return err
 	}
 
-	if err := a.out.Configure(motors); err != nil {
-		return fmt.Errorf("configure: %w", err)
+	// The outputs are opened on the config's pads, so a pad with no PWM refuses the config here, before the arm changes.
+	out, err := a.open(motors)
+	if err != nil {
+		return fmt.Errorf("opening the outputs: %w: %w", ErrNoPWM, err)
 	}
 
+	a.out = out
 	// A TIMED move under way ends where the arm is, and later ones keep the new speed limits.
-	a.move.Stop()
 	a.speeds = speeds
 	a.motion = profiles
+	a.move = timed.NewController(n)
+	a.timedAngle = make([]float32, n)
+	a.timedSpeeds = make([]float32, n)
 	for i := range motors {
 		a.motion[i].Input = motors[i].Default
 		a.motion[i].Output = motors[i].Default

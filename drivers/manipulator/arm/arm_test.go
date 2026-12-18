@@ -19,14 +19,9 @@ var padTable = xiao.PadsRP2040
 
 // out is a fake Output that records what the arm drives.
 type out struct {
-	configured [][]servo.Motor
-	sets       [][]float32
-	err        error
-}
-
-func (o *out) Configure(m []servo.Motor) error {
-	o.configured = append(o.configured, append([]servo.Motor(nil), m...))
-	return o.err
+	opened [][]servo.Motor
+	sets   [][]float32
+	err    error
 }
 
 func (o *out) Set(a []float32) error {
@@ -48,7 +43,11 @@ func threeServos() []servo.Motor {
 func newArm(t *testing.T) (*Arm, *out) {
 	t.Helper()
 	o := &out{}
-	a, err := New(padTable, func([]servo.Motor) (Output, error) { return o, nil }, threeServos())
+	open := func(m []servo.Motor) (Output, error) {
+		o.opened = append(o.opened, append([]servo.Motor(nil), m...))
+		return o, nil
+	}
+	a, err := New(padTable, open, threeServos())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,11 +74,11 @@ func configured(t *testing.T) (*Arm, *out) {
 // The config's pads become pins through the board's table, and the joints start at the servo's default angle.
 func TestConfigResolvesPadsAndStartsAtTheDefaultAngle(t *testing.T) {
 	a, o := configured(t)
-	if len(o.configured) != 1 {
-		t.Fatalf("Configure called %d times, want 1", len(o.configured))
+	if len(o.opened) != 2 { // at start, and for the config
+		t.Fatalf("outputs opened %d times, want 2", len(o.opened))
 	}
 	for i, wantPin := range []uint32{2, 4, 3} {
-		if got := o.configured[0][i].Pin; got != wantPin {
+		if got := o.opened[1][i].Pin; got != wantPin {
 			t.Errorf("motor %d on pin %d, want %d", i, got, wantPin)
 		}
 	}
@@ -94,20 +93,16 @@ func TestConfigResolvesPadsAndStartsAtTheDefaultAngle(t *testing.T) {
 	}
 }
 
-// A config the arm refuses changes nothing: no output is configured.
+// A config the arm refuses changes nothing: no output is opened.
 func TestARefusedConfigChangesNothing(t *testing.T) {
 	a, o := newArm(t)
 	cfg := threeMotors()
-	cfg.Motors[1].Pad = "D7" // another pad than the arm drives
-	if err := a.Config(cfg); !errors.Is(err, ErrPads) {
-		t.Fatalf("Config = %v, want %v", err, ErrPads)
-	}
 	cfg.Motors[1].Pad = ""
 	if err := a.Config(cfg); err == nil {
 		t.Fatal("a motor that names no pad was accepted")
 	}
-	if len(o.configured) != 0 {
-		t.Fatalf("a refused config configured the outputs %d times", len(o.configured))
+	if len(o.opened) != 1 {
+		t.Fatalf("a refused config opened the outputs again: %d opens, want the 1 at start", len(o.opened))
 	}
 }
 
