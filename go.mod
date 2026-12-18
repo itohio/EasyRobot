@@ -7,7 +7,7 @@ require (
 	github.com/gen2brain/malgo v0.11.24
 	github.com/go-audio/audio v1.0.0
 	github.com/go-audio/wav v1.1.0
-	github.com/itohio/dndm v0.0.0-20261217215231-d4f96cea4426
+	github.com/itohio/dndm v0.0.0-20261218021837-455b147bc9fb
 	github.com/itohio/tinygui v0.0.0-20261217132249-eba49f0c8241
 	github.com/mattn/go-tflite v1.0.5
 	github.com/mr-tron/base58 v1.2.0
