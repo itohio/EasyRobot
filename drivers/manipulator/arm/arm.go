@@ -39,6 +39,10 @@ var (
 // MaxServos is the most servos a config may name: a gait robot's twelve.
 const MaxServos = 12
 
+// DirectTimeout is how long the arm tolerates silence in DIRECT before it holds the last angles: a host that stops streaming
+// (crashed, unplugged) must not leave the joints chasing a stale setpoint.
+const DirectTimeout = 200 * time.Millisecond
+
 // Opener opens the servo outputs for motors, one output per motor on its pin.
 type Opener func(motors []servo.Motor) (Output, error)
 
