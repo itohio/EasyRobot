@@ -28,6 +28,15 @@ type fakeStream struct {
 	msbCalls     int
 	msbRX, msbTX bool
 	msbAt        int
+
+	// SetRXWordSelect as the stream saw it
+	wsCalls    int
+	wsLeftHigh bool
+	wsAt       int
+}
+
+func (f *fakeStream) SetRXWordSelect(leftHigh bool) {
+	f.wsCalls, f.wsLeftHigh, f.wsAt = f.wsCalls+1, leftHigh, len(f.calls)
 }
 
 func (f *fakeStream) SetMSBShift(rx, tx bool) {
@@ -160,6 +169,40 @@ func TestEachDirectionKeepsItsOwnFormat(t *testing.T) {
 			// after TinyGo's Configure and the stop that follows it (TinyGo starts the stream there), so that Start's register update carries it
 			if f.msbAt != 2 {
 				t.Fatalf("%s: SetMSBShift came after %d calls %v, want after Configure and Enable(false)", c.name, f.msbAt, f.calls)
+			}
+		})
+	}
+}
+
+// Which word is left follows the receive format: I2S has the left word while the word clock is low, left-justified while it is high (the
+// i2s package's contract, i2s.go:55). The chip's default is low, I2S_RX_CONF_REG (0x0020) I2S_RX_WS_IDLE_POL bit 17, reset 0: "0: WS remains low
+// when receiving left channel data ... 1: WS remains high when receiving left channel data" (TRM v1.8 p.1062). So a left-justified receive
+// line needs the bit set, or the left and right samples of a PCM1802 arrive swapped. The transmit direction is not touched.
+func TestLeftJustifiedReceiveTakesTheLeftWordWhileTheWordClockIsHigh(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		rx, tx   i2s.Format
+		leftHigh bool
+	}{
+		{"receive Philips", i2s.Philips, i2s.Philips, false},
+		{"receive left-justified, transmit Philips", i2s.LeftJustified, i2s.Philips, true},
+		{"both left-justified", i2s.LeftJustified, i2s.LeftJustified, true},
+		{"receive Philips, transmit left-justified", i2s.Philips, i2s.LeftJustified, false},
+	} {
+		c := c
+		t.Run(c.name, func(t *testing.T) {
+			f := &fakeStream{}
+			p, _ := New(f, Pins{SCK: 4, WS: 5})
+			_ = p.SetRX(i2s.RXLine{Pin: 7, Format: c.rx})
+			_ = p.SetTX(i2s.TXLine{Pin: 6, Format: c.tx})
+			if err := p.Configure(i2s.DefaultConfig()); err != nil {
+				t.Fatal(err)
+			}
+			if f.wsCalls != 1 || f.wsLeftHigh != c.leftHigh {
+				t.Fatalf("SetRXWordSelect called %d times with leftHigh %v, want once with %v", f.wsCalls, f.wsLeftHigh, c.leftHigh)
+			}
+			if f.wsAt != 2 {
+				t.Fatalf("SetRXWordSelect came after %d calls %v, want after Configure and Enable(false), like SetMSBShift", f.wsAt, f.calls)
 			}
 		})
 	}
