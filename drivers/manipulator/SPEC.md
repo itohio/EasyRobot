@@ -53,6 +53,9 @@ The manipulator system consists of two programs working in tandem:
 - Implements inverse kinematics (planar/dh modes)
 - Publishes state via DNDM Intent
 - Receives config and target commands via DNDM Interest
+- Connects as a dndm edge (`drivers/manipulator/link.Open`, dndm `edge`): no Router and no Container on the board. Its goroutines
+  are the link reader, the registration renewal and one for each route the host registers (5 with the client's three routes);
+  `Send` never waits and returns `ErrNoInterest` until the client has subscribed to the state. The client is unchanged.
 
 ### Client Program (`cmd/manipulator/`)
 - Runs on host computer

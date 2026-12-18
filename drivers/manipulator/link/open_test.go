@@ -35,6 +35,11 @@ const (
 	linkPoll = 5 * time.Millisecond
 	// sendDeadline bounds a Send, which never waits: one that takes longer blocked.
 	sendDeadline = time.Second
+
+	// The Container arm's remote endpoint settings, as the firmware had them before the edge.
+	queueSize   = 10
+	pingEvery   = 10 * time.Second
+	pingTimeout = 3 * time.Second
 )
 
 // buffer is one direction of a serial line: a Write returns at once and a Read waits for bytes, as on a UART with a
@@ -246,13 +251,13 @@ func containerArm(t *testing.T, ctx context.Context, rw io.ReadWriter) armEnd {
 	if err != nil {
 		t.Fatal(err)
 	}
-	container := dndm.NewContainer("manipulator", QueueSize)
-	router, err := dndm.New(dndm.WithContext(ctx), dndm.WithQueueSize(QueueSize), dndm.WithEndpoint(container))
+	container := dndm.NewContainer("manipulator", queueSize)
+	router, err := dndm.New(dndm.WithContext(ctx), dndm.WithQueueSize(queueSize), dndm.WithEndpoint(container))
 	if err != nil {
 		t.Fatal(err)
 	}
 	conn := stream.NewWithContext(ctx, local, local, rw, nil)
-	if err := container.Add(remote.New(local, conn, QueueSize, PingEvery, PingTimeout)); err != nil {
+	if err := container.Add(remote.New(local, conn, queueSize, pingEvery, pingTimeout)); err != nil {
 		t.Fatal(err)
 	}
 	var (

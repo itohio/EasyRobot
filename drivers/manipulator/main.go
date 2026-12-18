@@ -13,12 +13,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"machine"
 	"sync"
 	"time"
 
-	"github.com/itohio/dndm"
-	"github.com/itohio/dndm/x/bus"
+	"github.com/itohio/dndm/edge"
 
 	"github.com/itohio/EasyRobot/drivers/manipulator/limits"
 	"github.com/itohio/EasyRobot/drivers/manipulator/link"
@@ -31,6 +31,9 @@ import (
 	"github.com/itohio/EasyRobot/x/devices/xiao"
 	vaj "github.com/itohio/EasyRobot/x/math/control/motion"
 )
+
+// armPeer is the arm's name on the dndm link.
+const armPeer = "easyrobot.manipulator"
 
 var (
 	manipulatorConfig = []servo.Motor{
@@ -110,79 +113,21 @@ func main() {
 
 	ctx := context.Background()
 
-	// Setup DNDM router with serial endpoint
-	router, err := setupRouter(ctx)
-	if err != nil {
-		println("Failed to setup router:", err.Error())
-		return
-	}
-	defer router.Close()
-
 	// Declare intent based on build mode
 	intentPath := getIntentPath()
 	println("Manipulator mode:", intentPath)
 
-	// Declare intent
-	stateProducer, err := bus.NewProducer[*types.ManipulatorState](ctx, router, intentPath)
+	// The host talks over the board's serial port. TinyGo's machine.Serial has no blocking Read (USB CDC returns 0, nil
+	// when empty), so dndm's stream gets it through devices.BlockingSerial. The arm is a dndm edge: no Router and no
+	// Container, one state route out and a config and a target route in.
+	arm, err := link.Open(devices.NewBlockingSerial(uart), armPeer, intentPath)
 	if err != nil {
-		println("Failed to create state producer:", err.Error())
+		println("Failed to open the dndm link:", err.Error())
 		return
 	}
-	defer stateProducer.Close()
-
-	// Subscribe to config messages (required for all modes, but joints config only needed for planar/dh)
-	configPath := intentPath + ".config"
-	configConsumer, err := bus.NewConsumer[*types.ManipulatorConfig](ctx, router, configPath)
-	if err != nil {
-		println("Failed to create config consumer:", err.Error())
-		return
-	}
-	defer configConsumer.Close()
-
-	// Subscribe to target messages
-	targetPath := intentPath + ".target"
-	targetConsumer, err := bus.NewConsumer[*types.ManipulatorTarget](ctx, router, targetPath)
-	if err != nil {
-		println("Failed to create target consumer:", err.Error())
-		return
-	}
-	defer targetConsumer.Close()
+	defer arm.Node.Close()
 
 	println("Manipulator initialized with intent:", intentPath)
-
-	// Start config handler
-	go func() {
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			default:
-				config, err := configConsumer.Receive(ctx)
-				if err != nil {
-					println("Config receive error:", err.Error())
-					continue
-				}
-				handleConfig(config)
-			}
-		}
-	}()
-
-	// Start target handler
-	go func() {
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			default:
-				target, err := targetConsumer.Receive(ctx)
-				if err != nil {
-					println("Target receive error:", err.Error())
-					continue
-				}
-				handleTarget(target)
-			}
-		}
-	}()
 
 	// Main loop at 50 Hz: a TIMED move steps on every tick; TRACK and the state message run on every fifth, 10 Hz as before.
 	ticker := time.NewTicker(timed.TimedPeriod)
@@ -194,6 +139,10 @@ func main() {
 		select {
 		case <-ctx.Done():
 			return
+		case m := <-arm.Config.C():
+			handleConfig(m.(*types.ManipulatorConfig))
+		case m := <-arm.Target.C():
+			handleTarget(m.(*types.ManipulatorTarget))
 		case <-ticker.C:
 			t := time.Now()
 			stepTimed(timed.Seconds(t.Sub(last)))
@@ -201,7 +150,8 @@ func main() {
 			if clock.Tick() {
 				state := updateMotion()
 				if state != nil {
-					if err := stateProducer.Send(ctx, state); err != nil {
+					// Before the host subscribes there is nobody to send to: the state is dropped, not reported.
+					if err := arm.State.Send(state); err != nil && !errors.Is(err, edge.ErrNoInterest) {
 						println("State send error:", err.Error())
 					}
 				}
@@ -209,37 +159,6 @@ func main() {
 			}
 		}
 	}
-}
-
-func setupRouter(ctx context.Context) (*dndm.Router, error) {
-	// For TinyGo, we need to use the UART directly
-	// This is a simplified setup - actual implementation may need adjustments for TinyGo compatibility
-	embeddedPeer, err := dndm.PeerFromString("serial:///easyrobot.manipulator")
-	if err != nil {
-		return nil, err
-	}
-
-	// Create container endpoint that can accept endpoints dynamically
-	containerEP := dndm.NewContainer("manipulator", 10)
-
-	// Create router with container endpoint
-	router, err := dndm.New(
-		dndm.WithContext(ctx),
-		dndm.WithQueueSize(10),
-		dndm.WithEndpoint(containerEP),
-	)
-	if err != nil {
-		return nil, err
-	}
-
-	// The host talks over the board's serial port. TinyGo's machine.Serial has no
-	// blocking Read (USB CDC returns 0, nil when empty), so dndm's stream gets it
-	// through devices.BlockingSerial.
-	if err := link.Attach(ctx, embeddedPeer, embeddedPeer, devices.NewBlockingSerial(uart), containerEP); err != nil {
-		return nil, err
-	}
-
-	return router, nil
 }
 
 func handleConfig(config *types.ManipulatorConfig) {

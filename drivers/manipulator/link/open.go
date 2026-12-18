@@ -1,7 +1,6 @@
 package link
 
 import (
-	"errors"
 	"io"
 
 	"github.com/itohio/dndm/edge"
@@ -23,5 +22,18 @@ type Arm struct {
 
 // Open connects the arm named self to the host over link and registers its routes under path.
 func Open(link io.ReadWriter, self, path string) (*Arm, error) {
-	return nil, errors.New("link.Open: not implemented")
+	n := edge.New(link, self)
+	state, err := edge.Publish[*types.ManipulatorState](n, path)
+	if err != nil {
+		return nil, err
+	}
+	config, err := edge.Subscribe[*types.ManipulatorConfig](n, path+".config")
+	if err != nil {
+		return nil, err
+	}
+	target, err := edge.Subscribe[*types.ManipulatorTarget](n, path+".target")
+	if err != nil {
+		return nil, err
+	}
+	return &Arm{Node: n, State: state, Config: config, Target: target}, nil
 }
