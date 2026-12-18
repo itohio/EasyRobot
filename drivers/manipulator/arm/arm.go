@@ -73,9 +73,10 @@ type Arm struct {
 	// timedAngle and timedSpeeds are the TIMED step's output, allocated once so a step allocates nothing.
 	timedAngle, timedSpeeds []float32
 
-	// DIRECT: the host's latest angles, and whether DIRECT owns the servos.
+	// DIRECT: the host's latest angles, whether DIRECT owns the servos, and the silence since the last message.
 	direct   []float32
 	directOn bool
+	silent   time.Duration
 }
 
 // New opens the servo outputs for initial and returns the arm. The arm holds no motion profile until the host's config
@@ -218,6 +219,7 @@ func (a *Arm) setDirect(target *types.ManipulatorTarget) error {
 	copy(a.direct, target.JointAngles)
 	a.move.Stop()
 	a.directOn = true
+	a.silent = 0
 	return nil
 }
 
@@ -272,14 +274,22 @@ func (a *Arm) Tick(dt time.Duration) error {
 		}
 		return a.out.Set(a.timedAngle)
 	case a.directOn:
-		return a.stepDirect(timed.Seconds(dt))
+		return a.stepDirect(dt)
 	}
 	return nil
 }
 
-// stepDirect moves each joint toward its DIRECT angle by at most the host's speed limit times sec, and drives the servos.
-// There is no other filter: a gait already makes smooth setpoints.
-func (a *Arm) stepDirect(sec float32) error {
+// stepDirect moves each joint toward its DIRECT angle by at most the host's speed limit times dt, and drives the servos.
+// There is no other filter: a gait already makes smooth setpoints. After DirectTimeout without a message it holds: the
+// servos are not driven again, so they keep their last pulse, and the joints report zero velocity.
+func (a *Arm) stepDirect(dt time.Duration) error {
+	if a.silent += dt; a.silent >= DirectTimeout {
+		for i := range a.motion {
+			a.motion[i].Velocity = 0
+		}
+		return nil
+	}
+	sec := timed.Seconds(dt)
 	for i := range a.motion {
 		step := a.speeds[i] * sec
 		d := a.direct[i] - a.motion[i].Output
