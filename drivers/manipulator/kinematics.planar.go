@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 
+	"github.com/itohio/EasyRobot/drivers/manipulator/arm"
 	types "github.com/itohio/EasyRobot/types/control"
 	types_kinematics "github.com/itohio/EasyRobot/types/control/kinematics"
 	types_math "github.com/itohio/EasyRobot/types/math"
@@ -16,7 +17,7 @@ type planarKinematics struct {
 	config *types_kinematics.JointsConfig
 }
 
-func handleKinematicsConfig(config *types.ManipulatorConfig) {
+func handleKinematicsConfig(a *arm.Arm, config *types.ManipulatorConfig) {
 	if config.Joints == nil {
 		println("Joints config required for planar mode")
 		return
@@ -25,7 +26,7 @@ func handleKinematicsConfig(config *types.ManipulatorConfig) {
 	// Create planar kinematics instance
 	// TODO: Implement actual planar kinematics initialization
 	// This is a placeholder - needs to be implemented using x/math/control/kinematics/joints/planar
-	kinematics = &planarKinematics{
+	a.Kinematics = &planarKinematics{
 		config: config.Joints,
 	}
 

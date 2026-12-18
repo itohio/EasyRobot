@@ -15,49 +15,31 @@ import (
 	"context"
 	"errors"
 	"machine"
-	"sync"
 	"time"
 
 	"github.com/itohio/dndm/edge"
 
-	"github.com/itohio/EasyRobot/drivers/manipulator/limits"
+	"github.com/itohio/EasyRobot/drivers/manipulator/arm"
 	"github.com/itohio/EasyRobot/drivers/manipulator/link"
-	"github.com/itohio/EasyRobot/drivers/manipulator/pads"
 	"github.com/itohio/EasyRobot/drivers/manipulator/timed"
 	types "github.com/itohio/EasyRobot/types/control"
-	types_math "github.com/itohio/EasyRobot/types/math"
 	"github.com/itohio/EasyRobot/x/devices"
 	"github.com/itohio/EasyRobot/x/devices/servo"
 	"github.com/itohio/EasyRobot/x/devices/xiao"
-	vaj "github.com/itohio/EasyRobot/x/math/control/motion"
 )
 
 // armPeer is the arm's name on the dndm link.
 const armPeer = "easyrobot.manipulator"
 
-var (
-	manipulatorConfig = []servo.Motor{
-		servo.NewMotorConfig(servo.WithPin(uint32(machine.D8))),
-		servo.NewMotorConfig(servo.WithPin(uint32(machine.D9))),
-		servo.NewMotorConfig(servo.WithPin(uint32(machine.D10))),
-	}
-	motion = []vaj.VAJ1D{
-		{},
-		{},
-		{},
-	}
+// manipulatorConfig is the three servos the firmware opens at start, on pads D8, D9 and D10.
+var manipulatorConfig = []servo.Motor{
+	servo.NewMotorConfig(servo.WithPin(uint32(machine.D8))),
+	servo.NewMotorConfig(servo.WithPin(uint32(machine.D9))),
+	servo.NewMotorConfig(servo.WithPin(uint32(machine.D10))),
+}
 
-	// TIMED moves (the timed package): the running move, each joint's speed limit, and the angles and speeds the 50 Hz
-	// step writes. Allocated once, so the step allocates nothing. All guarded by motionLock.
-	timedMove   = timed.NewController(len(manipulatorConfig))
-	timedSpeed  []float32
-	timedAngle  = make([]float32, len(manipulatorConfig))
-	timedSpeeds = make([]float32, len(manipulatorConfig))
-
-	manipulator *servo.ServoArray
-	motionLock  sync.Mutex
-	kinematics  kinematicsInterface // Set in handleKinematicsConfig for planar/dh modes
-)
+// theArm is the arm's control; main creates it.
+var theArm *arm.Arm
 
 // getIntentPath returns the DNDM intent path based on build tags
 func getIntentPath() string {
@@ -67,15 +49,6 @@ func getIntentPath() string {
 	// - neither: raw mode
 	// This is evaluated at compile time, so each build will have the correct path
 	return getIntentPathImpl()
-}
-
-// kinematicsInterface is implemented by planar and dh kinematics
-type kinematicsInterface interface {
-	// Inverse calculates joint angles from end effector position
-	// Returns joint angles in radians
-	Inverse(targetX, targetY, targetZ float32, orientation *types_math.Quaternion) ([]float32, error)
-	// Forward calculates end effector position from joint angles (for validation)
-	Forward(jointAngles []float32) (x, y, z float32, err error)
 }
 
 func blink(led machine.Pin, t time.Duration) {
@@ -92,22 +65,15 @@ func main() {
 
 	defer blink(led, time.Millisecond*1500)
 
-	var err error
-
-	// Until the host sends a Motion, TIMED moves are held to the default speed limit.
-	timedSpeed, err = limits.Speeds(nil, len(manipulatorConfig))
-	if err != nil {
-		println("Failed to set speed limits:", err.Error())
-		return
-	}
-
-	// Create PWM device for servos
-	pwm := xiao.NewPWMDevice()
-
-	// Create servo array for array of servos
-	manipulator, err = servo.NewServoArray(pwm, manipulatorConfig)
+	// Create PWM device for servos and the servo array on the arm's three pins
+	servos, err := servo.NewServoArray(xiao.NewPWMDevice(), manipulatorConfig)
 	if err != nil {
 		println("Failed to create servo array:", err.Error())
+		return
+	}
+	theArm, err = arm.New(padTable, servos, manipulatorConfig)
+	if err != nil {
+		println("Failed to create the arm:", err.Error())
 		return
 	}
 
@@ -120,12 +86,12 @@ func main() {
 	// The host talks over the board's serial port. TinyGo's machine.Serial has no blocking Read (USB CDC returns 0, nil
 	// when empty), so dndm's stream gets it through devices.BlockingSerial. The arm is a dndm edge: no Router and no
 	// Container, one state route out and a config and a target route in.
-	arm, err := link.Open(devices.NewBlockingSerial(uart), armPeer, intentPath)
+	conn, err := link.Open(devices.NewBlockingSerial(uart), armPeer, intentPath)
 	if err != nil {
 		println("Failed to open the dndm link:", err.Error())
 		return
 	}
-	defer arm.Node.Close()
+	defer conn.Node.Close()
 
 	println("Manipulator initialized with intent:", intentPath)
 
@@ -133,238 +99,55 @@ func main() {
 	ticker := time.NewTicker(timed.TimedPeriod)
 	defer ticker.Stop()
 
-	dropped, err := arm.Serve(ctx, ticker.C, &armLoop{state: arm.State, led: led, last: time.Now()})
+	dropped, err := conn.Serve(ctx, ticker.C, &armLoop{state: conn.State, led: led, last: time.Now(), lastTrack: time.Now()})
 	// The same safe state as every other failure here: main returns, the servos keep their last pulse and the LED blinks.
 	println("The dndm link ended:", err.Error(), "dropped messages:", dropped)
 }
 
-// armLoop is what the arm does with what the link delivers: config and target go to their handlers and every tick is a
-// control step.
+// armLoop is what the arm does with what the link delivers: config and target go to the arm and every tick is a control
+// step.
 type armLoop struct {
-	state *edge.Out[*types.ManipulatorState]
-	led   machine.Pin
-	last  time.Time
-	clock timed.Clock
+	state     *edge.Out[*types.ManipulatorState]
+	led       machine.Pin
+	last      time.Time
+	lastTrack time.Time
+	clock     timed.Clock
 }
 
-func (l *armLoop) Config(c *types.ManipulatorConfig) { handleConfig(c) }
-func (l *armLoop) Target(t *types.ManipulatorTarget) { handleTarget(t) }
+func (l *armLoop) Config(c *types.ManipulatorConfig) {
+	if err := theArm.Config(c); err != nil {
+		println("Config refused:", err.Error())
+		return
+	}
+	// Handle kinematics configuration for planar/dh modes
+	handleKinematicsConfig(theArm, c)
+	println("Motors configured")
+}
+
+func (l *armLoop) Target(t *types.ManipulatorTarget) {
+	if err := theArm.Target(t); err != nil {
+		println("Target refused:", err.Error())
+	}
+}
 
 // Tick is the 50 Hz step: a TIMED move steps on every tick; TRACK and the state message run on every fifth, 10 Hz as before.
 func (l *armLoop) Tick() {
 	t := time.Now()
-	stepTimed(timed.Seconds(t.Sub(l.last)))
+	if err := theArm.Tick(t.Sub(l.last)); err != nil {
+		println("Servo error:", err.Error())
+	}
 	l.last = t
 	if !l.clock.Tick() {
 		return
 	}
-	if state := updateMotion(); state != nil {
-		// Before the host subscribes there is nobody to send to: the state is dropped, not reported.
-		if err := l.state.Send(state); err != nil && !errors.Is(err, edge.ErrNoInterest) {
-			println("State send error:", err.Error())
-		}
+	state, err := theArm.Track(t.Sub(l.lastTrack))
+	l.lastTrack = t
+	if err != nil {
+		println("Servo error:", err.Error())
+	}
+	// Before the host subscribes there is nobody to send to: the state is dropped, not reported.
+	if err := l.state.Send(state); err != nil && !errors.Is(err, edge.ErrNoInterest) {
+		println("State send error:", err.Error())
 	}
 	l.led.Set(!l.led.Get())
-}
-
-func handleConfig(config *types.ManipulatorConfig) {
-	if config == nil {
-		return
-	}
-
-	if len(config.Motors) != len(manipulatorConfig) {
-		println("Motor count mismatch")
-		return
-	}
-
-	// The host names pads; this board's table turns them into chip pins. A config that names none is refused whole.
-	motors, err := pads.Motors(padTable, config.Motors)
-	if err != nil {
-		println("Config refused:", err.Error())
-		return
-	}
-	// Configure keeps the PWM channels opened at start (the pins of manipulatorConfig); a config naming other pads would be
-	// accepted and not driven, so it is refused.
-	for i := range motors {
-		if motors[i].Pin != manipulatorConfig[i].Pin {
-			println("Config refused: motor", i, "is on pin", motors[i].Pin, "but the firmware drives pin", manipulatorConfig[i].Pin)
-			return
-		}
-	}
-
-	// The host's Motion limits apply per joint; limits the profile cannot take refuse the config before anything changes.
-	profiles, err := limits.Profiles(config.Motion, len(motors))
-	if err != nil {
-		println("Config refused:", err.Error())
-		return
-	}
-	speeds, err := limits.Speeds(config.Motion, len(motors))
-	if err != nil {
-		println("Config refused:", err.Error())
-		return
-	}
-
-	motionLock.Lock()
-	defer motionLock.Unlock()
-
-	if err := manipulator.Configure(motors); err != nil {
-		println("Configure error:", err.Error())
-		return
-	}
-
-	// Initialize motion controllers; a TIMED move under way ends where the arm is, and later ones keep the new speed limits.
-	timedMove.Stop()
-	timedSpeed = speeds
-	motion = profiles
-	for i := range motors {
-		motion[i].Input = motors[i].Default
-		motion[i].Output = motors[i].Default
-		motion[i].Target = motors[i].Default
-	}
-
-	// Handle kinematics configuration for planar/dh modes
-	handleKinematicsConfig(config)
-
-	println("Motors configured")
-}
-
-func handleTarget(target *types.ManipulatorTarget) {
-	if target == nil {
-		return
-	}
-
-	motionLock.Lock()
-	defer motionLock.Unlock()
-
-	angles, ok := targetAngles(target)
-	if !ok {
-		return
-	}
-
-	switch target.Mode {
-	case types.ManipulatorMode_MANIPULATOR_MODE_TRACK:
-		// A TRACK target takes over from a TIMED move: the move's last angle and speed are already in motion, so the profile
-		// carries on from them and brakes smoothly.
-		timedMove.Stop()
-		for i := range motion {
-			motion[i].Target = angles[i]
-		}
-	case types.ManipulatorMode_MANIPULATOR_MODE_TIMED:
-		// The move starts from where the joints are now. A refused move changes nothing.
-		for i := range motion {
-			timedAngle[i] = motion[i].Output
-		}
-		if err := timedMove.Begin(timedAngle, angles, target.DurationMs, target.Curve, timedSpeed); err != nil {
-			println("Timed move refused:", err.Error())
-			return
-		}
-		for i := range motion {
-			motion[i].Target = angles[i]
-		}
-	default:
-		// DIRECT is reserved, and an unknown mode is a newer host: neither is guessed at.
-		println("Target mode", int32(target.Mode), "is not supported")
-	}
-}
-
-// targetAngles returns the joint angles in degrees a target asks for, from the end effector through the kinematics in the
-// planar and DH builds and from joint_angles in the raw build. A joint the kinematics gives no angle for keeps its target.
-func targetAngles(target *types.ManipulatorTarget) ([]float32, bool) {
-	angles := make([]float32, len(motion))
-	for i := range motion {
-		angles[i] = motion[i].Target
-	}
-
-	// Check if we have kinematics (planar/dh mode)
-	if kinematics != nil {
-		// Kinematics mode: use end effector position
-		if target.EndEffectorPosition == nil {
-			println("End effector position required for kinematics mode")
-			return nil, false
-		}
-
-		// Calculate joint angles using inverse kinematics
-		jointAngles, err := kinematics.Inverse(
-			target.EndEffectorPosition.X,
-			target.EndEffectorPosition.Y,
-			target.EndEffectorPosition.Z,
-			target.EndEffectorOrientation,
-		)
-		if err != nil {
-			println("IK error:", err.Error())
-			return nil, false
-		}
-
-		// Convert from radians to degrees
-		for i := range angles {
-			if i < len(jointAngles) {
-				angles[i] = jointAngles[i] * 180.0 / 3.14159265359
-			}
-		}
-		return angles, true
-	}
-
-	// Raw mode: use joint angles directly
-	if len(target.JointAngles) != len(manipulatorConfig) {
-		println("Target count mismatch")
-		return nil, false
-	}
-	copy(angles, target.JointAngles)
-	return angles, true
-}
-
-// stepTimed advances a TIMED move by dt seconds and drives the servos. It runs every tick and allocates nothing. The angle
-// and speed go into motion too, so a TRACK target that arrives mid-move carries on from them.
-func stepTimed(dt float32) {
-	motionLock.Lock()
-	defer motionLock.Unlock()
-
-	if !timedMove.Active() {
-		return
-	}
-	timedMove.Step(dt, timedAngle, timedSpeeds)
-	for i := range motion {
-		motion[i].Input = timedAngle[i]
-		motion[i].Output = timedAngle[i]
-		motion[i].Velocity = timedSpeeds[i]
-		motion[i].Acceleration = 0
-	}
-	manipulator.Set(timedAngle)
-}
-
-var now = time.Now()
-
-func updateMotion() *types.ManipulatorState {
-	state := make([]float32, len(motion))
-	velocities := make([]float32, len(motion))
-
-	motionLock.Lock()
-	d := time.Since(now)
-	// While a TIMED move runs it owns the servos (stepTimed); the TRACK profile is not updated.
-	timedRunning := timedMove.Active()
-	for i := range motion {
-		if !timedRunning {
-			motion[i].Update(float32(d.Seconds()))
-		}
-		state[i] = motion[i].Output
-		velocities[i] = motion[i].Velocity
-	}
-	if !timedRunning {
-		manipulator.Set(state[:len(motion)])
-	}
-	motionLock.Unlock()
-
-	now = time.Now()
-
-	// Convert to proto state
-	jointAngles := make([]float32, len(state))
-	jointVelocities := make([]float32, len(velocities))
-	copy(jointAngles, state)
-	copy(jointVelocities, velocities)
-
-	return &types.ManipulatorState{
-		JointAngles:     jointAngles,
-		JointVelocities: jointVelocities,
-		Timestamp:       time.Now().UnixNano(),
-	}
 }
