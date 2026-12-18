@@ -44,6 +44,11 @@ func (machineStream) SetMSBShift(rx, tx bool) {
 	esp.I2S0.SetTX_CONF1_TX_MSB_SHIFT(bit(tx))
 }
 
+// SetRXWordSelect writes I2S_RX_CONF_REG I2S_RX_WS_IDLE_POL (bit 17, TRM v1.8 p.1062) of I2S0 and nothing else; the transmit side's is not touched.
+func (machineStream) SetRXWordSelect(leftHigh bool) {
+	esp.I2S0.SetRX_CONF_RX_WS_IDLE_POL(bit(leftHigh))
+}
+
 func bit(b bool) uint32 {
 	if b {
 		return 1

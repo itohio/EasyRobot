@@ -40,6 +40,10 @@ type stream interface {
 	// TX_MSB_SHIFT, bit 29 in both on the S3 (TRM v1.8 pp. 1063, 1069) and on the C6, so the two directions need not agree. Start's register
 	// update (machine_esp32xx_i2s.go:551, 570) carries them into the clock domains.
 	SetMSBShift(rx, tx bool)
+	// SetRXWordSelect sets which word the receive side calls left, on the stopped stream: leftHigh false is the chip's default, the left word while
+	// the word clock is low (I2S); true is the left word while it is high (left-justified, i2s.LeftJustified). It is I2S_RX_CONF_REG
+	// I2S_RX_WS_IDLE_POL, bit 17, reset 0 (TRM v1.8 p.1062), the receive side's only; the transmit side keeps TinyGo's.
+	SetRXWordSelect(leftHigh bool)
 	// RouteMCLK puts the I2S block's master clock on a pin (MCLKOut), once Configure has set the block up.
 	RouteMCLK(pin uint8) error
 	// CPUHz is the CPU clock now, read-only (x/devices/sysfreq): the port checks it is one the rate table was checked for.
@@ -58,7 +62,8 @@ type stream interface {
 //     SampleRate reports what the divider makes.
 //   - TinyGo's I2S takes one standard for both directions (x:150-153), but the chip has an MSB shift bit for each, so the port sets receive and
 //     transmit formats on their own after Configure (SetMSBShift): the only registers it writes of the block, one bit in each of the two. A line
-//     is I2S or left-justified; the word clock polarity is TinyGo's and is the same for both.
+//     is I2S or left-justified. The receive side also gets the word clock polarity of its format (SetRXWordSelect), so the left word lands in the
+//     left slot; the transmit side keeps TinyGo's, which is the word clock the PCM5102A reads.
 //   - TinyGo's I2S refuses a master clock output (x:123), so a line with MCLK = i2s.MCLKRatio gets its MCLKPin from MCLKOut: the same block's own
 //     256 fs clock, routed to the pin through the GPIO matrix after Configure, locked to BCK and LRCK. That write is outside TinyGo's API (MCLKOut).
 //
@@ -185,6 +190,7 @@ func (p *Port) Configure(cfg i2s.Config) error {
 	}
 	p.st.Enable(false) // TinyGo starts the stream inside Configure (x:201-202); Start does that here
 	p.st.SetMSBShift(p.rx.Format == i2s.Philips, p.tx.Format == i2s.Philips)
+	p.st.SetRXWordSelect(p.rx.Format == i2s.LeftJustified)
 	p.masterClockPins()
 	for _, pin := range p.mclk {
 		if pin == i2s.NoPin {
