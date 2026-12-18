@@ -121,6 +121,15 @@ func (t *tap) Write(p []byte) (int, error) {
 	return t.ReadWriter.Write(p)
 }
 
+// Close closes the line under the tap, as a node closing its link does: a node whose link is not a Closer waits for a
+// pending Read to return instead.
+func (t *tap) Close() error {
+	if c, ok := t.ReadWriter.(io.Closer); ok {
+		return c.Close()
+	}
+	return nil
+}
+
 func (t *tap) count() int {
 	t.mu.Lock()
 	defer t.mu.Unlock()

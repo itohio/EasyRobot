@@ -55,7 +55,9 @@ The manipulator system consists of two programs working in tandem:
 - Receives config and target commands via DNDM Interest
 - Connects as a dndm edge (`drivers/manipulator/link.Open`, dndm `edge`): no Router and no Container on the board. Its goroutines
   are the link reader, the registration renewal and one for each route the host registers (5 with the client's three routes);
-  `Send` never waits and returns `ErrNoInterest` until the client has subscribed to the state. The client is unchanged.
+  `Send` never waits and returns `ErrNoInterest` until the client has subscribed to the state. The client is unchanged. When the link closes (the client unplugged or rebooted) the
+  loop ends (`link.ErrClosed`), `main` returns as on any other failure, the servos keep their last pulse and the LED blinks; a
+  message of the wrong type is dropped and counted.
 
 ### Client Program (`cmd/manipulator/`)
 - Runs on host computer

@@ -23,17 +23,32 @@ type Handler interface {
 	Tick()
 }
 
-// Serve delivers the host's config and target messages and the control ticks to h, one at a time, until ctx ends or a
-// route closes. dropped counts messages of the wrong type.
+// Serve delivers the host's config and target messages and the control ticks to h, one at a time, until ctx ends (it
+// returns ctx's error) or a route closes (it returns ErrClosed: the receive yields nil on a closed channel). A message of
+// the wrong type is dropped and counted in dropped; the loop carries on. Serve allocates nothing.
 func Serve(ctx context.Context, config, target <-chan proto.Message, tick <-chan time.Time, h Handler) (dropped uint32, err error) {
 	for {
 		select {
 		case <-ctx.Done():
 			return dropped, ctx.Err()
-		case m := <-config:
-			h.Config(m.(*types.ManipulatorConfig))
-		case m := <-target:
-			h.Target(m.(*types.ManipulatorTarget))
+		case m, ok := <-config:
+			if !ok {
+				return dropped, ErrClosed
+			}
+			if c, ok := m.(*types.ManipulatorConfig); ok {
+				h.Config(c)
+			} else {
+				dropped++
+			}
+		case m, ok := <-target:
+			if !ok {
+				return dropped, ErrClosed
+			}
+			if g, ok := m.(*types.ManipulatorTarget); ok {
+				h.Target(g)
+			} else {
+				dropped++
+			}
 		case <-tick:
 			h.Tick()
 		}

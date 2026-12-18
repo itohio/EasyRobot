@@ -129,36 +129,42 @@ func main() {
 
 	println("Manipulator initialized with intent:", intentPath)
 
-	// Main loop at 50 Hz: a TIMED move steps on every tick; TRACK and the state message run on every fifth, 10 Hz as before.
+	// The control loop runs at 50 Hz.
 	ticker := time.NewTicker(timed.TimedPeriod)
 	defer ticker.Stop()
 
-	var clock timed.Clock
-	last := time.Now()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case m := <-arm.Config.C():
-			handleConfig(m.(*types.ManipulatorConfig))
-		case m := <-arm.Target.C():
-			handleTarget(m.(*types.ManipulatorTarget))
-		case <-ticker.C:
-			t := time.Now()
-			stepTimed(timed.Seconds(t.Sub(last)))
-			last = t
-			if clock.Tick() {
-				state := updateMotion()
-				if state != nil {
-					// Before the host subscribes there is nobody to send to: the state is dropped, not reported.
-					if err := arm.State.Send(state); err != nil && !errors.Is(err, edge.ErrNoInterest) {
-						println("State send error:", err.Error())
-					}
-				}
-				led.Set(!led.Get())
-			}
+	dropped, err := arm.Serve(ctx, ticker.C, &armLoop{state: arm.State, led: led, last: time.Now()})
+	// The same safe state as every other failure here: main returns, the servos keep their last pulse and the LED blinks.
+	println("The dndm link ended:", err.Error(), "dropped messages:", dropped)
+}
+
+// armLoop is what the arm does with what the link delivers: config and target go to their handlers and every tick is a
+// control step.
+type armLoop struct {
+	state *edge.Out[*types.ManipulatorState]
+	led   machine.Pin
+	last  time.Time
+	clock timed.Clock
+}
+
+func (l *armLoop) Config(c *types.ManipulatorConfig) { handleConfig(c) }
+func (l *armLoop) Target(t *types.ManipulatorTarget) { handleTarget(t) }
+
+// Tick is the 50 Hz step: a TIMED move steps on every tick; TRACK and the state message run on every fifth, 10 Hz as before.
+func (l *armLoop) Tick() {
+	t := time.Now()
+	stepTimed(timed.Seconds(t.Sub(l.last)))
+	l.last = t
+	if !l.clock.Tick() {
+		return
+	}
+	if state := updateMotion(); state != nil {
+		// Before the host subscribes there is nobody to send to: the state is dropped, not reported.
+		if err := l.state.Send(state); err != nil && !errors.Is(err, edge.ErrNoInterest) {
+			println("State send error:", err.Error())
 		}
 	}
+	l.led.Set(!l.led.Get())
 }
 
 func handleConfig(config *types.ManipulatorConfig) {
