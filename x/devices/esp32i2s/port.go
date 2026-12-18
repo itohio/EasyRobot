@@ -19,12 +19,12 @@ const (
 // Pins are the two clock pins of the port: the bit clock and the word clock (LRCK). The data pins come from the chips' lines.
 type Pins struct{ SCK, WS i2s.Pin }
 
-// Setup is what the port asks of the stream under it, in plain numbers so the logic needs no chip: the pins, the frame rate, and the framing.
-// The stream is full duplex, 32-bit stereo, master.
+// Setup is what the port asks of the stream under it, in plain numbers so the logic needs no chip: the pins and the frame rate. The stream is
+// full duplex, 32-bit stereo, master. The framing is not here: TinyGo takes one standard for both directions, so the port sets each
+// direction's own after Configure (SetMSBShift).
 type Setup struct {
 	SCK, WS, SDO, SDI uint8
 	Rate              uint32
-	LeftJustified     bool // false: I2S (Philips)
 }
 
 // stream is the part of machine.I2S the port uses (port_machine.go adapts machine.I2S0 to it; the tests use a fake). Enable and the two
@@ -35,6 +35,11 @@ type stream interface {
 	ReadStereo(b []uint32) (int, error)
 	WriteStereo(b []uint32) (int, error)
 	Enable(on bool)
+	// SetMSBShift sets the MSB shift bit of each direction, on the stopped stream: true is I2S (Philips), the MSB one bit clock after the word
+	// clock edge, false is left-justified, the MSB on the edge. They are two bits, I2S_RX_CONF1_REG RX_MSB_SHIFT and I2S_TX_CONF1_REG
+	// TX_MSB_SHIFT, bit 29 in both on the S3 (TRM v1.8 pp. 1063, 1069) and on the C6, so the two directions need not agree. Start's register
+	// update (machine_esp32xx_i2s.go:551, 570) carries them into the clock domains.
+	SetMSBShift(rx, tx bool)
 	// RouteMCLK puts the I2S block's master clock on a pin (MCLKOut), once Configure has set the block up.
 	RouteMCLK(pin uint8) error
 	// CPUHz is the CPU clock now, read-only (x/devices/sysfreq): the port checks it is one the rate table was checked for.
@@ -51,6 +56,9 @@ type stream interface {
 //     scheduler (x:338-344, x:375-380), so call them from one goroutine.
 //   - The sample rate is TinyGo's fractional divider of 160 MHz (Rate, Check); the port refuses what the user's MaxErrorPPM does not allow, and
 //     SampleRate reports what the divider makes.
+//   - TinyGo's I2S takes one standard for both directions (x:150-153), but the chip has an MSB shift bit for each, so the port sets receive and
+//     transmit formats on their own after Configure (SetMSBShift): the only registers it writes of the block, one bit in each of the two. A line
+//     is I2S or left-justified; the word clock polarity is TinyGo's and is the same for both.
 //   - TinyGo's I2S refuses a master clock output (x:123), so a line with MCLK = i2s.MCLKRatio gets its MCLKPin from MCLKOut: the same block's own
 //     256 fs clock, routed to the pin through the GPIO matrix after Configure, locked to BCK and LRCK. That write is outside TinyGo's API (MCLKOut).
 //
@@ -146,8 +154,7 @@ func (p *Port) masterClockPins() {
 }
 
 // Configure checks the request, sets the stream up and leaves it stopped. It refuses, before it touches the stream, a block that is not
-// 64 frames, lines not declared or with two different formats (TinyGo has one standard for both directions, x:150-153), and a rate the divider
-// cannot make within cfg.MaxErrorPPM (Check) or that crashes TinyGo's own arithmetic (see Rate).
+// 64 frames, lines not declared, and a rate the divider cannot make within cfg.MaxErrorPPM (Check) or that crashes TinyGo's own arithmetic (see Rate).
 func (p *Port) Configure(cfg i2s.Config) error {
 	if p.started {
 		return fmt.Errorf("esp32i2s: configure while running: %w", devices.ErrInvalidState)
@@ -157,9 +164,6 @@ func (p *Port) Configure(cfg i2s.Config) error {
 	}
 	if !p.haveRX || !p.haveTX {
 		return fmt.Errorf("esp32i2s: declare both lines (SetRX, SetTX) before Configure: %w", devices.ErrInvalidState)
-	}
-	if p.rx.Format != p.tx.Format {
-		return fmt.Errorf("esp32i2s: receive format %v and transmit format %v: TinyGo's I2S has one standard for both: %w", p.rx.Format, p.tx.Format, devices.ErrInvalidValue)
 	}
 	if cfg.BlockFrames != BlockFrames {
 		return fmt.Errorf("esp32i2s: a block of %d frames: TinyGo's ring is %d words of 32 bits, %d frames, fixed (machine_esp32xx_i2s.go:57-58): %w",
@@ -174,12 +178,13 @@ func (p *Port) Configure(cfg i2s.Config) error {
 	}
 	err = p.st.Configure(Setup{
 		SCK: uint8(p.pins.SCK), WS: uint8(p.pins.WS), SDO: uint8(p.tx.Pin), SDI: uint8(p.rx.Pin),
-		Rate: cfg.SampleRate, LeftJustified: p.rx.Format == i2s.LeftJustified,
+		Rate: cfg.SampleRate,
 	})
 	if err != nil {
 		return err
 	}
 	p.st.Enable(false) // TinyGo starts the stream inside Configure (x:201-202); Start does that here
+	p.st.SetMSBShift(p.rx.Format == i2s.Philips, p.tx.Format == i2s.Philips)
 	p.masterClockPins()
 	for _, pin := range p.mclk {
 		if pin == i2s.NoPin {
