@@ -33,7 +33,9 @@ const (
 	// The joints move together to the target in `duration_ms` along `curve`, and all arrive at the same instant. A move
 	// whose speed would pass a joint's limit is refused, not stretched.
 	ManipulatorMode_MANIPULATOR_MODE_TIMED ManipulatorMode = 1
-	// Reserved: the driver applies each target as it arrives, with no filter. Not implemented; a target naming it is refused.
+	// The host streams `joint_angles` (a gait, at 50 Hz) and the driver applies them at its 50 Hz tick, each joint moving at
+	// most its speed limit per tick; no other filter. The angle count must be the servo count, or the message is refused. Joint
+	// angles are used in every build. A silence of 200 ms holds the last angles; the next message resumes.
 	ManipulatorMode_MANIPULATOR_MODE_DIRECT ManipulatorMode = 2
 )
 

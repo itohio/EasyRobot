@@ -40,7 +40,7 @@ The pads are 3.3 V (Seeed's specification for both boards). Most hobby servos re
 
 - **The 5V pad as a servo supply** (above).
 - **D0, D6 and D7** have no timer output on the SAMD21 (`x/devices/xiao/xiao_pwm.go:73`), so a servo there would work on an RP2040 and not on a SAMD21. D6 and D7 are also the UART pads; the link to the host is USB, so the arm uses no UART.
-- Anything the table above does not list: the firmware refuses a config that names a pad other than the three it opened at start.
+- Anything the table above does not list is still a valid config: the host's config names the pads and the firmware opens PWM outputs on them, up to 12 servos. It refuses a pad name the board lacks, a pad named twice, and a pad with no PWM output (D0, D6, D7 on the SAMD21), each with its own error. A XIAO has 11 pads (D0 to D10), so 12 servos need another board.
 
 ## Host and firmware
 

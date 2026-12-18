@@ -3,15 +3,16 @@
 package main
 
 import (
+	"github.com/itohio/EasyRobot/drivers/manipulator/arm"
 	types "github.com/itohio/EasyRobot/types/control"
 )
 
 // Raw mode - no kinematics, direct joint angle control
 
-func handleKinematicsConfig(config *types.ManipulatorConfig) {
+func handleKinematicsConfig(a *arm.Arm, config *types.ManipulatorConfig) {
 	// Raw mode: ignore joints config, only use motors
 	// No kinematics initialization needed
-	kinematics = nil
+	a.Kinematics = nil
 }
 
 func getIntentPathImpl() string {
