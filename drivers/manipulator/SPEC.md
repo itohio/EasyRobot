@@ -111,6 +111,8 @@ All modes subscribe to: `easyrobot.manipulator.{mode}.target`
 - Uses `end_effector_position` field (3D position in meters)
 - Uses `end_effector_orientation` field (quaternion, optional for planar, required for DH)
 
+**How the joints get there** (all modes; see Motion Control): the optional `mode`, `duration_ms` and `curve` fields. A target that sets none of them is a TRACK target, exactly as before.
+
 ## Control Flow
 
 ### Raw Mode
@@ -148,7 +150,32 @@ All modes use VAJ (Velocity-Acceleration-Jerk) motion profiles for smooth motion
 - No `motion`, or a nil or all-zero entry, keeps the defaults: 100 deg/s velocity, 100 deg/s² acceleration, 100 deg/s³ jerk (`limits.DefaultSpeed` and its siblings)
 - A config whose limits are zero in one field of a filled entry, negative, NaN or infinite, or whose `motion` count differs from the motors (and is not zero), is refused whole with a logged error: the profile would never move or have no limit (`x/math/control/motion/vaj1d.go`, "Limits"). The arm keeps its previous configuration
 - The mapping is `drivers/manipulator/limits`, which has host tests
-- Update rate: 100ms (10 Hz)
+- TRACK update rate: 100 ms (10 Hz)
+
+### Move modes
+
+A target's `mode` field picks how the joints get to it. It works the same in every build: in the planar and DH builds the end effector position is turned into joint angles first, and the mode then moves the joints.
+
+| `mode` | What the joints do |
+|---|---|
+| `TRACK` (0, absent) | Follow the target through the VAJ profile and the host's limits, at the driver's own timing. Today's behaviour. |
+| `TIMED` | All joints move together to the target in `duration_ms` milliseconds along `curve`, and arrive at the same instant. |
+| `DIRECT` | Reserved for a later step. A target that names it is refused and logged. |
+
+An unknown `mode` (a newer host) is refused and logged, and nothing changes.
+
+**TIMED rules:**
+- `duration_ms` must be above zero, and every angle finite; a command that breaks either is refused and logged.
+- `curve` is one of `MINIMUM_JERK` (0, the default when absent), `LINEAR`, `SMOOTH_STEP`, `COSINE`, `IN_QUAD`, `OUT_QUAD`, `IN_OUT_QUAD`, `IN_CUBIC`, `OUT_CUBIC`, `IN_OUT_CUBIC`.
+- **Over-limit moves are refused and logged, never lengthened.** For each joint the peak speed is `|distance| x the curve's steepest slope / duration`, and it must not pass the joint's speed limit (the host's `max_speed`, or 100 deg/s when none was sent). The steepest slopes are the named table in `timed/move.go` (MinimumJerk 1.875, Linear 1, SmoothStep 1.5, Cosine pi/2, the quad curves 2, the cubic curves 3). A peak exactly at the limit is allowed. A refused command changes nothing, and a move already running goes on.
+- The move starts from where each joint is now. A new TIMED command mid-move restarts from the joint's current angle; the speed it had is dropped, a small jolt, so for targets that change often TRACK is the better mode.
+- A TRACK target that arrives mid-move takes over: the profile carries on from the move's last angle and speed and brakes smoothly.
+- A new `config` ends a running move where it is.
+
+### Loop rates
+
+The driver's loop ticks every 20 ms (`timed.TimedPeriod`, 50 Hz, the servo PWM frame). A TIMED move is stepped on every tick. TRACK (VAJ1D) and the `ManipulatorState` message run on every 5th tick (`timed.TrackEvery`), 10 Hz as before, and VAJ1D is not updated while a TIMED move runs. The TIMED path is float32 only and allocates nothing (`testing.AllocsPerRun` = 0 for `Controller.Step` and `Begin`); the tick period assumes the loop keeps up, and a late tick makes the move take that much longer, never end early.
+
 
 ## Kinematics Integration
 
@@ -169,7 +196,7 @@ All modes use VAJ (Velocity-Acceleration-Jerk) motion profiles for smooth motion
 See `proto/types/control/manipulator.proto`:
 - `MotorConfig`: Single servo motor configuration
 - `ManipulatorConfig`: Full manipulator configuration
-- `ManipulatorTarget`: Target (joint angles or end effector position)
+- `ManipulatorTarget`: Target (joint angles or end effector position), and how to get there (`mode`, `duration_ms`, `curve`)
 - `ManipulatorState`: Current state
 
 ## Client Usage
@@ -195,6 +222,7 @@ go build
 **Interactive Mode**:
 - `config`: Send manipulator configuration (motors, kinematics, motion constraints)
 - `target <joint1> [joint2] [joint3]`: Set joint angle targets in degrees (raw mode only)
+- `timed <ms> <curve|-> <joint1> [joint2] [joint3]`: Move all joints to the angles in `<ms>` milliseconds along a curve (`-` is `minimum_jerk`); a move faster than a joint's limit is refused by the driver (raw mode only)
 - `pose <x> <y> <z> [w x y z]`: Set end effector pose (planar/dh modes only)
   - Position: x, y, z in meters
   - Orientation: quaternion [w, x, y, z] (optional for planar, required for dh)
@@ -208,6 +236,7 @@ go build
 ./manipulator --mode raw --port /dev/ttyACM0
 > config
 > target 45 0 -45
+> timed 2000 - 0 0 0
 
 # Planar mode - end effector position control
 ./manipulator --mode planar --port /dev/ttyACM0

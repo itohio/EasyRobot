@@ -23,6 +23,133 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// ManipulatorMode chooses how the driver walks the joints to a target.
+type ManipulatorMode int32
+
+const (
+	// The joints follow the target through their velocity, acceleration and jerk limits (the driver's own timing). A target
+	// that names no mode is TRACK, so a host written before the modes existed works unchanged.
+	ManipulatorMode_MANIPULATOR_MODE_TRACK ManipulatorMode = 0
+	// The joints move together to the target in `duration_ms` along `curve`, and all arrive at the same instant. A move
+	// whose speed would pass a joint's limit is refused, not stretched.
+	ManipulatorMode_MANIPULATOR_MODE_TIMED ManipulatorMode = 1
+	// Reserved: the driver applies each target as it arrives, with no filter. Not implemented; a target naming it is refused.
+	ManipulatorMode_MANIPULATOR_MODE_DIRECT ManipulatorMode = 2
+)
+
+// Enum value maps for ManipulatorMode.
+var (
+	ManipulatorMode_name = map[int32]string{
+		0: "MANIPULATOR_MODE_TRACK",
+		1: "MANIPULATOR_MODE_TIMED",
+		2: "MANIPULATOR_MODE_DIRECT",
+	}
+	ManipulatorMode_value = map[string]int32{
+		"MANIPULATOR_MODE_TRACK":  0,
+		"MANIPULATOR_MODE_TIMED":  1,
+		"MANIPULATOR_MODE_DIRECT": 2,
+	}
+)
+
+func (x ManipulatorMode) Enum() *ManipulatorMode {
+	p := new(ManipulatorMode)
+	*p = x
+	return p
+}
+
+func (x ManipulatorMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ManipulatorMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_types_control_manipulator_proto_enumTypes[0].Descriptor()
+}
+
+func (ManipulatorMode) Type() protoreflect.EnumType {
+	return &file_types_control_manipulator_proto_enumTypes[0]
+}
+
+func (x ManipulatorMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ManipulatorMode.Descriptor instead.
+func (ManipulatorMode) EnumDescriptor() ([]byte, []int) {
+	return file_types_control_manipulator_proto_rawDescGZIP(), []int{0}
+}
+
+// EaseCurve is the shape of a TIMED move: how far along the way the joints are at each fraction of the duration.
+type EaseCurve int32
+
+const (
+	// Zero speed and zero acceleration at both ends. The zero value, so a TIMED target that names no curve gets it.
+	EaseCurve_EASE_CURVE_MINIMUM_JERK EaseCurve = 0
+	EaseCurve_EASE_CURVE_LINEAR       EaseCurve = 1
+	EaseCurve_EASE_CURVE_SMOOTH_STEP  EaseCurve = 2
+	EaseCurve_EASE_CURVE_COSINE       EaseCurve = 3
+	EaseCurve_EASE_CURVE_IN_QUAD      EaseCurve = 4
+	EaseCurve_EASE_CURVE_OUT_QUAD     EaseCurve = 5
+	EaseCurve_EASE_CURVE_IN_OUT_QUAD  EaseCurve = 6
+	EaseCurve_EASE_CURVE_IN_CUBIC     EaseCurve = 7
+	EaseCurve_EASE_CURVE_OUT_CUBIC    EaseCurve = 8
+	EaseCurve_EASE_CURVE_IN_OUT_CUBIC EaseCurve = 9
+)
+
+// Enum value maps for EaseCurve.
+var (
+	EaseCurve_name = map[int32]string{
+		0: "EASE_CURVE_MINIMUM_JERK",
+		1: "EASE_CURVE_LINEAR",
+		2: "EASE_CURVE_SMOOTH_STEP",
+		3: "EASE_CURVE_COSINE",
+		4: "EASE_CURVE_IN_QUAD",
+		5: "EASE_CURVE_OUT_QUAD",
+		6: "EASE_CURVE_IN_OUT_QUAD",
+		7: "EASE_CURVE_IN_CUBIC",
+		8: "EASE_CURVE_OUT_CUBIC",
+		9: "EASE_CURVE_IN_OUT_CUBIC",
+	}
+	EaseCurve_value = map[string]int32{
+		"EASE_CURVE_MINIMUM_JERK": 0,
+		"EASE_CURVE_LINEAR":       1,
+		"EASE_CURVE_SMOOTH_STEP":  2,
+		"EASE_CURVE_COSINE":       3,
+		"EASE_CURVE_IN_QUAD":      4,
+		"EASE_CURVE_OUT_QUAD":     5,
+		"EASE_CURVE_IN_OUT_QUAD":  6,
+		"EASE_CURVE_IN_CUBIC":     7,
+		"EASE_CURVE_OUT_CUBIC":    8,
+		"EASE_CURVE_IN_OUT_CUBIC": 9,
+	}
+)
+
+func (x EaseCurve) Enum() *EaseCurve {
+	p := new(EaseCurve)
+	*p = x
+	return p
+}
+
+func (x EaseCurve) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (EaseCurve) Descriptor() protoreflect.EnumDescriptor {
+	return file_types_control_manipulator_proto_enumTypes[1].Descriptor()
+}
+
+func (EaseCurve) Type() protoreflect.EnumType {
+	return &file_types_control_manipulator_proto_enumTypes[1]
+}
+
+func (x EaseCurve) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use EaseCurve.Descriptor instead.
+func (EaseCurve) EnumDescriptor() ([]byte, []int) {
+	return file_types_control_manipulator_proto_rawDescGZIP(), []int{1}
+}
+
 // ServoMotorConfig represents configuration for a single servo motor
 // Note: This is for servos, not motors. Motor configs are in types/devices/motor.proto
 type ServoMotorConfig struct {
@@ -198,8 +325,14 @@ type ManipulatorTarget struct {
 	EndEffectorPosition *math.Vector3D `protobuf:"bytes,2,opt,name=end_effector_position,json=endEffectorPosition,proto3" json:"end_effector_position,omitempty"`
 	// Orientation as quaternion [w, x, y, z] (optional for planar)
 	EndEffectorOrientation *math.Quaternion `protobuf:"bytes,3,opt,name=end_effector_orientation,json=endEffectorOrientation,proto3" json:"end_effector_orientation,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// How the joints get there. Absent is TRACK (today's behaviour).
+	Mode ManipulatorMode `protobuf:"varint,4,opt,name=mode,proto3,enum=types.control.ManipulatorMode" json:"mode,omitempty"`
+	// TIMED only: how long the move takes, in milliseconds. Must be above zero.
+	DurationMs uint32 `protobuf:"varint,5,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
+	// TIMED only: the shape of the move. Absent is MINIMUM_JERK.
+	Curve         EaseCurve `protobuf:"varint,6,opt,name=curve,proto3,enum=types.control.EaseCurve" json:"curve,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ManipulatorTarget) Reset() {
@@ -251,6 +384,27 @@ func (x *ManipulatorTarget) GetEndEffectorOrientation() *math.Quaternion {
 		return x.EndEffectorOrientation
 	}
 	return nil
+}
+
+func (x *ManipulatorTarget) GetMode() ManipulatorMode {
+	if x != nil {
+		return x.Mode
+	}
+	return ManipulatorMode_MANIPULATOR_MODE_TRACK
+}
+
+func (x *ManipulatorTarget) GetDurationMs() uint32 {
+	if x != nil {
+		return x.DurationMs
+	}
+	return 0
+}
+
+func (x *ManipulatorTarget) GetCurve() EaseCurve {
+	if x != nil {
+		return x.Curve
+	}
+	return EaseCurve_EASE_CURVE_MINIMUM_JERK
 }
 
 // ManipulatorState represents current state of the manipulator
@@ -331,15 +485,34 @@ const file_types_control_manipulator_proto_rawDesc = "" +
 	"\x11ManipulatorConfig\x127\n" +
 	"\x06motors\x18\x01 \x03(\v2\x1f.types.control.ServoMotorConfigR\x06motors\x12>\n" +
 	"\x06joints\x18\x02 \x01(\v2&.types.control.kinematics.JointsConfigR\x06joints\x122\n" +
-	"\x06motion\x18\x03 \x03(\v2\x1a.types.control.ConstraintsR\x06motion\"\xd2\x01\n" +
+	"\x06motion\x18\x03 \x03(\v2\x1a.types.control.ConstraintsR\x06motion\"\xd7\x02\n" +
 	"\x11ManipulatorTarget\x12!\n" +
 	"\fjoint_angles\x18\x01 \x03(\x02R\vjointAngles\x12H\n" +
 	"\x15end_effector_position\x18\x02 \x01(\v2\x14.types.math.Vector3DR\x13endEffectorPosition\x12P\n" +
-	"\x18end_effector_orientation\x18\x03 \x01(\v2\x16.types.math.QuaternionR\x16endEffectorOrientation\"~\n" +
+	"\x18end_effector_orientation\x18\x03 \x01(\v2\x16.types.math.QuaternionR\x16endEffectorOrientation\x122\n" +
+	"\x04mode\x18\x04 \x01(\x0e2\x1e.types.control.ManipulatorModeR\x04mode\x12\x1f\n" +
+	"\vduration_ms\x18\x05 \x01(\rR\n" +
+	"durationMs\x12.\n" +
+	"\x05curve\x18\x06 \x01(\x0e2\x18.types.control.EaseCurveR\x05curve\"~\n" +
 	"\x10ManipulatorState\x12!\n" +
 	"\fjoint_angles\x18\x01 \x03(\x02R\vjointAngles\x12)\n" +
 	"\x10joint_velocities\x18\x02 \x03(\x02R\x0fjointVelocities\x12\x1c\n" +
-	"\ttimestamp\x18\x03 \x01(\x03R\ttimestampB\xa5\x01\n" +
+	"\ttimestamp\x18\x03 \x01(\x03R\ttimestamp*f\n" +
+	"\x0fManipulatorMode\x12\x1a\n" +
+	"\x16MANIPULATOR_MODE_TRACK\x10\x00\x12\x1a\n" +
+	"\x16MANIPULATOR_MODE_TIMED\x10\x01\x12\x1b\n" +
+	"\x17MANIPULATOR_MODE_DIRECT\x10\x02*\x8f\x02\n" +
+	"\tEaseCurve\x12\x1b\n" +
+	"\x17EASE_CURVE_MINIMUM_JERK\x10\x00\x12\x15\n" +
+	"\x11EASE_CURVE_LINEAR\x10\x01\x12\x1a\n" +
+	"\x16EASE_CURVE_SMOOTH_STEP\x10\x02\x12\x15\n" +
+	"\x11EASE_CURVE_COSINE\x10\x03\x12\x16\n" +
+	"\x12EASE_CURVE_IN_QUAD\x10\x04\x12\x17\n" +
+	"\x13EASE_CURVE_OUT_QUAD\x10\x05\x12\x1a\n" +
+	"\x16EASE_CURVE_IN_OUT_QUAD\x10\x06\x12\x17\n" +
+	"\x13EASE_CURVE_IN_CUBIC\x10\a\x12\x18\n" +
+	"\x14EASE_CURVE_OUT_CUBIC\x10\b\x12\x1b\n" +
+	"\x17EASE_CURVE_IN_OUT_CUBIC\x10\tB\xa5\x01\n" +
 	"\x11com.types.controlB\x10ManipulatorProtoP\x01Z)github.com/itohio/EasyRobot/types/control\xa2\x02\x03TCX\xaa\x02\rTypes.Control\xca\x02\rTypes\\Control\xe2\x02\x19Types\\Control\\GPBMetadata\xea\x02\x0eTypes::Controlb\x06proto3"
 
 var (
@@ -354,28 +527,33 @@ func file_types_control_manipulator_proto_rawDescGZIP() []byte {
 	return file_types_control_manipulator_proto_rawDescData
 }
 
+var file_types_control_manipulator_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_types_control_manipulator_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_types_control_manipulator_proto_goTypes = []any{
-	(*ServoMotorConfig)(nil),        // 0: types.control.ServoMotorConfig
-	(*ManipulatorConfig)(nil),       // 1: types.control.ManipulatorConfig
-	(*ManipulatorTarget)(nil),       // 2: types.control.ManipulatorTarget
-	(*ManipulatorState)(nil),        // 3: types.control.ManipulatorState
-	(*kinematics.JointsConfig)(nil), // 4: types.control.kinematics.JointsConfig
-	(*Constraints)(nil),             // 5: types.control.Constraints
-	(*math.Vector3D)(nil),           // 6: types.math.Vector3D
-	(*math.Quaternion)(nil),         // 7: types.math.Quaternion
+	(ManipulatorMode)(0),            // 0: types.control.ManipulatorMode
+	(EaseCurve)(0),                  // 1: types.control.EaseCurve
+	(*ServoMotorConfig)(nil),        // 2: types.control.ServoMotorConfig
+	(*ManipulatorConfig)(nil),       // 3: types.control.ManipulatorConfig
+	(*ManipulatorTarget)(nil),       // 4: types.control.ManipulatorTarget
+	(*ManipulatorState)(nil),        // 5: types.control.ManipulatorState
+	(*kinematics.JointsConfig)(nil), // 6: types.control.kinematics.JointsConfig
+	(*Constraints)(nil),             // 7: types.control.Constraints
+	(*math.Vector3D)(nil),           // 8: types.math.Vector3D
+	(*math.Quaternion)(nil),         // 9: types.math.Quaternion
 }
 var file_types_control_manipulator_proto_depIdxs = []int32{
-	0, // 0: types.control.ManipulatorConfig.motors:type_name -> types.control.ServoMotorConfig
-	4, // 1: types.control.ManipulatorConfig.joints:type_name -> types.control.kinematics.JointsConfig
-	5, // 2: types.control.ManipulatorConfig.motion:type_name -> types.control.Constraints
-	6, // 3: types.control.ManipulatorTarget.end_effector_position:type_name -> types.math.Vector3D
-	7, // 4: types.control.ManipulatorTarget.end_effector_orientation:type_name -> types.math.Quaternion
-	5, // [5:5] is the sub-list for method output_type
-	5, // [5:5] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	2, // 0: types.control.ManipulatorConfig.motors:type_name -> types.control.ServoMotorConfig
+	6, // 1: types.control.ManipulatorConfig.joints:type_name -> types.control.kinematics.JointsConfig
+	7, // 2: types.control.ManipulatorConfig.motion:type_name -> types.control.Constraints
+	8, // 3: types.control.ManipulatorTarget.end_effector_position:type_name -> types.math.Vector3D
+	9, // 4: types.control.ManipulatorTarget.end_effector_orientation:type_name -> types.math.Quaternion
+	0, // 5: types.control.ManipulatorTarget.mode:type_name -> types.control.ManipulatorMode
+	1, // 6: types.control.ManipulatorTarget.curve:type_name -> types.control.EaseCurve
+	7, // [7:7] is the sub-list for method output_type
+	7, // [7:7] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_types_control_manipulator_proto_init() }
@@ -389,13 +567,14 @@ func file_types_control_manipulator_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_types_control_manipulator_proto_rawDesc), len(file_types_control_manipulator_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      2,
 			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_types_control_manipulator_proto_goTypes,
 		DependencyIndexes: file_types_control_manipulator_proto_depIdxs,
+		EnumInfos:         file_types_control_manipulator_proto_enumTypes,
 		MessageInfos:      file_types_control_manipulator_proto_msgTypes,
 	}.Build()
 	File_types_control_manipulator_proto = out.File

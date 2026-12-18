@@ -37,12 +37,28 @@ var ErrCount = errors.New("limits: motion limits do not match the joints")
 // has no limit is worse than a refused config, so each such limit is refused with its joint and field. The host sends limits
 // for every joint or for none.
 func Profiles(motion []*types.Constraints, joints int) ([]vaj.VAJ1D, error) {
-	if len(motion) != 0 && len(motion) != joints {
-		return nil, fmt.Errorf("%d motion limits for %d joints: %w", len(motion), joints, ErrCount)
+	lim, err := resolve(motion, joints)
+	if err != nil {
+		return nil, err
 	}
 	profiles := make([]vaj.VAJ1D, joints)
 	for i := range profiles {
-		v, a, j := DefaultSpeed, DefaultAcceleration, DefaultJerk
+		profiles[i] = vaj.New1D(lim[i].speed, lim[i].acceleration, lim[i].jerk)
+	}
+	return profiles, nil
+}
+
+// limit is one joint's resolved limits.
+type limit struct{ speed, acceleration, jerk float32 }
+
+// resolve is the host's Motion with the defaults filled in and every limit checked.
+func resolve(motion []*types.Constraints, joints int) ([]limit, error) {
+	if len(motion) != 0 && len(motion) != joints {
+		return nil, fmt.Errorf("%d motion limits for %d joints: %w", len(motion), joints, ErrCount)
+	}
+	out := make([]limit, joints)
+	for i := range out {
+		out[i] = limit{DefaultSpeed, DefaultAcceleration, DefaultJerk}
 		if len(motion) != 0 {
 			if m := motion[i]; m != nil && (m.MaxSpeed != 0 || m.MaxAcceleration != 0 || m.MaxJerk != 0) {
 				if err := usable(i, "max_speed", m.MaxSpeed); err != nil {
@@ -54,12 +70,11 @@ func Profiles(motion []*types.Constraints, joints int) ([]vaj.VAJ1D, error) {
 				if err := usable(i, "max_jerk", m.MaxJerk); err != nil {
 					return nil, err
 				}
-				v, a, j = m.MaxSpeed, m.MaxAcceleration, m.MaxJerk
+				out[i] = limit{m.MaxSpeed, m.MaxAcceleration, m.MaxJerk}
 			}
 		}
-		profiles[i] = vaj.New1D(v, a, j)
 	}
-	return profiles, nil
+	return out, nil
 }
 
 // usable refuses a limit that is not a positive, finite number.
@@ -68,4 +83,18 @@ func usable(joint int, field string, x float32) error {
 		return fmt.Errorf("joint %d %s = %v must be positive and finite: %w", joint, field, x, ErrBadLimit)
 	}
 	return nil
+}
+
+// Speeds returns each joint's speed limit in degrees per second: the host's MaxSpeed, with the same defaults and refusals
+// as Profiles.
+func Speeds(motion []*types.Constraints, joints int) ([]float32, error) {
+	lim, err := resolve(motion, joints)
+	if err != nil {
+		return nil, err
+	}
+	speeds := make([]float32, joints)
+	for i := range speeds {
+		speeds[i] = lim[i].speed
+	}
+	return speeds, nil
 }
