@@ -152,6 +152,11 @@ type host struct {
 }
 
 func newHost(ctx context.Context, rw io.ReadWriter) (*host, error) {
+	return newHostAt(ctx, rw, armPath)
+}
+
+// newHostAt is newHost with the arm's routes under path instead of armPath.
+func newHostAt(ctx context.Context, rw io.ReadWriter, path string) (*host, error) {
 	self, err := dndm.PeerFromString("serial:///easyrobot.host")
 	if err != nil {
 		return nil, err
@@ -172,15 +177,15 @@ func newHost(ctx context.Context, rw io.ReadWriter) (*host, error) {
 	wg.Add(3)
 	go func() {
 		defer wg.Done()
-		h.state, errs[0] = bus.NewConsumer[*types.ManipulatorState](ctx, router, armPath)
+		h.state, errs[0] = bus.NewConsumer[*types.ManipulatorState](ctx, router, path)
 	}()
 	go func() {
 		defer wg.Done()
-		h.config, errs[1] = bus.NewProducer[*types.ManipulatorConfig](ctx, router, armPath+".config")
+		h.config, errs[1] = bus.NewProducer[*types.ManipulatorConfig](ctx, router, path+".config")
 	}()
 	go func() {
 		defer wg.Done()
-		h.target, errs[2] = bus.NewProducer[*types.ManipulatorTarget](ctx, router, armPath+".target")
+		h.target, errs[2] = bus.NewProducer[*types.ManipulatorTarget](ctx, router, path+".target")
 	}()
 	wg.Wait()
 	for i, err := range errs {
