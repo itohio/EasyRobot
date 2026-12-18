@@ -351,7 +351,7 @@ func sendUntilLinked(t *testing.T, tp *tap, arm armEnd, state *types.Manipulator
 }
 
 // hostSendUntilLinked sends on a host producer until the arm's interest has crossed the line.
-func hostSendUntilLinked[T proto.Message](t *testing.T, ctx context.Context, p *bus.Producer[T], m T) {
+func hostSendUntilLinked[T proto.Message](t testing.TB, ctx context.Context, p *bus.Producer[T], m T) {
 	t.Helper()
 	deadline := time.Now().Add(linkDeadline)
 	for {
