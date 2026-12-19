@@ -35,8 +35,13 @@ const (
 	TREQPIO0RX0 = 4 // PIO0's RX FIFO of state machine 0
 )
 
-// Config is a channel's control word: enabled, 32-bit transfers, chained to a channel, paced by a data request.
-type Config uint32
+// The positions config.go builds the control word with are the chip's: a build with a different register layout stops here.
+const (
+	_ = uint(rp.DMA_CH0_CTRL_TRIG_DATA_SIZE_Msk - cfgSizeMask)
+	_ = uint(cfgSizeMask - rp.DMA_CH0_CTRL_TRIG_DATA_SIZE_Msk)
+	_ = uint(rp.DMA_CH0_CTRL_TRIG_DATA_SIZE_Pos - cfgSizePos)
+	_ = uint(cfgSizePos - rp.DMA_CH0_CTRL_TRIG_DATA_SIZE_Pos)
+)
 
 // NewConfig makes the control word of a channel that moves 32-bit words, is paced by treq (TREQPIO0TX0 ...), chains to chain when its count
 // runs out, and increments its read address (incrRead) or write address (incrWrite).
