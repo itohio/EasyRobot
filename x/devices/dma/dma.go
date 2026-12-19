@@ -95,6 +95,29 @@ func (a *Allocator) ReleasePair(p Pair) error {
 	return nil
 }
 
+// The channels TinyGo's own machine package drives (TinyGo 0.43, machine_rp2.go:115-116: spi0DMAChannel = iota, spi1DMAChannel; used at
+// machine_rp2_spi.go:280,283, in the transmit-only path of SPI.Tx: a write with no read buffer, :80-81). Claim hands out the lowest free channel, which is 0, so a program that also
+// uses those SPI transfers reserves them first: Chip.Reserve(TinyGoSPI0), Chip.Reserve(TinyGoSPI1). A program that does not use them
+// reserves nothing, and Claim and ClaimPair behave as they always did.
+const (
+	TinyGoSPI0 Channel = 0 // machine.SPI0's transmit DMA
+	TinyGoSPI1 Channel = 1 // machine.SPI1's transmit DMA
+)
+
+// Reserve takes a specific channel out of what Claim and ClaimPair hand out, for a channel that code outside this allocator drives (see
+// TinyGoSPI0). A reservation is a claim: Claimed reports it and Release gives it back. It fails for a channel that is not valid
+// (ErrInvalidValue) or is already claimed or reserved (ErrInvalidState), changing nothing.
+func (a *Allocator) Reserve(c Channel) error {
+	if !c.Valid() {
+		return fmt.Errorf("dma: channel %d is not one of the chip's %d: %w", c, Channels, devices.ErrInvalidValue)
+	}
+	if a.claimed&(1<<c) != 0 {
+		return fmt.Errorf("dma: channel %d is already claimed: %w", c, devices.ErrInvalidState)
+	}
+	a.claimed |= 1 << c
+	return nil
+}
+
 // Claimed reports whether the channel is claimed.
 func (a *Allocator) Claimed(c Channel) bool { return c.Valid() && a.claimed&(1<<c) != 0 }
 
