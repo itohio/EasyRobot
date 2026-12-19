@@ -41,6 +41,12 @@ const (
 	_ = uint(cfgSizeMask - rp.DMA_CH0_CTRL_TRIG_DATA_SIZE_Msk)
 	_ = uint(rp.DMA_CH0_CTRL_TRIG_DATA_SIZE_Pos - cfgSizePos)
 	_ = uint(cfgSizePos - rp.DMA_CH0_CTRL_TRIG_DATA_SIZE_Pos)
+	_ = uint(rp.DMA_CH0_CTRL_TRIG_RING_SIZE_Msk - cfgRingSizeMask)
+	_ = uint(cfgRingSizeMask - rp.DMA_CH0_CTRL_TRIG_RING_SIZE_Msk)
+	_ = uint(rp.DMA_CH0_CTRL_TRIG_RING_SIZE_Pos - cfgRingSizePos)
+	_ = uint(cfgRingSizePos - rp.DMA_CH0_CTRL_TRIG_RING_SIZE_Pos)
+	_ = uint(rp.DMA_CH0_CTRL_TRIG_RING_SEL - cfgRingSel)
+	_ = uint(cfgRingSel - rp.DMA_CH0_CTRL_TRIG_RING_SEL)
 )
 
 // NewConfig makes the control word of a channel that moves 32-bit words, is paced by treq (TREQPIO0TX0 ...), chains to chain when its count

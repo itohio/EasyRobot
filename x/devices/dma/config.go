@@ -19,7 +19,14 @@ type Config uint32
 const (
 	cfgSizePos  = 2 // DATA_SIZE, bits 3:2
 	cfgSizeMask = 3 << cfgSizePos
+
+	cfgRingSizePos  = 6 // RING_SIZE, bits 9:6
+	cfgRingSizeMask = 0xF << cfgRingSizePos
+	cfgRingSel      = 1 << 10 // RING_SEL
 )
+
+// MaxRingBits is the widest ring the RING_SIZE field holds: 2^15 bytes.
+const MaxRingBits = 15
 
 // Size is the width of one transfer: the unit TRANS_COUNT counts, and the step an incrementing address takes.
 type Size uint8
@@ -41,4 +48,36 @@ func (c Config) WithSize(s Size) (Config, error) {
 		return c, fmt.Errorf("dma: transfer size %d is not 8, 16 or 32 bits: %w", s, devices.ErrInvalidValue)
 	}
 	return c&^cfgSizeMask | Config(s)<<cfgSizePos, nil
+}
+
+// Side is the address a ring wraps: the other one runs on as usual.
+type Side uint8
+
+// The two sides (RING_SEL 0 and 1).
+const (
+	RingRead  Side = 0 // the read address wraps
+	RingWrite Side = 1 // the write address wraps
+)
+
+// RingBytes is the bytes of a ring of 2^bits: 0 for bits 0, which is no ring.
+func RingBytes(bits uint) uint32 {
+	if bits == 0 {
+		return 0
+	}
+	return 1 << bits
+}
+
+// WithRing returns c with the address of side wrapping inside a region of 2^bits bytes (1 to MaxRingBits), and every other bit as it was; the
+// region is aligned to its size, so the address the channel starts at must be too, and the count of the channel is unrelated to it: a ring
+// is what a free-running capture paces with a data request. With bits 0 it turns the ring off, whichever side it was on. It fails,
+// returning c unchanged, for more than MaxRingBits or for a side that is not RingRead or RingWrite.
+func (c Config) WithRing(side Side, bits uint) (Config, error) {
+	if bits > MaxRingBits || side > RingWrite {
+		return c, fmt.Errorf("dma: a ring of 2^%d bytes on side %d does not fit (0 to %d bits, side 0 or 1): %w", bits, side, MaxRingBits, devices.ErrInvalidValue)
+	}
+	c &^= cfgRingSizeMask | cfgRingSel
+	if bits == 0 {
+		return c, nil
+	}
+	return c | Config(bits)<<cfgRingSizePos | Config(side)<<10, nil
 }
