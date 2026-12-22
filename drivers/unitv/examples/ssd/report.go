@@ -65,7 +65,9 @@ func (r *reporter) segments(d *detector) {
 		r.str("ssd: seg ").i64(int64(i)).str(" layers ").i64(int64(s.First)).str("+").i64(int64(s.Count)).
 			str(" ").str(on).str(" ").str(g.Layers[s.First].Kind.String()).
 			str(" bytes ").i64(int64(last.Out.Len())).str(" us ").us(d.segT[i])
-		if d.hash {
+		if d.kept[i] {
+			r.str(" kept")
+		} else if d.hash {
 			r.str(" fnv ").hex(uint64(d.fnv[i]))
 		}
 		r.flush()

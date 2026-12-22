@@ -77,11 +77,15 @@ type ConvOptions struct {
 
 // AddConvWith adds a K210 conv with the given options.
 func (b *Builder) AddConvWith(o ConvOptions, a Args, weights, bn, act []byte) {
-	if o.ToMain {
-		b.AddConvToMain(o.MainAddr, a, weights, bn, act) // stub: ignores ResidentIn
-		return
+	var flags, addr uint32
+	if o.ResidentIn {
+		flags |= FlagResidentIn
 	}
-	b.AddConv(a, weights, bn, act)
+	if o.ToMain {
+		flags |= FlagMainMemOut
+		addr = o.MainAddr
+	}
+	b.addConv(flags, addr, a, weights, bn, act)
 }
 
 func (b *Builder) addConv(flags, mainMemOut uint32, a Args, weights, bn, act []byte) {

@@ -177,6 +177,10 @@ func (m *Model) Check() error {
 		if err := m.checkLayer(l); err != nil {
 			return fmt.Errorf("layer %d (%v): %w", i, l.Type, err)
 		}
+		if c, err := l.Conv(); err == nil && l.Type == K210Conv && i > 0 && c.Flags&FlagResidentIn != 0 {
+			// Every later conv reads what the layer before it wrote.
+			return fmt.Errorf("layer %d (%v): %w: FlagResidentIn on a conv that is not the first layer", i, l.Type, ErrFormat)
+		}
 	}
 	return nil
 }

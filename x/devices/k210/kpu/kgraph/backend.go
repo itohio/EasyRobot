@@ -16,25 +16,30 @@ type RunnerFunc func(m *kmodel.Model, main []byte) (*kpu.Runner, error)
 // Backend runs a File's KPU segments; it implements qnet.Backend. Pass it
 // with &File.Graph to qnet.NewRunner: Claim recognises the segments by
 // their layers' addresses. All segments share one upload buffer (the
-// largest segment input) and one main-memory output buffer (the largest
-// output): a segment's output is copied into the runner's arena before the
-// next segment runs.
+// largest input of the segments that upload one) and one main-memory output
+// buffer (the largest output): a segment's output is copied into the
+// runner's arena before the next segment runs. A segment whose kmodel reads
+// its input in KPU memory (kmodel.FlagResidentIn) uploads nothing, and one
+// whose kmodel has no output leaves its result there for the segments that
+// read it: neither uses the buffers or the arena.
 type Backend struct {
 	segs      map[*qnet.Layer]*segment
 	chw, main []byte
 }
 
 type segment struct {
-	count   int
-	in, out qi8.Shape
-	r       *kpu.Runner
+	count          int
+	in, out        qi8.Shape
+	resident, kept bool // the input is already in KPU memory; the output stays there
+	r              *kpu.Runner
 }
 
 var _ qnet.Backend = (*Backend)(nil)
 
 // NewBackend parses every segment's kmodel in place and builds its runner
 // with newRunner. A kmodel whose input or output size is not its segment's
-// is refused (ErrFormat). It allocates the two shared buffers and the
+// is refused (ErrFormat; a kmodel with no output is accepted, see Backend).
+// It allocates the two shared buffers and the
 // runners; the kmodels stay where the file is.
 func NewBackend(f *File, newRunner RunnerFunc) (*Backend, error) {
 	b := &Backend{segs: make(map[*qnet.Layer]*segment, len(f.Segments))}
@@ -46,11 +51,14 @@ func NewBackend(f *File, newRunner RunnerFunc) (*Backend, error) {
 			return nil, fmt.Errorf("kgraph: segment %d: %w", k, err)
 		}
 		in, out := f.Graph.Layers[s.First].In, f.Graph.Layers[s.First+s.Count-1].Out
-		if len(m.Outputs) != 1 || int(m.Outputs[0].Size) != out.Len() {
+		if len(m.Outputs) > 1 || (len(m.Outputs) == 1 && int(m.Outputs[0].Size) != out.Len()) {
 			return nil, fmt.Errorf("%w: segment %d: the kmodel's output is not the %d bytes of layer %d", ErrFormat, k, out.Len(), s.First+s.Count-1)
 		}
 		models[k] = m
-		maxIn, maxMain = max(maxIn, in.Len()), max(maxMain, int(m.MainMemUsage))
+		if c, _ := m.Layers[0].Conv(); c.Flags&kmodel.FlagResidentIn == 0 {
+			maxIn = max(maxIn, in.Len())
+		}
+		maxMain = max(maxMain, int(m.MainMemUsage))
 	}
 	b.chw, b.main = make([]byte, maxIn), make([]byte, maxMain)
 	for k, s := range f.Segments {
@@ -62,7 +70,7 @@ func NewBackend(f *File, newRunner RunnerFunc) (*Backend, error) {
 		if r.InputSize() != in.Len() {
 			return nil, fmt.Errorf("%w: segment %d: the kmodel reads %d bytes, layer %d has %d", ErrFormat, k, r.InputSize(), s.First, in.Len())
 		}
-		b.segs[&f.Graph.Layers[s.First]] = &segment{count: s.Count, in: in, out: out, r: r}
+		b.segs[&f.Graph.Layers[s.First]] = &segment{count: s.Count, in: in, out: out, resident: r.Resident(), kept: r.NumOutputs() == 0, r: r}
 	}
 	return b, nil
 }
@@ -87,7 +95,8 @@ func (b *Backend) Claim(layers []qnet.Layer) int {
 // Run executes the segment: src (int8 NHWC) is converted to uint8 CHW in
 // the shared upload buffer, the KPU runs the segment's kmodel, and its
 // output is converted from the shared output buffer into dst (int8 NHWC).
-// No allocation.
+// No allocation. A segment that reads its input in KPU memory does not read
+// src, and one that leaves its output there does not write dst.
 func (b *Backend) Run(layers []qnet.Layer, dst, src []int8) error {
 	if len(layers) == 0 {
 		return qnet.ErrSegment
@@ -96,12 +105,17 @@ func (b *Backend) Run(layers []qnet.Layer, dst, src []int8) error {
 	if s == nil || len(layers) != s.count || len(src) != s.in.Len() || len(dst) != s.out.Len() {
 		return qnet.ErrSegment
 	}
-	chw := b.chw[:len(src)]
-	ToCHW(chw, src, s.in.H*s.in.W, s.in.C)
+	var chw []byte
+	if !s.resident {
+		chw = b.chw[:len(src)]
+		ToCHW(chw, src, s.in.H*s.in.W, s.in.C)
+	}
 	if err := s.r.Run(chw); err != nil {
 		return err
 	}
-	FromCHW(dst, s.r.Output(0), s.out.H*s.out.W, s.out.C)
+	if !s.kept {
+		FromCHW(dst, s.r.Output(0), s.out.H*s.out.W, s.out.C)
+	}
 	return nil
 }
 

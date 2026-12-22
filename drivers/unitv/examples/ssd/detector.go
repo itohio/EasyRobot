@@ -41,12 +41,13 @@ type detector struct {
 
 	runners []*kpu.Runner // one per KPU segment, in file order
 	kpuSeg  []int         // per plan segment: its index in runners, or −1
+	kept    []bool        // per plan segment: a KPU segment whose output stays in KPU memory (nothing to hash or dump)
 	boxes   []nms.Box
 	arena   int
 
 	// Set by the caller: hash every segment's output into fnv; call each
 	// with every segment's output right after it ran (a later segment may
-	// reuse its memory).
+	// reuse its memory). A segment whose output stays in KPU memory has none.
 	hash bool
 	each func(seg int, out []int8)
 
@@ -101,11 +102,13 @@ func newDetector(f *kgraph.File, newRunner kgraph.RunnerFunc) (*detector, error)
 	d.iou = k[4]
 	segs := d.run.Plan().Segments
 	d.kpuSeg, d.fnv, d.segT = make([]int, len(segs)), make([]uint32, len(segs)), make([]time.Duration, len(segs))
+	d.kept = make([]bool, len(segs))
 	n := 0
 	for i, s := range segs {
 		d.kpuSeg[i] = -1
 		if s.Backend != nil {
 			d.kpuSeg[i] = n
+			d.kept[i] = d.runners[n].NumOutputs() == 0
 			n++
 		}
 	}
@@ -142,7 +145,7 @@ func (d *detector) frame(in []int8, threshold float32) ([]nms.Box, error) {
 		default:
 			d.stageT[stTail] += dt
 		}
-		if d.hash || d.each != nil {
+		if (d.hash || d.each != nil) && !d.kept[i] {
 			out := d.run.SegmentOutput(in, i)
 			if d.hash {
 				d.fnv[i] = fnv1a(out)

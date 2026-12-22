@@ -98,6 +98,12 @@ func buildModel(g *qnet.Graph, pp tfl.PostProcess, size int) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The heads run right after the feature map they read, so that the KPU
+	// segments chain in KPU memory instead of uploading it again.
+	r, _, err = compile.Schedule(r)
+	if err != nil {
+		return nil, err
+	}
 	be, err := compile.Compile(r, kpu.NewEmulated)
 	if err != nil {
 		return nil, err

@@ -46,7 +46,8 @@ func Kmodel(g *qnet.Graph) ([]byte, Info, error) {
 		}
 		return nil, Info{}, fmt.Errorf("layer %d (%v %v → %v) cannot %s: %w", n, l.Kind, l.In, l.Out, where, Reason(g, n))
 	}
-	data, _, err := s.kmodel()
+	in, inTop := s.uploaded()
+	data, _, err := s.kmodel(s.place(in, inTop))
 	if err != nil {
 		return nil, Info{}, err
 	}

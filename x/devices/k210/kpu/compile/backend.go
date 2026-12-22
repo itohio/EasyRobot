@@ -91,7 +91,10 @@ var ErrSegment = errors.New("compile: not a compiled KPU segment")
 
 // Run executes the segment: src (int8 NHWC, the first layer's input) is
 // converted to uint8 CHW, the KPU runs the segment's kmodel, and its uint8
-// CHW output is converted into dst (int8 NHWC). No allocation.
+// CHW output is converted into dst (int8 NHWC). No allocation. A Resident
+// segment reads its input where the segment before it left it in KPU
+// memory, so src is not read; a Kept segment's output stays there for the
+// segments that read it, so dst is not written.
 func (b *Backend) Run(layers []qnet.Layer, dst, src []int8) error {
 	if len(layers) == 0 {
 		return ErrSegment
@@ -100,11 +103,17 @@ func (b *Backend) Run(layers []qnet.Layer, dst, src []int8) error {
 	if s == nil || len(layers) != s.Count || len(src) != s.in.Len() || len(dst) != s.out.Len() {
 		return ErrSegment
 	}
-	kgraph.ToCHW(s.chw, src, s.in.H*s.in.W, s.in.C)
-	if err := s.Runner.Run(s.chw); err != nil {
+	var in []byte
+	if !s.Resident {
+		kgraph.ToCHW(s.chw, src, s.in.H*s.in.W, s.in.C)
+		in = s.chw
+	}
+	if err := s.Runner.Run(in); err != nil {
 		return err
 	}
-	kgraph.FromCHW(dst, s.Runner.Output(0), s.out.H*s.out.W, s.out.C)
+	if !s.Kept {
+		kgraph.FromCHW(dst, s.Runner.Output(0), s.out.H*s.out.W, s.out.C)
+	}
 	return nil
 }
 
@@ -253,18 +262,23 @@ func Compile(g *qnet.Graph, newRunner RunnerFunc) (*Backend, error) {
 func compileWith(g *qnet.Graph, newRunner RunnerFunc, chain bool) (*Backend, error) {
 	gi := newGraphInfo(g)
 	b := &Backend{segs: map[*qnet.Layer]*Segment{}}
+	var segs []*Segment
 	for i := 0; i < len(g.Layers); {
 		s := gi.segment(i)
 		if s == nil {
 			i++
 			continue
 		}
-		if err := s.build(newRunner); err != nil {
-			return nil, fmt.Errorf("compile: segment at layer %d: %w", i, err)
+		segs = append(segs, s)
+		i = s.First + s.Count
+	}
+	pls := gi.planPlacement(segs, chain)
+	for k, s := range segs {
+		if err := s.build(newRunner, pls[k]); err != nil {
+			return nil, fmt.Errorf("compile: segment at layer %d: %w", s.First, err)
 		}
 		b.segs[&g.Layers[s.First]] = s
 		b.order = append(b.order, s)
-		i = s.First + s.Count
 	}
 	return b, nil
 }
@@ -350,11 +364,10 @@ func fits(gr Group, readPast bool) bool {
 	return n <= ramLines
 }
 
-// build lowers the segment's groups with ping-pong KPU addresses (the input
-// at the top of memory, outputs alternating bottom and top), assembles the
-// kmodel and its runner.
-func (s *Segment) build(newRunner RunnerFunc) error {
-	data, kin, err := s.kmodel()
+// build lowers the segment's groups at the placement's KPU addresses,
+// assembles the kmodel and its runner.
+func (s *Segment) build(newRunner RunnerFunc, pl placement) error {
+	data, kin, err := s.kmodel(pl)
 	if err != nil {
 		return err
 	}
@@ -366,7 +379,10 @@ func (s *Segment) build(newRunner RunnerFunc) error {
 	if err != nil {
 		return err
 	}
-	s.Model, s.Runner, s.chw = m, r, make([]byte, kin.Len())
+	s.Model, s.Runner = m, r
+	if !s.Resident {
+		s.chw = make([]byte, kin.Len())
+	}
 	// The kmodel now holds the weights, BN and activation tables: drop the
 	// lowered copies (MobileNet-0.25 at 256²: 233,648 B).
 	for k := range s.Groups {
@@ -375,41 +391,31 @@ func (s *Segment) build(newRunner RunnerFunc) error {
 	return nil
 }
 
-// kmodel assembles the segment's kmodel file and returns it with the KPU
-// input shape.
-func (s *Segment) kmodel() ([]byte, qi8.Shape, error) {
+// kmodel assembles the segment's kmodel file at the placement's addresses
+// and returns it with the KPU input shape. A Resident segment's first conv
+// reads its input in place; a Kept segment's last conv leaves its output in
+// KPU memory and the model has no output.
+func (s *Segment) kmodel(pl placement) ([]byte, qi8.Shape, error) {
 	b := kmodel.NewBuilder(true, 0)
-	outLen := uint32(s.out.Len())
-	b.SetMainMem(outLen)
-	b.AddOutput(kmodel.Output{Address: 0, Size: outLen})
-	kin := s.in
-	src := uint32(ramLines - lines(kin))
-	top := true // where the current input sits
+	if !s.Kept {
+		outLen := uint32(s.out.Len())
+		b.SetMainMem(outLen)
+		b.AddOutput(kmodel.Output{Address: 0, Size: outLen})
+	}
+	src := pl.in
 	for k, gr := range s.Groups {
 		a := gr.c.Args // lowered at addresses 0; the source holds only the row skip
-		ow, oh, oc := a.OutShape()
-		dst := uint32(0)
-		if !top {
-			n := lines(qi8.Shape{H: oh, W: ow, C: oc})
-			if k+1 < len(s.Groups) && s.Groups[k+1].Mode.OddSample {
-				n += kmodel.UploadLayout(ow, oh).RowLines // the reader reads one row past
-			}
-			dst = uint32(ramLines - n)
-		}
 		if err := a.SetSrcAddr(src + a.SrcAddr()); err != nil {
-			return nil, kin, err
+			return nil, s.in, err
 		}
-		if err := a.SetDstAddr(dst); err != nil {
-			return nil, kin, err
+		if err := a.SetDstAddr(pl.dst[k]); err != nil {
+			return nil, s.in, err
 		}
 		c := gr.c
-		if k == len(s.Groups)-1 {
-			b.AddConvToMain(0, a, c.Weights, c.BN, c.Act)
-		} else {
-			b.AddConv(a, c.Weights, c.BN, c.Act)
-		}
-		src, top = dst, !top
+		last := k == len(s.Groups)-1
+		b.AddConvWith(kmodel.ConvOptions{ResidentIn: k == 0 && s.Resident, ToMain: last && !s.Kept}, a, c.Weights, c.BN, c.Act)
+		src = pl.dst[k]
 	}
 	data, err := b.Build()
-	return data, kin, err
+	return data, s.in, err
 }

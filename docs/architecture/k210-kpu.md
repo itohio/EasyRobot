@@ -146,6 +146,7 @@ Layout is in the `kmodel` package doc. Layer types are listed in `kpu.h` `kpu_mo
   | K210RemovePadding | flags, in, out, channels (keeps byte 16·c of each channel) |
   | K210Upload | flags, in, out (KPU line address), width, height, channels |
 
+- **Resident input, kept output (this repository's extension):** bit 1 of a conv's flags, `kmodel.FlagResidentIn` (bit 0 is `KLF_MAIN_MEM_OUT`), on a model's first conv says its input is already in KPU memory at the conv's source address: an earlier model's last conv, which did not set `KLF_MAIN_MEM_OUT`, left it there. `kpu.Runner` then uploads nothing and `Run` takes no input (`Runner.Resident`). A model whose last conv does not send its output to main memory has no outputs (`Runner.NumOutputs` is 0). Nothing but the KPU writes KPU memory between the two runs. `kmodel.Check` refuses the flag on any conv but the first layer. The SDK's runtime tests only `KLF_MAIN_MEM_OUT`, so it would upload the input it is given and run the model as before. All emulated runners share one 2 MiB memory (`kpu.NewEmulated`), as every runner shares the chip's.
 - **CPU layers:** they work on a main-memory arena (`main_mem_usage` bytes).
 - **What nncase emits, in practice:**
   - nothing for the input: the first conv reads uint8 CHW straight from KPU RAM;

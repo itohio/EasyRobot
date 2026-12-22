@@ -61,6 +61,19 @@ func (e *emulated) conv(a *kmodel.Args) error {
 	return a.OutLayout().UploadTo(e.mem, a.DstAddr(), ow, oh, oc, e.out)
 }
 
+// emuRAM is the emulated KPU's memory. There is one KPU, and so one memory,
+// for every emulated Runner: as on the K210, a model can read what an
+// earlier model left in KPU memory (kmodel.FlagResidentIn). Only one Runner
+// may use it at a time, as on the chip.
+var emuRAM []byte
+
+func sharedRAM() []byte {
+	if emuRAM == nil {
+		emuRAM = make([]byte, kmodel.RAMSize)
+	}
+	return emuRAM
+}
+
 // NewEmulated prepares m to run on any host without a KPU: each conv is
 // computed by kmodel's integer model of the KPU, which is bit-identical to
 // nncase v0.1.0-rc5's simulator except that average pools round half up as
@@ -70,5 +83,5 @@ func (e *emulated) conv(a *kmodel.Args) error {
 // nothing. It is for checking models and compilers on the host, not for
 // speed. Times reports zeros.
 func NewEmulated(m *kmodel.Model, main []byte) (*Runner, error) {
-	return newRunner(m, main, emuBase, &emulated{m: m, mem: make([]byte, kmodel.RAMSize), params: map[tables]*kmodel.ConvParams{}})
+	return newRunner(m, main, emuBase, &emulated{m: m, mem: sharedRAM(), params: map[tables]*kmodel.ConvParams{}})
 }

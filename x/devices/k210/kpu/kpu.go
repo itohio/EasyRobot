@@ -11,8 +11,10 @@
 //     write-back layout, as dense CHW: the bytes the C runtime receives by
 //     DMA from the KPU output FIFO.
 //
-// The model's input (CHW uint8, the first conv's input shape) is always
-// uploaded by the CPU.
+// The model's input (CHW uint8, the first conv's input shape) is uploaded by
+// the CPU, unless the first conv is marked kmodel.FlagResidentIn: then it is
+// already in KPU memory, where an earlier model's conv left it (its output
+// was not sent to main memory), and the runner uploads nothing.
 //
 // Memory ordering: the CPU reaches KPU memory with ordinary loads and
 // stores, and the KPU reads the model's tables from main memory by DMA. On
@@ -66,13 +68,14 @@ type Runner struct {
 	// layer overwrites it in KPU memory. For checking layers one by one.
 	OnLayer func(i int)
 
-	m     *kmodel.Model
-	main  []byte
-	base  uint32 // address of m.Data[0] as the KPU sees it
-	e     engine
-	times []LayerTime
-	lut   [256]uint32 // Dequantize's table
-	args  kmodel.Args // the conv being run (see conv)
+	m        *kmodel.Model
+	resident bool // the first conv reads its input from KPU memory
+	main     []byte
+	base     uint32 // address of m.Data[0] as the KPU sees it
+	e        engine
+	times    []LayerTime
+	lut      [256]uint32 // Dequantize's table
+	args     kmodel.Args // the conv being run (see conv)
 }
 
 func newRunner(m *kmodel.Model, main []byte, base uintptr, e engine) (*Runner, error) {
@@ -85,7 +88,8 @@ func newRunner(m *kmodel.Model, main []byte, base uintptr, e engine) (*Runner, e
 	if len(main) < int(m.MainMemUsage) {
 		return nil, fmt.Errorf("kpu: main memory %d B, model needs %d B", len(main), m.MainMemUsage)
 	}
-	return &Runner{m: m, main: main, base: uint32(base), e: e, times: make([]LayerTime, len(m.Layers))}, nil
+	c, _ := m.Layers[0].Conv() // Check: the first layer is a conv
+	return &Runner{m: m, resident: c.Flags&kmodel.FlagResidentIn != 0, main: main, base: uint32(base), e: e, times: make([]LayerTime, len(m.Layers))}, nil
 }
 
 // InputSize is the input's size in bytes (first conv's w·h·c).
@@ -98,9 +102,14 @@ func (r *Runner) InputSize() int {
 
 // Resident reports whether the model's first conv reads its input from KPU
 // memory (kmodel.FlagResidentIn): Run then ignores its input.
-func (r *Runner) Resident() bool { return false }
+func (r *Runner) Resident() bool { return r.resident }
 
-// Run runs the model on input (CHW uint8). Outputs are then in Output.
+// NumOutputs is the number of main-memory outputs of the model: 0 for a model
+// whose last conv leaves its output in KPU memory for the next model.
+func (r *Runner) NumOutputs() int { return len(r.m.Outputs) }
+
+// Run runs the model on input (CHW uint8; ignored, and nil, for a Resident
+// model). Outputs are then in Output.
 func (r *Runner) Run(input []byte) error {
 	ram := r.e.ram()
 	for i, l := range r.m.Layers {
@@ -166,7 +175,7 @@ func (r *Runner) conv(l kmodel.Layer, first bool, input, ram []byte, t *LayerTim
 	// allocates it once per conv.
 	a := &r.args
 	*a = r.m.Args(c)
-	if first {
+	if first && !r.resident {
 		w, h, ch := a.InShape()
 		if len(input) != w*h*ch {
 			return ErrInput

@@ -175,10 +175,24 @@ func TestBuildModel(t *testing.T) {
 			t.Errorf("detection %d: %+v, want %+v", i, dets[i], wantDets[i])
 		}
 	}
-	// Every segment was hashed, and the last one's hash is the scores'.
+	// Every segment whose output reaches main memory was hashed, and the
+	// last one's hash is the scores'. The model file keeps the first feature
+	// map in KPU memory for the segments that read it: that segment has no
+	// output to hash.
 	last := len(d.fnv) - 1
-	if d.fnv[last] != fnv1a(ref.Output(in, 1)) || d.fnv[0] == 0 {
+	if d.fnv[last] != fnv1a(ref.Output(in, 1)) {
 		t.Errorf("segment hashes %x", d.fnv)
+	}
+	var kept int
+	for i, k := range d.kept {
+		if k {
+			kept++
+		} else if d.fnv[i] == 0 {
+			t.Errorf("segment %d was not hashed (hashes %x)", i, d.fnv)
+		}
+	}
+	if kept == 0 {
+		t.Error("no segment's output stays in KPU memory: the heads upload the feature maps again")
 	}
 }
 

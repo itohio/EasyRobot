@@ -16,7 +16,7 @@ place (`x/devices/k210/kpu/kgraph`):
 
 1. `-gen` loads the detection model (`tfl.LoadDetection`), re-derives it for
    256×256 on its trained sampling grid (`compile.ResizeAligned`), compiles
-   the KPU segments (`compile.Compile`), takes the trained anchors of the
+   the KPU segments (`compile.Schedule`, then `compile.Compile`), takes the trained anchors of the
    cells that remain (`ssd.CropAnchors`) and writes `model.kgraph`.
 2. `data_unitv.c`, written by the same step, links `model.kgraph` and the
    test input into the program's read-only data with `.incbin`, the model
@@ -89,9 +89,11 @@ ids index (0: the 80, as in every record before; 1: this one); the viewer page h
 swapped at every frame. The K210 DVP's frame start interrupt starts the conversion, so the frame is written without the
 CPU; the loop's capture stage is the collect and re-arm, a few µs. `-ldflags "-X main.capture=blocking"` is the loop of
 the first camera slice: `Capture` waits for each frame (about 43 ms), with one frame buffer. Measured on the UnitV
-(records on, no detections): loop (capture + prepare + detect) 151.7 ms overlapped against 194.7 ms blocking, and about
-154 ms against 197 ms a frame with the log and record, i.e. 6.5 fps against 5.1. The overlapped mode needs one more
-frame buffer, 196,616 bytes: 1,355,808 bytes of the 1,387,115 byte heap are in use at the loop, 31 KB spare. The frame
+(records on, no detections), before the heads read the backbone in place (below): loop (capture + prepare + detect)
+151.7 ms overlapped against 194.7 ms blocking, and about 154 ms against 197 ms a frame with the log and record, i.e. 6.5
+fps against 5.1. With the heads reading in place the overlapped loop is 114.6 ms (8.54 frames/s with the log and record,
+658 records, none lost). The overlapped mode needs one more frame buffer, 196,616 bytes: 1,329,504 bytes of the heap are in
+use at the loop. The frame
 the detector sees was started after the previous frame was collected, so it is 100–200 ms old.
 
 `loop_us` is capture + prepare + detect; the text and the record are written after it, at 115200 baud, and are in
@@ -115,8 +117,9 @@ checking the board's detections against a host run of the same detector on the s
 ```
 ssd: boot model_addr … model_addr_mod128 0 model_bytes 4401508 input_bytes 196608 heap_sys … heap_inuse …
 ssd: parse ok ms 87
-ssd: setup layers 68 segments 40 kpu 10 anchors 1284 arena 275983 upload 196608 output 98304 input_fnv … setup_ms 100 heap_inuse … total_alloc … mallocs …
-ssd: seg 0 layers 0+24 kpu conv2d bytes 98304 us 38695 fnv …      (one per segment; fnv on frame 1)
+ssd: setup layers 68 segments 40 kpu 10 anchors 1284 arena 275983 upload 196608 output 69888 input_fnv … setup_ms 100 heap_inuse … total_alloc … mallocs …
+ssd: seg 1 layers 24+1 kpu conv2d bytes 3072 us 1810 fnv …        (one per segment; fnv on frame 1)
+ssd: seg 0 layers 0+24 kpu conv2d bytes 98304 us 1201217 kept      (output stays in KPU memory: no fnv)
 ssd: frame 2 total_us 147825 convert_us 32579 upload_us 13681 kpu_us 43183 readback_us 7602 cpu_conv_us 37003 tail_us 10176 decode_us 3555 dets 1 heap_inuse … total_alloc … mallocs …
 ssd: det anchor 1266 class 71 score 0.7656 0.1625 0.0505 0.9612 0.9287
 ```
@@ -124,15 +127,48 @@ ssd: det anchor 1266 class 71 score 0.7656 0.1625 0.0505 0.9612 0.9287
 - `seg`: a KPU segment (`kpu`, several layers as one kmodel) or one CPU
   layer, with its output size and time.
 - `frame`: `convert` is the int8 NHWC ↔ uint8 CHW conversion around every
-  KPU segment, `upload` and `readback` the copies into and out of KPU
-  memory, `kpu` the KPU's own time, `cpu_conv` the convolutions left to the
+  KPU segment that uploads or reads back, `upload` and `readback` the copies
+  into and out of KPU memory, `kpu` the KPU's own time, `cpu_conv` the convolutions left to the
   CPU (maps smaller than 4×4), `tail` the concatenations and the logistic,
   `decode` boxes and NMS. `total_alloc` and `mallocs` stay constant: a frame
   allocates nothing.
 - `det`: anchor index, class (0-based, without the background), score, box
   corners x0 y0 x1 y1 as fractions of the input.
 
+## The heads read the backbone in place
+
+The backbone's three feature maps (layers 23, 28 and 30: 16×16×384, 8×8×768
+and 4×4×384) are each read by the next backbone layer and by two SSD head
+convolutions. Compiled one segment per layer chain, every reader uploaded its
+input again from main memory and the tensor was read back first (the
+conversions both ways too). `compile.Schedule` runs the heads right after the
+feature map they read, `compile.Compile` leaves the map in KPU memory
+(`kept`: the segment's kmodel has no output) and the three readers start from
+it (`kmodel.FlagResidentIn`: nothing uploaded). Of the 10 KPU segments, 3
+keep their output and 9 read a resident input: the only upload left is the
+196,608-byte picture. Per frame that is 460,800 bytes less uploaded (of
+657,408), 153,600 bytes less read back and 614,400 bytes less converted. The model file is 128 bytes larger; the output buffer shrinks from
+98,304 to 69,888 bytes. The tensors are the same: on the board, the other 37
+segments' hashes on the test image and on two camera pictures are equal with
+and without the change.
+
 ## Measured on the UnitV (TinyGo 0.43, `-opt=2`, CPU 390 MHz)
+
+Heads reading in place (the image is 4,844,629 B; 309 frames, none varying
+by more than 0.05 ms):
+
+| | before | after |
+|---|---|---|
+| frame | 147.44 ms, 6.8 frames/s | **112.12 ms, 8.9 frames/s** |
+| convert | 32.21 ms | 12.34 ms |
+| upload | 13.68 ms | 2.21 ms |
+| KPU | 43.18 ms | 43.18 ms |
+| read-back | 7.60 ms | 3.65 ms |
+| CPU convolutions / concatenations and logistic / decode | 36.98 / 10.17 / 3.55 ms | same |
+| heap after setup | 759,104 B | 732,704 B |
+
+Before the change (the numbers of the first measurement, kept for the
+per-stage detail):
 
 | | |
 |---|---|
