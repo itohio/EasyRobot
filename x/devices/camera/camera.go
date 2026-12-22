@@ -35,6 +35,9 @@
 //   - Frame.Data aliases the caller's buffer (or a host alias of it) and is
 //     valid until the next Capture.
 //   - Capture and the controls do not allocate.
+//   - A backend whose capture engine writes frames by itself may also offer
+//     [Overlapped], so that the next frame is captured while the CPU works
+//     on the last one (the K210 DVP does).
 package camera
 
 import (
@@ -73,11 +76,34 @@ var (
 	ErrFormat     = errors.New("camera: format or size not supported by this backend")
 	ErrNoDevice   = errors.New("camera: no device for this sensor")
 	ErrNoControls = errors.New("camera: sensor device has no exposure/gain/white-balance controls")
+	ErrBusy       = errors.New("camera: a started capture is still pending")
+	ErrNotStarted = errors.New("camera: no capture was started")
 
 	// ErrIncomplete is returned by Capture for a JPEG frame without its start
 	// (FF D8) or end (FF D9) marker. It is the shared contract of every backend.
 	ErrIncomplete = errors.New("camera: incomplete JPEG frame")
 )
+
+// Overlapped is the split capture a backend may offer besides Capture: Start
+// arms the capture of the next whole frame into buf and returns at once, the
+// capture engine then writes the frame by itself while the CPU does other
+// work, and Wait returns the frame (immediately if it is already complete).
+// Start needs the buffer a Capture of the same format would. buf belongs to
+// the capture engine from Start until Wait returns, and the frame is the
+// next one that starts after Start, not an older one. At most one capture is
+// pending: Start while one is returns ErrBusy, Wait without a Start
+// ErrNotStarted, and Capture while one is pending ErrBusy. Wait returns
+// ErrTimeout if the frame does not complete within a second, and the capture
+// is then abandoned. Reconfigure and Close abandon a pending capture too. The
+// engine does not write buf after Wait returns (with a frame or an error),
+// or after Reconfigure or Close: the caller may reuse or drop it. If the
+// sensor stopped mid-frame, the engine is still busy with that frame until the
+// sensor resumes, and Start and Capture return ErrTimeout until it has
+// finished. Neither method allocates.
+type Overlapped interface {
+	Start(buf []byte) error
+	Wait() (Frame, error)
+}
 
 // FrameSize is the buffer size Capture needs for cfg. It is 0 for JPEG
 // (whose size the sensor decides), for unknown formats, and for sizes that

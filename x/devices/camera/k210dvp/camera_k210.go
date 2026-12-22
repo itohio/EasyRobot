@@ -87,6 +87,11 @@ type Camera struct {
 	dev    sensor.Sensor
 	seq    uint32
 	planes []byte // G and B planes for Y8 (the DVP's AI output writes three)
+
+	outputs  uint32 // DVP_CFG output bits of the configured format, restored when a capture is armed again
+	pending  bool   // a Start is waiting for its Wait
+	pendData []byte // the pending capture's buffer, uncached alias
+	pendN    int    // and its frame size
 }
 
 // Cached general SRAM (6 MiB at 0x8000_0000). It is also mapped uncached at
@@ -157,14 +162,24 @@ func Open(cfg camera.Config, pins Pins) (*Camera, error) {
 // auto exposure and gain restart from their defaults, so the first frames
 // after a switch ramp (about 6 on the UnitV). If the sensor's Init fails,
 // the sensor is half programmed, so the camera is marked unusable: Capture
-// returns ErrFormat until a successful Reconfigure.
+// returns ErrFormat until a successful Reconfigure; the same, with
+// ErrTimeout, if a conversion that the sensor stopped mid-frame does not
+// finish. A capture started with Start is abandoned, and the DVP does not
+// write its buffer afterwards.
 func (c *Camera) Reconfigure(cfg camera.Config) error {
 	if err := checkDVPFormat(cfg); err != nil {
 		return err
 	}
+	// The conversion in flight is finished before the sensor is
+	// re-initialised: the DVP's size is about to change under it.
+	idle := c.abandon()
 	if err := c.dev.Init(cfg.Mode); err != nil {
 		c.cfg = camera.Config{} // Capture refuses it
 		return err
+	}
+	if !idle && !settle(c.engine(), settleTimeout) {
+		c.cfg = camera.Config{}
+		return camera.ErrTimeout
 	}
 	c.cfg = cfg
 	switch cfg.Format {
@@ -180,6 +195,7 @@ func (c *Camera) Reconfigure(cfg camera.Config) error {
 	default:
 		dvpConfigure(kendryte.DVP_DVP_CFG_FORMAT_RGB, cfg.W, cfg.H, false, true)
 	}
+	c.outputs = kendryte.DVP.DVP_CFG.Get() & dvpOutputs
 	return nil
 }
 
@@ -216,19 +232,47 @@ func captureOne() error { return dvpCaptureOne(time.Second) }
 // alias. RGB565 comes out as little-endian 16-bit pixels in raster order;
 // JPEG from FF D8 to FF D9, or ErrIncomplete.
 func (c *Camera) Capture(buf []byte) (camera.Frame, error) {
+	if c.pending {
+		return camera.Frame{}, camera.ErrBusy
+	}
+	if err := readyToArm(c.engine()); err != nil {
+		return camera.Frame{}, err // an abandoned capture's conversion is still running
+	}
+	n, err := c.setBuffer(buf)
+	if err != nil {
+		return camera.Frame{}, err
+	}
+	data := uncached(buf[:n])
+	if c.cfg.Format == sensor.JPEG {
+		// Cleared and read through the uncached alias, so no dirty cache
+		// line is written back over the frame later.
+		m, err := captureJPEG(data, captureOne)
+		if err != nil {
+			return camera.Frame{}, err
+		}
+		data = data[:m]
+	} else if err := captureOne(); err != nil {
+		return camera.Frame{}, err
+	}
+	return c.frame(data, n), nil
+}
+
+// setBuffer checks buf for the configured format and points the DVP at it;
+// it returns the frame size.
+func (c *Camera) setBuffer(buf []byte) (int, error) {
 	if err := checkDVPFormat(c.cfg); err != nil {
-		return camera.Frame{}, err // after a failed Reconfigure
+		return 0, err // after a failed Reconfigure
 	}
 	n := camera.FrameSize(c.cfg)
 	if c.cfg.Format == sensor.JPEG {
 		n = JPEGBufSize
 	}
 	if len(buf) < n {
-		return camera.Frame{}, camera.ErrBufSize
+		return 0, camera.ErrBufSize
 	}
 	buf = buf[:n]
 	if physAddr(buf)&7 != 0 || !inSRAM(buf) {
-		return camera.Frame{}, camera.ErrBufAlign
+		return 0, camera.ErrBufAlign
 	}
 	switch c.cfg.Format {
 	case sensor.Y8:
@@ -243,18 +287,12 @@ func (c *Camera) Capture(buf []byte) (camera.Frame, error) {
 	default:
 		kendryte.DVP.RGB_ADDR.Set(physAddr(buf))
 	}
-	data := uncached(buf)
-	if c.cfg.Format == sensor.JPEG {
-		// Cleared and read through the uncached alias, so no dirty cache
-		// line is written back over the frame later.
-		m, err := captureJPEG(data, captureOne)
-		if err != nil {
-			return camera.Frame{}, err
-		}
-		data = data[:m]
-	} else if err := captureOne(); err != nil {
-		return camera.Frame{}, err
-	}
+	return n, nil
+}
+
+// frame finishes a captured frame in data (the uncached alias of its n-byte
+// buffer) and numbers it.
+func (c *Camera) frame(data []byte, n int) camera.Frame {
 	if c.cfg.Format == sensor.RGB565 {
 		// The DVP display output stores each pixel pair with the two 16-bit
 		// pixels swapped within the 32-bit word (observed on the UnitV).
@@ -264,11 +302,12 @@ func (c *Camera) Capture(buf []byte) (camera.Frame, error) {
 		}
 	}
 	c.seq++
-	return camera.Frame{Width: c.cfg.W, Height: c.cfg.H, Format: c.cfg.Format, Seq: c.seq, Data: data}, nil
+	return camera.Frame{Width: c.cfg.W, Height: c.cfg.H, Format: c.cfg.Format, Seq: c.seq, Data: data}
 }
 
 // Close stops the sensor clock and powers the sensor down.
 func (c *Camera) Close() error {
+	c.abandon()
 	powerDown()
 	return nil
 }
