@@ -76,15 +76,20 @@ func (h *fakeHardware) Wait() ([]byte, error) {
 type hwDetector struct {
 	h     *fakeHardware
 	calls int
+	// unchecked skips the comparison, whose reference preparation allocates
+	// (for the allocation test).
+	unchecked bool
 }
 
 func (d *hwDetector) detect(in []int8) ([]nms.Box, error) {
 	d.calls++
 	d.h.events = append(d.h.events, "detect")
-	want := referencePrep(d.h.last, d.h.rows)
-	for i := range want {
-		if in[i] != want[i] {
-			d.h.t.Fatalf("detect %d: input byte %d = %d, want %d: the frame was read after the camera took its buffer", d.calls, i, in[i], want[i])
+	if !d.unchecked {
+		want := referencePrep(d.h.last, d.h.rows)
+		for i := range want {
+			if in[i] != want[i] {
+				d.h.t.Fatalf("detect %d: input byte %d = %d, want %d: the frame was read after the camera took its buffer", d.calls, i, in[i], want[i])
+			}
 		}
 	}
 	return nil, nil
@@ -184,8 +189,8 @@ func TestPipelinedDropsNothingAndRepeatsNothing(t *testing.T) {
 
 func TestPipelinedStepAllocatesNothing(t *testing.T) {
 	h := &fakeHardware{}
-	l, _ := overlapLoop(t, 192, h, io.Discard)
-	h.t = t
+	l, det := overlapLoop(t, 192, h, io.Discard)
+	det.unchecked = true
 	if err := l.step(); err != nil {
 		t.Fatal(err)
 	}
