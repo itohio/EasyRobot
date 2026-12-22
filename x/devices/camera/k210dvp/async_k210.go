@@ -102,6 +102,8 @@ func (dvpEngine) disableStartIRQ() {
 	kendryte.DVP.DVP_CFG.ClearBits(kendryte.DVP_DVP_CFG_START_INT_ENABLE)
 }
 
+func (dvpEngine) setOutputs(on bool) {} // stub
+
 // converting reads the conversion enable bit, which the DVP clears when the
 // frame it converts is complete.
 func (dvpEngine) converting() bool {

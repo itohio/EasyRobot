@@ -12,6 +12,10 @@ type engine interface {
 	clearArmed()
 	// disableStartIRQ stops the frame start interrupt.
 	disableStartIRQ()
+	// setOutputs switches the DVP's memory writes (both outputs) on or off.
+	// With them off, a conversion still consumes the sensor's frame but
+	// writes nothing.
+	setOutputs(on bool)
 	// converting reports whether a started conversion has not finished: the
 	// DVP is still writing the capture's buffer.
 	converting() bool

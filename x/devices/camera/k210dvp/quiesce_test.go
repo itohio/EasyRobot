@@ -10,11 +10,32 @@ import (
 )
 
 // fakeEngine is a DVP whose conversion ends after busy polls, or never
-// (stuck). It logs every call.
+// (stuck: the sensor has stopped). It logs every call. resume lets the
+// sensor finish the frame; a conversion that finishes with the outputs on
+// writes its buffer (dmaWrites).
 type fakeEngine struct {
-	log   []string
-	busy  int
-	stuck bool
+	log       []string
+	busy      int
+	stuck     bool
+	off       bool // outputs are off
+	dmaWrites int
+}
+
+// resume is the sensor sending the rest of the frame: the conversion ends.
+func (f *fakeEngine) resume() {
+	if !f.off && (f.stuck || f.busy > 0) {
+		f.dmaWrites++
+	}
+	f.stuck, f.busy = false, 0
+}
+
+func (f *fakeEngine) setOutputs(on bool) {
+	f.off = !on
+	if on {
+		f.log = append(f.log, "outputs on")
+	} else {
+		f.log = append(f.log, "outputs off")
+	}
 }
 
 func (f *fakeEngine) clearArmed()      { f.log = append(f.log, "armed=0") }
@@ -46,8 +67,8 @@ func (f *fakeEngine) count(s string) (n int) {
 func TestAbandonClearsArmedBeforeIRQOff(t *testing.T) {
 	f := &fakeEngine{}
 	abandonCapture(f, settleTimeout)
-	if !slices.Equal(f.log[:2], []string{"armed=0", "irq off"}) {
-		t.Fatalf("calls %v: armed must be cleared first, then the interrupt switched off", f.log)
+	if !slices.Equal(f.log[:3], []string{"armed=0", "irq off", "outputs off"}) {
+		t.Fatalf("calls %v: armed must be cleared first, then the interrupt switched off, then the outputs", f.log)
 	}
 }
 
@@ -63,8 +84,8 @@ func TestAbandonWaitsForConversionInFlight(t *testing.T) {
 		if f.busy != 0 || f.count("poll") != busy+1 {
 			t.Fatalf("busy %d: returned with %d polls left after %d polls", busy, f.busy, f.count("poll"))
 		}
-		if f.count("armed=0") != 1 || f.count("irq off") != 1 || f.log[len(f.log)-1] != "poll" {
-			t.Fatalf("busy %d: calls %v", busy, f.log[:3])
+		if f.count("armed=0") != 1 || f.count("irq off") != 1 || f.count("outputs off") != 1 || f.log[len(f.log)-1] != "poll" {
+			t.Fatalf("busy %d: calls %v", busy, f.log[:4])
 		}
 	}
 }
@@ -74,7 +95,7 @@ func TestAbandonIdleReturnsAtOnce(t *testing.T) {
 	if !abandonCapture(f, time.Minute) {
 		t.Fatal("an idle DVP reported not idle")
 	}
-	if want := []string{"armed=0", "irq off", "poll"}; !slices.Equal(f.log, want) {
+	if want := []string{"armed=0", "irq off", "outputs off", "poll"}; !slices.Equal(f.log, want) {
 		t.Fatalf("calls %v, want %v", f.log, want)
 	}
 }
@@ -91,6 +112,39 @@ func TestAbandonStalledSensorIsBounded(t *testing.T) {
 	}
 	if d < 30*time.Millisecond || d > 2*time.Second {
 		t.Fatalf("returned after %v, want about 30ms", d)
+	}
+}
+
+// The guarantee: once abandonCapture has returned, the DVP never writes the
+// buffer, even if the sensor was stalled mid-frame and resumes later.
+func TestAbandonedStalledConversionNeverWritesTheBuffer(t *testing.T) {
+	f := &fakeEngine{stuck: true}
+	if abandonCapture(f, 20*time.Millisecond) {
+		t.Fatal("a stalled conversion reported idle")
+	}
+	f.resume()
+	if f.dmaWrites != 0 {
+		t.Fatalf("the conversion that resumed after the abandon wrote its buffer %d time(s)", f.dmaWrites)
+	}
+}
+
+// The outputs stay off until the conversion has been seen to end, and come
+// back on only then: arming earlier would let the stale frame write again.
+func TestReadyToArmKeepsOutputsOffUntilTheConversionEnded(t *testing.T) {
+	f := &fakeEngine{stuck: true}
+	abandonCapture(f, 20*time.Millisecond)
+	if err := readyToArm(f); err != camera.ErrTimeout || !f.off {
+		t.Fatalf("stalled: err %v, outputs off %v; want ErrTimeout with the outputs still off", err, f.off)
+	}
+	f.resume()
+	if err := readyToArm(f); err != nil || f.off {
+		t.Fatalf("after the conversion ended: err %v, outputs off %v; want nil with the outputs on", err, f.off)
+	}
+	// a new conversion now writes
+	f.busy = 1
+	f.resume()
+	if f.dmaWrites != 1 {
+		t.Fatalf("the next frame wrote %d times, want 1", f.dmaWrites)
 	}
 }
 
