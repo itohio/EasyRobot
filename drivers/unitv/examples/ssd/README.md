@@ -56,29 +56,46 @@ a pixel of 128 is the model's 0). The camera is asked for 256 pixels across and 
 planes four bytes at a time from a 4-byte aligned buffer and allocates nothing. The detector itself still takes
 the input as it did; the program that wires the camera to it is not part of this file.
 
-## Camera mode: the loop that never restarts
+## Camera mode: the loop that never restarts, one detection record per frame
 
 `-ldflags "-X main.mode=camera"` runs the detector on the camera's frames for ever instead of on the linked test
 image (`camera_unitv.go`, `camloop.go`). The camera is opened first, with its buffers, on an empty heap, before the
 model is parsed. Each frame is captured (the DVP's planar output at 256×256), turned into the detector's input
-(`prepPlanar`), run through the committed detector (`detector.frame`, score threshold 0.5) and logged:
+(`prepPlanar`), run through the committed detector (`detector.frame`, score threshold 0.5), logged and sent:
 
 ```
 ssd: cam start mode camera rows 256 warmup 12 threshold_x1000 500 heap_inuse … heap_sys …
-ssd: cam 17 capture_us … prepare_us … detect_us … loop_us … dets 1 heap_inuse …
-ssd: cam det 17 class 71 score 0.7656 0.1625 0.0505 0.9612 0.9287      (one per detection, fractions of the input)
+ssd: cam 17 capture_us … prepare_us … detect_us … loop_us … dets 1 heap_inuse …   (frames 1, 51, 101, …)
+ssd: cam det 17 class 71 score 0.7656 0.1625 0.0505 0.9612 0.9287      (one per detection of a logged frame, fractions of the input)
 ssd: cam error <text>                                                    (a capture failed: logged, the loop goes on)
 ssd: cam summary frames 100 errors 0 wall_ms … fps_x100 …               (every 100 frames, logging included)
 ```
 
-`loop_us` is capture + prepare + detect; the log lines are written after it, at 115200 baud, and are in
-`wall_ms`. A capture error is logged and the next capture follows; an error of the preparation or the detector ends the
-loop (the program prints it and starts again). The loop takes the camera and the detector as interfaces
-(`frameSource`, `boxDetector`), so `camloop_test.go` runs it on the host with fakes.
+and, for every frame, between the text, the **detection record** of `x/devices/camera/frame` (`"ERID"`, 36 bytes and 12
+per detection, no image): the frame's number, the boxes in pixels of the 256×256 input (rounded; a box may leave the
+image), the score in Q0.16, the class id, the stage times (capture, prepare, detect and what the previous frame's log and
+record took to write) and the label set `1`. `stream.Writer.SendRecord` writes it. The record carries the figures of the
+frame line, so the frame line is written only every `camRecordLogEvery` = 50 frames: a text line costs about 8 ms of the
+polled 115200 baud UART, and the camera hands over a frame every 32.8 ms, so extra bytes on the link would cost a whole
+camera period.
 
-`-X main.mode=camdump` is the same loop at score threshold 0.25 that also sends the captured planes of frames 3, 4 and
-5 (frame v1, `RGB888Planar`, the frame's number as its timestamp) after their log lines, for checking the board's
-detections against a host run of the same detector on the same pictures.
+**Class names.** The model's class ids are the COCO category ids 1..90 less one (`labelmap.txt` of the model's archive,
+line `c`+1 names class `c`; ten ids have no name): `71` is `tv`, `81` is `refrigerator`. YOLOX's ids are the 80
+COCO names in order, so the two tables differ from `person` on. The record's `labels` header word says which table its
+ids index (0: the 80, as in every record before; 1: this one); the viewer page holds both.
+
+`loop_us` is capture + prepare + detect; the text and the record are written after it, at 115200 baud, and are in
+`wall_ms`. A capture error is logged and the next capture follows; an error of the preparation, of the detector or of
+writing the record ends the loop (the program prints it and starts again). The loop takes the camera, the detector and
+the record sink as interfaces (`frameSource`, `boxDetector`, `recordSink`), so `camloop_test.go` and
+`camrecord_test.go` run it on the host with fakes.
+
+**Viewer:** open `../yolo/web/index.html` in Chrome or Edge, "Connect board" (115200). A stream without images shows
+each record on its own: the boxes and class names on a plain 256×256 background, the stage times, "boxes only".
+
+`-X main.mode=camdump` is the camera loop at score threshold 0.25, without records, that also sends the captured
+planes of frames 3, 4 and 5 (frame v1, `RGB888Planar`, the frame's number as its timestamp) after their log lines, for
+checking the board's detections against a host run of the same detector on the same pictures.
 
 ## Output
 

@@ -12,16 +12,18 @@ import (
 	"github.com/itohio/EasyRobot/x/devices/camera/frame"
 	"github.com/itohio/EasyRobot/x/devices/camera/k210dvp"
 	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
+	"github.com/itohio/EasyRobot/x/devices/camera/stream"
 	"github.com/itohio/EasyRobot/x/vision/detect/nms"
 )
 
 // The build-time modes (tinygo -ldflags "-X main.mode=…") that run the
 // camera loop instead of the still image.
 const (
-	// modeCamera runs the camera loop at the example's score threshold.
+	// modeCamera runs the camera loop at the example's score threshold and
+	// sends each frame's detection record (no image) for the viewer page.
 	modeCamera = "camera"
-	// modeCamDump is modeCamera at a lower score threshold, and it also
-	// sends three of the first frames' captured planes after their log
+	// modeCamDump is the camera loop at a lower score threshold, without
+	// records, which also sends three of the first frames' captured planes after their log
 	// lines, so a host can run the same detector on the same pictures and
 	// compare detections.
 	modeCamDump = "camdump"
@@ -38,6 +40,14 @@ const (
 	// camDumpThreshold is the score threshold of modeCamDump: low enough
 	// that an ordinary scene has detections to compare.
 	camDumpThreshold = 0.25
+	// camRecordLogEvery is the frames between the text frame lines while
+	// records are sent: the record carries the same figures, and a text
+	// line costs about 8 ms of the polled 115200 baud UART a frame, which
+	// would push a frame with detections into one more camera period.
+	camRecordLogEvery = 50
+	// camStreamPrefix starts the log lines of the stream writer, which sends
+	// no log lines in this example (records only); it names the program.
+	camStreamPrefix = "ssd: "
 	// camBaud is the serial speed of the log and of the dumped planes.
 	camBaud = 115200
 )
@@ -104,9 +114,13 @@ func (r *rig) run(d *detector) error {
 		threshold = camDumpThreshold
 	}
 	l := newCameraLoop(dvpSource{r.cam}, kpuBoxes{d, threshold}, r.uart, camRows, r.buf, r.in)
+	meta := frame.Meta{Width: inputSide, Height: camRows, Format: frame.RGB888Planar, Sensor: frame.SensorOV2640}
+	if mode == modeCamera {
+		l.records = stream.NewWriter(r.uart, meta, camStreamPrefix)
+		l.logEvery = camRecordLogEvery
+	}
 	if mode == modeCamDump {
 		enc := frame.NewEncoder(r.uart)
-		meta := frame.Meta{Width: inputSide, Height: camRows, Format: frame.RGB888Planar, Sensor: frame.SensorOV2640}
 		l.snapshot = func(seq uint32, planar []byte) {
 			for _, n := range camDumpAt {
 				if seq == n {

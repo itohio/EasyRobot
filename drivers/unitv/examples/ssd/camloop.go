@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/itohio/EasyRobot/x/devices/camera/frame"
 	"github.com/itohio/EasyRobot/x/vision/detect/nms"
 )
 
@@ -58,6 +59,7 @@ type cameraLoop struct {
 	records recordSink
 	// prevSend is what the previous frame's log and record took to write.
 	prevSend time.Duration
+	dets     []frame.Detection // the record's detections
 
 	winStart  time.Time // first capture of the summary window
 	winFrames int
@@ -73,7 +75,7 @@ type cameraLoop struct {
 // the detector's input, both allocated by the caller.
 func newCameraLoop(cam frameSource, det boxDetector, w io.Writer, rows int, buf []byte, in []int8) *cameraLoop {
 	return &cameraLoop{cam: cam, det: det, w: w, rows: rows, buf: buf, in: in,
-		summaryEvery: camSummaryEvery, logEvery: camLogEvery, line: make([]byte, 0, 256)}
+		summaryEvery: camSummaryEvery, logEvery: camLogEvery, line: make([]byte, 0, 256), dets: make([]frame.Detection, 0, maxDetections)}
 }
 
 // run runs frames frames (frames ≤ 0: for ever) and returns the first error
@@ -113,6 +115,29 @@ func (l *cameraLoop) step() error {
 	t3 := time.Now()
 	l.seq++
 	l.winFrames++
+	if l.logEvery > 0 && (l.seq-1)%uint32(l.logEvery) == 0 {
+		l.logFrame(t0, t1, t2, t3, boxes)
+	}
+	if l.records != nil {
+		l.dets = appendRecordDets(l.dets[:0], boxes)
+		t := frame.StageTimes{Capture: micros(t1.Sub(t0)), Letterbox: micros(t2.Sub(t1)), Detect: micros(t3.Sub(t2)), Send: micros(l.prevSend)}
+		if err := l.records.SendRecord(l.seq, recordLabels, l.dets, t); err != nil {
+			return err
+		}
+	}
+	l.prevSend = time.Since(t3)
+	if l.snapshot != nil {
+		l.snapshot(l.seq, data)
+	}
+	if l.summaryEvery > 0 && l.winFrames >= l.summaryEvery {
+		l.summary()
+	}
+	return nil
+}
+
+// logFrame writes the frame line of the frame just run and a line for each
+// of its detections.
+func (l *cameraLoop) logFrame(t0, t1, t2, t3 time.Time, boxes []nms.Box) {
 	runtime.ReadMemStats(&l.ms)
 	b := append(l.line[:0], camLogPrefix...)
 	b = strconv.AppendUint(b, uint64(l.seq), 10)
@@ -141,14 +166,10 @@ func (l *cameraLoop) step() error {
 		l.line = b
 		l.flush()
 	}
-	if l.snapshot != nil {
-		l.snapshot(l.seq, data)
-	}
-	if l.summaryEvery > 0 && l.winFrames >= l.summaryEvery {
-		l.summary()
-	}
-	return nil
 }
+
+// micros is d in µs, as the record holds stage times.
+func micros(d time.Duration) uint32 { return uint32(d.Microseconds()) }
 
 // summary writes the summary line of the window since the last one and
 // starts the next window.

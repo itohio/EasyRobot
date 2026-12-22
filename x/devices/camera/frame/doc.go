@@ -86,14 +86,17 @@
 //	  8  u16  count       0 .. 64
 //	 10  u16  width       pixels of that image (the boxes' coordinate space), ≥ 1
 //	 12  u16  height      pixels, ≥ 1
-//	 14  u16  reserved    0
+//	 14  u16  labels      which class-name table the class ids index: 0 = the 80 COCO
+//	                      names in order (YOLOX; every record written before this
+//	                      field existed), 1 = COCO category ids 1..90 less one
+//	                      (SSD-MobileNet; ten ids have no name)
 //	 16  u32  capture_us  stage times of this frame, µs: camera capture,
 //	 20  u32  letterbox_us  conversion to the detector input,
 //	 24  u32  detect_us     network and decode,
 //	 28  u32  send_us       writing the previous frame (chunks + record); 0 for the first
 //
 //	Detection:
-//	  0  u8   class       class id (COCO 0..79 for YOLOX)
+//	  0  u8   class       class id, in the table the header's labels field names
 //	  1  u8   reserved    0
 //	  2  u16  score       Q0.16: score = value / 65535
 //	  4  i16  x0, y0, x1, y1  box corners in image pixels (may lie outside the image)

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>UnitV YOLO viewer</title>
+<title>UnitV detector viewer</title>
 <style>
   :root { color-scheme: light dark; --bad: #d33; --ok: #2a7; --muted: #888; }
   body { font: 14px/1.4 system-ui, sans-serif; margin: 16px; }
@@ -27,7 +27,7 @@
 </head>
 <body>
 <header>
-  <h1>UnitV YOLO viewer</h1>
+  <h1>UnitV detector viewer</h1>
   <button id="connect">Connect board</button>
   <label class="file">Open replay<input id="replay" type="file"></label>
   <span id="status">Not connected. "Connect board" uses the browser's serial API (Chrome or Edge); "Open replay" reads a capture file.</span>
@@ -52,15 +52,31 @@
 <pre id="log"></pre>
 <script>
 "use strict";
-// Wire format: drivers/camera/frame/doc.go (frame v1 chunks "ERIM" and
+// Wire format: x/devices/camera/frame/doc.go (frame v1 chunks "ERIM" and
 // detection records "ERID"). Everything else in the stream is log text.
-const LABELS = ["person","bicycle","car","motorcycle","airplane","bus","train","truck","boat","traffic light",
+const COCO80 = ["person","bicycle","car","motorcycle","airplane","bus","train","truck","boat","traffic light",
   "fire hydrant","stop sign","parking meter","bench","bird","cat","dog","horse","sheep","cow","elephant","bear",
   "zebra","giraffe","backpack","umbrella","handbag","tie","suitcase","frisbee","skis","snowboard","sports ball",
   "kite","baseball bat","baseball glove","skateboard","surfboard","tennis racket","bottle","wine glass","cup","fork",
   "knife","spoon","bowl","banana","apple","sandwich","orange","broccoli","carrot","hot dog","pizza","donut","cake",
   "chair","couch","potted plant","bed","dining table","toilet","tv","laptop","mouse","remote","keyboard","cell phone",
   "microwave","oven","toaster","sink","refrigerator","book","clock","vase","scissors","teddy bear","hair drier","toothbrush"];
+// COCO category ids 1..90 less one, the class ids of the SSD-MobileNet models (labelmap.txt line c+1 names class c);
+// null: an id with no name.
+const COCO90 = [
+  "person", "bicycle", "car", "motorcycle", "airplane", "bus", "train", "truck", "boat", "traffic light",
+  "fire hydrant", null, "stop sign", "parking meter", "bench", "bird", "cat", "dog", "horse", "sheep", "cow",
+  "elephant", "bear", "zebra", "giraffe", null, "backpack", "umbrella", null, null, "handbag", "tie", "suitcase",
+  "frisbee", "skis", "snowboard", "sports ball", "kite", "baseball bat", "baseball glove", "skateboard", "surfboard",
+  "tennis racket", "bottle", null, "wine glass", "cup", "fork", "knife", "spoon", "bowl", "banana", "apple",
+  "sandwich", "orange", "broccoli", "carrot", "hot dog", "pizza", "donut", "cake", "chair", "couch", "potted plant",
+  "bed", null, "dining table", null, null, "toilet", null, "tv", "laptop", "mouse", "remote", "keyboard",
+  "cell phone", "microwave", "oven", "toaster", "sink", "refrigerator", null, "book", "clock", "vase", "scissors",
+  "teddy bear", "hair drier", "toothbrush"
+];
+// A record's labels field (header word at offset 14) says which table its class ids index.
+const LABEL_SETS = [COCO80, COCO90];
+const className = (set, cls) => (LABEL_SETS[set] ?? [])[cls] ?? "class " + cls;
 const CHUNK_MAGIC = 0x4D495245, REC_MAGIC = 0x44495245;
 const HDR = 24, META = 16, MAXPAY = 4096, REC_HDR = 32, DET = 12, MAXDETS = 64;
 
@@ -161,8 +177,11 @@ class StreamParser {
     if (n > MAXDETS) return -1;
     const size = REC_HDR + DET * n + 4;
     if (b.length - i < size) return 0;
-    if (crc32(b.subarray(i, i + size - 4)) !== v.getUint32(size - 4, true)) return -1;
-    const r = { seq: v.getUint32(4, true), w: v.getUint16(10, true), h: v.getUint16(12, true),
+    if (crc32(b.subarray(i, i + size - 4)) !== v.getUint32(size - 4, true)) {
+      this.on.crc(v.getUint32(4, true), "record");
+      return -1;
+    }
+    const r = { seq: v.getUint32(4, true), w: v.getUint16(10, true), h: v.getUint16(12, true), labels: v.getUint16(14, true),
       times: { capture: v.getUint32(16, true), letterbox: v.getUint32(20, true), detect: v.getUint32(24, true), send: v.getUint32(28, true) },
       dets: [] };
     if (!r.w || !r.h) return -1;
@@ -180,7 +199,7 @@ class StreamParser {
 const $ = id => document.getElementById(id);
 const canvas = $("view"), ctx = canvas.getContext("2d");
 const frames = [];          // {seq, status, image, rec, bytes, linkMs}
-let selected = null, crcErrors = 0, lastImageEnd = null, live = false;
+let selected = null, crcErrors = 0, lastImageEnd = null, live = false, imagesSeen = 0, lastRecordAt = null;
 
 function toImageData(im) {
   const { w, h, format, stride } = im.meta;
@@ -203,10 +222,42 @@ function toImageData(im) {
 
 function colour(cls) { return `hsl(${(cls * 137.5) % 360} 95% 66%)`; }
 
+// drawDets draws the boxes and labels of record r, its pixels scaled by scale.
+function drawDets(r, scale) {
+  const placed = [];   // label rectangles drawn so far, so labels don't cover each other
+  for (const d of r.dets) {
+    const c = colour(d.cls), x = d.x0 * scale, y = d.y0 * scale;
+    ctx.strokeStyle = c; ctx.lineWidth = 3;
+    ctx.strokeRect(x, y, (d.x1 - d.x0) * scale, (d.y1 - d.y0) * scale);
+    const label = `${className(r.labels, d.cls)} ${(d.score * 100).toFixed(1)}%`;
+    ctx.font = "bold 16px system-ui";
+    const tw = ctx.measureText(label).width + 8, tx = Math.max(0, Math.min(x, canvas.width - tw));
+    let ty = Math.max(y, 20);
+    while (placed.some(p => tx < p.x + p.w && p.x < tx + tw && ty - 20 < p.y && p.y - 20 < ty)) ty += 20;
+    placed.push({ x: tx, y: ty, w: tw });
+    ctx.fillStyle = c; ctx.fillRect(tx, ty - 20, tw, 20);
+    ctx.fillStyle = "#000"; ctx.fillText(label, tx + 4, ty - 5);
+  }
+}
+
+// drawBoxesOnly draws the record of a stream that sends no image: the boxes on the record's own
+// width × height, over a plain background.
+function drawBoxesOnly(r) {
+  const scale = Math.max(1, Math.floor(640 / r.w));
+  canvas.width = r.w * scale; canvas.height = r.h * scale;
+  ctx.fillStyle = "#333"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = "#555"; ctx.lineWidth = 1;
+  for (let x = 0; x <= r.w; x += 32) { ctx.beginPath(); ctx.moveTo(x * scale, 0); ctx.lineTo(x * scale, canvas.height); ctx.stroke(); }
+  for (let y = 0; y <= r.h; y += 32) { ctx.beginPath(); ctx.moveTo(0, y * scale); ctx.lineTo(canvas.width, y * scale); ctx.stroke(); }
+  drawDets(r, scale);
+}
+
 function draw(f) {
   selected = f;
   const scale = f.image ? Math.max(1, Math.floor(640 / f.image.width)) : 1;
-  if (!f.image) {
+  if (f.boxesOnly) {
+    drawBoxesOnly(f.rec);
+  } else if (!f.image) {
     canvas.width = 640; canvas.height = 480;
     ctx.fillStyle = "#444"; ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = "#f66"; ctx.font = "20px system-ui";
@@ -218,25 +269,14 @@ function draw(f) {
     off.getContext("2d").putImageData(f.image, 0, 0);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(off, 0, 0, canvas.width, canvas.height);
-    const placed = [];   // label rectangles drawn so far, so labels don't cover each other
-    if (f.rec) for (const d of f.rec.dets) {
-      const c = colour(d.cls), x = d.x0 * scale, y = d.y0 * scale;
-      ctx.strokeStyle = c; ctx.lineWidth = 3;
-      ctx.strokeRect(x, y, (d.x1 - d.x0) * scale, (d.y1 - d.y0) * scale);
-      const label = `${LABELS[d.cls] ?? "class " + d.cls} ${(d.score * 100).toFixed(1)}%`;
-      ctx.font = "bold 16px system-ui";
-      const tw = ctx.measureText(label).width + 8, tx = Math.max(0, Math.min(x, canvas.width - tw));
-      let ty = Math.max(y, 20);
-      while (placed.some(p => tx < p.x + p.w && p.x < tx + tw && ty - 20 < p.y && p.y - 20 < ty)) ty += 20;
-      placed.push({ x: tx, y: ty, w: tw });
-      ctx.fillStyle = c; ctx.fillRect(tx, ty - 20, tw, 20);
-      ctx.fillStyle = "#000"; ctx.fillText(label, tx + 4, ty - 5);
-    }
+    if (f.rec) drawDets(f.rec, scale);
   }
-  $("caption").innerHTML = f.image
+  $("caption").innerHTML = f.boxesOnly
+    ? `frame ${f.seq}, ${f.rec.w}×${f.rec.h}, ${f.rec.dets.length} detection(s), boxes only: this stream sends no image`
+    : f.image
     ? `frame ${f.seq}, ${f.image.width}×${f.image.height}` + (f.rec ? `, ${f.rec.dets.length} detection(s)` : ", <span class=bad>no detection record (yet)</span>")
     : `<span class=bad>frame ${f.seq} dropped: ${f.status}</span>`;
-  const rows = (f.rec?.dets ?? []).map(d => `<tr><td style="color:${colour(d.cls)}">■</td><td>${LABELS[d.cls] ?? d.cls}</td>` +
+  const rows = (f.rec?.dets ?? []).map(d => `<tr><td style="color:${colour(d.cls)}">■</td><td>${className(f.rec.labels, d.cls)}</td>` +
     `<td class=n>${d.score.toFixed(4)}</td><td class=n>(${d.x0}, ${d.y0})–(${d.x1}, ${d.y1})</td></tr>`);
   $("detections").tBodies[0].innerHTML = rows.join("") || `<tr><td>${f.rec ? "nothing detected" : "—"}</td></tr>`;
   const t = f.rec?.times, ms = us => (us / 1000).toFixed(1) + " ms";
@@ -244,9 +284,9 @@ function draw(f) {
     ["send (previous frame)", t.send]].map(([k, v]) => `<tr><td>${k}</td><td class=n>${ms(v)}</td></tr>`).join("") : "<tr><td>—</td></tr>";
   const na = "— (replay)";
   const link = [["bytes (image + record)", f.bytes ?? "—"],
-    ["image arrival", !live ? na : f.linkMs != null ? (f.linkMs / 1000).toFixed(1) + " s" : "—"],
+    ["image arrival", f.boxesOnly ? "— (no image)" : !live ? na : f.linkMs != null ? (f.linkMs / 1000).toFixed(1) + " s" : "—"],
     ["throughput", !live ? na : f.linkMs ? Math.round(f.bytes / (f.linkMs / 1000)) + " B/s" : "—"],
-    ["since previous image", !live ? na : f.interval != null ? (f.interval / 1000).toFixed(1) + " s" : "—"],
+    [f.boxesOnly ? "since previous record" : "since previous image", !live ? na : f.interval != null ? (f.interval / 1000).toFixed(1) + " s" : "—"],
     ["CRC errors (all)", crcErrors]];
   $("link").tBodies[0].innerHTML = link.map(([k, v]) => `<tr><td>${k}</td><td class=n>${v}</td></tr>`).join("");
   listFrames();
@@ -255,7 +295,7 @@ function draw(f) {
 function listFrames() {
   $("frames").querySelector("tbody").innerHTML = frames.slice().reverse().map(f =>
     `<tr data-seq="${f.seq}" class="${f === selected ? "sel" : ""}"><td>${f.seq}</td>` +
-    `<td class="${f.image ? "ok" : "bad"}">${f.image ? (f.rec ? f.rec.dets.length + " det" : "image") : "dropped"}</td>` +
+    `<td class="${f.image || f.boxesOnly ? "ok" : "bad"}">${f.boxesOnly ? f.rec.dets.length + " det" : f.image ? (f.rec ? f.rec.dets.length + " det" : "image") : "dropped"}</td>` +
     `<td>${f.status}</td></tr>`).join("");
 }
 $("frames").addEventListener("click", e => {
@@ -279,7 +319,7 @@ function log(line) {
 function newParser() {
   return new StreamParser({
     text: log,
-    crc: (seq, idx) => { crcErrors++; log(`[viewer] CRC error: frame ${seq} chunk ${idx}`); },
+    crc: (seq, idx) => { crcErrors++; log(`[viewer] CRC error: frame ${seq} ${idx === "record" ? "record" : "chunk " + idx}`); },
     drop: (seq, why) => {
       const f = frameFor(seq);
       f.image = null; f.rec = null; f.status = why;
@@ -287,6 +327,7 @@ function newParser() {
       draw(f);
     },
     image: im => {
+      imagesSeen++;
       const f = frameFor(im.seq);
       f.image = toImageData(im); f.rec = null;
       f.status = f.image ? "image ok" : `format ${im.meta.format} not drawable`;
@@ -297,9 +338,19 @@ function newParser() {
       draw(f);
     },
     record: (r, size) => {
-      const f = frames.find(f => f.seq === r.seq);
-      if (!f || !f.image) {   // no image for these detections: never draw them over another frame
-        log(`[viewer] detections for frame ${r.seq} arrived without its image; not drawn`);
+      let f = frames.find(f => f.seq === r.seq);
+      if (!f || !f.image) {
+        if (imagesSeen > 0) {   // its image was lost: never draw the detections over another frame
+          log(`[viewer] detections for frame ${r.seq} arrived without its image; not drawn`);
+          return;
+        }
+        // No image has come in this stream: it sends records only. Show each on its own.
+        const now = performance.now();
+        f = frameFor(r.seq);
+        f.boxesOnly = true; f.rec = r; f.status = "boxes only"; f.bytes = size;
+        f.interval = lastRecordAt != null ? now - lastRecordAt : null; f.linkMs = null;
+        lastRecordAt = now;
+        draw(f);
         return;
       }
       f.rec = r; f.bytes += size; f.status = "ok";
@@ -312,7 +363,7 @@ let parser = newParser();
 
 $("replay").addEventListener("change", async e => {
   const file = e.target.files[0]; if (!file) return;
-  frames.length = 0; crcErrors = 0; lastImageEnd = null; live = false; parser = newParser(); $("log").textContent = "";
+  frames.length = 0; crcErrors = 0; lastImageEnd = null; imagesSeen = 0; lastRecordAt = null; live = false; parser = newParser(); $("log").textContent = "";
   $("status").textContent = `Replay: ${file.name}, ${file.size} bytes.`;
   const bytes = new Uint8Array(await file.arrayBuffer());
   for (let i = 0; i < bytes.length; i += 4096) parser.feed(bytes.subarray(i, i + 4096));
@@ -324,8 +375,8 @@ $("connect").addEventListener("click", async () => {
   try {
     const port = await navigator.serial.requestPort();
     await port.open({ baudRate: 115200, bufferSize: 65536 });
-    frames.length = 0; crcErrors = 0; lastImageEnd = null; live = true; parser = newParser();
-    $("status").textContent = "Connected at 115200 baud. A frame arrives about every 47 s (33 s detection + 13 s image).";
+    frames.length = 0; crcErrors = 0; lastImageEnd = null; imagesSeen = 0; lastRecordAt = null; live = true; parser = newParser();
+    $("status").textContent = "Connected at 115200 baud. The YOLO firmware sends a frame (image + detections) about every 47 s; the SSD firmware sends detections only, several a second.";
     const reader = port.readable.getReader();
     for (;;) {
       const { value, done } = await reader.read();

@@ -72,7 +72,7 @@ func AppendDetections(b []byte, d *Detections) []byte {
 	b = binary.LittleEndian.AppendUint16(b, uint16(n))
 	b = binary.LittleEndian.AppendUint16(b, d.Width)
 	b = binary.LittleEndian.AppendUint16(b, d.Height)
-	b = binary.LittleEndian.AppendUint16(b, 0)
+	b = binary.LittleEndian.AppendUint16(b, d.LabelSet)
 	b = binary.LittleEndian.AppendUint32(b, d.Times.Capture)
 	b = binary.LittleEndian.AppendUint32(b, d.Times.Letterbox)
 	b = binary.LittleEndian.AppendUint32(b, d.Times.Detect)
@@ -113,9 +113,10 @@ func ParseDetections(b []byte) (Detections, int, error) {
 		return Detections{}, 0, ErrCRC
 	}
 	d := Detections{
-		Seq:    binary.LittleEndian.Uint32(b[4:]),
-		Width:  binary.LittleEndian.Uint16(b[10:]),
-		Height: binary.LittleEndian.Uint16(b[12:]),
+		Seq:      binary.LittleEndian.Uint32(b[4:]),
+		Width:    binary.LittleEndian.Uint16(b[10:]),
+		Height:   binary.LittleEndian.Uint16(b[12:]),
+		LabelSet: binary.LittleEndian.Uint16(b[14:]),
 		Times: StageTimes{
 			Capture:   binary.LittleEndian.Uint32(b[16:]),
 			Letterbox: binary.LittleEndian.Uint32(b[20:]),

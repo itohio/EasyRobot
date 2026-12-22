@@ -41,7 +41,14 @@ bytes on the wire at 115200 baud, which is loss-free without chunk resend. That 
 
 The page checks every CRC and draws each image with its boxes, class names and confidences. It lists the frames
 (click one to show it again), shows the stage times and the link figures, and puts the board's text in a log pane. A
-frame with a bad chunk is listed as dropped and never shown with another frame's boxes.
+frame with a bad chunk is listed as dropped and never shown with another frame's boxes. A bad detection record is
+counted with the CRC errors.
+
+The page also shows the SSD example's stream (`../ssd`), which sends detection records and no image: until an image has
+arrived in the stream, each record is drawn on its own, as boxes and names on a plain background of the record's size,
+captioned "boxes only". Class names come from the record's `labels` word: the 80 COCO names (YOLOX, and every record
+that does not say) or the COCO category ids of the SSD-MobileNet models (91-line label map, ten ids unnamed). Once an
+image has arrived, a record whose image was lost is still not drawn.
 
 **Replay file:** `web/replay.bin` is a synthetic 160×120 scene with made-up detections, three frames, the second with a
 corrupted chunk. `go run ./drivers/unitv/examples/yolo/replay` regenerates it, and its test checks that the committed
