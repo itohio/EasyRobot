@@ -143,3 +143,12 @@ func FromCHW(dst []int8, chw []byte, hw, c int) {
 		}
 	}
 }
+
+// ToCHWWide converts int8 NHWC (w×h pixels, c channels) to the uint8 CHW of
+// a kw×kh KPU input: the pixels at the top left of each plane, pad
+// everywhere else.
+func ToCHWWide(chw []byte, src []int8, w, h, c, kw, kh int, pad byte) {}
+
+// FromCHWCrop converts the top-left w×h pixels of each kw×kh plane of the
+// KPU's uint8 CHW to int8 NHWC.
+func FromCHWCrop(dst []int8, chw []byte, w, h, c, kw, kh int) {}

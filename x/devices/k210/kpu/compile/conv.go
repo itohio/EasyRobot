@@ -69,6 +69,9 @@ type Fuse struct {
 	// computed them at full resolution. The reader reads one row past its
 	// writer's tensor (never sampled): the plan reserves it.
 	OddSample bool
+	// Widen lowers a layer whose input map has a side smaller than MinSide
+	// as if the input were MinSide wide (see Options.Widen).
+	Widen bool
 }
 
 // Sampler returns the identity 1×1 conv on l's output (same shape and

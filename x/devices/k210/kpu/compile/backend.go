@@ -43,8 +43,11 @@ type Segment struct {
 	// memory (not uploaded). Kept: the output stays in KPU memory for the
 	// segments that read it (not read back).
 	Resident, Kept bool
-	in, out        qi8.Shape
-	chw            []byte // the input, converted to uint8 CHW
+	// Widened: the input map has a side smaller than MinSide and is
+	// uploaded MinSide wide, the output cropped (Options.Widen).
+	Widened bool
+	in, out qi8.Shape
+	chw     []byte // the input, converted to uint8 CHW
 }
 
 // Backend runs a graph's KPU segments; it implements qnet.Backend. Build it
@@ -266,6 +269,20 @@ func Compile(g *qnet.Graph, newRunner RunnerFunc) (*Backend, error) {
 // Schedule for ordering the graph so that more tensors can stay.
 func CompileChained(g *qnet.Graph, newRunner RunnerFunc) (*Backend, error) {
 	return compileWith(g, newRunner, true)
+}
+
+// Options selects what Compile may do beyond the default.
+type Options struct {
+	// Chain keeps tensors in KPU memory (see CompileChained).
+	Chain bool
+	// Widen gives the KPU layers whose input map is smaller than MinSide
+	// on a side: the map is uploaded MinSide wide and the output is cropped.
+	Widen bool
+}
+
+// CompileWith is Compile with the options o.
+func CompileWith(g *qnet.Graph, newRunner RunnerFunc, o Options) (*Backend, error) {
+	return compileWith(g, newRunner, o.Chain)
 }
 
 // compileWith is Compile and CompileChained; chain false keeps every
