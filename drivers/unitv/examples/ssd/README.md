@@ -46,6 +46,16 @@ make unitv UNITV_PROG=ssd
 tensors as hex (about 1 MB, 100 s at 115200 baud), each as it is produced,
 for comparing the board's values with the host's.
 
+## The camera's frame as the input (`input.go`)
+
+The camera device's `sensor.RGB888Planar` capture is the DVP's AI output: the sensor scales the picture to the size
+asked for and the DVP writes three planes, R then G then B, which `prepPlanar` interleaves into the detector's
+256×256×3 int8 input (the uint8 pixel − 128; the model's input quantisation is scale 1/128, zero point 0, so
+a pixel of 128 is the model's 0). The camera is asked for 256 pixels across and 256 rows (the sensor stretches the
+4:3 picture to the square) or fewer rows (a letterbox: the picture at the top, the rest filled with `padPixel` = 128, mid-grey, so no edge appears where the bars meet the picture). It reads the
+planes four bytes at a time from a 4-byte aligned buffer and allocates nothing. The detector itself still takes
+the input as it did; the program that wires the camera to it is not part of this file.
+
 ## Output
 
 ```
