@@ -29,10 +29,14 @@ import (
 	"github.com/itohio/EasyRobot/x/devices/camera/frame"
 	"github.com/itohio/EasyRobot/x/devices/camera/k210dvp"
 	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
+	"github.com/itohio/EasyRobot/x/devices/camera/stream"
 	"github.com/itohio/EasyRobot/x/devices/k210/kpu"
 )
 
 var source = "camera"
+
+// logPrefix starts every log line the camera stream writes after each frame.
+const logPrefix = "yolo: "
 
 func main() {
 	clearStack()
@@ -102,13 +106,13 @@ func runCamera() error {
 	if err != nil {
 		return err
 	}
-	var det Detector = newYOLOXObjects(d, in, int(cfg.W), int(cfg.H))
+	var det stream.Detector = newYOLOXObjects(d, in, int(cfg.W), int(cfg.H))
 	setup := time.Since(t0)
 	runtime.GC()
 	runtime.ReadMemStats(&ms)
 	println("yolo: camera", cam.Sensor().Model.String(), "qvga rgb565, setup_ms", setup.Milliseconds(),
 		"heap_sys", heapSys, "free_at_start", freeAtStart, "live_after_setup", ms.HeapInuse)
-	s := newStreamer(uart, frame.Meta{Width: cfg.W, Height: cfg.H, Format: frame.RGB565LE, Sensor: frame.Sensor(cam.Sensor().Model)})
+	s := stream.NewWriter(uart, frame.Meta{Width: cfg.W, Height: cfg.H, Format: frame.RGB565LE, Sensor: frame.Sensor(cam.Sensor().Model)}, logPrefix)
 	for range 10 { // let auto exposure settle
 		cam.Capture(buf)
 	}
@@ -130,7 +134,7 @@ func runCamera() error {
 		times := frame.StageTimes{Capture: us(t1.Sub(t0)), Letterbox: us(prep), Detect: us(infer), Send: us(sendPrev)}
 		fnv := det.Check()
 		t2 := time.Now()
-		if err := s.send(fr.Data, us(t0.Sub(start)), dets, det.Labels(), times, fnv); err != nil {
+		if err := s.Send(fr.Data, us(t0.Sub(start)), dets, det.Labels(), times, fnv); err != nil {
 			println("yolo: send:", err.Error())
 		}
 		sendPrev = time.Since(t2)

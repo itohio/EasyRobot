@@ -1,4 +1,4 @@
-package main
+package stream
 
 import (
 	"io"
@@ -8,31 +8,35 @@ import (
 	"github.com/itohio/EasyRobot/x/devices/camera/frame"
 )
 
-// streamer writes each camera frame as a frame v1 image, then its detection
+// Writer writes each camera frame as a frame v1 image, then its detection
 // record (x/devices/camera/frame), then log lines stating what the record
-// holds, plus heap figures. Buffers are allocated once; send allocates
+// holds, plus heap figures. Buffers are allocated once; Send allocates
 // nothing.
-type streamer struct {
-	w    io.Writer
-	enc  *frame.Encoder
-	meta frame.Meta
-	rec  frame.Detections
-	dets [frame.MaxDetections]frame.Detection
-	buf  []byte
-	ms   runtime.MemStats
+type Writer struct {
+	w      io.Writer
+	prefix string
+	enc    *frame.Encoder
+	meta   frame.Meta
+	rec    frame.Detections
+	dets   [frame.MaxDetections]frame.Detection
+	buf    []byte
+	ms     runtime.MemStats
 }
 
-func newStreamer(w io.Writer, meta frame.Meta) *streamer {
-	return &streamer{w: w, enc: frame.NewEncoder(w), meta: meta,
+// NewWriter returns a Writer that sends images described by meta to w. Every
+// log line starts with prefix (for example "yolo: "), which names the program
+// to whoever reads the port.
+func NewWriter(w io.Writer, meta frame.Meta, prefix string) *Writer {
+	return &Writer{w: w, prefix: prefix, enc: frame.NewEncoder(w), meta: meta,
 		buf: make([]byte, 0, frame.DetHeaderSize+frame.DetSize*frame.MaxDetections+4+4096)}
 }
 
-// send writes img (ts: capture start, device µs) as one image, the record
+// Send writes img (ts: capture start, device µs) as one image, the record
 // of dets (image pixels; at most frame.MaxDetections are sent) with the
 // stage times t, and the log lines naming classes from labels. fnv holds
 // the detector's Check hashes, logged so a host run of the same image can
 // be compared bit for bit.
-func (s *streamer) send(img []byte, ts uint32, dets []frame.Detection, labels []string, t frame.StageTimes, fnv [3]uint32) error {
+func (s *Writer) Send(img []byte, ts uint32, dets []frame.Detection, labels []string, t frame.StageTimes, fnv [3]uint32) error {
 	n := copy(s.dets[:], dets)
 	s.rec = frame.Detections{Seq: s.enc.Seq(), Width: s.meta.Width, Height: s.meta.Height, Times: t, Dets: s.dets[:n]}
 	if err := s.enc.WriteImage(s.meta, ts, img); err != nil {
@@ -43,8 +47,9 @@ func (s *streamer) send(img []byte, ts uint32, dets []frame.Detection, labels []
 		return err
 	}
 	runtime.ReadMemStats(&s.ms)
-	s.buf = appendRecordLog(s.buf[:0], &s.rec, labels)
-	s.buf = append(s.buf, "yolo: check input_fnv "...)
+	s.buf = appendRecordLog(s.buf[:0], s.prefix, &s.rec, labels)
+	s.buf = append(s.buf, s.prefix...)
+	s.buf = append(s.buf, "check input_fnv "...)
 	s.buf = strconv.AppendUint(s.buf, uint64(fnv[0]), 16)
 	s.buf = append(s.buf, " out0_fnv "...)
 	s.buf = strconv.AppendUint(s.buf, uint64(fnv[1]), 16)
@@ -61,12 +66,14 @@ func (s *streamer) send(img []byte, ts uint32, dets []frame.Detection, labels []
 	return err
 }
 
-// appendRecordLog appends the log lines of a detection record: one frame
-// line (sequence, count, stage times in ms) and one line per detection
-// (sequence, class name from labels, score, box in image pixels).
-func appendRecordLog(b []byte, d *frame.Detections, labels []string) []byte {
+// appendRecordLog appends the log lines of a detection record, each starting
+// with prefix: one frame line (sequence, count, stage times in ms) and one
+// line per detection (sequence, class name from labels, score, box in image
+// pixels).
+func appendRecordLog(b []byte, prefix string, d *frame.Detections, labels []string) []byte {
 	ms := func(b []byte, us uint32) []byte { return strconv.AppendFloat(b, float64(us)/1000, 'f', 1, 64) }
-	b = append(b, "yolo: frame "...)
+	b = append(b, prefix...)
+	b = append(b, "frame "...)
 	b = strconv.AppendUint(b, uint64(d.Seq), 10)
 	b = append(b, " dets "...)
 	b = strconv.AppendInt(b, int64(len(d.Dets)), 10)
@@ -80,7 +87,8 @@ func appendRecordLog(b []byte, d *frame.Detections, labels []string) []byte {
 	b = ms(b, d.Times.Send)
 	b = append(b, '\r', '\n')
 	for _, x := range d.Dets {
-		b = append(b, "yolo: det "...)
+		b = append(b, prefix...)
+		b = append(b, "det "...)
 		b = strconv.AppendUint(b, uint64(d.Seq), 10)
 		b = append(b, ' ')
 		if int(x.Class) < len(labels) {

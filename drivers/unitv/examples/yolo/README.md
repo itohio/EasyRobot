@@ -26,9 +26,11 @@ yolo: check input_fnv … out0_fnv … out1_fnv … total_alloc … mallocs … 
 The `check` line hashes the model's input and its two outputs (YOLOX: scores, boxes), so a host run on the same image
 can be compared bit for bit. The loop allocates nothing: `total_alloc` and `mallocs` stay constant.
 
-Steps 2–3 sit behind the `Detector` interface (`objects.go`): a frame goes in, detections in frame pixels come out,
-and class names come from the detector's table. Another model, for example an SSD on the KPU, replaces
-`yoloxObjects` without touching the camera loop, the stream format or the page.
+Steps 2–3 sit behind the `stream.Detector` interface (`x/devices/camera/stream`): a frame goes in, detections in
+frame pixels come out, and class names come from the detector's table; `yoloxObjects` (`objects.go`) is YOLOX-nano
+behind it. The same package's `stream.Writer` writes step 4 (the image, the record and the log lines; the `yolo: `
+prefix is this example's). Another model, for example an SSD on the KPU, replaces `yoloxObjects` without touching the
+camera loop, the stream format or the page.
 
 Timing on the UnitV: capture ≈ 60 ms, letterbox 162 ms, detection 32.7 s, sending 13.4 s. The image is 154,528
 bytes on the wire at 115200 baud, which is loss-free without chunk resend. That is one frame every 46.3 s.

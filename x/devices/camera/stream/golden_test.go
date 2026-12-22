@@ -1,4 +1,4 @@
-package main
+package stream
 
 import (
 	"bytes"
@@ -17,12 +17,19 @@ const goldenFile = "testdata/stream.golden"
 // the stream that depends on the run; the golden holds them as zeros.
 var heapFigures = regexp.MustCompile(`total_alloc \d+ mallocs \d+ heap_inuse \d+`)
 
+// testLabels is a class table with the two names the golden uses.
+func testLabels() []string {
+	l := make([]string, 64)
+	l[0], l[63] = "person", "laptop"
+	return l
+}
+
 // goldenStream sends one fixed image (64×40 RGB565, 5,120 B: two chunks)
 // with two detections, fixed stage times and hashes.
 func goldenStream(t *testing.T) []byte {
 	t.Helper()
 	var out bytes.Buffer
-	s := newStreamer(&out, frame.Meta{Width: 64, Height: 40, Format: frame.RGB565LE, Sensor: frame.SensorOV2640})
+	s := NewWriter(&out, frame.Meta{Width: 64, Height: 40, Format: frame.RGB565LE, Sensor: frame.SensorOV2640}, "yolo: ")
 	img := make([]byte, 64*40*2)
 	for i := range img {
 		img[i] = byte(i*7 + i>>8)
@@ -32,7 +39,7 @@ func goldenStream(t *testing.T) []byte {
 		{Class: 0, Score: 32572, X0: -2, Y0: 10, X1: 30, Y1: 45},
 	}
 	times := frame.StageTimes{Capture: 81_000, Letterbox: 412_000, Detect: 32_790_000, Send: 13_400_000}
-	if err := s.send(img, 1234, dets, labels[:], times, [3]uint32{0xa1c21d60, 1, 2}); err != nil {
+	if err := s.Send(img, 1234, dets, testLabels(), times, [3]uint32{0xa1c21d60, 1, 2}); err != nil {
 		t.Fatal(err)
 	}
 	return heapFigures.ReplaceAll(out.Bytes(), []byte("total_alloc 0 mallocs 0 heap_inuse 0"))
