@@ -44,7 +44,7 @@ func (c *Camera) Start(buf []byte) error {
 	if c.cfg.Format == sensor.JPEG {
 		return camera.ErrFormat
 	}
-	if err := readyToArm(dvpEngine{}); err != nil {
+	if err := readyToArm(c.engine()); err != nil {
 		return err // before setBuffer: the DVP is still writing its old buffer
 	}
 	n, err := c.setBuffer(buf)
@@ -66,9 +66,10 @@ func (c *Camera) Start(buf []byte) error {
 
 // Wait returns the frame Start armed, waiting for it if it is not complete.
 // After ErrTimeout (no whole frame within waitTimeout: the sensor has
-// stopped) the capture is abandoned, but if the sensor had stopped mid-frame
-// the DVP will finish that frame into the buffer when it resumes: leave the
-// buffer alone until a later Start has succeeded.
+// stopped) the capture is abandoned and the DVP never writes the buffer
+// again: the caller may reuse or drop it. If the sensor stopped mid-frame,
+// Start and Capture return ErrTimeout until the DVP has consumed the rest of
+// that frame.
 func (c *Camera) Wait() (camera.Frame, error) {
 	if !c.pending {
 		return camera.Frame{}, camera.ErrNotStarted
@@ -87,22 +88,40 @@ func (c *Camera) Wait() (camera.Frame, error) {
 }
 
 // abandon stops a pending capture and reports whether the DVP is idle (see
-// abandonCapture). After a false the DVP may still write the capture's
-// buffer, if the sensor resumes; Start refuses (ErrTimeout) until it has.
+// abandonCapture). The DVP does not write the capture's buffer after it,
+// whether idle or not; after a false, Start and Capture refuse (ErrTimeout)
+// until the stalled conversion has ended.
 func (c *Camera) abandon() bool {
 	c.pending = false
-	return abandonCapture(dvpEngine{}, settleTimeout)
+	return abandonCapture(c.engine(), settleTimeout)
 }
 
-// dvpEngine is the DVP as abandonCapture and readyToArm see it.
-type dvpEngine struct{}
+// dvpEngine is the DVP as abandonCapture and readyToArm see it. outputs are
+// the DVP_CFG bits that enable the camera's configured output.
+type dvpEngine struct{ outputs uint32 }
+
+// dvpOutputs are the DVP_CFG bits that let the DVP write frames to memory
+// (the SDK's dvp_set_output_enable): AI for the three planes, display for
+// the single image. With both clear a conversion still consumes the
+// sensor's frame and raises FINISH, and writes nothing (observed on the
+// UnitV, also for a conversion already running).
+const dvpOutputs = kendryte.DVP_DVP_CFG_AI_OUTPUT_ENABLE | kendryte.DVP_DVP_CFG_DISPLAY_OUTPUT_ENABLE
+
+// engine returns the camera's DVP.
+func (c *Camera) engine() dvpEngine { return dvpEngine{c.outputs} }
 
 func (dvpEngine) clearArmed() { armed.Set(0) }
 func (dvpEngine) disableStartIRQ() {
 	kendryte.DVP.DVP_CFG.ClearBits(kendryte.DVP_DVP_CFG_START_INT_ENABLE)
 }
 
-func (dvpEngine) setOutputs(on bool) {} // stub
+func (e dvpEngine) setOutputs(on bool) {
+	if on {
+		kendryte.DVP.DVP_CFG.SetBits(e.outputs)
+	} else {
+		kendryte.DVP.DVP_CFG.ClearBits(dvpOutputs)
+	}
+}
 
 // converting reads the conversion enable bit, which the DVP clears when the
 // frame it converts is complete.

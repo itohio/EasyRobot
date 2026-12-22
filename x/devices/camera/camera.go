@@ -94,11 +94,12 @@ var (
 // pending: Start while one is returns ErrBusy, Wait without a Start
 // ErrNotStarted, and Capture while one is pending ErrBusy. Wait returns
 // ErrTimeout if the frame does not complete within a second, and the capture
-// is then abandoned. Reconfigure and Close abandon a pending capture too,
-// after the frame the engine is already writing has finished. If the sensor
-// stopped mid-frame, the engine may still finish that frame into buf when the
-// sensor resumes: Start returns ErrTimeout until it has, and buf is not to be
-// reused before then. Neither method allocates.
+// is then abandoned. Reconfigure and Close abandon a pending capture too. The
+// engine does not write buf after Wait returns (with a frame or an error),
+// or after Reconfigure or Close: the caller may reuse or drop it. If the
+// sensor stopped mid-frame, the engine is still busy with that frame until the
+// sensor resumes, and Start and Capture return ErrTimeout until it has
+// finished. Neither method allocates.
 type Overlapped interface {
 	Start(buf []byte) error
 	Wait() (Frame, error)

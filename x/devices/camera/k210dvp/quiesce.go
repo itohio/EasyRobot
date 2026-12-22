@@ -26,14 +26,18 @@ type engine interface {
 // sending frames finishes within one.
 const settleTimeout = 100 * time.Millisecond
 
-// abandonCapture stops an armed capture. It reports whether the DVP is
-// idle: a conversion that had already started was waited for, so the buffer
-// is no longer written. False means the conversion is still running, the
-// sensor having stopped mid-frame; the DVP finishes it into the same
-// buffer if the sensor resumes.
+// abandonCapture stops an armed capture so that the DVP never writes its
+// buffer again: the handler is disarmed, the interrupt switched off and the
+// outputs switched off, in that order (a frame start landing in between can
+// then only be ignored). A conversion that had already started is waited
+// for, so that the DVP is idle; it reports whether it is. False means the
+// conversion is still running, the sensor having stopped mid-frame. It
+// writes nothing: when the sensor resumes it consumes the rest of the frame
+// and ends. The outputs stay off until readyToArm has seen it end.
 func abandonCapture(e engine, timeout time.Duration) bool {
 	e.clearArmed()
 	e.disableStartIRQ()
+	e.setOutputs(false)
 	return settle(e, timeout)
 }
 
@@ -51,10 +55,12 @@ func settle(e engine, timeout time.Duration) bool {
 
 // readyToArm checks that no conversion from an earlier capture is still
 // running: arming over one would start the new frame mid-way. It returns
-// camera.ErrTimeout if the sensor does not let that conversion finish.
+// camera.ErrTimeout, leaving the outputs off, if the sensor does not let that
+// conversion finish; otherwise it switches the outputs on again.
 func readyToArm(e engine) error {
 	if !settle(e, settleTimeout) {
 		return camera.ErrTimeout
 	}
+	e.setOutputs(true)
 	return nil
 }

@@ -88,6 +88,7 @@ type Camera struct {
 	seq    uint32
 	planes []byte // G and B planes for Y8 (the DVP's AI output writes three)
 
+	outputs  uint32 // DVP_CFG output bits of the configured format, restored when a capture is armed again
 	pending  bool   // a Start is waiting for its Wait
 	pendData []byte // the pending capture's buffer, uncached alias
 	pendN    int    // and its frame size
@@ -163,8 +164,8 @@ func Open(cfg camera.Config, pins Pins) (*Camera, error) {
 // the sensor is half programmed, so the camera is marked unusable: Capture
 // returns ErrFormat until a successful Reconfigure; the same, with
 // ErrTimeout, if a conversion that the sensor stopped mid-frame does not
-// finish. A capture started with Start is abandoned, after its frame in
-// flight has finished.
+// finish. A capture started with Start is abandoned, and the DVP does not
+// write its buffer afterwards.
 func (c *Camera) Reconfigure(cfg camera.Config) error {
 	if err := checkDVPFormat(cfg); err != nil {
 		return err
@@ -176,7 +177,7 @@ func (c *Camera) Reconfigure(cfg camera.Config) error {
 		c.cfg = camera.Config{} // Capture refuses it
 		return err
 	}
-	if !idle && !settle(dvpEngine{}, settleTimeout) {
+	if !idle && !settle(c.engine(), settleTimeout) {
 		c.cfg = camera.Config{}
 		return camera.ErrTimeout
 	}
@@ -194,6 +195,7 @@ func (c *Camera) Reconfigure(cfg camera.Config) error {
 	default:
 		dvpConfigure(kendryte.DVP_DVP_CFG_FORMAT_RGB, cfg.W, cfg.H, false, true)
 	}
+	c.outputs = kendryte.DVP.DVP_CFG.Get() & dvpOutputs
 	return nil
 }
 
@@ -232,6 +234,9 @@ func captureOne() error { return dvpCaptureOne(time.Second) }
 func (c *Camera) Capture(buf []byte) (camera.Frame, error) {
 	if c.pending {
 		return camera.Frame{}, camera.ErrBusy
+	}
+	if err := readyToArm(c.engine()); err != nil {
+		return camera.Frame{}, err // an abandoned capture's conversion is still running
 	}
 	n, err := c.setBuffer(buf)
 	if err != nil {
