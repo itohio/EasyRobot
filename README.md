@@ -97,6 +97,11 @@ tinygo flash -target=tufty2040 ./cmd/kernelbench                      # timings 
 make unitv                                                            # the K210 build
 ```
 
+## Articles
+
+- [I2S in on an RP2040 with a PCM1802](https://itohi.com/blog/i2s-in-tinygo-rp2040-pcm1802/): taking audio in over PIO I2S in TinyGo (`drivers/i2spass`, `x/devices/i2s`, `x/devices/pcm1802`).
+- [I2S out on an RP2040 with a PCM5102A](https://itohi.com/blog/i2s-out-tinygo-rp2040-pcm5102a/): sending audio out over PIO I2S in TinyGo (`drivers/i2sloop`, `x/devices/i2sloop`, `x/devices/pcm5102a`, `x/devices/esp32i2s`).
+
 ## Documentation
 
 `docs/index.md` is the entry point: architecture notes, a note per module and algorithm with its status, tests and evidence, and the tickets. It is plain Markdown with wiki links; `make docs` regenerates its tables from the notes' front matter.

@@ -1,5 +1,7 @@
 # i2sloop: I2S loopback test
 
+Article: [I2S out on an RP2040 with a PCM5102A](https://itohi.com/blog/i2s-out-tinygo-rp2040-pcm5102a/).
+
 An RP2040 sends L and R sines at -6 dBFS (48 and 24 samples a period: 1 kHz and 2 kHz at 48,000 Hz, 1,017.25 Hz and 2,034.51 Hz at the 48,828.125 Hz the port really runs at; the banner prints them) through its I2S port (no marker: it is a click; the `lat` command sends one, once), receives them back, and prints a
 `REPORT` line a second with what the loop did: latency, levels, gain, THD+N, DC, channel swap, sign errors, glitches, lost or repeated
 blocks. It uses only the I2S peripheral (`x/devices/i2s`) with the `pcm1802` and `pcm5102a` chip devices and the USB serial port; the signal and the analysis are `x/devices/i2sloop`, which
