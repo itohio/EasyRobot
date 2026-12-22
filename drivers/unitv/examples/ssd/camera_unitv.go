@@ -22,6 +22,9 @@ const (
 	// modeCamera runs the camera loop at the example's score threshold and
 	// sends each frame's detection record (no image) for the viewer page.
 	modeCamera = "camera"
+	// modeCamLow is modeCamera at the lower score threshold camLowThreshold,
+	// for a scene in which the model is unsure, so frames carry detections.
+	modeCamLow = "camlow"
 	// modeCamDump is the camera loop at a lower score threshold, without
 	// records, which also sends three of the first frames' captured planes after their log
 	// lines, so a host can run the same detector on the same pictures and
@@ -37,9 +40,9 @@ const (
 	// camWarmup is the frames captured and dropped before the loop starts,
 	// for the sensor's auto exposure to settle (about 12 on the UnitV).
 	camWarmup = 12
-	// camDumpThreshold is the score threshold of modeCamDump: low enough
-	// that an ordinary scene has detections to compare.
-	camDumpThreshold = 0.25
+	// camLowThreshold is the score threshold of modeCamLow and modeCamDump:
+	// low enough that an ordinary scene has detections.
+	camLowThreshold = 0.25
 	// camRecordLogEvery is the frames between the text frame lines while
 	// records are sent: the record carries the same figures, and a text
 	// line costs about 8 ms of the polled 115200 baud UART a frame, which
@@ -67,7 +70,7 @@ type rig struct {
 // newRig opens the camera and allocates its buffers in the camera modes, and
 // returns nil in any other.
 func newRig() (*rig, error) {
-	if mode != modeCamera && mode != modeCamDump {
+	if mode != modeCamera && mode != modeCamLow && mode != modeCamDump {
 		return nil, nil
 	}
 	uart := machine.UART0
@@ -110,12 +113,12 @@ func (r *rig) run(d *detector) error {
 		r.cam.Capture(r.buf)
 	}
 	threshold := float32(scoreThreshold)
-	if mode == modeCamDump {
-		threshold = camDumpThreshold
+	if mode == modeCamLow || mode == modeCamDump {
+		threshold = camLowThreshold
 	}
 	l := newCameraLoop(dvpSource{r.cam}, kpuBoxes{d, threshold}, r.uart, camRows, r.buf, r.in)
 	meta := frame.Meta{Width: inputSide, Height: camRows, Format: frame.RGB888Planar, Sensor: frame.SensorOV2640}
-	if mode == modeCamera {
+	if mode == modeCamera || mode == modeCamLow {
 		l.records = stream.NewWriter(r.uart, meta, camStreamPrefix)
 		l.logEvery = camRecordLogEvery
 	}

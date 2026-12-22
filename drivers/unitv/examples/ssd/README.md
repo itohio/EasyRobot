@@ -93,6 +93,9 @@ the record sink as interfaces (`frameSource`, `boxDetector`, `recordSink`), so `
 **Viewer:** open `../yolo/web/index.html` in Chrome or Edge, "Connect board" (115200). A stream without images shows
 each record on its own: the boxes and class names on a plain 256×256 background, the stage times, "boxes only".
 
+`-X main.mode=camlow` is the same loop, records included, at score threshold 0.25: for a scene in which the model is
+unsure, so that frames carry detections.
+
 `-X main.mode=camdump` is the camera loop at score threshold 0.25, without records, that also sends the captured
 planes of frames 3, 4 and 5 (frame v1, `RGB888Planar`, the frame's number as its timestamp) after their log lines, for
 checking the board's detections against a host run of the same detector on the same pictures.

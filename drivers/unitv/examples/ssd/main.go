@@ -14,7 +14,7 @@
 // Build-time option (tinygo -ldflags "-X main.mode=dump"): also print the
 // first frame's tensors as hex, for comparing values with the host's.
 //
-// Build-time options modeCamera and modeCamDump (camera_unitv.go): run the
+// Build-time options modeCamera, modeCamLow and modeCamDump (camera_unitv.go): run the
 // detector on the camera's frames, forever, logging each frame (camloop.go).
 package main
 
