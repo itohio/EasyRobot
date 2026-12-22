@@ -2,6 +2,7 @@ package kpu
 
 import (
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/itohio/EasyRobot/x/devices/k210/kpu/kmodel"
@@ -128,4 +129,44 @@ func TestIndependentEmulatedRunnerRefusesResidentModel(t *testing.T) {
 	if _, err := NewEmulated(second, make([]byte, second.MainMemUsage)); !errors.Is(err, ErrResident) {
 		t.Fatalf("resident model: err %v, want ErrResident", err)
 	}
+}
+
+// TestIndependentEmulatedRunnersShareNothing: runners from NewEmulated run
+// at the same time in several goroutines, each on its own input, and each
+// gets its own model's result: they have no memory in common (the race
+// detector sees any that they have).
+func TestIndependentEmulatedRunnersShareNothing(t *testing.T) {
+	const w, h, c = 8, 8, 4
+	const n = w * h * c
+	a, wt, bn, act := chainConv(t, w, h, c, 1000, 5000, 7)
+	m := chainModel(t, kmodel.ConvOptions{ToMain: true}, n, a, wt, bn, act)
+	var wg sync.WaitGroup
+	for g := range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r, err := NewEmulated(m, make([]byte, m.MainMemUsage))
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			in := make([]byte, n)
+			for run := range 100 {
+				for i := range in {
+					in[i] = byte(i%50 + g*60 + run%3)
+				}
+				if err := r.Run(in); err != nil {
+					t.Error(err)
+					return
+				}
+				for i, v := range r.Output(0) {
+					if want := in[i] + 7; v != want {
+						t.Errorf("runner %d run %d output %d: %d, want %d", g, run, i, v, want)
+						return
+					}
+				}
+			}
+		}()
+	}
+	wg.Wait()
 }
