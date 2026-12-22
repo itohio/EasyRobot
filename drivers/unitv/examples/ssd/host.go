@@ -65,7 +65,7 @@ func run(dir string, runs int, dump bool) error {
 		return err
 	}
 	fmt.Printf("ssd: parse ok ms %d\r\n", time.Since(t0).Milliseconds())
-	d, err := newDetector(f, kpu.NewEmulated)
+	d, err := newDetector(f, kpu.SharedEmulated())
 	if err != nil {
 		return err
 	}

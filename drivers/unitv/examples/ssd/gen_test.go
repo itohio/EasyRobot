@@ -94,7 +94,7 @@ func TestBuildModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := newDetector(f, kpu.NewEmulated)
+	d, err := newDetector(f, kpu.SharedEmulated())
 	if err != nil {
 		t.Fatal(err)
 	}

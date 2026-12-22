@@ -1,6 +1,7 @@
 package kpu
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/itohio/EasyRobot/x/devices/k210/kpu/kmodel"
@@ -81,11 +82,12 @@ func TestResidentChain(t *testing.T) {
 	a1, w1, bn1, act1 := chainConv(t, w, h, c, mid, 100, 50)
 	first := chainModel(t, kmodel.ConvOptions{}, n, a0, w0, bn0, act0)
 	second := chainModel(t, kmodel.ConvOptions{ResidentIn: true, ToMain: true}, n, a1, w1, bn1, act1)
-	r0, err := NewEmulated(first, make([]byte, first.MainMemUsage))
+	newRunner := SharedEmulated()
+	r0, err := newRunner(first, make([]byte, first.MainMemUsage))
 	if err != nil {
 		t.Fatal(err)
 	}
-	r1, err := NewEmulated(second, make([]byte, second.MainMemUsage))
+	r1, err := newRunner(second, make([]byte, second.MainMemUsage))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,5 +109,23 @@ func TestResidentChain(t *testing.T) {
 		if want := in[i] + 7 + 50; out[i] != want {
 			t.Fatalf("output %d: %d, want %d (the second model did not read the first one's output)", i, out[i], want)
 		}
+	}
+}
+
+// TestIndependentEmulatedRunnerRefusesResidentModel: NewEmulated gives every
+// runner a memory of its own, in which nothing was left for a resident
+// model to read, so it refuses the model instead of running it on zeros; the
+// first model of the chain runs on it as it always did.
+func TestIndependentEmulatedRunnerRefusesResidentModel(t *testing.T) {
+	const w, h, c = 8, 8, 4
+	a0, w0, bn0, act0 := chainConv(t, w, h, c, 1000, 5000, 7)
+	a1, w1, bn1, act1 := chainConv(t, w, h, c, 5000, 100, 50)
+	first := chainModel(t, kmodel.ConvOptions{}, w*h*c, a0, w0, bn0, act0)
+	second := chainModel(t, kmodel.ConvOptions{ResidentIn: true, ToMain: true}, w*h*c, a1, w1, bn1, act1)
+	if _, err := NewEmulated(first, make([]byte, first.MainMemUsage)); err != nil {
+		t.Fatalf("first model: %v", err)
+	}
+	if _, err := NewEmulated(second, make([]byte, second.MainMemUsage)); !errors.Is(err, ErrResident) {
+		t.Fatalf("resident model: err %v, want ErrResident", err)
 	}
 }

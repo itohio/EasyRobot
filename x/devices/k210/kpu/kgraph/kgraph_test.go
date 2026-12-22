@@ -475,7 +475,7 @@ func TestChainedRunFromFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	be, err := compile.Compile(g, kpu.NewEmulated)
+	be, err := compile.CompileChained(g, kpu.SharedEmulated())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -504,7 +504,7 @@ func TestChainedRunFromFile(t *testing.T) {
 	if resident != 2 || kept != 1 {
 		t.Fatalf("file holds %d kmodels reading their input in place and %d with no output, want 2 and 1", resident, kept)
 	}
-	fb, err := kgraph.NewBackend(f, kpu.NewEmulated)
+	fb, err := kgraph.NewBackend(f, kpu.SharedEmulated())
 	if err != nil {
 		t.Fatal(err)
 	}

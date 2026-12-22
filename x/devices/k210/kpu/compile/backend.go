@@ -251,14 +251,25 @@ func bigEnough(gr Group) bool {
 
 // Compile finds the graph's KPU segments, compiles each into a kmodel and
 // builds its runner with newRunner. Layers outside segments stay on qnet's
-// CPU kernels. g must be validated by qnet (shapes, parameters).
+// CPU kernels. g must be validated by qnet (shapes, parameters). Every
+// segment's input is uploaded and its output read back; CompileChained
+// keeps tensors in KPU memory.
 func Compile(g *qnet.Graph, newRunner RunnerFunc) (*Backend, error) {
+	return compileWith(g, newRunner, false)
+}
+
+// CompileChained is Compile, except that a tensor read only by the first
+// layers of KPU segments stays in KPU memory (Segment.Kept, Segment.Resident,
+// kmodel.FlagResidentIn): nothing reads it back or uploads it again. The
+// runners must share the KPU's memory: kpu.New does on the chip and
+// kpu.SharedEmulated() on a host; kpu.NewEmulated refuses such a model. See
+// Schedule for ordering the graph so that more tensors can stay.
+func CompileChained(g *qnet.Graph, newRunner RunnerFunc) (*Backend, error) {
 	return compileWith(g, newRunner, true)
 }
 
-// compileWith is Compile; chain false keeps every segment's input and
-// output going through main memory, as before tensors could stay in KPU
-// memory.
+// compileWith is Compile and CompileChained; chain false keeps every
+// segment's input and output going through main memory.
 func compileWith(g *qnet.Graph, newRunner RunnerFunc, chain bool) (*Backend, error) {
 	gi := newGraphInfo(g)
 	b := &Backend{segs: map[*qnet.Layer]*Segment{}}

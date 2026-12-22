@@ -12,7 +12,7 @@ import (
 // permutation: layer k of the result is layer perm[k] of g. A detector
 // exports its feature maps' heads after the whole backbone; run this way the
 // heads read a feature map while the backbone has not yet overwritten it in
-// KPU memory (see Compile). A graph without such a fork comes back in its
+// KPU memory (see CompileChained). A graph without such a fork comes back in its
 // own order. g is not changed; the result shares its layers' parameters.
 func Schedule(g *qnet.Graph) (*qnet.Graph, []int, error) {
 	n := len(g.Layers)

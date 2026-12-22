@@ -140,7 +140,7 @@ func TestHeadsReadBackboneInPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	be, err := Compile(g, kpu.NewEmulated)
+	be, err := CompileChained(g, kpu.SharedEmulated())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +196,7 @@ func TestHeadsReadBackboneInPlace(t *testing.T) {
 // they did before chaining.
 func TestChainFallsBackWhenTheMapIsOverwritten(t *testing.T) {
 	g := forkGraph(t, 3)
-	be, err := Compile(g, kpu.NewEmulated)
+	be, err := CompileChained(g, kpu.SharedEmulated())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestChainFallsBackWhenTheMapIsOverwritten(t *testing.T) {
 // through main memory.
 func TestChainedOutputsEqualUnchained(t *testing.T) {
 	for name, g := range map[string]*qnet.Graph{"fork": forkGraph(t, 3), "ssd heads": ssdHeads(t, 16, 16)} {
-		ref, err := compileWith(g, kpu.NewEmulated, false)
+		ref, err := Compile(g, kpu.NewEmulated)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -220,7 +220,7 @@ func TestChainedOutputsEqualUnchained(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		got, err := Compile(sg, kpu.NewEmulated)
+		got, err := CompileChained(sg, kpu.SharedEmulated())
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

@@ -16,7 +16,7 @@ place (`x/devices/k210/kpu/kgraph`):
 
 1. `-gen` loads the detection model (`tfl.LoadDetection`), re-derives it for
    256×256 on its trained sampling grid (`compile.ResizeAligned`), compiles
-   the KPU segments (`compile.Schedule`, then `compile.Compile`), takes the trained anchors of the
+   the KPU segments (`compile.Schedule`, then `compile.CompileChained`), takes the trained anchors of the
    cells that remain (`ssd.CropAnchors`) and writes `model.kgraph`.
 2. `data_unitv.c`, written by the same step, links `model.kgraph` and the
    test input into the program's read-only data with `.incbin`, the model
@@ -142,7 +142,7 @@ and 4×4×384) are each read by the next backbone layer and by two SSD head
 convolutions. Compiled one segment per layer chain, every reader uploaded its
 input again from main memory and the tensor was read back first (the
 conversions both ways too). `compile.Schedule` runs the heads right after the
-feature map they read, `compile.Compile` leaves the map in KPU memory
+feature map they read, `compile.CompileChained` leaves the map in KPU memory
 (`kept`: the segment's kmodel has no output) and the three readers start from
 it (`kmodel.FlagResidentIn`: nothing uploaded). Of the 10 KPU segments, 3
 keep their output and 9 read a resident input: the only upload left is the

@@ -44,6 +44,11 @@ var (
 	ErrAlign = errors.New("kpu: model data must be 128-byte aligned below 4 GiB")
 	// ErrInput is returned for an input of the wrong size.
 	ErrInput = errors.New("kpu: input size does not match the model")
+
+	// ErrResident is NewEmulated's refusal of a model whose input is
+	// already in KPU memory: its runner has no memory shared with the
+	// model that left it there (SharedEmulated).
+	ErrResident = errors.New("kpu: the model reads its input from KPU memory: use SharedEmulated")
 )
 
 // engine is the KPU: its 2 MiB memory, a conv layer run to completion and
