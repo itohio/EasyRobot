@@ -17,6 +17,16 @@ const (
 	MaxDetections = 64
 )
 
+// Label sets: which table of class names a record's class ids index.
+const (
+	// LabelsCOCO80 is the 80 COCO names in order (YOLOX), the value of
+	// every record written before the field existed.
+	LabelsCOCO80 uint16 = 0
+	// LabelsCOCO90 is the COCO category ids 1..90 less one (the
+	// SSD-MobileNet models): 80 of the 90 ids have a name.
+	LabelsCOCO90 uint16 = 1
+)
+
 // Errors returned for detection records (with ErrShort, ErrBadMagic and
 // ErrMeta).
 var (
@@ -46,6 +56,7 @@ type Detection struct {
 type Detections struct {
 	Seq           uint32
 	Width, Height uint16
+	LabelSet      uint16 // LabelsCOCO80 or LabelsCOCO90
 	Times         StageTimes
 	Dets          []Detection // at most MaxDetections
 }

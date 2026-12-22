@@ -1,6 +1,7 @@
 package stream
 
 import (
+	"errors"
 	"io"
 	"runtime"
 	"strconv"
@@ -105,4 +106,12 @@ func appendRecordLog(b []byte, prefix string, d *frame.Detections, labels []stri
 		b = append(b, '\r', '\n')
 	}
 	return b
+}
+
+// SendRecord writes the detection record of frame seq alone, without an
+// image or log lines: dets (image pixels of meta's size; at most
+// frame.MaxDetections are sent), the stage times t and the label set the
+// classes index.
+func (s *Writer) SendRecord(seq uint32, labelSet uint16, dets []frame.Detection, t frame.StageTimes) error {
+	return errors.New("stream: SendRecord is not implemented")
 }

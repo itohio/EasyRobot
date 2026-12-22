@@ -12,6 +12,10 @@ import (
 // camSummaryEvery is the number of frames between the loop's summary lines.
 const camSummaryEvery = 100
 
+// camLogEvery is the frames between the loop's frame and detection log
+// lines: 1, every frame.
+const camLogEvery = 1
+
 // camLogPrefix starts every line the camera loop writes.
 const camLogPrefix = "ssd: cam "
 
@@ -46,6 +50,14 @@ type cameraLoop struct {
 	snapshot func(seq uint32, planar []byte)
 	// summaryEvery is the frames between summary lines; 0 writes none.
 	summaryEvery int
+	// logEvery is the frames between frame and detection log lines (the
+	// first frame and then every logEvery-th); 0 writes none. Errors and
+	// summaries are always logged.
+	logEvery int
+	// records, when set, gets each frame's detection record.
+	records recordSink
+	// prevSend is what the previous frame's log and record took to write.
+	prevSend time.Duration
 
 	winStart  time.Time // first capture of the summary window
 	winFrames int
@@ -61,7 +73,7 @@ type cameraLoop struct {
 // the detector's input, both allocated by the caller.
 func newCameraLoop(cam frameSource, det boxDetector, w io.Writer, rows int, buf []byte, in []int8) *cameraLoop {
 	return &cameraLoop{cam: cam, det: det, w: w, rows: rows, buf: buf, in: in,
-		summaryEvery: camSummaryEvery, line: make([]byte, 0, 256)}
+		summaryEvery: camSummaryEvery, logEvery: camLogEvery, line: make([]byte, 0, 256)}
 }
 
 // run runs frames frames (frames ≤ 0: for ever) and returns the first error
