@@ -151,7 +151,7 @@ func TestIndependentEmulatedRunnersShareNothing(t *testing.T) {
 				return
 			}
 			in := make([]byte, n)
-			for run := range 100 {
+			for run := range 300 {
 				for i := range in {
 					in[i] = byte(i%50 + g*60 + run%3)
 				}
