@@ -132,7 +132,7 @@ func TestIndependentEmulatedRunnerRefusesResidentModel(t *testing.T) {
 }
 
 // TestIndependentEmulatedRunnersShareNothing: runners from NewEmulated run
-// at the same time in several goroutines, each on its own input, and each
+// at the same time in two goroutines, 300 runs each on its own inputs, and each
 // gets its own model's result: they have no memory in common (the race
 // detector sees any that they have).
 func TestIndependentEmulatedRunnersShareNothing(t *testing.T) {
