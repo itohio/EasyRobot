@@ -52,6 +52,9 @@ type fakeDetector struct {
 	boxes [][]nms.Box // per call, in order
 	every []nms.Box   // after boxes: returned by every call
 	err   error
+	// unchecked skips the comparison with the reference preparation, which
+	// allocates (for the allocation test).
+	unchecked bool
 }
 
 func (d *fakeDetector) detect(in []int8) ([]nms.Box, error) {
@@ -59,10 +62,12 @@ func (d *fakeDetector) detect(in []int8) ([]nms.Box, error) {
 	if d.err != nil {
 		return nil, d.err
 	}
-	want := referencePrep(d.cam.last, d.cam.rows)
-	for i := range want {
-		if in[i] != want[i] {
-			d.t.Fatalf("call %d: detector input byte %d = %d, want %d", d.calls, i, in[i], want[i])
+	if !d.unchecked {
+		want := referencePrep(d.cam.last, d.cam.rows)
+		for i := range want {
+			if in[i] != want[i] {
+				d.t.Fatalf("call %d: detector input byte %d = %d, want %d", d.calls, i, in[i], want[i])
+			}
 		}
 	}
 	if d.calls <= len(d.boxes) {
@@ -258,7 +263,7 @@ func TestSnapshotHookGetsTheFrame(t *testing.T) {
 
 func TestLoopStepAllocatesNothing(t *testing.T) {
 	cam := &fakeCamera{}
-	det := &fakeDetector{every: []nms.Box{{X1: 1, Y1: 1, Score: 0.9, Class: 3}, {X0: 0.25, X1: 0.75, Y1: 0.5, Score: 0.6, Class: 17}}}
+	det := &fakeDetector{unchecked: true, every: []nms.Box{{X1: 1, Y1: 1, Score: 0.9, Class: 3}, {X0: 0.25, X1: 0.75, Y1: 0.5, Score: 0.6, Class: 17}}}
 	l := newLoop(t, 192, cam, det, io.Discard)
 	l.summaryEvery = 2 // a summary line is written inside the measured runs
 	if n := testing.AllocsPerRun(10, func() {
