@@ -64,7 +64,7 @@ model is parsed. Each frame is captured (the DVP's planar output at 256×256), t
 (`prepPlanar`), run through the committed detector (`detector.frame`, score threshold 0.5), logged and sent:
 
 ```
-ssd: cam start mode camera rows 256 warmup 12 threshold_x1000 500 heap_inuse … heap_sys …
+ssd: cam start mode camera capture overlap rows 256 warmup 12 threshold_x1000 500 heap_inuse … heap_sys …
 ssd: cam 17 capture_us … prepare_us … detect_us … loop_us … dets 1 heap_inuse …   (frames 1, 51, 101, …)
 ssd: cam det 17 class 71 score 0.7656 0.1625 0.0505 0.9612 0.9287      (one per detection of a logged frame, fractions of the input)
 ssd: cam error <text>                                                    (a capture failed: logged, the loop goes on)
@@ -84,6 +84,16 @@ line `c`+1 names class `c`; ten ids have no name): `71` is `tv`, `81` is `refrig
 COCO names in order, so the two tables differ from `person` on. The record's `labels` header word says which table its
 ids index (0: the 80, as in every record before; 1: this one); the viewer page holds both.
 
+**Capture modes.** By default the camera captures the next frame while the detector runs on the last one
+(`overlap.go`, `x/devices/camera` `Overlapped`): two frame buffers, one the camera fills and one the loop holds,
+swapped at every frame. The K210 DVP's frame start interrupt starts the conversion, so the frame is written without the
+CPU; the loop's capture stage is the collect and re-arm, a few µs. `-ldflags "-X main.capture=blocking"` is the loop of
+the first camera slice: `Capture` waits for each frame (about 43 ms), with one frame buffer. Measured on the UnitV
+(records on, no detections): loop (capture + prepare + detect) 151.7 ms overlapped against 194.7 ms blocking, and about
+154 ms against 197 ms a frame with the log and record, i.e. 6.5 fps against 5.1. The overlapped mode needs one more
+frame buffer, 196,616 bytes: 1,355,808 bytes of the 1,387,115 byte heap are in use at the loop, 31 KB spare. The frame
+the detector sees was started after the previous frame was collected, so it is 100–200 ms old.
+
 `loop_us` is capture + prepare + detect; the text and the record are written after it, at 115200 baud, and are in
 `wall_ms`. A capture error is logged and the next capture follows; an error of the preparation, of the detector or of
 writing the record ends the loop (the program prints it and starts again). The loop takes the camera, the detector and
@@ -97,7 +107,7 @@ each record on its own: the boxes and class names on a plain 256×256 background
 unsure, so that frames carry detections.
 
 `-X main.mode=camdump` is the camera loop at score threshold 0.25, without records, that also sends the captured
-planes of frames 3, 4 and 5 (frame v1, `RGB888Planar`, the frame's number as its timestamp) after their log lines, for
+planes of frames 3, 20 and 40 (frame v1, `RGB888Planar`, the frame's number as its timestamp) after their log lines, for
 checking the board's detections against a host run of the same detector on the same pictures.
 
 ## Output

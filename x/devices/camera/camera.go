@@ -35,6 +35,9 @@
 //   - Frame.Data aliases the caller's buffer (or a host alias of it) and is
 //     valid until the next Capture.
 //   - Capture and the controls do not allocate.
+//   - A backend whose capture engine writes frames by itself may also offer
+//     [Overlapped], so that the next frame is captured while the CPU works
+//     on the last one (the K210 DVP does).
 package camera
 
 import (

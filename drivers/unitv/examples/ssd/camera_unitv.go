@@ -51,19 +51,33 @@ const (
 	// camStreamPrefix starts the log lines of the stream writer, which sends
 	// no log lines in this example (records only); it names the program.
 	camStreamPrefix = "ssd: "
+	// captureOverlap is the camera loop's capture mode (-X main.capture=…) in
+	// which the camera captures the next frame while the detector runs, into
+	// two frame buffers, one more than captureBlocking needs.
+	captureOverlap = "overlap"
+	// captureBlocking waits for each frame in the loop (the loop of the
+	// first camera slice): one frame buffer, about 40 ms more a frame.
+	captureBlocking = "blocking"
 	// camBaud is the serial speed of the log and of the dumped planes.
 	camBaud = 115200
 )
 
-// camDumpAt are the frame numbers modeCamDump sends the planes of.
-var camDumpAt = [...]uint32{3, 4, 5}
+// capture selects the capture mode of the camera modes; the default is
+// captureOverlap.
+var capture = captureOverlap
+
+// camDumpAt are the frame numbers modeCamDump sends the planes of. Each send
+// takes 17 s of the loop, so the frame after one is old by that much (the
+// camera captured it before the send): the dumped frames are spread apart.
+var camDumpAt = [...]uint32{3, 20, 40}
 
 // rig is the camera and its buffers, opened before the model is loaded so
 // that the big buffers sit on an empty heap.
 type rig struct {
 	uart *machine.UART
 	cam  *k210dvp.Camera
-	buf  []byte
+	buf  []byte // the frame buffer; with captureOverlap the first of two
+	buf2 []byte // the second, with captureOverlap
 	in   []int8
 }
 
@@ -80,7 +94,11 @@ func newRig() (*rig, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &rig{uart: uart, cam: cam, buf: align8(camera.FrameSize(cfg)), in: make([]int8, inputSide*inputSide*inputChannels)}, nil
+	r := &rig{uart: uart, cam: cam, buf: align8(camera.FrameSize(cfg)), in: make([]int8, inputSide*inputSide*inputChannels)}
+	if capture == captureOverlap {
+		r.buf2 = align8(camera.FrameSize(cfg))
+	}
+	return r, nil
 }
 
 // align8 returns an 8-byte aligned window of n bytes (the DVP writes with
@@ -96,6 +114,16 @@ type dvpSource struct{ cam *k210dvp.Camera }
 
 func (s dvpSource) Capture(buf []byte) ([]byte, error) {
 	f, err := s.cam.Capture(buf)
+	return f.Data, err
+}
+
+// dvpOverlap is the camera as the pipelined source's startWaiter.
+type dvpOverlap struct{ cam *k210dvp.Camera }
+
+func (d dvpOverlap) Start(buf []byte) error { return d.cam.Start(buf) }
+
+func (d dvpOverlap) Wait() ([]byte, error) {
+	f, err := d.cam.Wait()
 	return f.Data, err
 }
 
@@ -116,7 +144,11 @@ func (r *rig) run(d *detector) error {
 	if mode == modeCamLow || mode == modeCamDump {
 		threshold = camLowThreshold
 	}
-	l := newCameraLoop(dvpSource{r.cam}, kpuBoxes{d, threshold}, r.uart, camRows, r.buf, r.in)
+	var src frameSource = dvpSource{r.cam}
+	if capture == captureOverlap {
+		src = newPipelined(dvpOverlap{r.cam}, r.buf, r.buf2)
+	}
+	l := newCameraLoop(src, kpuBoxes{d, threshold}, r.uart, camRows, r.buf, r.in)
 	meta := frame.Meta{Width: inputSide, Height: camRows, Format: frame.RGB888Planar, Sensor: frame.SensorOV2640}
 	if mode == modeCamera || mode == modeCamLow {
 		l.records = stream.NewWriter(r.uart, meta, camStreamPrefix)
@@ -134,6 +166,6 @@ func (r *rig) run(d *detector) error {
 	}
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
-	println("ssd: cam start mode", mode, "rows", camRows, "warmup", camWarmup, "threshold_x1000", int(threshold*1000), "heap_inuse", ms.HeapInuse, "heap_sys", ms.HeapSys)
+	println("ssd: cam start mode", mode, "capture", capture, "rows", camRows, "warmup", camWarmup, "threshold_x1000", int(threshold*1000), "heap_inuse", ms.HeapInuse, "heap_sys", ms.HeapSys)
 	return l.run(0)
 }

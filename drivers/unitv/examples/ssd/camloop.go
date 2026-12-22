@@ -21,7 +21,9 @@ const camLogEvery = 1
 const camLogPrefix = "ssd: cam "
 
 // frameSource is the camera as the loop uses it: one captured frame, a
-// RGB888 planar picture of the loop's rows, in buf or aliasing it.
+// RGB888 planar picture of the loop's rows. It is in buf or aliasing it, or
+// in a buffer of the source's own (pipelined); in all cases it is valid
+// until the next Capture.
 type frameSource interface {
 	Capture(buf []byte) ([]byte, error)
 }
