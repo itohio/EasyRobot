@@ -161,18 +161,24 @@ func Open(cfg camera.Config, pins Pins) (*Camera, error) {
 // auto exposure and gain restart from their defaults, so the first frames
 // after a switch ramp (about 6 on the UnitV). If the sensor's Init fails,
 // the sensor is half programmed, so the camera is marked unusable: Capture
-// returns ErrFormat until a successful Reconfigure. A capture started with
-// Start is abandoned.
+// returns ErrFormat until a successful Reconfigure; the same, with
+// ErrTimeout, if a conversion that the sensor stopped mid-frame does not
+// finish. A capture started with Start is abandoned, after its frame in
+// flight has finished.
 func (c *Camera) Reconfigure(cfg camera.Config) error {
 	if err := checkDVPFormat(cfg); err != nil {
 		return err
 	}
-	if c.pending {
-		c.abandon()
-	}
+	// The conversion in flight is finished before the sensor is
+	// re-initialised: the DVP's size is about to change under it.
+	idle := c.abandon()
 	if err := c.dev.Init(cfg.Mode); err != nil {
 		c.cfg = camera.Config{} // Capture refuses it
 		return err
+	}
+	if !idle && !settle(dvpEngine{}, settleTimeout) {
+		c.cfg = camera.Config{}
+		return camera.ErrTimeout
 	}
 	c.cfg = cfg
 	switch cfg.Format {
@@ -296,9 +302,7 @@ func (c *Camera) frame(data []byte, n int) camera.Frame {
 
 // Close stops the sensor clock and powers the sensor down.
 func (c *Camera) Close() error {
-	if c.pending {
-		c.abandon()
-	}
+	c.abandon()
 	powerDown()
 	return nil
 }

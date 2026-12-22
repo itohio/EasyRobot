@@ -35,13 +35,17 @@ var _ camera.Overlapped = (*Camera)(nil)
 // and returns. The DVP's frame start interrupt then starts the conversion,
 // so the frame is written without the CPU: Wait collects it. The frame is
 // the first one that starts after Start; a frame in progress is skipped.
-// JPEG is not supported (ErrFormat).
+// JPEG is not supported (ErrFormat). ErrTimeout means a conversion from an
+// earlier, abandoned capture has not finished (the sensor has stopped).
 func (c *Camera) Start(buf []byte) error {
 	if c.pending {
 		return camera.ErrBusy
 	}
 	if c.cfg.Format == sensor.JPEG {
 		return camera.ErrFormat
+	}
+	if err := readyToArm(dvpEngine{}); err != nil {
+		return err // before setBuffer: the DVP is still writing its old buffer
 	}
 	n, err := c.setBuffer(buf)
 	if err != nil {
@@ -61,6 +65,10 @@ func (c *Camera) Start(buf []byte) error {
 }
 
 // Wait returns the frame Start armed, waiting for it if it is not complete.
+// After ErrTimeout (no whole frame within waitTimeout: the sensor has
+// stopped) the capture is abandoned, but if the sensor had stopped mid-frame
+// the DVP will finish that frame into the buffer when it resumes: leave the
+// buffer alone until a later Start has succeeded.
 func (c *Camera) Wait() (camera.Frame, error) {
 	if !c.pending {
 		return camera.Frame{}, camera.ErrNotStarted
@@ -78,11 +86,26 @@ func (c *Camera) Wait() (camera.Frame, error) {
 	return c.frame(c.pendData, c.pendN), nil
 }
 
-// abandon disarms a pending capture.
-func (c *Camera) abandon() {
-	kendryte.DVP.DVP_CFG.ClearBits(kendryte.DVP_DVP_CFG_START_INT_ENABLE)
-	armed.Set(0)
+// abandon stops a pending capture and reports whether the DVP is idle (see
+// abandonCapture). After a false the DVP may still write the capture's
+// buffer, if the sensor resumes; Start refuses (ErrTimeout) until it has.
+func (c *Camera) abandon() bool {
 	c.pending = false
+	return abandonCapture(dvpEngine{}, settleTimeout)
+}
+
+// dvpEngine is the DVP as abandonCapture and readyToArm see it.
+type dvpEngine struct{}
+
+func (dvpEngine) clearArmed() { armed.Set(0) }
+func (dvpEngine) disableStartIRQ() {
+	kendryte.DVP.DVP_CFG.ClearBits(kendryte.DVP_DVP_CFG_START_INT_ENABLE)
+}
+
+// converting reads the conversion enable bit, which the DVP clears when the
+// frame it converts is complete.
+func (dvpEngine) converting() bool {
+	return kendryte.DVP.STS.Get()&kendryte.DVP_STS_DVP_EN != 0
 }
 
 // clearSTS clears status bits: each one's write-enable is the next bit.

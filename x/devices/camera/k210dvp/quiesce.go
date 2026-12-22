@@ -28,21 +28,29 @@ const settleTimeout = 100 * time.Millisecond
 // sensor having stopped mid-frame; the DVP finishes it into the same
 // buffer if the sensor resumes.
 func abandonCapture(e engine, timeout time.Duration) bool {
-	e.disableStartIRQ()
 	e.clearArmed()
-	return true
+	e.disableStartIRQ()
+	return settle(e, timeout)
 }
 
 // settle waits up to timeout for a conversion in flight to finish and
 // reports whether the DVP is idle.
 func settle(e engine, timeout time.Duration) bool {
+	end := time.Now().Add(timeout)
+	for e.converting() {
+		if time.Now().After(end) {
+			return false
+		}
+	}
 	return true
 }
 
 // readyToArm checks that no conversion from an earlier capture is still
-// running: arming over one would start the new frame mid-way.
+// running: arming over one would start the new frame mid-way. It returns
+// camera.ErrTimeout if the sensor does not let that conversion finish.
 func readyToArm(e engine) error {
+	if !settle(e, settleTimeout) {
+		return camera.ErrTimeout
+	}
 	return nil
 }
-
-var _ = camera.ErrTimeout
