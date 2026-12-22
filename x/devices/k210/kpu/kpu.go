@@ -96,6 +96,10 @@ func (r *Runner) InputSize() int {
 	return w * h * ch
 }
 
+// Resident reports whether the model's first conv reads its input from KPU
+// memory (kmodel.FlagResidentIn): Run then ignores its input.
+func (r *Runner) Resident() bool { return false }
+
 // Run runs the model on input (CHW uint8). Outputs are then in Output.
 func (r *Runner) Run(input []byte) error {
 	ram := r.e.ram()

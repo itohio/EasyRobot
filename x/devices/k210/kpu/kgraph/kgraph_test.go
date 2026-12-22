@@ -10,6 +10,7 @@ import (
 	"github.com/itohio/EasyRobot/x/devices/k210/kpu"
 	"github.com/itohio/EasyRobot/x/devices/k210/kpu/compile"
 	"github.com/itohio/EasyRobot/x/devices/k210/kpu/kgraph"
+	"github.com/itohio/EasyRobot/x/devices/k210/kpu/kmodel"
 	"github.com/itohio/EasyRobot/x/math/nn/qnet"
 	"github.com/itohio/EasyRobot/x/math/primitive/qi8"
 )
@@ -430,5 +431,104 @@ func TestCHW(t *testing.T) {
 		if back[i] != src[i] {
 			t.Fatalf("back %v, want %v", back, src)
 		}
+	}
+}
+
+// fork is a feature map (layer 0, 16×16×4) read by a chain of three 3×3
+// convs (layers 1–3) and by a 1×1 head conv (layer 4), the head last, as an
+// export orders them. Outputs: the chain's end and the head.
+func fork(t *testing.T) *qnet.Graph {
+	t.Helper()
+	q := qnet.Quant{Scale: 0.05, ZP: -3}
+	conv := func(from []int, outC, k int) qnet.Layer {
+		l := qnet.Layer{Kind: qnet.Conv2D, From: from, In: qi8.Shape{H: 16, W: 16, C: 4}, Out: qi8.Shape{C: outC}, InQ: q, OutQ: q,
+			KH: k, KW: k, StrideH: 1, StrideW: 1, Padding: qi8.PaddingSame, ActMin: -128, ActMax: 127}
+		out, err := l.OutShape()
+		if err != nil {
+			t.Fatal(err)
+		}
+		l.Out = out
+		return l
+	}
+	g := &qnet.Graph{Layers: []qnet.Layer{conv(nil, 4, 3), conv([]int{0}, 4, 3), conv(nil, 4, 3), conv(nil, 4, 3), conv([]int{0}, 8, 1)}, Outputs: []int{3, 4}}
+	for i := range g.Layers {
+		l := &g.Layers[i]
+		nw, nb, nr := l.ParamCounts()
+		l.Weights, l.Bias, l.Requant = make([]int8, nw), make([]int32, nb), make([]qi8.Requant, nr)
+	}
+	if err := qnet.SyntheticParams(g, 9); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
+
+// TestChainedRunFromFile: a graph whose head and chain read the feature map
+// in KPU memory runs from its file as the compiled graph does. The file
+// holds kmodels that read their input in place and one that has no output,
+// the buffers are sized by the segments that upload and read back, and a Run
+// still allocates nothing.
+func TestChainedRunFromFile(t *testing.T) {
+	g, _, err := compile.Schedule(fork(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	be, err := compile.Compile(g, kpu.NewEmulated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := be.File(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := kgraph.Parse(kpu.AlignedCopy(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var resident, kept int
+	for _, s := range f.Segments {
+		m, err := kmodel.Parse(s.Kmodel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, _ := m.Layers[0].Conv()
+		if c.Flags&kmodel.FlagResidentIn != 0 {
+			resident++
+		}
+		if len(m.Outputs) == 0 {
+			kept++
+		}
+	}
+	if resident != 2 || kept != 1 {
+		t.Fatalf("file holds %d kmodels reading their input in place and %d with no output, want 2 and 1", resident, kept)
+	}
+	fb, err := kgraph.NewBackend(f, kpu.NewEmulated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := input(g.Layers[0].In.Len())
+	ro, rf := runner(t, g, be), runner(t, &f.Graph, fb)
+	if _, err := ro.Run(in); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rf.Run(in); err != nil {
+		t.Fatal(err)
+	}
+	for k := range 2 {
+		if string(i8b(rf.Output(in, k))) != string(i8b(ro.Output(in, k))) {
+			t.Errorf("output %d differs from the compiled graph's", k)
+		}
+	}
+	if up, out := fb.BufferBytes(); up != g.Layers[0].In.Len() || out != g.Layers[1].Out.Len() {
+		t.Errorf("buffers: upload %d B, output %d B; want %d and %d", up, out, g.Layers[0].In.Len(), g.Layers[1].Out.Len())
+	}
+	if n := testing.AllocsPerRun(5, func() {
+		if _, err := rf.Run(in); err != nil {
+			t.Fatal(err)
+		}
+	}); n != 0 {
+		t.Errorf("Run allocates %v times", n)
 	}
 }

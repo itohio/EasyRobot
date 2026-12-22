@@ -64,6 +64,12 @@ func (t LayerType) String() string {
 // memory instead of staying in KPU memory.
 const FlagMainMemOut = 1
 
+// FlagResidentIn marks a model's first conv whose input is already in KPU
+// memory, at the conv's source address (left there by an earlier model's
+// conv that did not send its output to main memory): the runner does not
+// upload an input.
+const FlagResidentIn = 2
+
 const (
 	headerSize   = 7 * 4
 	argsSize     = 12 * 8

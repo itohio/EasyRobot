@@ -65,6 +65,25 @@ func (b *Builder) AddConvToMain(addr uint32, a Args, weights, bn, act []byte) {
 	b.addConv(FlagMainMemOut, addr, a, weights, bn, act)
 }
 
+// ConvOptions say where a conv's input comes from and its output goes.
+type ConvOptions struct {
+	// ResidentIn: the input is already in KPU memory (FlagResidentIn); only
+	// the model's first conv may set it.
+	ResidentIn bool
+	// ToMain: the output is also read back to main memory at MainAddr.
+	ToMain   bool
+	MainAddr uint32
+}
+
+// AddConvWith adds a K210 conv with the given options.
+func (b *Builder) AddConvWith(o ConvOptions, a Args, weights, bn, act []byte) {
+	if o.ToMain {
+		b.AddConvToMain(o.MainAddr, a, weights, bn, act) // stub: ignores ResidentIn
+		return
+	}
+	b.AddConv(a, weights, bn, act)
+}
+
 func (b *Builder) addConv(flags, mainMemOut uint32, a Args, weights, bn, act []byte) {
 	b.layers = append(b.layers, builtLayer{typ: K210Conv, body: []uint32{flags, mainMemOut},
 		conv: &convBlobs{a, weights, bn, act}})

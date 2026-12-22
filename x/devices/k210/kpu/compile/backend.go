@@ -39,8 +39,12 @@ type Segment struct {
 	Groups       []Group
 	Model        *kmodel.Model
 	Runner       *kpu.Runner
-	in, out      qi8.Shape
-	chw          []byte // the input, converted to uint8 CHW
+	// Resident: the input is the producing segment's output, left in KPU
+	// memory (not uploaded). Kept: the output stays in KPU memory for the
+	// segments that read it (not read back).
+	Resident, Kept bool
+	in, out        qi8.Shape
+	chw            []byte // the input, converted to uint8 CHW
 }
 
 // Backend runs a graph's KPU segments; it implements qnet.Backend. Build it
@@ -240,6 +244,13 @@ func bigEnough(gr Group) bool {
 // builds its runner with newRunner. Layers outside segments stay on qnet's
 // CPU kernels. g must be validated by qnet (shapes, parameters).
 func Compile(g *qnet.Graph, newRunner RunnerFunc) (*Backend, error) {
+	return compileWith(g, newRunner, true)
+}
+
+// compileWith is Compile; chain false keeps every segment's input and
+// output going through main memory, as before tensors could stay in KPU
+// memory.
+func compileWith(g *qnet.Graph, newRunner RunnerFunc, chain bool) (*Backend, error) {
 	gi := newGraphInfo(g)
 	b := &Backend{segs: map[*qnet.Layer]*Segment{}}
 	for i := 0; i < len(g.Layers); {
