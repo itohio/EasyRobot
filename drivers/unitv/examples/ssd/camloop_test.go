@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"unsafe"
 
 	"github.com/itohio/EasyRobot/x/vision/detect/nms"
@@ -272,5 +273,50 @@ func TestLoopStepAllocatesNothing(t *testing.T) {
 		}
 	}); n != 0 {
 		t.Errorf("%v allocations per frame", n)
+	}
+}
+
+// sleepyCamera and sleepyDetector take a known time per call.
+type sleepyCamera struct {
+	*fakeCamera
+	d time.Duration
+}
+
+func (c sleepyCamera) Capture(buf []byte) ([]byte, error) {
+	time.Sleep(c.d)
+	return c.fakeCamera.Capture(buf)
+}
+
+type sleepyDetector struct {
+	*fakeDetector
+	d time.Duration
+}
+
+func (s sleepyDetector) detect(in []int8) ([]nms.Box, error) {
+	time.Sleep(s.d)
+	return s.fakeDetector.detect(in)
+}
+
+// Each stage time is the time of its own stage: the capture's wait is not
+// the detector's, and the loop time covers all three.
+func TestStageTimesAreThoseOfTheirStages(t *testing.T) {
+	const capture, detect = 4 * time.Millisecond, 8 * time.Millisecond
+	var out bytes.Buffer
+	cam, det := &fakeCamera{}, &fakeDetector{}
+	l := newLoop(t, 192, cam, det, &out)
+	l.summaryEvery = 0
+	l.cam, l.det = sleepyCamera{cam, capture}, sleepyDetector{det, detect}
+	if err := l.run(1); err != nil {
+		t.Fatal(err)
+	}
+	v := fields(t, lines(&out)[0], "capture_us", "prepare_us", "detect_us", "loop_us")
+	if v[0] < int(capture.Microseconds()) || v[2] < int(detect.Microseconds()) {
+		t.Errorf("capture_us %d, detect_us %d: want at least %d and %d", v[0], v[2], capture.Microseconds(), detect.Microseconds())
+	}
+	if v[1] == 0 || v[1] >= int(capture.Microseconds()) {
+		t.Errorf("prepare_us %d: want the time of the preparation alone, between 0 and the capture's sleep", v[1])
+	}
+	if v[3] < v[0]+v[1]+v[2] {
+		t.Errorf("loop_us %d < capture+prepare+detect %d", v[3], v[0]+v[1]+v[2])
 	}
 }

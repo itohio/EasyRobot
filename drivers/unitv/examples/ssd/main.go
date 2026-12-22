@@ -13,6 +13,9 @@
 //
 // Build-time option (tinygo -ldflags "-X main.mode=dump"): also print the
 // first frame's tensors as hex, for comparing values with the host's.
+//
+// Build-time options modeCamera and modeCamDump (camera_unitv.go): run the
+// detector on the camera's frames, forever, logging each frame (camloop.go).
 package main
 
 /*
@@ -52,6 +55,11 @@ func linked(start, end *C.uchar) []byte {
 }
 
 func run() error {
+	// The camera's buffers first, on an empty heap, before the model.
+	rig, err := newRig()
+	if err != nil {
+		return err
+	}
 	model := linked(&C.ssd_model, &C.ssd_model_end)
 	img := linked(&C.ssd_input, &C.ssd_input_end)
 	in := unsafe.Slice((*int8)(unsafe.Pointer(unsafe.SliceData(img))), len(img))
@@ -69,6 +77,9 @@ func run() error {
 	d, err := newDetector(f, kpu.New)
 	if err != nil {
 		return err
+	}
+	if rig != nil {
+		return rig.run(d)
 	}
 	return loop(os.Stdout, d, in, time.Since(t0), uint64(machine.CPUFrequency()), 0, mode == "dump")
 }

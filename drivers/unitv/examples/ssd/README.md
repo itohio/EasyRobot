@@ -56,6 +56,30 @@ a pixel of 128 is the model's 0). The camera is asked for 256 pixels across and 
 planes four bytes at a time from a 4-byte aligned buffer and allocates nothing. The detector itself still takes
 the input as it did; the program that wires the camera to it is not part of this file.
 
+## Camera mode: the loop that never restarts
+
+`-ldflags "-X main.mode=camera"` runs the detector on the camera's frames for ever instead of on the linked test
+image (`camera_unitv.go`, `camloop.go`). The camera is opened first, with its buffers, on an empty heap, before the
+model is parsed. Each frame is captured (the DVP's planar output at 256×256), turned into the detector's input
+(`prepPlanar`), run through the committed detector (`detector.frame`, score threshold 0.5) and logged:
+
+```
+ssd: cam start mode camera rows 256 warmup 12 threshold_x1000 500 heap_inuse … heap_sys …
+ssd: cam 17 capture_us … prepare_us … detect_us … loop_us … dets 1 heap_inuse …
+ssd: cam det 17 class 71 score 0.7656 0.1625 0.0505 0.9612 0.9287      (one per detection, fractions of the input)
+ssd: cam error <text>                                                    (a capture failed: logged, the loop goes on)
+ssd: cam summary frames 100 errors 0 wall_ms … fps_x100 …               (every 100 frames, logging included)
+```
+
+`loop_us` is capture + prepare + detect; the log lines are written after it, at 115200 baud, and are in
+`wall_ms`. A capture error is logged and the next capture follows; an error of the preparation or the detector ends the
+loop (the program prints it and starts again). The loop takes the camera and the detector as interfaces
+(`frameSource`, `boxDetector`), so `camloop_test.go` runs it on the host with fakes.
+
+`-X main.mode=camdump` is the same loop at score threshold 0.25 that also sends the captured planes of frames 3, 4 and
+5 (frame v1, `RGB888Planar`, the frame's number as its timestamp) after their log lines, for checking the board's
+detections against a host run of the same detector on the same pictures.
+
 ## Output
 
 ```
