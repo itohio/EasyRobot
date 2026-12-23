@@ -267,6 +267,17 @@ n := crsf.EncodeChannelsTo(&buf, crsf.SyncByte, &ch) // caller-owned [64]byte, 0
 enc := crsf.NewEncoder(w)       // writes raw frames to io.Writer
 ```
 
+The module side of the parameter protocol (what a TX module, or a simulator of
+one, serves): `AppendParamCommand`, `AppendParamFolder` and `AppendParamInfo`
+append the entry data of a field to a caller's slice; split it into chunks of
+at most `ParamChunkMax` bytes and send each with
+`EncodeParamChunkTo(&buf, sync, dest, origin, field, chunksRemaining, chunk)`.
+`ParseParamEntry`, `DecodeParamChunk` and `ParamAssembler` read them back. A
+frame that must not carry sync 0xC8 (everything except RC frames on a
+receiver link) goes through the `*To` encoders, which take the sync byte;
+`Frame.Marshal` and the `Encode*` functions returning a `*Frame` always write
+0xC8.
+
 ### rx.Device (receiver side)
 
 ```go
