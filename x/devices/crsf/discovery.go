@@ -1,6 +1,9 @@
 package crsf
 
-import "encoding/binary"
+import (
+	"encoding/binary"
+	"strconv"
+)
 
 // DeviceInfo describes a CRSF device on the bus (Type 0x29 response to Ping 0x28).
 type DeviceInfo struct {
@@ -12,6 +15,19 @@ type DeviceInfo struct {
 	SoftwareVersion uint32
 	ParamCount      uint8
 	ProtocolVersion uint8
+}
+
+// SoftwareVersionParts splits SoftwareVersion, which ExpressLRS packs as
+// 0x00MMmmpp (VersionStrToU32), into major, minor and patch.
+func (d *DeviceInfo) SoftwareVersionParts() (major, minor, patch uint8) {
+	v := d.SoftwareVersion
+	return uint8(v >> 16), uint8(v >> 8), uint8(v)
+}
+
+// SoftwareVersionString formats SoftwareVersion as "major.minor.patch".
+func (d *DeviceInfo) SoftwareVersionString() string {
+	a, b, c := d.SoftwareVersionParts()
+	return strconv.Itoa(int(a)) + "." + strconv.Itoa(int(b)) + "." + strconv.Itoa(int(c))
 }
 
 // EncodePing creates a broadcast Ping frame addressed from origin to dest.
