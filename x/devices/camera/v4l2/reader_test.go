@@ -53,10 +53,13 @@ type fakeKernel struct {
 	parm   fract
 	// sfmtGrants, when set, is the size S_FMT leaves in the format instead of the one asked for (a driver rounds).
 	sfmtGrants *[2]uint32
-	streaming  bool
-	streamOff  bool
-	closed     bool
-	unmapped   int
+	// poisonLen, when set, limits how much of a requeued buffer is overwritten (the whole buffer by default); a
+	// timing test sets it so that the fake's own work stays out of what it measures.
+	poisonLen int
+	streaming bool
+	streamOff bool
+	closed    bool
+	unmapped  int
 }
 
 func newFake(formats ...fakeFormat) *fakeKernel {
@@ -140,8 +143,12 @@ func (f *fakeKernel) Ioctl(_ int, req uintptr, arg unsafe.Pointer) error {
 		b.Length, b.M = fakeBufSize, uint64(b.Index)*fakeBufSize
 	case vidiocQbuf:
 		b := (*buffer)(arg)
-		for i := range f.mapped[b.Index] { // the driver may reuse the buffer at once
-			f.mapped[b.Index][i] = 0xAA
+		poison := f.mapped[b.Index] // the driver may reuse the buffer at once
+		if f.poisonLen > 0 {
+			poison = poison[:min(f.poisonLen, len(poison))]
+		}
+		for i := range poison {
+			poison[i] = 0xAA
 		}
 		f.queued = append(f.queued, b.Index)
 	case vidiocDqbuf:
