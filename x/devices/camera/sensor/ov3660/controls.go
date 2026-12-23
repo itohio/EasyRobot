@@ -78,6 +78,10 @@ func wbReg(g float32) uint16 {
 // freezes the current gains (the AWB block stays on; clearing ISP_CONTROL_01
 // bit 0, as esp32-camera's set_whitebal(0) does, removes white balance
 // altogether: C1 finding). It does not allocate.
+//
+// It is not atomic: the exposure/gain mode register is written first, then the exposure, the frame length, the gain and the white balance, and the
+// AWB mode last. An I2C error part-way returns at once and leaves the sensor with the registers written so far (the mode already switched), and
+// the caller's own copy of the controls is then stale; call SetControls again, or ReadControls to see what took.
 func (s *Sensor) SetControls(c sensor.Controls) error {
 	if s.lineNS == 0 {
 		return ErrNotInit

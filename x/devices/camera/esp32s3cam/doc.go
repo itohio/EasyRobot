@@ -9,6 +9,9 @@
 // there is no OV2640 board here to bring it up on, so an OV2640 Sense gets camera.ErrNoDevice from Open; Identify still reads its id. Adding one
 // is a new case in Open's switch on the sensor model.
 //
+// Quality is not a camera.Config field: after Open, set the JPEG quality through the sensor device,
+// camera.Device().(*ov3660.Sensor).SetQuality; frames before that use the sensor's default (12).
+//
 // The backend itself (Open, Identify, Camera, Pins) builds for the esp32s3
 // target only. The descriptor, end-of-frame and JPEG decisions (capture_logic.go,
 // jpeg.go) are plain Go and are tested on the host.

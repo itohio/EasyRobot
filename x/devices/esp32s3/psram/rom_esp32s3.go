@@ -6,7 +6,8 @@ package psram
 // components/esp_rom/esp32s3/ld/esp32s3.rom.ld). TinyGo's esp32s3.ld does
 // not define them, so this cgo preamble defines them as absolute symbols;
 // the body-less //export functions in psram_esp32s3.go resolve to them.
-// That way the package builds with the stock xiao-esp32s3 target.
+// That way the package builds with the stock xiao-esp32s3 target. The addresses are the ROM of one chip revision; the board these were brought up
+// on is an ESP32-S3 (QFN56) revision v0.2 (esptool chip-id, ER-ESP32CAM-E0 evidence). Not checked on other revisions.
 
 /*
 __asm__(
