@@ -185,13 +185,15 @@ func TestStopStopsTheLinkAndTouchesNothingElse(t *testing.T) {
 	}
 }
 
-// Detach leaves the channel as a free one: link stopped, no peripheral selected.
+// Detach leaves the channel as a free one: link stopped, no peripheral selected. "None" is the register's reset value 0x3F, not 0: the value 0
+// selects SPI2 (ESP-IDF components/soc/esp32s3/register/soc/gdma_reg.h, GDMA_IN_PERI_SEL_CH0 reset value 6'h3f, "0: SPI2. 1: SPI3. 2: UHCI0.
+// 3: I2S0. 4: I2S1. 5: LCD_CAM"; components/hal/include/hal/gdma_channel.h SOC_GDMA_TRIG_PERIPH_SPI2 (0)).
 func TestDetachDeselectsThePeripheral(t *testing.T) {
 	b := newBench()
 	b.blk.periSel.v = uint32(PeriphLCDCAM)
 	b.rx().Detach()
-	if b.blk.periSel.v != periSelNone {
-		t.Errorf("PERI_SEL %d after Detach, want %d", b.blk.periSel.v, periSelNone)
+	if b.blk.periSel.v != 0x3F {
+		t.Errorf("PERI_SEL %#x after Detach, want 0x3F (the reset value: 0 would select SPI2)", b.blk.periSel.v)
 	}
 	if b.blk.link.v&linkStop == 0 {
 		t.Errorf("IN_LINK %#x after Detach, want STOP", b.blk.link.v)
