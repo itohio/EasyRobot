@@ -221,84 +221,90 @@ func (pp *PacketProcessor) processBytes(data []byte, packets []peg.State, packet
 	return packets, packetCount
 }
 
+// formatGuide is the pattern help text. It is written as is, not through a
+// Print function: its % decode-field prefixes are literal text, which vet's
+// printf check flags in a Println argument.
+const formatGuide = `Packet Pattern Format Guide
+===========================
+
+BASIC SYNTAX:
+  - Hex bytes: AA, BB, 1C, etc. (exact match)
+  - Wildcard: * (ignore/skip one byte)
+  - Offset: #N (jump to absolute byte offset N)
+
+LENGTH FIELDS:
+  - L     : 1-byte length field
+  - LL    : 2-byte length field (big-endian)
+  - ll    : 2-byte length field (little-endian)
+
+DECODE FIELDS (use % prefix):
+  Integers (signed):
+    %i     : int8
+    %ii    : int16 (little-endian)
+    %II    : int16 (big-endian)
+    %iii   : int24 (little-endian)
+    %III   : int24 (big-endian)
+    %iiii  : int32 (little-endian)
+    %IIII  : int32 (big-endian)
+
+  Integers (unsigned):
+    %u     : uint8
+    %uu    : uint16 (little-endian)
+    %UU    : uint16 (big-endian)
+    %uuu   : uint24 (little-endian)
+    %UUU   : uint24 (big-endian)
+    %uuuu  : uint32 (little-endian)
+    %UUUU  : uint32 (big-endian)
+
+  Floating point:
+    %f     : float32 (little-endian)
+    %F     : float64 (little-endian)
+
+  CRC:
+    %c     : CRC8
+    %cc    : CRC16 cumulative (little-endian)
+
+  Arrays:
+    %5f    : array of 5 float32 values
+    %10u   : array of 10 uint8 values
+    %3ii   : array of 3 int16 values (little-endian)
+
+EXAMPLES:
+  Simple header:
+    AA                    -> Match 0xAA byte
+
+  Header with length:
+    AA*L                  -> 0xAA, skip 1 byte, 1-byte length
+    AA**LL                -> 0xAA, skip 2 bytes, 2-byte length (big-endian)
+
+  With offset jump:
+    AA#7%ii               -> 0xAA at start, jump to offset 7, read int16
+    AA#7%ii%5ii           -> 0xAA, jump to offset 7, read int16, then array of 5 int16
+
+  Complex pattern:
+    AA*L%u%ii%cc          -> 0xAA, skip 1, length, uint8, int16, CRC16
+
+  With arrays:
+    AA*L%10u%cc           -> 0xAA, skip 1, length, array of 10 uint8, CRC16
+
+FLAGS:
+  -crc                    : Discard packets with invalid CRC (default: warn only)
+  -bytes-per-line N        : Number of bytes per line in hex output (default: 64)
+  -capture                 : Capture all raw data and print as hex to stdout
+  -text                    : Show printable text alongside hex output (like hex viewers)
+
+NOTES:
+  - Exact matches (hex bytes) must always match for packet detection
+  - Offset (#N) jumps to absolute byte position N from packet start
+  - Length fields are used to determine packet boundaries
+  - CRC fields are validated; use -crc to discard invalid packets
+  - Alternative packets with valid CRC are automatically promoted to main packets
+  - Capture mode writes raw binary data for later analysis
+
+`
+
 func printFormatGuide() {
-	fmt.Println("Packet Pattern Format Guide")
-	fmt.Println("===========================")
-	fmt.Println()
-	fmt.Println("BASIC SYNTAX:")
-	fmt.Println("  - Hex bytes: AA, BB, 1C, etc. (exact match)")
-	fmt.Println("  - Wildcard: * (ignore/skip one byte)")
-	fmt.Println("  - Offset: #N (jump to absolute byte offset N)")
-	fmt.Println()
-	fmt.Println("LENGTH FIELDS:")
-	fmt.Println("  - L     : 1-byte length field")
-	fmt.Println("  - LL    : 2-byte length field (big-endian)")
-	fmt.Println("  - ll    : 2-byte length field (little-endian)")
-	fmt.Println()
-	fmt.Println("DECODE FIELDS (use %% prefix):")
-	fmt.Println("  Integers (signed):")
-	fmt.Println("    %%i     : int8")
-	fmt.Println("    %%ii    : int16 (little-endian)")
-	fmt.Println("    %%II    : int16 (big-endian)")
-	fmt.Println("    %%iii   : int24 (little-endian)")
-	fmt.Println("    %%III   : int24 (big-endian)")
-	fmt.Println("    %%iiii  : int32 (little-endian)")
-	fmt.Println("    %%IIII  : int32 (big-endian)")
-	fmt.Println()
-	fmt.Println("  Integers (unsigned):")
-	fmt.Println("    %%u     : uint8")
-	fmt.Println("    %%uu    : uint16 (little-endian)")
-	fmt.Println("    %%UU    : uint16 (big-endian)")
-	fmt.Println("    %%uuu   : uint24 (little-endian)")
-	fmt.Println("    %%UUU   : uint24 (big-endian)")
-	fmt.Println("    %%uuuu  : uint32 (little-endian)")
-	fmt.Println("    %%UUUU  : uint32 (big-endian)")
-	fmt.Println()
-	fmt.Println("  Floating point:")
-	fmt.Println("    %%f     : float32 (little-endian)")
-	fmt.Println("    %%F     : float64 (little-endian)")
-	fmt.Println()
-	fmt.Println("  CRC:")
-	fmt.Println("    %%c     : CRC8")
-	fmt.Println("    %%cc    : CRC16 cumulative (little-endian)")
-	fmt.Println()
-	fmt.Println("  Arrays:")
-	fmt.Println("    %%5f    : array of 5 float32 values")
-	fmt.Println("    %%10u   : array of 10 uint8 values")
-	fmt.Println("    %%3ii   : array of 3 int16 values (little-endian)")
-	fmt.Println()
-	fmt.Println("EXAMPLES:")
-	fmt.Println("  Simple header:")
-	fmt.Println("    AA                    -> Match 0xAA byte")
-	fmt.Println()
-	fmt.Println("  Header with length:")
-	fmt.Println("    AA*L                  -> 0xAA, skip 1 byte, 1-byte length")
-	fmt.Println("    AA**LL                -> 0xAA, skip 2 bytes, 2-byte length (big-endian)")
-	fmt.Println()
-	fmt.Println("  With offset jump:")
-	fmt.Println("    AA#7%%ii               -> 0xAA at start, jump to offset 7, read int16")
-	fmt.Println("    AA#7%%ii%%5ii           -> 0xAA, jump to offset 7, read int16, then array of 5 int16")
-	fmt.Println()
-	fmt.Println("  Complex pattern:")
-	fmt.Println("    AA*L%%u%%ii%%cc          -> 0xAA, skip 1, length, uint8, int16, CRC16")
-	fmt.Println()
-	fmt.Println("  With arrays:")
-	fmt.Println("    AA*L%%10u%%cc           -> 0xAA, skip 1, length, array of 10 uint8, CRC16")
-	fmt.Println()
-	fmt.Println("FLAGS:")
-	fmt.Println("  -crc                    : Discard packets with invalid CRC (default: warn only)")
-	fmt.Println("  -bytes-per-line N        : Number of bytes per line in hex output (default: 64)")
-	fmt.Println("  -capture                 : Capture all raw data and print as hex to stdout")
-	fmt.Println("  -text                    : Show printable text alongside hex output (like hex viewers)")
-	fmt.Println()
-	fmt.Println("NOTES:")
-	fmt.Println("  - Exact matches (hex bytes) must always match for packet detection")
-	fmt.Println("  - Offset (#N) jumps to absolute byte position N from packet start")
-	fmt.Println("  - Length fields are used to determine packet boundaries")
-	fmt.Println("  - CRC fields are validated; use -crc to discard invalid packets")
-	fmt.Println("  - Alternative packets with valid CRC are automatically promoted to main packets")
-	fmt.Println("  - Capture mode writes raw binary data for later analysis")
-	fmt.Println()
+	io.WriteString(os.Stdout, formatGuide)
 }
 
 func main() {

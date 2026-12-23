@@ -47,7 +47,7 @@
   - `L` – single-byte length.
   - `LL` – big-endian uint16.
   - `ll` – little-endian uint16.
-- **Decode fields** (prefixed with `%%` in CLI help, parsed as `%` in code):
+- **Decode fields** (prefixed with `%`, in the CLI help as in the code):
   - Signed ints: `%i`, `%ii`, `%iii`, `%iiii` (little-endian). `%II`, `%III`, `%IIII` (big-endian).
   - Unsigned: `%u`, `%uu`, `%uuu`, `%uuuu` (little-endian) and `%UU…` big-endian equivalents.
   - Floats: `%f` (float32, LE), `%F` (float64, LE).
