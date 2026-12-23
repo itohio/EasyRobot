@@ -11,7 +11,7 @@
 // replaceable in a test (camera_test.go runs the whole of Open and Capture over fakes).
 //
 //	ch, _ := gdma.Chip.Claim()
-//	rx, _ := ch.RX()
+//	rx, _ := gdma.Chip.RX(ch)
 //	cam := esp32s3cam.New(pins, esp32s3cam.Deps{RX: rx, Mem: psramDevice})
 //	err := cam.Open(cfg) // Identify(cfg) reads the sensor id first, if wanted; both need the camera idle
 //

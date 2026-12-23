@@ -69,7 +69,7 @@ func main() {
 			time.Sleep(time.Second)
 		}
 	}
-	rx, err := ch.RX()
+	rx, err := gdma.Chip.RX(ch)
 	if err != nil {
 		println("frame: gdma rx:", err.Error())
 		for {

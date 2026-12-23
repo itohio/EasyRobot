@@ -5,8 +5,6 @@ package gdma
 import (
 	"device/esp"
 	"unsafe"
-
-	"github.com/itohio/EasyRobot/x/devices"
 )
 
 // The positions rx.go names are the chip's: a build with a different register layout stops here.
@@ -41,14 +39,12 @@ var chipCtl = controller{
 	misc:   (*reg32)(&esp.DMA.MISC_CONF),
 }
 
-// RX is channel c's receive half. It fails for a channel that is not valid (devices.ErrInvalidValue) and for TinyGoI2S (devices.ErrInvalidState),
-// which is TinyGo's, whatever the allocator says.
-func (c Channel) RX() (RX, error) {
-	if !c.Valid() {
-		return RX{}, devices.ErrInvalidValue
-	}
-	if c == TinyGoI2S {
-		return RX{}, devices.ErrInvalidState
+// RX is the receive half of channel c, which the program has claimed from a: a view of an unclaimed channel is refused (devices.ErrInvalidState), as are an
+// invalid channel and TinyGoI2S (devices.ErrInvalidValue: channel 0 is TinyGo's I2S's, whatever is claimed). The view is only for the program that
+// holds the claim to hand to the device that uses the channel.
+func (a *Allocator) RX(c Channel) (RX, error) {
+	if err := a.checkRX(c); err != nil {
+		return RX{}, err
 	}
 	b := (*rxBlock)(unsafe.Add(unsafe.Pointer(&esp.DMA.IN_CONF0_CH0), uintptr(c)*channelStride))
 	return newRX(b, &chipCtl), nil

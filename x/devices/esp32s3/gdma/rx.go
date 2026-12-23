@@ -41,7 +41,7 @@ const (
 	channelStride = 0xC0   // distance between one channel's register block and the next
 )
 
-// RX is one channel's receive half, a view of its registers. Its methods are concrete and do not allocate. Make one with Channel.RX (esp32s3 only).
+// RX is one channel's receive half, a view of its registers. Its methods are concrete and do not allocate. Make one with Allocator.RX (esp32s3 only).
 type RX struct {
 	b   *rxBlock
 	ctl *controller

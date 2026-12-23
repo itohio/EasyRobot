@@ -313,7 +313,7 @@ func main() {
 	if err != nil {
 		fatal("gdma claim", err)
 	}
-	rx, err := ch.RX()
+	rx, err := gdma.Chip.RX(ch)
 	if err != nil {
 		fatal("gdma rx", err)
 	}

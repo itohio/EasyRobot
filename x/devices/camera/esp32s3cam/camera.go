@@ -46,7 +46,7 @@ var defaultSensors = [...]SensorDriver{{
 
 // Deps are what the program hands the camera. The camera claims nothing and configures no other device.
 type Deps struct {
-	// RX is the GDMA receive channel: the program claims it from gdma.Chip and passes Channel.RX(). Required by Open (Identify needs none).
+	// RX is the GDMA receive channel: the program claims it from gdma.Chip and passes gdma.Chip.RX(channel). Required by Open (Identify needs none).
 	RX RXChannel
 	// Mem is the cache maintenance for buffers in PSRAM (x/devices/esp32s3/psram.Device implements it). nil: internal SRAM buffers only.
 	Mem CacheSync

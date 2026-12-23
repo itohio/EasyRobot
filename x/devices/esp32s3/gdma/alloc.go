@@ -26,7 +26,8 @@ func (c Channel) Valid() bool { return c < Channels }
 // TinyGoI2S is the channel TinyGo's machine.I2S takes for itself, for both directions: "GDMA channel 0 plays or fills" its ring (TinyGo 0.43.0
 // machine/machine_esp32xx_i2s.go:15), and its register set is the channel-0 one (machine_esp32s3_i2s.go:31-41: OUT_CONF0_CH0, OUT_LINK_CH0,
 // IN_CONF0_CH0, IN_LINK_CH0, IN_PERI_SEL_CH0 ...). It is fixed there, and machine.I2S exists in every build, so two users of channel 0 would
-// corrupt each other without an error. Chip starts with it claimed: Claim never returns it, and Channel.RX refuses it. The cost is that a
+// corrupt each other without an error. Chip starts with it claimed: Claim never returns it, Release refuses it and Allocator.RX refuses it, all with devices.ErrInvalidValue (a value that is
+// not the program's to use), where an unclaimed channel is devices.ErrInvalidState. The cost is that a
 // program that never uses I2S cannot have channel 0 either.
 const TinyGoI2S Channel = 0
 
@@ -50,11 +51,10 @@ func (a *Allocator) Claim() (Channel, error) {
 	return None, devices.ErrInvalidState
 }
 
-// Release gives a claimed channel back. It fails, changing nothing, for a channel that is not valid (devices.ErrInvalidValue) or not claimed
-// (devices.ErrInvalidState: released twice, or never claimed). TinyGoI2S can be released like any other claim; the allocator does not know whether I2S is
-// still running.
+// Release gives a claimed channel back. It fails, changing nothing, for a channel that is not valid or is TinyGoI2S (devices.ErrInvalidValue: channel 0
+// is TinyGo's I2S's, claimed from the start and never given back) or not claimed (devices.ErrInvalidState: released twice, or never claimed).
 func (a *Allocator) Release(c Channel) error {
-	if !c.Valid() {
+	if !c.Valid() || c == TinyGoI2S {
 		return devices.ErrInvalidValue
 	}
 	if a.claimed&(1<<c) == 0 {
@@ -67,7 +67,15 @@ func (a *Allocator) Release(c Channel) error {
 // checkRX is the allocator's part of Allocator.RX: a channel view is only for a channel this allocator has claimed. It fails for a channel that is
 // not valid or is TinyGoI2S (devices.ErrInvalidValue: the channel belongs to TinyGo's I2S, whatever is claimed), and for a channel that is not claimed
 // (devices.ErrInvalidState).
-func (a *Allocator) checkRX(c Channel) error { return nil }
+func (a *Allocator) checkRX(c Channel) error {
+	if !c.Valid() || c == TinyGoI2S {
+		return devices.ErrInvalidValue
+	}
+	if a.claimed&(1<<c) == 0 {
+		return devices.ErrInvalidState
+	}
+	return nil
+}
 
 // Reserve takes a specific channel out of what Claim hands out, for a channel that code outside this package drives. A reservation is a claim:
 // Claimed reports it and Release gives it back. It fails for a channel that is not valid (devices.ErrInvalidValue) or is already claimed
