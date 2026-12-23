@@ -6,11 +6,11 @@ package gdma
 type reg32 struct {
 	v    uint32
 	name string
-	log  *[]Write
+	log  *[]write
 }
 
-// Write is one recorded register write.
-type Write struct {
+// write is one recorded register write.
+type write struct {
 	Reg string
 	Op  string // "set", "setbits" or "clearbits"
 	Val uint32
@@ -18,7 +18,7 @@ type Write struct {
 
 func (r *reg32) rec(op string, v uint32) {
 	if r.log != nil {
-		*r.log = append(*r.log, Write{r.name, op, v})
+		*r.log = append(*r.log, write{r.name, op, v})
 	}
 }
 

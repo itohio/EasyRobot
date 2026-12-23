@@ -14,7 +14,7 @@ type bench struct {
 	blk            rxBlock
 	clk, rst, misc reg32
 	ctl            controller
-	log            []Write
+	log            []write
 }
 
 func newBench() *bench {

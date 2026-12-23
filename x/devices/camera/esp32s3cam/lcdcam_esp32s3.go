@@ -124,8 +124,7 @@ func (l *lcdcam) setup() error {
 	cam.SetCAM_CTRL_CAM_VSYNC_FILTER_THRES(camVsyncFilterThreshold)
 	cam.SetCAM_CTRL_CAM_VS_EOF_EN(1)
 	cam.CAM_CTRL1.Set(0)
-	cam.SetCAM_CTRL1_CAM_REC_DATA_BYTELEN(nodeBytes - 1)
-	cam.SetCAM_CTRL1_CAM_VSYNC_FILTER_EN(1)
+	cam.SetCAM_CTRL1_CAM_VSYNC_FILTER_EN(1) // the record length is set per frame, in prepare (it must precede CAM_UPDATE in start)
 	cam.CAM_RGB_YUV.Set(0)
 	cam.SetCAM_CTRL_CAM_UPDATE(1)
 	return nil
