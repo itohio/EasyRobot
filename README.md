@@ -101,7 +101,7 @@ make unitv                                                            # the K210
 
 - [I2S in on an RP2040 with a PCM1802](https://itohi.com/blog/i2s-in-tinygo-rp2040-pcm1802/): taking audio in over PIO I2S in TinyGo (`drivers/i2spass`, `x/devices/i2s`, `x/devices/pcm1802`).
 - [I2S out on an RP2040 with a PCM5102A](https://itohi.com/blog/i2s-out-tinygo-rp2040-pcm5102a/): sending audio out over PIO I2S in TinyGo (`drivers/i2sloop`, `x/devices/i2sloop`, `x/devices/pcm5102a`, `x/devices/esp32i2s`).
-- [How e-paper works, and how I drive it from TinyGo](https://itohi.com/blog/crowpanel-epaper-tinygo/): driving a 4-colour e-paper panel from TinyGo (`x/devices/epd`).
+- [How e-paper works, and how I drive it from TinyGo](https://itohi.com/blog/crowpanel-epaper-tinygo/): driving a 4.2 inch e-paper panel with four greys from TinyGo (`x/devices/epd`).
 
 ## Documentation
 
