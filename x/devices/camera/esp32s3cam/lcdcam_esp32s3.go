@@ -23,11 +23,12 @@ import (
 
 // GPIO matrix input signals (soc/esp32s3 gpio_sig_map.h).
 const (
-	sigCamData0   = 133
-	sigCamPCLK    = 149
-	sigCamHEnable = 150
-	sigCamVSync   = 152
-	periSelCam    = 5 // GDMA peripheral select: LCD_CAM (PERI_SEL also gates memory access, E3 §74)
+	sigCamData0      = 133
+	sigCamPCLK       = 149
+	sigCamHEnable    = 150
+	sigCamVSync      = 152
+	gdmaPeriSelReset = 0 // PERI_SEL reset value: the channel is no longer selected for LCD_CAM (INFERRED to be the idle value; board check)
+	periSelCam       = 5 // GDMA peripheral select: LCD_CAM (PERI_SEL also gates memory access, E3 §74)
 )
 
 const (
@@ -140,6 +141,14 @@ func camSetup(pins Pins, ch *gdmaIn) {
 	ch.conf0.SetBits(esp.DMA_IN_CONF0_CH_INDSCR_BURST_EN | esp.DMA_IN_CONF0_CH_IN_DATA_BURST_EN)
 	ch.conf1.ClearBits(esp.DMA_IN_CONF1_CH_IN_CHECK_OWNER)
 	ch.periSel.Set(periSelCam)
+}
+
+// stopCapture stops LCD_CAM, stops the channel's descriptor link and detaches the channel from LCD_CAM (periSel back to its reset value, 0), so
+// that nothing of this camera is left running or selected on a GDMA channel that is free again.
+func stopCapture(ch *gdmaIn) {
+	esp.LCD_CAM.SetCAM_CTRL1_CAM_START(0)
+	ch.link.SetBits(esp.DMA_IN_LINK_CH_INLINK_STOP)
+	ch.periSel.Set(gdmaPeriSelReset)
 }
 
 func waitPin(p machine.Pin, level bool, deadline time.Time) bool {

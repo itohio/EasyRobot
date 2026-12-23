@@ -97,9 +97,18 @@ func powerDown(pins Pins, bus *sccbBus, id sensor.ID) {
 // TinyGo 0.43's machine.I2C itself allocates per transfer on the ESP32-S3.
 var identBus sccbBus
 
+// cameraOpen is true from a successful Open to its Close: Identify refuses while it is.
+var cameraOpen bool
+
 // Identify starts XCLK and SCCB and reads the sensor id, without
-// configuring the sensor.
+// configuring the sensor. Call it before Open: while a Camera is open it
+// would restart XCLK and reconfigure the I2C bus the Camera uses, so it
+// returns devices.ErrInvalidState then. It uses one package-level bus and is
+// not safe for concurrent calls.
 func Identify(cfg camera.Config, pins Pins) (sensor.ID, error) {
+	if err := checkIdentify(cameraOpen); err != nil {
+		return sensor.ID{}, err
+	}
 	if err := powerUp(cfg, pins, &identBus); err != nil {
 		return sensor.ID{}, err
 	}
@@ -127,6 +136,7 @@ type CacheSync interface {
 
 // Camera is an opened ESP32-S3 camera.
 type Camera struct {
+	closed      bool // Close was called: Capture refuses
 	cfg         camera.Config
 	pins        Pins
 	id          sensor.ID
@@ -192,6 +202,7 @@ func Open(cfg camera.Config, pins Pins) (*Camera, error) {
 		return fail(camera.ErrTimeout)
 	}
 	c.vsyncActive = active
+	cameraOpen = true
 	return c, nil
 }
 
@@ -256,6 +267,9 @@ func inDMARAM(b []byte) bool {
 // line it pulls into the D-cache would hide what the GDMA writes behind it.
 // Frame.Data aliases buf and stays valid until the next Capture into it.
 func (c *Camera) Capture(buf []byte) (camera.Frame, error) {
+	if err := checkOpen(c.closed); err != nil {
+		return camera.Frame{}, err
+	}
 	c.dmaStatus = 0 // a Capture that returns before the DMA leaves 0, not the previous status
 	jpeg := c.cfg.Format == sensor.JPEG
 	n := camera.FrameSize(c.cfg)
@@ -322,8 +336,16 @@ func (c *Camera) Capture(buf []byte) (camera.Frame, error) {
 // bits 6–9 makes Capture return ErrOverflow.
 func (c *Camera) DMAStatus() uint32 { return c.dmaStatus }
 
-// Close stops capture, powers the sensor down and stops XCLK.
+// Close stops LCD_CAM and the GDMA channel, powers the sensor down and stops
+// XCLK. The camera is unusable afterwards: Capture returns
+// devices.ErrInvalidState. A second Close does nothing.
 func (c *Camera) Close() error {
+	if c.closed {
+		return nil
+	}
+	c.closed = true
+	cameraOpen = false
+	stopCapture(c.ch)
 	powerDown(c.pins, &c.bus, c.id)
 	return nil
 }
