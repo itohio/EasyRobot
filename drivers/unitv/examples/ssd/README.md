@@ -16,7 +16,7 @@ place (`x/devices/k210/kpu/kgraph`):
 
 1. `-gen` loads the detection model (`tfl.LoadDetection`), re-derives it for
    256×256 on its trained sampling grid (`compile.ResizeAligned`), compiles
-   the KPU segments (`compile.Schedule`, then `compile.CompileChained`), takes the trained anchors of the
+   the KPU segments (`compile.Schedule`, then `compile.CompileWith` with `Chain` and `Widen`), takes the trained anchors of the
    cells that remain (`ssd.CropAnchors`) and writes `model.kgraph`.
 2. `data_unitv.c`, written by the same step, links `model.kgraph` and the
    test input into the program's read-only data with `.incbin`, the model
@@ -117,7 +117,7 @@ checking the board's detections against a host run of the same detector on the s
 ```
 ssd: boot model_addr … model_addr_mod128 0 model_bytes 4401508 input_bytes 196608 heap_sys … heap_inuse …
 ssd: parse ok ms 87
-ssd: setup layers 68 segments 40 kpu 10 anchors 1284 arena 275983 upload 196608 output 69888 input_fnv … setup_ms 100 heap_inuse … total_alloc … mallocs …
+ssd: setup layers 68 segments 37 kpu 19 anchors 1284 arena 275983 upload 196608 output 69888 input_fnv … setup_ms 100 heap_inuse … total_alloc … mallocs …
 ssd: seg 1 layers 24+1 kpu conv2d bytes 3072 us 1810 fnv …        (one per segment; fnv on frame 1)
 ssd: seg 0 layers 0+24 kpu conv2d bytes 98304 us 1201217 kept      (output stays in KPU memory: no fnv)
 ssd: frame 2 total_us 147825 convert_us 32579 upload_us 13681 kpu_us 43183 readback_us 7602 cpu_conv_us 37003 tail_us 10176 decode_us 3555 dets 1 heap_inuse … total_alloc … mallocs …
@@ -151,6 +151,36 @@ keep their output and 9 read a resident input: the only upload left is the
 98,304 to 69,888 bytes. The tensors are the same: on the board, the other 37
 segments' hashes on the test image and on two camera pictures are equal with
 and without the change.
+
+## The extra layers on 2×2 and 1×1 maps run widened
+
+The detector's last extra layers and their heads (11 convolutions, 1.56 M
+MACs) work on maps of 4×4 and smaller: the conv from 4×4 to 2×2, the heads
+and the reduce convs on 2×2 and 1×1, and two padded stride-2 convs. They ran
+on the CPU, 37 ms a frame, because a KPU layer whose input is smaller than
+4×4 gives wrong values on the UnitV (measured: with the rule off, 1×1 convs
+on 2×2 and 1×1 inputs and the padded conv from 2×2 differ from the Go model in
+most values and the detector reports boxes that are not there; the conv from
+4×4 to 2×2 is bit-equal). `compile.Options.Widen` runs such a layer on its
+input grown to 4×4: the pixels at the top left, the rest the layer's
+pad_value, the output cropped. On the board every one of those segments, run
+on the board's own inputs, is bit-equal to the Go model (the still image and
+two camera pictures). Ten of the 11 convolutions move to the KPU. The last
+extra layer (a stride-2 conv on a 1×1 map with a `Pad(0,2,0,2)`, 1.0 ms) does
+not lower and stays on the CPU.
+
+| | after the heads read in place | widened tail |
+|---|---|---|
+| frame | 112.12 ms, 8.9 frames/s | **85.77 ms, 11.7 frames/s** (382 frames, 85.74–85.79) |
+| convert / upload / KPU / read-back | 12.34 / 2.21 / 43.18 / 3.65 ms | 13.84 / 4.69 / 45.35 / 7.12 ms |
+| CPU convolutions | 36.98 ms | 1.00 ms |
+| camera loop (overlapped, with log and record) | 114.57 ms, 8.54 frames/s | **89.93 ms, 10.83 frames/s** (834 records, none lost) |
+| heap in use in the camera loop | 1,329,504 B | 1,336,896 B |
+
+The model file is 4,398,692 B, 19 KPU segments of 37. The detection on the
+test image is the same, `class 71 score 0.7656 box 0.1625 0.0505 0.9612
+0.9287`; on the host emulator the boxes are 5,136 of 5,136 equal to the CPU
+tail's and the scores 116,843 of 116,844.
 
 ## Measured on the UnitV (TinyGo 0.43, `-opt=2`, CPU 390 MHz)
 

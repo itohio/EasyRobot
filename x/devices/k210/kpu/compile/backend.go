@@ -23,6 +23,7 @@ type RunnerFunc func(m *kmodel.Model, main []byte) (*kpu.Runner, error)
 type Group struct {
 	First, Count int
 	Mode         Mode
+	Wide         bool // lowered on a map wider than its input (Fuse.Widen)
 	c            Conv // lowered at addresses 0 (the planner's one Lower per group); cleared once the segment's kmodel is built
 }
 
@@ -44,10 +45,13 @@ type Segment struct {
 	// segments that read it (not read back).
 	Resident, Kept bool
 	// Widened: the input map has a side smaller than MinSide and is
-	// uploaded MinSide wide, the output cropped (Options.Widen).
-	Widened bool
-	in, out qi8.Shape
-	chw     []byte // the input, converted to uint8 CHW
+	// uploaded MinSide wide, the output cropped (Options.Widen). Such a
+	// segment is one group, always uploaded and read back.
+	Widened   bool
+	in, out   qi8.Shape // the graph's maps at the segment's ends
+	kin, kout qi8.Shape // the KPU layers' maps there: in and out, or wider
+	pad       byte      // what fills a widened input beyond in
+	chw       []byte    // the input, converted to uint8 CHW
 }
 
 // Backend runs a graph's KPU segments; it implements qnet.Backend. Build it
@@ -108,20 +112,29 @@ func (b *Backend) Run(layers []qnet.Layer, dst, src []int8) error {
 	}
 	var in []byte
 	if !s.Resident {
-		kgraph.ToCHW(s.chw, src, s.in.H*s.in.W, s.in.C)
+		if s.Widened {
+			kgraph.ToCHWWide(s.chw, src, s.in.W, s.in.H, s.in.C, s.kin.W, s.kin.H, s.pad)
+		} else {
+			kgraph.ToCHW(s.chw, src, s.in.H*s.in.W, s.in.C)
+		}
 		in = s.chw
 	}
 	if err := s.Runner.Run(in); err != nil {
 		return err
 	}
 	if !s.Kept {
-		kgraph.FromCHW(dst, s.Runner.Output(0), s.out.H*s.out.W, s.out.C)
+		if s.Widened {
+			kgraph.FromCHWCrop(dst, s.Runner.Output(0), s.out.W, s.out.H, s.out.C, s.kout.W, s.kout.H)
+		} else {
+			kgraph.FromCHW(dst, s.Runner.Output(0), s.out.H*s.out.W, s.out.C)
+		}
 	}
 	return nil
 }
 
 // graphInfo is the reader structure Compile needs.
 type graphInfo struct {
+	widen   bool // lower layers on small maps widened (Options.Widen)
 	g       *qnet.Graph
 	readers []int // how many layers read each layer's output
 	out     []bool
@@ -221,8 +234,14 @@ func (gi graphInfo) group(i int, mode Mode) (Group, Fuse, *qnet.Layer, bool) {
 		{mode.fuse(f.Pad, nil, nil), base},
 	}
 	for _, cd := range cands {
+		cd.f.Widen = gi.widen && !mode.Full && !mode.Subsample
 		if c, err := Lower(conv, cd.f, 0, 0); err == nil {
-			return Group{First: i, Count: cd.n, Mode: mode, c: c}, cd.f, conv, true
+			in := conv.In
+			if cd.f.Pad != nil {
+				in = cd.f.Pad.In
+			}
+			w, h, _ := c.Args.InShape()
+			return Group{First: i, Count: cd.n, Mode: mode, Wide: w != in.W || h != in.H, c: c}, cd.f, conv, true
 		}
 	}
 	return Group{}, Fuse{}, nil, false
@@ -238,17 +257,29 @@ func lines(s qi8.Shape) int {
 const ramLines = kmodel.RAMSize / 64
 
 // MinSide is the smallest map side (input or output, as the KPU layer sees
-// it) the planner gives the KPU. Smaller maps were not checked on the K210,
-// and the maker's compiler never emits one (it pads a 1×1 map to 4×4), so
-// their layers stay on the CPU, where they cost little.
+// it) the planner gives the KPU by default. Smaller maps were not checked on
+// the K210, and the maker's compiler never emits one (it pads a 1×1 map to
+// 4×4), so their layers stay on the CPU, where they cost little. With
+// Options.Widen the rule is about the input only, which the layer then
+// reads MinSide wide (measured on the UnitV: ER-DET-K2-SMALLCONV).
 const MinSide = 4
 
-// bigEnough reports whether a lowered layer's input and output maps are at
-// least MinSide on each side.
-func bigEnough(gr Group) bool {
+// MinOutSide is the smallest output side, after the layer's pool or
+// sampler, that Options.Widen gives the KPU: a 4×4 input pooled to 2×2 was
+// run on the UnitV and was equal to the model.
+const MinOutSide = 2
+
+// bigEnough reports whether a lowered layer's maps are ones the planner
+// gives the KPU: its input and output at least MinSide on each side, or,
+// with Widen, its input at least MinSide (a smaller one was widened by
+// Lower) and its output at least MinOutSide.
+func (gi graphInfo) bigEnough(gr Group) bool {
 	a := gr.c.Args
 	iw, ih, _ := a.InShape()
 	ow, oh, _ := a.OutShape()
+	if gi.widen {
+		return min(iw, ih) >= MinSide && min(ow, oh) >= MinOutSide
+	}
 	return min(iw, ih, ow, oh) >= MinSide
 }
 
@@ -258,7 +289,7 @@ func bigEnough(gr Group) bool {
 // segment's input is uploaded and its output read back; CompileChained
 // keeps tensors in KPU memory.
 func Compile(g *qnet.Graph, newRunner RunnerFunc) (*Backend, error) {
-	return compileWith(g, newRunner, false)
+	return compileWith(g, newRunner, Options{})
 }
 
 // CompileChained is Compile, except that a tensor read only by the first
@@ -268,27 +299,33 @@ func Compile(g *qnet.Graph, newRunner RunnerFunc) (*Backend, error) {
 // kpu.SharedEmulated() on a host; kpu.NewEmulated refuses such a model. See
 // Schedule for ordering the graph so that more tensors can stay.
 func CompileChained(g *qnet.Graph, newRunner RunnerFunc) (*Backend, error) {
-	return compileWith(g, newRunner, true)
+	return compileWith(g, newRunner, Options{Chain: true})
 }
 
-// Options selects what Compile may do beyond the default.
+// Options selects what compilation may do beyond Compile's default.
 type Options struct {
 	// Chain keeps tensors in KPU memory (see CompileChained).
 	Chain bool
-	// Widen gives the KPU layers whose input map is smaller than MinSide
-	// on a side: the map is uploaded MinSide wide and the output is cropped.
+	// Widen gives the KPU the layers whose input map has a side smaller
+	// than MinSide (a detector's extra layers and heads on 2×2 and 1×1
+	// maps): each is a segment of its own whose input is uploaded MinSide
+	// wide, filled with the layer's pad_value beyond the map, and whose
+	// output is cropped to the real map (Segment.Widened). Exact: the
+	// layer's own padding reads those same values. The runners and the
+	// kgraph backend widen from the kmodel's shapes.
 	Widen bool
 }
 
 // CompileWith is Compile with the options o.
 func CompileWith(g *qnet.Graph, newRunner RunnerFunc, o Options) (*Backend, error) {
-	return compileWith(g, newRunner, o.Chain)
+	return compileWith(g, newRunner, o)
 }
 
-// compileWith is Compile and CompileChained; chain false keeps every
-// segment's input and output going through main memory.
-func compileWith(g *qnet.Graph, newRunner RunnerFunc, chain bool) (*Backend, error) {
+// compileWith is Compile, CompileChained and CompileWith; without
+// o.Chain every segment's input and output goes through main memory.
+func compileWith(g *qnet.Graph, newRunner RunnerFunc, o Options) (*Backend, error) {
 	gi := newGraphInfo(g)
+	gi.widen = o.Widen
 	b := &Backend{segs: map[*qnet.Layer]*Segment{}}
 	var segs []*Segment
 	for i := 0; i < len(g.Layers); {
@@ -300,7 +337,7 @@ func compileWith(g *qnet.Graph, newRunner RunnerFunc, chain bool) (*Backend, err
 		segs = append(segs, s)
 		i = s.First + s.Count
 	}
-	pls := gi.planPlacement(segs, chain)
+	pls := gi.planPlacement(segs, o.Chain)
 	for k, s := range segs {
 		if err := s.build(newRunner, pls[k]); err != nil {
 			return nil, fmt.Errorf("compile: segment at layer %d: %w", s.First, err)
@@ -319,6 +356,7 @@ func compileWith(g *qnet.Graph, newRunner RunnerFunc, chain bool) (*Backend, err
 func (gi graphInfo) segment(i int) *Segment {
 	var s *Segment
 	j := i
+	closed := false // a widened group is the segment's only group
 	push := func(gr Group, conv *qnet.Layer, f Fuse) {
 		if s == nil {
 			in := conv.In
@@ -331,15 +369,16 @@ func (gi graphInfo) segment(i int) *Segment {
 		s.out = gi.g.Layers[gr.First+gr.Count-1].Out
 		j = gr.First + gr.Count
 	}
-	for j < len(gi.g.Layers) {
+	for j < len(gi.g.Layers) && !closed {
 		if s != nil && !gi.follows(j) {
 			break // a graph output or a second reader ends the segment
 		}
 		if gr, f, conv, ok := gi.group(j, Mode{}); ok {
-			if !fits(gr, false) || !bigEnough(gr) {
-				break
+			if !fits(gr, false) || !gi.bigEnough(gr) || (gr.Wide && s != nil) {
+				break // a widened group's output is cropped: nothing follows it in KPU memory
 			}
 			push(gr, conv, f)
+			closed = gr.Wide
 			continue
 		}
 		// A layer at full resolution, then its sampling reader.
@@ -361,7 +400,7 @@ func (gi graphInfo) segment(i int) *Segment {
 			sample.Sampler = true
 			gr2, f2, conv2, ok = gi.group(next, sample)
 		}
-		if !ok || !fits(gr, odd) || !fits(gr2, false) || !bigEnough(gr) || !bigEnough(gr2) {
+		if !ok || !fits(gr, odd) || !fits(gr2, false) || !gi.bigEnough(gr) || !gi.bigEnough(gr2) {
 			break
 		}
 		push(gr, conv, f)
@@ -369,6 +408,14 @@ func (gi graphInfo) segment(i int) *Segment {
 	}
 	if s != nil {
 		s.Count = j - i
+		a, z := s.Groups[0].c.Args, s.Groups[len(s.Groups)-1].c.Args
+		iw, ih, ic := a.InShape()
+		ow, oh, oc := z.OutShape()
+		s.kin, s.kout = qi8.Shape{H: ih, W: iw, C: ic}, qi8.Shape{H: oh, W: ow, C: oc}
+		s.Widened, s.pad = s.Groups[0].Wide, a.PadValue()
+		if !s.Widened {
+			s.kin, s.kout = s.in, s.out
+		}
 	}
 	return s
 }
@@ -423,10 +470,10 @@ func (s *Segment) build(newRunner RunnerFunc, pl placement) error {
 // and returns it with the KPU input shape. A Resident segment's first conv
 // reads its input in place; a Kept segment's last conv leaves its output in
 // KPU memory and the model has no output.
-func (s *Segment) kmodel(pl placement) ([]byte, qi8.Shape, error) {
+func (s *Segment) kmodel(pl placement) ([]byte, qi8.Shape, error) { // the KPU input shape
 	b := kmodel.NewBuilder(true, 0)
 	if !s.Kept {
-		outLen := uint32(s.out.Len())
+		outLen := uint32(s.kout.Len())
 		b.SetMainMem(outLen)
 		b.AddOutput(kmodel.Output{Address: 0, Size: outLen})
 	}
@@ -434,10 +481,10 @@ func (s *Segment) kmodel(pl placement) ([]byte, qi8.Shape, error) {
 	for k, gr := range s.Groups {
 		a := gr.c.Args // lowered at addresses 0; the source holds only the row skip
 		if err := a.SetSrcAddr(src + a.SrcAddr()); err != nil {
-			return nil, s.in, err
+			return nil, s.kin, err
 		}
 		if err := a.SetDstAddr(pl.dst[k]); err != nil {
-			return nil, s.in, err
+			return nil, s.kin, err
 		}
 		c := gr.c
 		last := k == len(s.Groups)-1
@@ -445,5 +492,5 @@ func (s *Segment) kmodel(pl placement) ([]byte, qi8.Shape, error) {
 		src = pl.dst[k]
 	}
 	data, err := b.Build()
-	return data, s.in, err
+	return data, s.kin, err
 }

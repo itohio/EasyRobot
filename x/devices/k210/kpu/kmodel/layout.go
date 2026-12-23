@@ -221,7 +221,7 @@ func (a *Args) SetPool(t int) error {
 }
 
 // PadValue is pad_value, the uint8 read for out-of-image taps.
-func (a *Args) PadValue() uint8 { return 0 }
+func (a *Args) PadValue() uint8 { return uint8(a[4] >> 24) }
 
 // SetPadValue sets pad_value, the uint8 read for out-of-image taps.
 func (a *Args) SetPadValue(v uint8) { setBits(&a[4], 24, 8, uint64(v)) }

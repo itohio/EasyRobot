@@ -28,11 +28,48 @@ type Backend struct {
 }
 
 type segment struct {
-	count          int
-	in, out        qi8.Shape
+	count   int
+	in, out qi8.Shape
+	// The KPU layers' input and output: in and out, or wider: a layer whose
+	// input has a side under 4 is run on a map uploaded 4 wide, padded with
+	// pad (the first conv's pad_value), and its output is cropped
+	// (compile.Options.Widen).
+	kin, kout      qi8.Shape
+	pad            byte
 	resident, kept bool // the input is already in KPU memory; the output stays there
 	r              *kpu.Runner
 }
+
+// kpuShapes returns the shapes the kmodel's first conv reads and its last
+// conv writes, and the first conv's pad_value.
+func kpuShapes(m *kmodel.Model) (in, out qi8.Shape, pad byte, err error) {
+	var first, last kmodel.Conv
+	var seen bool
+	for _, l := range m.Layers {
+		if l.Type != kmodel.K210Conv {
+			continue
+		}
+		c, e := l.Conv()
+		if e != nil {
+			return in, out, 0, e
+		}
+		if !seen {
+			first, seen = c, true
+		}
+		last = c
+	}
+	if !seen {
+		return in, out, 0, ErrFormat
+	}
+	fa, la := m.Args(first), m.Args(last)
+	iw, ih, ic := fa.InShape()
+	ow, oh, oc := la.OutShape()
+	return qi8.Shape{H: ih, W: iw, C: ic}, qi8.Shape{H: oh, W: ow, C: oc}, fa.PadValue(), nil
+}
+
+// widens reports whether a KPU shape k is a valid widening of the graph's
+// map m: the same channels, no smaller.
+func widens(k, m qi8.Shape) bool { return k.C == m.C && k.H >= m.H && k.W >= m.W }
 
 var _ qnet.Backend = (*Backend)(nil)
 
@@ -51,12 +88,19 @@ func NewBackend(f *File, newRunner RunnerFunc) (*Backend, error) {
 			return nil, fmt.Errorf("kgraph: segment %d: %w", k, err)
 		}
 		in, out := f.Graph.Layers[s.First].In, f.Graph.Layers[s.First+s.Count-1].Out
-		if len(m.Outputs) > 1 || (len(m.Outputs) == 1 && int(m.Outputs[0].Size) != out.Len()) {
-			return nil, fmt.Errorf("%w: segment %d: the kmodel's output is not the %d bytes of layer %d", ErrFormat, k, out.Len(), s.First+s.Count-1)
+		kin, kout, _, err := kpuShapes(m)
+		if err != nil {
+			return nil, fmt.Errorf("kgraph: segment %d: %w", k, err)
+		}
+		if !widens(kin, in) || !widens(kout, out) {
+			return nil, fmt.Errorf("%w: segment %d: the kmodel's maps %v → %v do not hold layer %d's %v → %v", ErrFormat, k, kin, kout, s.First, in, out)
+		}
+		if len(m.Outputs) > 1 || (len(m.Outputs) == 1 && int(m.Outputs[0].Size) != kout.Len()) {
+			return nil, fmt.Errorf("%w: segment %d: the kmodel's output is not the %d bytes of layer %d's output map", ErrFormat, k, kout.Len(), s.First+s.Count-1)
 		}
 		models[k] = m
 		if c, _ := m.Layers[0].Conv(); c.Flags&kmodel.FlagResidentIn == 0 {
-			maxIn = max(maxIn, in.Len())
+			maxIn = max(maxIn, kin.Len())
 		}
 		maxMain = max(maxMain, int(m.MainMemUsage))
 	}
@@ -67,10 +111,11 @@ func NewBackend(f *File, newRunner RunnerFunc) (*Backend, error) {
 			return nil, fmt.Errorf("kgraph: segment %d: %w", k, err)
 		}
 		in, out := f.Graph.Layers[s.First].In, f.Graph.Layers[s.First+s.Count-1].Out
-		if r.InputSize() != in.Len() {
-			return nil, fmt.Errorf("%w: segment %d: the kmodel reads %d bytes, layer %d has %d", ErrFormat, k, r.InputSize(), s.First, in.Len())
+		kin, kout, pad, _ := kpuShapes(models[k]) // checked above
+		if r.InputSize() != kin.Len() {
+			return nil, fmt.Errorf("%w: segment %d: the kmodel reads %d bytes, layer %d has %d", ErrFormat, k, r.InputSize(), s.First, kin.Len())
 		}
-		b.segs[&f.Graph.Layers[s.First]] = &segment{count: s.Count, in: in, out: out, resident: r.Resident(), kept: r.NumOutputs() == 0, r: r}
+		b.segs[&f.Graph.Layers[s.First]] = &segment{count: s.Count, in: in, out: out, kin: kin, kout: kout, pad: pad, resident: r.Resident(), kept: r.NumOutputs() == 0, r: r}
 	}
 	return b, nil
 }
@@ -107,14 +152,22 @@ func (b *Backend) Run(layers []qnet.Layer, dst, src []int8) error {
 	}
 	var chw []byte
 	if !s.resident {
-		chw = b.chw[:len(src)]
-		ToCHW(chw, src, s.in.H*s.in.W, s.in.C)
+		chw = b.chw[:s.kin.Len()]
+		if s.kin != s.in {
+			ToCHWWide(chw, src, s.in.W, s.in.H, s.in.C, s.kin.W, s.kin.H, s.pad)
+		} else {
+			ToCHW(chw, src, s.in.H*s.in.W, s.in.C)
+		}
 	}
 	if err := s.r.Run(chw); err != nil {
 		return err
 	}
 	if !s.kept {
-		FromCHW(dst, s.r.Output(0), s.out.H*s.out.W, s.out.C)
+		if s.kout != s.out {
+			FromCHWCrop(dst, s.r.Output(0), s.out.W, s.out.H, s.out.C, s.kout.W, s.kout.H)
+		} else {
+			FromCHW(dst, s.r.Output(0), s.out.H*s.out.W, s.out.C)
+		}
 	}
 	return nil
 }
@@ -145,10 +198,41 @@ func FromCHW(dst []int8, chw []byte, hw, c int) {
 }
 
 // ToCHWWide converts int8 NHWC (w×h pixels, c channels) to the uint8 CHW of
-// a kw×kh KPU input: the pixels at the top left of each plane, pad
-// everywhere else.
-func ToCHWWide(chw []byte, src []int8, w, h, c, kw, kh int, pad byte) {}
+// a kw×kh KPU input (kw ≥ w, kh ≥ h): the pixels at the top left of each
+// plane, pad everywhere else.
+func ToCHWWide(chw []byte, src []int8, w, h, c, kw, kh int, pad byte) {
+	for ch := range c {
+		plane := chw[ch*kw*kh : (ch+1)*kw*kh]
+		for y := range kh {
+			row := plane[y*kw : (y+1)*kw]
+			if y >= h {
+				for x := range row {
+					row[x] = pad
+				}
+				continue
+			}
+			s := src[y*w*c+ch:]
+			for x := range w {
+				row[x] = byte(s[x*c]) ^ 0x80
+			}
+			for x := w; x < kw; x++ {
+				row[x] = pad
+			}
+		}
+	}
+}
 
 // FromCHWCrop converts the top-left w×h pixels of each kw×kh plane of the
-// KPU's uint8 CHW to int8 NHWC.
-func FromCHWCrop(dst []int8, chw []byte, w, h, c, kw, kh int) {}
+// KPU's uint8 CHW to int8 NHWC (− 128).
+func FromCHWCrop(dst []int8, chw []byte, w, h, c, kw, kh int) {
+	for ch := range c {
+		plane := chw[ch*kw*kh : (ch+1)*kw*kh]
+		for y := range h {
+			row := plane[y*kw : y*kw+w]
+			d := dst[y*w*c+ch:]
+			for x, v := range row {
+				d[x*c] = int8(v ^ 0x80)
+			}
+		}
+	}
+}

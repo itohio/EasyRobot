@@ -24,7 +24,7 @@ func (r region) overlaps(o region) bool { return r.lo < o.hi && o.lo < r.hi }
 // uploaded is the placement of a segment whose input the CPU uploads: at the
 // top of memory.
 func (s *Segment) uploaded() (in uint32, inTop bool) {
-	return uint32(ramLines - lines(s.in)), true
+	return uint32(ramLines - lines(s.kin)), true
 }
 
 // place puts the segment's tensors in memory, its input at line in (at the
@@ -87,14 +87,14 @@ func (gi graphInfo) candidates(segs []*Segment) []*chainCand {
 	var cs []*chainCand
 	for k, s := range segs {
 		p := s.First + s.Count - 1
-		if gi.out[p] || gi.readers[p] == 0 {
+		if gi.out[p] || gi.readers[p] == 0 || s.Widened {
 			continue
 		}
 		c := &chainCand{prod: k, on: true}
 		for r := p + 1; r < len(gi.g.Layers) && len(c.readers) < gi.readers[p]; r++ {
 			if from := gi.g.Layers[r].From; (from == nil && r-1 == p) || (len(from) > 0 && containsInt(from, p)) {
 				j, ok := byFirst[r]
-				if !ok || segs[j].in != s.out || segs[j].Groups[0].Mode.OddSample || len(from) > 1 {
+				if !ok || segs[j].in != s.out || segs[j].Groups[0].Mode.OddSample || segs[j].Widened || len(from) > 1 {
 					c.readers = nil
 					break
 				}
@@ -152,7 +152,7 @@ func (gi graphInfo) planPlacement(segs []*Segment, chain bool) []placement {
 			// every group's output.
 			writes := s.outputs(pl)
 			if rd == nil {
-				writes = append(writes, region{int(in), int(in) + lines(s.in)})
+				writes = append(writes, region{int(in), int(in) + lines(s.kin)})
 			}
 			for _, c := range live {
 				if c == rd && k == c.last {

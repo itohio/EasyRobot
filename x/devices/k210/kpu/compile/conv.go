@@ -70,7 +70,11 @@ type Fuse struct {
 	// writer's tensor (never sampled): the plan reserves it.
 	OddSample bool
 	// Widen lowers a layer whose input map has a side smaller than MinSide
-	// as if the input were MinSide wide (see Options.Widen).
+	// on that map grown to MinSide on each side, its extra pixels holding
+	// the layer's pad_value: the pixels the layer's own padding would read,
+	// so the pixels of the real map come out as they would on the small
+	// map. The caller uploads the widened input and crops the output
+	// (Options.Widen). Not for Full, Subsample or a pool.
 	Widen bool
 }
 
@@ -143,6 +147,15 @@ func Lower(l *qnet.Layer, f Fuse, src, dst uint32) (Conv, error) {
 	if l.KW != k || (k != 1 && k != 3) || (dw && k != 3) {
 		return Conv{}, fmt.Errorf("%w: %d×%d kernel", ErrUnsupported, l.KH, l.KW)
 	}
+	if f.Widen && !f.Full && !f.Subsample {
+		wl, wf, ok, err := widenLayer(l, f)
+		if err != nil {
+			return Conv{}, err
+		}
+		if ok {
+			l, f = &wl, wf
+		}
+	}
 	g, err := geometry(l, f)
 	if err != nil {
 		return Conv{}, err
@@ -210,6 +223,38 @@ func Lower(l *qnet.Layer, f Fuse, src, dst uint32) (Conv, error) {
 		return Conv{}, err
 	}
 	return Conv{Args: a, Weights: weights, BN: bnb, Act: actb}, nil
+}
+
+// widenLayer returns copies of l and f for the same layer on a map MinSide
+// wide, if its input (before a fused Pad) has a side smaller than that: the
+// map keeps its pixels at the top left. ok is false for a layer that needs
+// no widening.
+func widenLayer(l *qnet.Layer, f Fuse) (wl qnet.Layer, wf Fuse, ok bool, err error) {
+	in := l.In
+	if f.Pad != nil {
+		in = f.Pad.In
+	}
+	if min(in.H, in.W) >= MinSide {
+		return wl, f, false, nil
+	}
+	if f.Pool != nil {
+		return wl, f, false, fmt.Errorf("%w: a pool on a map smaller than %d×%d", ErrUnsupported, MinSide, MinSide)
+	}
+	w := qi8.Shape{H: max(in.H, MinSide), W: max(in.W, MinSide), C: in.C}
+	wl, wf = *l, f
+	if f.Pad != nil {
+		p := *f.Pad
+		p.In = w
+		p.Out = qi8.Shape{H: w.H + p.Pads[0] + p.Pads[1], W: w.W + p.Pads[2] + p.Pads[3], C: w.C}
+		wl.In = p.Out
+		wf.Pad = &p
+	} else {
+		wl.In = w
+	}
+	if wl.Out, err = wl.OutShape(); err != nil {
+		return wl, wf, false, err
+	}
+	return wl, wf, true, nil
 }
 
 // lowered is the KPU geometry of a conv with its fused layers.

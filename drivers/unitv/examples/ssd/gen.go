@@ -104,7 +104,7 @@ func buildModel(g *qnet.Graph, pp tfl.PostProcess, size int) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	be, err := compile.CompileChained(r, kpu.SharedEmulated())
+	be, err := compile.CompileWith(r, kpu.SharedEmulated(), compile.Options{Chain: true, Widen: true})
 	if err != nil {
 		return nil, err
 	}

@@ -43,7 +43,7 @@ Owner decision (2026-11-10): models come as int8 TFLite files or as our own `qne
 | stride 2, `Pad(1,1)` + 3×3 VALID or 1×1 VALID | yes: conv + left-top 2×2 sampler | windows centred on even pixels. A stride-2 **depthwise** runs at full resolution (`Fuse.Full`) and the next KPU layer samples (`Fuse.Subsample`): the KPU does not pool in depthwise mode |
 | stride 2, TF SAME 3×3 (even H and W) | yes, exact, no extra KPU work but a sampler | windows centred on odd pixels. The conv (regular or depthwise) runs at full resolution (`Fuse.Full`); the next KPU layer reads from one row down with the right-top sampler (`Fuse.OddSample`). That reader is the next 1×1 conv when there is one, else an identity 1×1 conv (`compile.Sampler`, exact: weights 1 and multiplier 1). The official MobileNetV1 exports need one Sampler, after the stem |
 | MaxPool2D / AvgPool2D 2×2 or 4×4, stride = kernel, directly after a regular conv | fused into that conv | `pool_type`; not after a depthwise conv (CPU). The KPU's average rounds half up on the uint8 values (silicon, K9g), which is TFLite uint8's rounding (`TiesUp`) |
-| a conv whose input or output map is smaller than 4×4 (`compile.MinSide`) | no | CPU. Such maps were not checked on the K210, and nncase never emits one (it pads a 1×1 map to 4×4): open question 4. They cost the CPU little |
+| a conv whose input or output map is smaller than 4×4 (`compile.MinSide`) | by default no; yes with `compile.Options.Widen` | CPU by default. On the UnitV a layer whose input is smaller than 4×4 gives wrong values (open question 4); with `Widen` it runs on the input grown to 4×4 (see "Small maps" below). They cost the CPU 37 ms a frame in SSD-MobileNetV1 |
 | everything else (Add, Concat, FC, Mean/GAP, Softmax, Logistic, Mul, resizes) | no | CPU (qnet kernels); `compile.Reason(g, i)` says why layer i stayed there |
 
 ### Running a graph at another input size
@@ -103,6 +103,16 @@ Requantisation is approximate:
   - This is the most complex part and gets its own milestone.
 - **CPU fallback:** layers the KPU can't run (Add, Concat, FC, GAP/Mean, Softmax, Logistic, Mul, resizes) run on qnet's CPU kernels between KPU segments. FC can alternatively run as a 1×1 KPU conv on a 4×4 zero-padded map (nncase's head), chosen by an option once measured.
 
+## Small maps: `Options.Widen`
+
+A layer whose input has a side smaller than `MinSide` (4) gives wrong values on the K210 (measured, see open question 4). `compile.CompileWith(g, newRunner, Options{Widen: true})` lowers it on the same map grown to 4 on each short side: the pixels of the real map stay at the top left and the rest hold the layer's `pad_value`, which is what the layer's own padding would read, so the real pixels come out as on the small map (a 1×1 conv has no neighbours; a 3×3 reads the pad value beyond the edge; a padded stride-2 conv samples the same even pixels). Such a segment (`Segment.Widened`):
+
+- is one group: the output's extra pixels are not the ones a following layer would pad with, so nothing follows it in KPU memory;
+- is uploaded from main memory (`kgraph.ToCHWWide` fills the extra pixels) and read back cropped (`kgraph.FromCHWCrop`), and never `Resident` or `Kept`;
+- is recognised on the board from its kmodel (the first conv's input shape and `pad_value`, the last conv's output shape), so the kgraph format is unchanged and a file without such segments is read as before.
+
+An output of 2×2 after the pool (a 4×4 input) is allowed (`MinOutSide`). A stride-2 conv whose pad is `Pad(0,2,0,2)` (SSD's last extra layer on a 1×1 map: the window centre is beyond the map) does not lower and stays on the CPU. Without the option nothing changes: such layers stay on the CPU and `Compile` writes the same files as before.
+
 ## The board file (`x/devices/k210/kpu/kgraph`)
 
 A board cannot load the TFLite file and compile on the device: for SSD-MobileNetV1 the file (4.2 MB) plus the kmodels (3.7 MB) exceed the K210's 6 MiB. The host compiles, and the board gets one file that it runs in place.
@@ -152,6 +162,6 @@ A board cannot load the TFLite file and compile on the device: for SSD-MobileNet
 1. The KPU accumulator width: does a 3×3×1024 conv of extreme values overflow? (K9b: probe on the board.)
 2. What `first_stride`, `bypass_conv`, `full_add`, `ram_flag` and `kernel_offset` do. nncase leaves them 0. `first_stride` may be a true stride-2 path. (K9c: probe on the board.)
 3. ~~TF-SAME stride 2 on the first layer via a one-pixel input shift at upload.~~ Resolved: any SAME stride-2 layer runs exactly as full resolution + right-top sampler from one row down (pool_type 6 checked on silicon). An upload with pad rows is impossible at 256×256 anyway (258 rows exceed the 256-row limit).
-4. The ≥ 4×4 limit: is it hardware or nncase? Until a board probe answers, the planner gives the KPU no map smaller than 4×4 (`compile.MinSide`). The emulator runs smaller maps (`Lower` accepts them); SSD-MobileNetV1 at 256×256 would move 11 small convolutions (1.56 M MACs) from the CPU to the KPU if the silicon does too.
+4. ~~The ≥ 4×4 limit: is it hardware or nncase?~~ Hardware, for the input: SSD-MobileNetV1's 11 small convolutions run as they are on the UnitV (ER-DET-K2-SMALLCONV probe): the one whose input is 4×4 and output 2×2 is bit-equal to the Go model, and the ones whose input is 2×2 or 1×1 (1×1 convs, and a padded stride-2 conv from 2×2) are wrong in most values. The planner's answer is `Options.Widen`, not the CPU: see "Small maps".
 5. Whether BN's floor shift and the activation's 36-bit compare explain the ±1 LSB silicon difference. If so, the emulator can model the hardware exactly. (K9b, from the K8c per-layer data.)
 6. Hand-made probe layers (`kpupool`, `kpushape`: BN mul 2¹⁰ shift 15, activation shift 4) differ from `Emulate` on 2–3 % of outputs on silicon, while every compiler-lowered layer matched exactly. Which BN/activation settings the emulator models inexactly is open (K9g).
