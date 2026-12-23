@@ -32,6 +32,8 @@ type SensorDriver struct {
 	Supported func(sensor.Mode) bool
 	// New makes the driver on the sensor bus, for a sensor clock of xclkHz.
 	New func(bus sensor.Bus, xclkHz uint32) sensor.Sensor
+	// PowerDown puts the sensor into its low-power state through the bus, at Close and when Open fails after the sensor was identified; nil: none.
+	PowerDown func(bus sensor.Bus, id sensor.ID)
 }
 
 // defaultSensors is the table when Deps.Sensors is empty: the OV3660, the only sensor brought up on a board here (the OV2640 driver exists in

@@ -437,3 +437,40 @@ func TestDeviceIsNilUnlessOpen(t *testing.T) {
 		t.Error("Device after Close is not nil")
 	}
 }
+
+// Putting a sensor to sleep is the sensor's knowledge, not the chip file's: the row says how, and Close and a failed Open call it before XCLK stops.
+func TestSensorRowPowersTheSensorDown(t *testing.T) {
+	r := newRig()
+	var got []sensor.ID
+	r.cam.sensors[0].PowerDown = func(b sensor.Bus, id sensor.ID) {
+		r.say("sensor.powerDown")
+		got = append(got, id)
+		if b == nil {
+			t.Error("PowerDown got no bus")
+		}
+	}
+	r.open(t)
+	r.cam.Close()
+	eq(t, r.log, []string{"hw.stop", "rx.stop", "rx.detach", "sensor.powerDown", "hw.powerDown"})
+	if len(got) != 1 || got[0].Model != sensor.OV3660 {
+		t.Errorf("PowerDown ids %v, want the OV3660's once", got)
+	}
+	r.log = r.log[:0]
+	r.hw.noVSYNC = true
+	if err := r.cam.Open(jpegCfg); !errors.Is(err, camera.ErrTimeout) {
+		t.Fatalf("Open: %v", err)
+	}
+	tail := r.log[len(r.log)-3:]
+	eq(t, tail, []string{"rx.detach", "sensor.powerDown", "hw.powerDown"})
+	// a sensor with no row is not powered down through one, and Open that fails before the id is known calls none
+	r.log = r.log[:0]
+	r.hw.bus = fakeBus{pid: 0x56, ver: 0x40}
+	if err := r.cam.Open(jpegCfg); !errors.Is(err, camera.ErrNoDevice) {
+		t.Fatalf("Open: %v", err)
+	}
+	for _, c := range r.log {
+		if c == "sensor.powerDown" {
+			t.Errorf("a sensor without a row was powered down through another row: %v", r.log)
+		}
+	}
+}
