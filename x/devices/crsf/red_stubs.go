@@ -21,6 +21,3 @@ func EncodeParamReadTo(dst *[MaxFrameSize]byte, sync byte, dest, origin Address,
 func EncodeParamWriteByteTo(dst *[MaxFrameSize]byte, sync byte, dest, origin Address, index, value uint8) int {
 	return 0
 }
-
-func PowerMilliwatts(idx uint8) uint16 { return 0 }
-func PowerIndex(mw uint16) uint8       { return 0 }
