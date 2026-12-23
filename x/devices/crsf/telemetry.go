@@ -7,14 +7,14 @@ import (
 
 // LinkStatistics represents uplink/downlink RF quality (Type 0x14).
 type LinkStatistics struct {
-	UplinkRSSI1     int8  // dBm (negated in wire format)
-	UplinkRSSI2     int8  // dBm
+	UplinkRSSI1     int16  // dBm (negated in wire format)
+	UplinkRSSI2     int16  // dBm
 	UplinkQuality   uint8 // 0..100 %
 	UplinkSNR       int8  // dB
 	ActiveAntenna   uint8
 	RFProfile       uint8
 	UplinkPower     uint8 // enum index (see RFPowerDBm)
-	DownlinkRSSI    int8  // dBm
+	DownlinkRSSI    int16  // dBm
 	DownlinkQuality uint8 // 0..100 %
 	DownlinkSNR     int8  // dB
 }
@@ -31,14 +31,14 @@ func DecodeLinkStats(f *Frame) (*LinkStatistics, error) {
 	}
 	p := f.Payload
 	return &LinkStatistics{
-		UplinkRSSI1:     -int8(p[0]),
-		UplinkRSSI2:     -int8(p[1]),
+		UplinkRSSI1:     int16(-int8(p[0])),
+		UplinkRSSI2:     int16(-int8(p[1])),
 		UplinkQuality:   p[2],
 		UplinkSNR:       int8(p[3]),
 		ActiveAntenna:   p[4],
 		RFProfile:       p[5],
 		UplinkPower:     p[6],
-		DownlinkRSSI:    -int8(p[7]),
+		DownlinkRSSI:    int16(-int8(p[7])),
 		DownlinkQuality: p[8],
 		DownlinkSNR:     int8(p[9]),
 	}, nil
@@ -62,7 +62,7 @@ func EncodeLinkStats(ls *LinkStatistics) *Frame {
 
 // LinkStatsRX provides per-antenna receiver statistics (Type 0x1C).
 type LinkStatsRX struct {
-	RSSIDB     int8
+	RSSIDB     int16
 	RSSIPercent uint8
 	LinkQuality uint8
 	SNR        int8
@@ -78,7 +78,7 @@ func DecodeLinkStatsRX(f *Frame) (*LinkStatsRX, error) {
 	}
 	p := f.Payload
 	return &LinkStatsRX{
-		RSSIDB:      -int8(p[0]),
+		RSSIDB:      int16(-int8(p[0])),
 		RSSIPercent: p[1],
 		LinkQuality: p[2],
 		SNR:         int8(p[3]),
@@ -99,7 +99,7 @@ func EncodeLinkStatsRX(ls *LinkStatsRX) *Frame {
 
 // LinkStatsTX provides transmitter-side statistics (Type 0x1D).
 type LinkStatsTX struct {
-	RSSIDB     int8
+	RSSIDB     int16
 	RSSIPercent uint8
 	LinkQuality uint8
 	SNR        int8
@@ -116,7 +116,7 @@ func DecodeLinkStatsTX(f *Frame) (*LinkStatsTX, error) {
 	}
 	p := f.Payload
 	return &LinkStatsTX{
-		RSSIDB:      -int8(p[0]),
+		RSSIDB:      int16(-int8(p[0])),
 		RSSIPercent: p[1],
 		LinkQuality: p[2],
 		SNR:         int8(p[3]),

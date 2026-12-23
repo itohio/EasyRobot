@@ -124,15 +124,14 @@ func TestParamWriteRoundTrip(t *testing.T) {
 
 func TestParamEntryChunk0RoundTrip(t *testing.T) {
 	pe := &ParamEntry{
-		Dest:   AddrRemoteControl,
-		Origin: AddrReceiver,
-		Index:  2,
-		Chunks: 1,
-		Chunk:  0,
-		Parent: 0,
-		Type:   ParamTextSelect,
-		Name:   "Rate",
-		Value:  []byte{0x01, '5', '0', 'H', 'z', ';', '1', '5', '0', 'H', 'z', 0},
+		Dest:            AddrRemoteControl,
+		Origin:          AddrReceiver,
+		Index:           2,
+		ChunksRemaining: 0,
+		Parent:          0,
+		Type:            ParamTextSelect,
+		Name:            "Rate",
+		Value:           []byte{0x01, '5', '0', 'H', 'z', ';', '1', '5', '0', 'H', 'z', 0},
 	}
 	f := EncodeParamEntry(pe)
 	got, err := DecodeParamEntry(f)
@@ -142,8 +141,8 @@ func TestParamEntryChunk0RoundTrip(t *testing.T) {
 	if got.Dest != pe.Dest || got.Origin != pe.Origin {
 		t.Errorf("addr mismatch")
 	}
-	if got.Index != pe.Index || got.Chunks != pe.Chunks || got.Chunk != pe.Chunk {
-		t.Errorf("index/chunk mismatch")
+	if got.Index != pe.Index || got.ChunksRemaining != pe.ChunksRemaining {
+		t.Errorf("index/chunks-remaining mismatch")
 	}
 	if got.Parent != pe.Parent || got.Type != pe.Type || got.Name != pe.Name {
 		t.Errorf("header mismatch: parent=%d type=%d name=%q", got.Parent, got.Type, got.Name)
@@ -208,10 +207,10 @@ func TestBaudProposalRoundTrip(t *testing.T) {
 
 func TestTimingCorrectionRoundTrip(t *testing.T) {
 	tc := &TimingCorrection{
-		Dest:           AddrFlightController,
-		Origin:         AddrReceiver,
-		UpdateInterval: 4000,
-		Offset:         -200,
+		Dest:                AddrFlightController,
+		Origin:              AddrReceiver,
+		UpdateInterval100ns: 40000,
+		Offset100ns:         -2000,
 	}
 	f := EncodeTimingCorrection(tc)
 	got, err := DecodeTimingCorrection(f)

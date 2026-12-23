@@ -42,8 +42,8 @@ type ParamEntry struct {
 	Dest   Address
 	Origin Address
 	Index  uint8
-	Chunks uint8 // total number of chunks
-	Chunk  uint8 // chunk index being delivered (0-based)
+	ChunksRemaining uint8 // chunks still to come after this one
+	Hidden bool
 
 	// Fields below are populated from chunk 0
 	Parent uint8
@@ -119,8 +119,6 @@ func DecodeParamWrite(f *Frame) (*ParamWrite, error) {
 }
 
 // DecodeParamEntry parses a parameter entry frame (Type 0x2B).
-// Chunk 0 includes the header (parent, type, name); subsequent chunks
-// carry only the remaining value bytes.
 func DecodeParamEntry(f *Frame) (*ParamEntry, error) {
 	if f.Type != TypeParamEntry {
 		return nil, ErrTypeMismatch
@@ -129,60 +127,40 @@ func DecodeParamEntry(f *Frame) (*ParamEntry, error) {
 		return nil, ErrFrameTooShort
 	}
 	pe := &ParamEntry{
-		Dest:   Address(f.Payload[0]),
-		Origin: Address(f.Payload[1]),
-		Index:  f.Payload[2],
-		Chunks: f.Payload[3],
-		Chunk:  f.Payload[4],
+		Dest:            Address(f.Payload[0]),
+		Origin:          Address(f.Payload[1]),
+		Index:           f.Payload[2],
+		ChunksRemaining: f.Payload[3],
 	}
-
 	data := f.Payload[5:]
-	if pe.Chunk == 0 {
-		if len(data) < 3 {
-			return nil, ErrParamInvalid
-		}
-		pe.Parent = data[0]
-		pe.Type = ParamType(data[1] & 0x7F)
-		nameEnd := 2
-		for nameEnd < len(data) && data[nameEnd] != 0 {
-			nameEnd++
-		}
-		pe.Name = string(data[2:nameEnd])
-		if nameEnd+1 < len(data) {
-			pe.Value = data[nameEnd+1:]
-		}
-	} else {
-		pe.Value = data
+	if len(data) < 3 {
+		return nil, ErrParamInvalid
+	}
+	pe.Parent = data[0]
+	pe.Type = ParamType(data[1] & 0x7F)
+	nameEnd := 2
+	for nameEnd < len(data) && data[nameEnd] != 0 {
+		nameEnd++
+	}
+	pe.Name = string(data[2:nameEnd])
+	if nameEnd+1 < len(data) {
+		pe.Value = data[nameEnd+1:]
 	}
 	return pe, nil
 }
 
 // EncodeParamEntry creates a parameter entry response frame.
 func EncodeParamEntry(pe *ParamEntry) *Frame {
-	var payload []byte
-	if pe.Chunk == 0 {
-		nameBytes := len(pe.Name) + 1 // null-terminated
-		headerSize := 5 + 2 + nameBytes
-		payload = make([]byte, headerSize+len(pe.Value))
-		payload[0] = byte(pe.Dest)
-		payload[1] = byte(pe.Origin)
-		payload[2] = pe.Index
-		payload[3] = pe.Chunks
-		payload[4] = pe.Chunk
-		payload[5] = pe.Parent
-		payload[6] = byte(pe.Type)
-		copy(payload[7:], pe.Name)
-		// null terminator at payload[7+len(pe.Name)] is already zero
-		copy(payload[7+nameBytes:], pe.Value)
-	} else {
-		payload = make([]byte, 5+len(pe.Value))
-		payload[0] = byte(pe.Dest)
-		payload[1] = byte(pe.Origin)
-		payload[2] = pe.Index
-		payload[3] = pe.Chunks
-		payload[4] = pe.Chunk
-		copy(payload[5:], pe.Value)
-	}
+	nameBytes := len(pe.Name) + 1 // null-terminated
+	payload := make([]byte, 7+nameBytes+len(pe.Value))
+	payload[0] = byte(pe.Dest)
+	payload[1] = byte(pe.Origin)
+	payload[2] = pe.Index
+	payload[3] = pe.ChunksRemaining
+	payload[5] = pe.Parent
+	payload[6] = byte(pe.Type)
+	copy(payload[7:], pe.Name)
+	copy(payload[7+nameBytes:], pe.Value)
 	return &Frame{Type: TypeParamEntry, Payload: payload}
 }
 

@@ -9,10 +9,12 @@ const timingSubCmd byte = 0x10
 type TimingCorrection struct {
 	Dest   Address
 	Origin Address
-	// UpdateInterval is the expected microseconds between channel frames.
-	UpdateInterval int32
-	// Offset is the time offset in microseconds to apply to the PID loop.
-	Offset int32
+	// UpdateInterval100ns is the expected time between channel frames in
+	// units of 0.1 µs (40000 = 4 ms = 250 Hz).
+	UpdateInterval100ns int32
+	// Offset100ns is the time offset to apply to the next frame in units of
+	// 0.1 µs; positive means send later.
+	Offset100ns int32
 }
 
 // DecodeTimingCorrection parses a timing correction extended frame.
@@ -30,8 +32,8 @@ func DecodeTimingCorrection(f *Frame) (*TimingCorrection, error) {
 	return &TimingCorrection{
 		Dest:           Address(p[0]),
 		Origin:         Address(p[1]),
-		UpdateInterval: int32(binary.LittleEndian.Uint32(p[3:7])),
-		Offset:         int32(binary.LittleEndian.Uint32(p[7:11])),
+		UpdateInterval100ns: int32(binary.LittleEndian.Uint32(p[3:7])),
+		Offset100ns:         int32(binary.LittleEndian.Uint32(p[7:11])),
 	}, nil
 }
 
@@ -41,7 +43,7 @@ func EncodeTimingCorrection(tc *TimingCorrection) *Frame {
 	p[0] = byte(tc.Dest)
 	p[1] = byte(tc.Origin)
 	p[2] = timingSubCmd
-	binary.LittleEndian.PutUint32(p[3:7], uint32(tc.UpdateInterval))
-	binary.LittleEndian.PutUint32(p[7:11], uint32(tc.Offset))
+	binary.LittleEndian.PutUint32(p[3:7], uint32(tc.UpdateInterval100ns))
+	binary.LittleEndian.PutUint32(p[7:11], uint32(tc.Offset100ns))
 	return &Frame{Type: TypeTimingCorrect, Payload: p}
 }
