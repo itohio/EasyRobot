@@ -9,6 +9,9 @@
 // target only. The descriptor, end-of-frame and JPEG decisions (capture_logic.go,
 // jpeg.go) are plain Go and are tested on the host.
 //
+// The receive channel is the board's choice (Pins.DMA, 1 to 4). Channel 0 is TinyGo's I2S's, hard-coded in its code, so Open refuses it
+// (I2SChannel, ErrPins): the camera and the audio port can run together.
+//
 // It sets LCD_CAM, GDMA and GPIO-matrix registers directly, because TinyGo
 // 0.43 has no API for them; the sensor's SCCB bus is machine.I2C and its
 // clock an LEDC PWM.

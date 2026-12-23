@@ -23,7 +23,7 @@ type Pins struct {
 	I2C *machine.I2C
 	// XCLKTimer is the LEDC timer for XCLK (nil = machine.PWM0).
 	XCLKTimer *machine.LEDCPWM
-	// DMA is the GDMA RX channel, 0…4.
+	// DMA is the GDMA RX channel, 1…4. Not 0: TinyGo's I2S owns it (I2SChannel).
 	DMA uint8
 }
 
