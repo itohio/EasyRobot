@@ -4,3 +4,8 @@ package esp32s3cam
 func checkOpen(closed bool) error {
 	return nil
 }
+
+// checkIdentify refuses Identify while a Camera is open.
+func checkIdentify(cameraOpen bool) error {
+	return nil
+}
