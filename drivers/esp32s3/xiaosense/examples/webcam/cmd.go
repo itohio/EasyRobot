@@ -186,3 +186,16 @@ func fields(line []byte) (f [4]string, n int) {
 	}
 	return f, n
 }
+
+// captureRetry calls capture up to attempts times and returns nil at the first success, or the last error. After a failed attempt it stops at once
+// when interrupted reports that the host has sent something: a failing sensor then holds a stop (X) or a size change (Z) off for one capture
+// timeout, not for all the attempts.
+func captureRetry(attempts int, capture func() error, interrupted func() bool) error {
+	var err error
+	for range attempts {
+		if err = capture(); err == nil {
+			return nil
+		}
+	}
+	return err
+}
