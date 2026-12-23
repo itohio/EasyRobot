@@ -71,7 +71,7 @@ func xclkHz(cfg camera.Config) uint32 {
 // powerUp starts XCLK and SCCB; the sensor has no power or reset pin on the
 // supported boards, so it is already running.
 func powerUp(cfg camera.Config, pins Pins, bus *sccbBus) error {
-	if _, err := startXCLK(pins, xclkHz(cfg)); err != nil {
+	if err := startXCLK(pins, xclkHz(cfg)); err != nil {
 		return err
 	}
 	bus.i2c = pins.i2c()
@@ -215,7 +215,9 @@ func (c *Camera) Device() sensor.Sensor { return c.drv }
 
 // SetControls sets exposure, gain and white balance, if the sensor driver
 // supports them. A manual exposure also lengthens Capture's wait for a frame
-// (2 s plus three exposures).
+// (2 s plus three exposures). It is not atomic (the sensor driver's note): on
+// an error part of the controls may have been written, and the capture
+// timeout is left as it was.
 func (c *Camera) SetControls(ctl sensor.Controls) error {
 	d, ok := c.drv.(sensor.Controller)
 	if !ok {
