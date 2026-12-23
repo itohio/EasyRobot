@@ -80,7 +80,7 @@ go run ./drivers/unitv/examples/ssd -runs 3
 # the still-image board image (build/unitv-ssd.bin)
 make unitv UNITV_PROG=ssd
 # the camera board image (build/unitv-ssd-camera.bin): the same program with the camera mode set
-tinygo build -target=drivers/unitv/target/unitv.json -opt=2 -size=short -ldflags "-X main.mode=camera" -o build/unitv-ssd-camera.bin ./drivers/unitv/examples/ssd
+make unitv UNITV_PROG=ssd SSD_MODE=camera
 ```
 
 `-gen` writes the model the fast image runs: `gen.go` re-derives it for
@@ -96,17 +96,18 @@ What you should see:
 
 - `-runs 3` ends with `ssd: det anchor 1266 class 71 score 0.7656 0.1625 0.0505 0.9612 0.9287` (the author's picture; the same line comes from the board).
 - With the author's picture and TinyGo 0.43.0 the images are: still-image 4,843,312 B flash, MD5 `f678ec0ed1ef8a39a57877168c35af37`; camera 4,877,168 B flash, MD5 `e145f7d52de37d03c56f7712b096b231`. The same inputs give the same file; a different picture changes it.
-- A plain `make unitv` builds the still-image mode: **the camera mode is the `-ldflags` build above**, the Makefile has no variable for it.
+- A plain `make unitv UNITV_PROG=ssd` builds the still-image mode; `SSD_MODE=camera` builds the camera mode (it passes `-ldflags "-X main.mode=camera"` to `tinygo build`) into its own file, so the two images do not replace each other.
 
-**4. Flash and read the board.** Flash the camera image with the command the
-Makefile uses (macOS port names look like `/dev/cu.usbserial-…`):
+**4. Flash and read the board.** Flash the camera image (it asks first;
+macOS port names look like `/dev/cu.usbserial-…`):
 
 ```sh
-ktool.py -p /dev/cu.usbserial-XXXX -B kd233 -b 115200 -a 0 build/unitv-ssd-camera.bin
+make flash-unitv UNITV_PROG=ssd SSD_MODE=camera UNITV_PORT=/dev/cu.usbserial-XXXX
 ```
 
-(`make flash-unitv UNITV_PROG=ssd UNITV_PORT=…` asks first, then flashes the
-still-image build.) The board talks on the USB serial port at 115200 baud.
+It builds the image if needed and runs `ktool.py -p … -B kd233 -b 115200 -a 0
+build/unitv-ssd-camera.bin`; without `SSD_MODE` it flashes the still-image
+build. The board talks on the USB serial port at 115200 baud.
 Still-image mode runs the linked picture for ever: the `ssd: seg …` lines
 (one per segment) come with the first frame and again every eighth frame, so
 a monitor can attach at any time; every frame prints `ssd: frame N total_us
@@ -115,20 +116,20 @@ camera …`, a frame line every 50 frames (`loop_us` about 89,300) and sends a
 detection record between the text, about 10.9 frames a second with the log
 and the record; its lines and the record are described in "Camera mode".
 
-**If `make unitv UNITV_PROG=ssd` ends with `linker could not find symbol
-ssd_model`**, the generated files of step 3 are missing: `make` prints no
-hint, only the linker's list:
-
-```
-drivers/unitv/examples/ssd/main.go:54: linker could not find symbol ssd_input_end
-drivers/unitv/examples/ssd/main.go:54: linker could not find symbol ssd_model
-drivers/unitv/examples/ssd/main.go:54: linker could not find symbol ssd_model_end
-…
-make: *** [unitv] Error 1
-```
+**If `make unitv UNITV_PROG=ssd` stops with `unitv: drivers/unitv/examples/ssd/model.kgraph is missing: generate it first (…)`**
+(or `input.i8`, or `data_unitv.c`), the generated files of step 3 are
+missing; `make` checks the three before it builds (the linker alone only says
+`linker could not find symbol ssd_model`).
 
 Run the `-gen` command of step 3 (it needs `detect.tflite` and `image256.u8`
 from steps 1 and 2) and build again.
+
+If you change the model or the picture and run `-gen` again, run
+`tinygo clean` before building. TinyGo caches the compiled `data_unitv.c` by
+its text, which `-gen` writes the same for the same directory, and it does not
+notice that `model.kgraph` or `input.i8` changed: a changed picture, `-gen` and
+`make` gave the old image byte for byte, and the new one only after
+`tinygo clean`.
 
 `tinygo build … -ldflags "-X main.mode=dump"` also prints the first frame's
 tensors as hex (about 1 MB, 100 s at 115200 baud), each as it is produced,

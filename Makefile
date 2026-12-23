@@ -98,11 +98,24 @@ KTOOL ?= ktool.py
 # runs 25.2 s instead of 32.8 s per frame with bit-identical output; every
 # example still builds and the largest image grows 2.0 % (2.30 MB).
 UNITV_OPT ?= 2
+# The ssd example's mode, linked in as main.mode (drivers/unitv/examples/ssd):
+# empty is the still-image program, camera the camera loop. The image of a
+# mode is build/unitv-ssd-<mode>.bin, so it never replaces the default one.
+SSD_MODE ?=
+# Files an example's -gen step writes (not in the repository), by UNITV_PROG.
+UNITV_GENERATED_ssd = model.kgraph input.i8 data_unitv.c
+
+UNITV_NAME = unitv-$(UNITV_PROG)$(if $(SSD_MODE),-$(SSD_MODE))
+UNITV_LDFLAGS = $(if $(SSD_MODE), -ldflags "-X main.mode=$(SSD_MODE)")
 
 .PHONY: unitv
 unitv:
+	@test -z "$(SSD_MODE)" -o "$(UNITV_PROG)" = ssd || { echo "unitv: SSD_MODE=$(SSD_MODE) applies to UNITV_PROG=ssd, not $(UNITV_PROG)."; exit 1; }
+	@for f in $(UNITV_GENERATED_$(UNITV_PROG)); do \
+		test -f drivers/unitv/examples/$(UNITV_PROG)/$$f || { echo "unitv: drivers/unitv/examples/$(UNITV_PROG)/$$f is missing: generate it first (drivers/unitv/examples/$(UNITV_PROG)/README.md, \"Build and run, from a fresh clone\", step 3)."; exit 1; }; \
+	done
 	@mkdir -p build
-	tinygo build -target=drivers/unitv/target/unitv.json -opt=$(UNITV_OPT) -size=short -o build/unitv-$(UNITV_PROG).bin ./drivers/unitv/examples/$(UNITV_PROG)
+	tinygo build -target=drivers/unitv/target/unitv.json -opt=$(UNITV_OPT) -size=short$(UNITV_LDFLAGS) -o build/$(UNITV_NAME).bin ./drivers/unitv/examples/$(UNITV_PROG)
 
 # qi8 ESP32-S3 PIE backend checks: the layer suite on the host emulation of
 # the PIE kernels (test-only tag qi8pieemu), then a TinyGo S3 compile gate
@@ -129,10 +142,10 @@ qi8-ctest:
 .PHONY: flash-unitv
 flash-unitv: unitv
 	@test -n "$(UNITV_PORT)" || { echo "Set UNITV_PORT to the UnitV's serial port (macOS: /dev/cu.usbserial-…)."; exit 1; }
-	@echo "Will run: $(KTOOL) -p $(UNITV_PORT) -B kd233 -b 115200 -a 0 build/unitv-$(UNITV_PROG).bin"
+	@echo "Will run: $(KTOOL) -p $(UNITV_PORT) -B kd233 -b 115200 -a 0 build/$(UNITV_NAME).bin"
 	@read -p "Flash connected UnitV? [y/N] " ans; \
 	if [ "$$ans" = "y" ] || [ "$$ans" = "Y" ]; then \
-		$(KTOOL) -p $(UNITV_PORT) -B kd233 -b 115200 -a 0 build/unitv-$(UNITV_PROG).bin; \
+		$(KTOOL) -p $(UNITV_PORT) -B kd233 -b 115200 -a 0 build/$(UNITV_NAME).bin; \
 	else \
 		echo "Aborted."; \
 	fi
@@ -156,7 +169,7 @@ help:
 	@echo "  make docs-stale       List notes whose cited source files changed since their revision"
 	@echo "  make clean            Remove build artifacts"
 	@echo "  make flash-manipulator Flash drivers/manipulator to XIAO via tinygo (asks y/N)"
-	@echo "  make unitv [UNITV_PROG=hello] [UNITV_OPT=2]  Build a UnitV (K210) example with tinygo into build/"
+	@echo "  make unitv [UNITV_PROG=hello] [UNITV_OPT=2] [SSD_MODE=camera]  Build a UnitV (K210) example with tinygo into build/ (SSD_MODE: the ssd example's camera loop)"
 	@echo "  make flash-unitv       Flash it with ktool (needs UNITV_PORT, KTOOL; asks y/N)"
 	@echo "  make qi8-pie          Test the qi8 PIE backend on its host emulation and compile it for the S3 (tinygo)"
 	@echo "  make qi8-ctest        Test the S3 kernels' C requantisation on the host against Go (cgo, UBSan)"
