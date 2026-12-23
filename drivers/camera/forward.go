@@ -22,6 +22,7 @@ var (
 	ErrFormat     = newcamera.ErrFormat
 	ErrNoDevice   = newcamera.ErrNoDevice
 	ErrNoControls = newcamera.ErrNoControls
+	ErrOverflow   = newcamera.ErrOverflow
 	ErrIncomplete = newcamera.ErrIncomplete
 )
 

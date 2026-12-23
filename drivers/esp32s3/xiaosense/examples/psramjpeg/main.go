@@ -56,7 +56,7 @@ func main() {
 	}
 	cam.SetCacheSync(psram.Cache{})
 	q, _ := strconv.Atoi(quality)
-	if s, ok := cam.Driver().(*ov3660.Sensor); ok {
+	if s, ok := cam.Device().(*ov3660.Sensor); ok {
 		if err := s.SetQuality(uint8(q)); err != nil {
 			println("psramjpeg: quality:", err.Error())
 		}

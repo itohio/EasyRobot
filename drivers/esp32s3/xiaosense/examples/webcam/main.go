@@ -151,7 +151,7 @@ func (w *webcam) open() bool {
 }
 
 func (w *webcam) setQuality() {
-	if d, ok := w.cam.Driver().(*ov3660.Sensor); ok {
+	if d, ok := w.cam.Device().(*ov3660.Sensor); ok {
 		if err := d.SetQuality(w.quality); err != nil {
 			println("webcam: error quality", err.Error())
 		}
@@ -159,7 +159,7 @@ func (w *webcam) setQuality() {
 }
 
 func (w *webcam) setMirror() {
-	if d, ok := w.cam.Driver().(*ov3660.Sensor); ok {
+	if d, ok := w.cam.Device().(*ov3660.Sensor); ok {
 		if err := d.SetMirror(w.mirrorH, w.mirrorV); err != nil {
 			println("webcam: error mirror", err.Error())
 		}

@@ -175,7 +175,7 @@ func Open(cfg Config, pins Pins) (*Camera, error) {
 		}
 		c.drv = &ov3660.Sensor{Bus: &c.bus, Opts: ov3660.Options{XCLKHz: xclkHz(cfg)}}
 	default:
-		return fail(ErrNoDriver)
+		return fail(ErrNoDevice)
 	}
 	if err := c.drv.Init(cfg.Mode); err != nil {
 		return fail(err)
@@ -192,9 +192,9 @@ func Open(cfg Config, pins Pins) (*Camera, error) {
 // Sensor returns the identified sensor.
 func (c *Camera) Sensor() sensor.ID { return c.id }
 
-// Driver returns the sensor driver (for sensor-specific settings, e.g.
+// Device returns the sensor device (for sensor-specific settings, e.g.
 // (*ov3660.Sensor).SetQuality).
-func (c *Camera) Driver() sensor.Sensor { return c.drv }
+func (c *Camera) Device() sensor.Sensor { return c.drv }
 
 // SetControls sets exposure, gain and white balance, if the sensor driver
 // supports them. A manual exposure also lengthens Capture's wait for a frame

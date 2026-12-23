@@ -68,7 +68,7 @@ func main() {
 	}
 	id := cam.Sensor()
 	println("frame: sensor", id.Model.String())
-	if s, ok := cam.Driver().(*ov3660.Sensor); ok && q != 0 {
+	if s, ok := cam.Device().(*ov3660.Sensor); ok && q != 0 {
 		if err := s.SetQuality(q); err != nil {
 			println("frame: quality:", err.Error())
 		}
