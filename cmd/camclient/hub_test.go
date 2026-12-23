@@ -56,6 +56,7 @@ func TestAllowedCmd(t *testing.T) {
 		"G 0 30": false, "G": false, "": false, "Z": false, "S 1": false, "E 1 2": false,
 		"M 1 0": true, "M 1": false,
 		"E 5\nS": false, "Q 30\r": false, "W 1": false,
+		"W a": true, "W 1 0.5 0.25": true, "W 1 2 3 4": false,
 	} {
 		if got := allowedCmd(line); got != want {
 			t.Errorf("allowedCmd(%q) = %v, want %v", line, got, want)
