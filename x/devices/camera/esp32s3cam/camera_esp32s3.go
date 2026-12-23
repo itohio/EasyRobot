@@ -29,11 +29,7 @@ const (
 	// vsyncProbe is how long Open watches VSYNC to find its pulse level and to see that the sensor is streaming; no pulse in that time is ErrTimeout.
 	vsyncProbe = 400 * time.Millisecond
 
-	// The OmniVision SYSTEM_CTROL0 register (0x3008) and the value that puts an OV3660 or OV5640 into software power-down (bit 6; bit 1 keeps the
-	// reset value), written by powerDown.
-	sensorSystemCtrl0       = 0x3008
-	sensorSoftwarePowerDown = 0x42
-	sccbHz                  = 100_000
+	sccbHz = 100_000
 )
 
 func (p Pins) i2c() *machine.I2C {

@@ -35,7 +35,7 @@ type fakeHW struct {
 
 func (h *fakeHW) powerUp(camera.Config) error   { h.r.say("hw.powerUp"); return nil }
 func (h *fakeHW) sccb() sensor.Bus              { return &h.bus }
-func (h *fakeHW) powerDown(sensor.ID)           { h.r.say("hw.powerDown") }
+func (h *fakeHW) powerDown()                    { h.r.say("hw.powerDown") }
 func (h *fakeHW) setup() error                  { h.r.say("hw.setup"); return nil }
 func (h *fakeHW) probe() bool                   { h.r.say("hw.probe"); return !h.noVSYNC }
 func (h *fakeHW) waitFrameStart(time.Time) bool { h.r.say("hw.waitFrameStart"); return !h.noFrame }
@@ -473,4 +473,30 @@ func TestSensorRowPowersTheSensorDown(t *testing.T) {
 			t.Errorf("a sensor without a row was powered down through another row: %v", r.log)
 		}
 	}
+}
+
+// The OV3660 row's power-down is the SYSTEM_CTROL0 write (0x3008 = 0x42), to the address that answered.
+func TestOV3660RowPowerDownWritesSystemCtrl0(t *testing.T) {
+	var b recordBus
+	row := defaultSensors[0]
+	row.PowerDown(&b, sensor.ID{Model: sensor.OV3660, Addr: 0x3C})
+	if len(b.w) != 1 || b.w[0] != (write16{0x3C, 0x3008, 0x42}) {
+		t.Fatalf("writes %+v, want one: addr 0x3C reg 0x3008 value 0x42", b.w)
+	}
+}
+
+type write16 struct {
+	dev uint8
+	reg uint16
+	val uint8
+}
+
+type recordBus struct {
+	fakeBus
+	w []write16
+}
+
+func (b *recordBus) WriteReg16(dev uint8, reg uint16, val uint8) error {
+	b.w = append(b.w, write16{dev, reg, val})
+	return nil
 }

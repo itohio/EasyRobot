@@ -44,7 +44,20 @@ var defaultSensors = [...]SensorDriver{{
 	New: func(bus sensor.Bus, xclkHz uint32) sensor.Sensor {
 		return &ov3660.Sensor{Bus: bus, Opts: ov3660.Options{XCLKHz: xclkHz}}
 	},
+	PowerDown: ov3660PowerDown,
 }}
+
+const (
+	// ov3660SystemCtrl0 is the OmniVision SYSTEM_CTROL0 register (0x3008) and ov3660SoftwarePowerDown the value that puts an OV3660 (or OV5640) into software
+	// power-down: bit 6, with bit 1 kept at its reset value.
+	ov3660SystemCtrl0       = 0x3008
+	ov3660SoftwarePowerDown = 0x42
+)
+
+// ov3660PowerDown puts the sensor at id into software power-down.
+func ov3660PowerDown(bus sensor.Bus, id sensor.ID) {
+	bus.WriteReg16(id.Addr, ov3660SystemCtrl0, ov3660SoftwarePowerDown)
+}
 
 // Deps are what the program hands the camera. The camera claims nothing and configures no other device.
 type Deps struct {
@@ -62,7 +75,7 @@ type Deps struct {
 type hardware interface {
 	powerUp(cfg camera.Config) error // XCLK and SCCB
 	sccb() sensor.Bus
-	powerDown(id sensor.ID)
+	powerDown()   // stop XCLK
 	setup() error // route the pins, configure LCD_CAM
 	probe() bool  // watch VSYNC for its level and a streaming sensor; false: no pulse
 	waitFrameStart(deadline time.Time) bool
@@ -165,7 +178,7 @@ func (c *Camera) Open(cfg camera.Config) error {
 		if attached {
 			c.rx.Detach()
 		}
-		c.hw.powerDown(c.id)
+		c.powerDownSensor()
 		return err
 	}
 	if err := c.hw.powerUp(cfg); err != nil {
@@ -197,6 +210,14 @@ func (c *Camera) Open(cfg camera.Config) error {
 	}
 	c.state = open
 	return nil
+}
+
+// powerDownSensor puts the sensor to sleep through its row, if the sensor was identified and its row has a way, then stops XCLK.
+func (c *Camera) powerDownSensor() {
+	if row := c.driverFor(c.id.Model); row != nil && row.PowerDown != nil {
+		row.PowerDown(c.hw.sccb(), c.id)
+	}
+	c.hw.powerDown()
 }
 
 // driverFor is the table row for a sensor model, or nil.
@@ -375,6 +396,6 @@ func (c *Camera) Close() error {
 	c.hw.stop()
 	c.rx.Stop()
 	c.rx.Detach()
-	c.hw.powerDown(c.id)
+	c.powerDownSensor()
 	return nil
 }

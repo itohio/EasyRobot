@@ -97,11 +97,8 @@ func (l *lcdcam) powerUp(cfg camera.Config) error {
 
 func (l *lcdcam) sccb() sensor.Bus { return &l.bus }
 
-// powerDown puts an OV3660/OV5640 into software power-down (SYSTEM_CTROL0 0x42) and stops XCLK.
-func (l *lcdcam) powerDown(id sensor.ID) {
-	if l.bus.i2c != nil && (id.Model == sensor.OV3660 || id.Model == sensor.OV5640) {
-		l.bus.WriteReg16(id.Addr, sensorSystemCtrl0, sensorSoftwarePowerDown)
-	}
+// powerDown stops XCLK: the sensor's own sleep is its row's PowerDown, called before this.
+func (l *lcdcam) powerDown() {
 	l.pins.XCLK.Configure(machine.PinConfig{Mode: machine.PinOutput})
 	l.pins.XCLK.Low()
 }
