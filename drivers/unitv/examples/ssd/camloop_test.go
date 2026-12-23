@@ -276,27 +276,6 @@ func TestLoopStepAllocatesNothing(t *testing.T) {
 	}
 }
 
-// sleepyCamera and sleepyDetector take a known time per call.
-type sleepyCamera struct {
-	*fakeCamera
-	d time.Duration
-}
-
-func (c sleepyCamera) Capture(buf []byte) ([]byte, error) {
-	time.Sleep(c.d)
-	return c.fakeCamera.Capture(buf)
-}
-
-type sleepyDetector struct {
-	*fakeDetector
-	d time.Duration
-}
-
-func (s sleepyDetector) detect(in []int8) ([]nms.Box, error) {
-	time.Sleep(s.d)
-	return s.fakeDetector.detect(in)
-}
-
 // fakeClock is the loop's clock in a test: every reading moves it on by
 // tick, and a stage moves it on by the time it takes, so the stage times the
 // loop logs are known exactly whatever the load on the machine.

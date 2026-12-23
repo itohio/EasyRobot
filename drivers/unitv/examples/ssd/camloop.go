@@ -98,7 +98,7 @@ func (l *cameraLoop) run(frames int) error {
 // step captures and runs one frame. A capture error is logged and is not
 // returned; an error of the preparation or of the detector is.
 func (l *cameraLoop) step() error {
-	t0 := time.Now()
+	t0 := l.now()
 	if l.winFrames == 0 && l.winErrors == 0 {
 		l.winStart = t0
 	}
@@ -109,16 +109,16 @@ func (l *cameraLoop) step() error {
 		l.flush()
 		return nil
 	}
-	t1 := time.Now()
+	t1 := l.now()
 	if err := prepPlanar(l.in, data, l.rows); err != nil {
 		return err
 	}
-	t2 := time.Now()
+	t2 := l.now()
 	boxes, err := l.det.detect(l.in)
 	if err != nil {
 		return err
 	}
-	t3 := time.Now()
+	t3 := l.now()
 	l.seq++
 	l.winFrames++
 	if l.logEvery > 0 && (l.seq-1)%uint32(l.logEvery) == 0 {
@@ -131,7 +131,7 @@ func (l *cameraLoop) step() error {
 			return err
 		}
 	}
-	l.prevSend = time.Since(t3)
+	l.prevSend = l.now().Sub(t3)
 	if l.snapshot != nil {
 		l.snapshot(l.seq, data)
 	}
@@ -180,7 +180,7 @@ func micros(d time.Duration) uint32 { return uint32(d.Microseconds()) }
 // summary writes the summary line of the window since the last one and
 // starts the next window.
 func (l *cameraLoop) summary() {
-	wall := time.Since(l.winStart)
+	wall := l.now().Sub(l.winStart)
 	b := append(l.line[:0], camLogPrefix...)
 	b = append(b, "summary frames "...)
 	b = strconv.AppendInt(b, int64(l.winFrames), 10)

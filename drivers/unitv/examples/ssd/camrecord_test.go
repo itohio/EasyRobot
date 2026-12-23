@@ -16,10 +16,12 @@ import (
 var errSink = errors.New("record sink: link down")
 
 // fakeSink keeps what the loop sends (when keep is set), takes delay per
-// record and fails with err when set.
+// record on the clock clk (which a non-zero delay needs) and fails with err
+// when set.
 type fakeSink struct {
 	calls  int
 	keep   bool
+	clk    *fakeClock
 	delay  time.Duration
 	err    error
 	seqs   []uint32
@@ -30,7 +32,9 @@ type fakeSink struct {
 
 func (s *fakeSink) SendRecord(seq uint32, labelSet uint16, dets []frame.Detection, t frame.StageTimes) error {
 	s.calls++
-	time.Sleep(s.delay)
+	if s.delay > 0 {
+		s.clk.advance(s.delay)
+	}
 	if s.err != nil {
 		return s.err
 	}
@@ -56,7 +60,9 @@ func TestLoopSendsOneRecordPerFrame(t *testing.T) {
 	}}
 	l := newLoop(t, 256, cam, det, &out)
 	l.summaryEvery = 0
-	l.cam, l.det = sleepyCamera{cam, 2 * time.Millisecond}, sleepyDetector{det, 3 * time.Millisecond}
+	clk := &fakeClock{cur: time.Unix(0, 0), tick: 100 * time.Microsecond}
+	l.now = clk.now
+	l.cam, l.det = clockedCamera{cam, clk, 2 * time.Millisecond}, clockedDetector{det, clk, 3 * time.Millisecond}
 	sink := &fakeSink{keep: true}
 	l.records = sink
 	if err := l.run(3); err != nil {
@@ -98,11 +104,13 @@ func frameLine(ls []string, seq int) int {
 // A record's send time is what the previous frame's log and record took to
 // write: 0 for the first frame.
 func TestRecordSendTimeIsThePreviousFrames(t *testing.T) {
-	const delay = 4 * time.Millisecond
+	const delay, tick = 4 * time.Millisecond, 250 * time.Microsecond
 	cam, det := &fakeCamera{}, &fakeDetector{}
 	l := newLoop(t, 256, cam, det, io.Discard)
 	l.summaryEvery = 0
-	sink := &fakeSink{keep: true, delay: delay}
+	clk := &fakeClock{cur: time.Unix(0, 0), tick: tick}
+	l.now = clk.now
+	sink := &fakeSink{keep: true, clk: clk, delay: delay}
 	l.records = sink
 	if err := l.run(3); err != nil {
 		t.Fatal(err)
@@ -114,8 +122,9 @@ func TestRecordSendTimeIsThePreviousFrames(t *testing.T) {
 		t.Errorf("frame 1 send %d µs, want 0", s)
 	}
 	for i := 1; i < 3; i++ {
-		if s := sink.times[i].Send; s < uint32(delay.Microseconds()) || s > uint32(10*delay.Microseconds()) {
-			t.Errorf("frame %d send %d µs, want about the sink's %d µs", i+1, s, delay.Microseconds())
+		// The sink's delay and the clock's reading that closes the send time.
+		if s, want := sink.times[i].Send, uint32((delay + tick).Microseconds()); s != want {
+			t.Errorf("frame %d send %d µs, want %d (the sink's delay and one clock tick)", i+1, s, want)
 		}
 	}
 }
