@@ -29,7 +29,6 @@ type hub struct {
 	mu      sync.Mutex
 	jpeg    []byte
 	meta    frame.Meta
-	seq     uint32
 	frames  uint64
 	last    time.Time
 	fps     float64           // host-measured, smoothed
@@ -77,7 +76,7 @@ func (h *hub) setImage(img frame.Image, now time.Time) {
 			h.fps += (1/dt - h.fps) / 4
 		}
 	}
-	h.jpeg, h.meta, h.seq, h.last = img.Data, img.Meta, img.Seq, now
+	h.jpeg, h.meta, h.last = img.Data, img.Meta, now
 	h.frames++
 	close(h.update)
 	h.update = make(chan struct{})
@@ -118,10 +117,10 @@ func parseStatus(s string) map[string]string {
 	return m
 }
 
-func (h *hub) latest() ([]byte, uint32, chan struct{}) {
+func (h *hub) latest() ([]byte, uint64, chan struct{}) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.jpeg, h.seq, h.update
+	return h.jpeg, h.frames, h.update
 }
 
 func (h *hub) routes() http.Handler {
@@ -155,11 +154,11 @@ func (h *hub) serveStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "multipart/x-mixed-replace; boundary="+boundary)
 	w.Header().Set("Cache-Control", "no-store")
 	fl, _ := w.(http.Flusher)
-	var sent uint32
+	var sent uint64 // the hub's image counter, not the board's seq: that restarts at a board reset
 	first := true
 	for {
-		j, seq, upd := h.latest()
-		if j != nil && (first || seq != sent) {
+		j, n, upd := h.latest()
+		if j != nil && (first || n != sent) {
 			if _, err := fmt.Fprintf(w, "--%s\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n", boundary, len(j)); err != nil {
 				return
 			}
@@ -172,7 +171,7 @@ func (h *hub) serveStream(w http.ResponseWriter, r *http.Request) {
 			if fl != nil {
 				fl.Flush()
 			}
-			sent, first = seq, false
+			sent, first = n, false
 		}
 		select {
 		case <-upd:
