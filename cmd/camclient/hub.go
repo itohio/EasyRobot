@@ -205,7 +205,7 @@ func (h *hub) serveStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 // allowedCmd reports whether line is a command the page may send: the
-// stream and control commands, not G (single image), which would interleave
+// stream and control commands (including W, white balance), not G (single image), which would interleave
 // with the stream.
 func allowedCmd(line string) bool {
 	f := strings.Fields(line)
@@ -219,6 +219,8 @@ func allowedCmd(line string) bool {
 		return len(f) == 2
 	case "M":
 		return len(f) == 3
+	case "W": // white balance: auto, or the three channel gains
+		return len(f) == 4 || (len(f) == 2 && f[1] == "a")
 	}
 	return false
 }
