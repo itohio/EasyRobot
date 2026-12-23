@@ -2,6 +2,9 @@
 //
 // These interfaces are compatible with TinyGo's machine.I2C, machine.SPI, machine.UART, and machine.Pin,
 // but also support standard Go implementations for Linux (Raspberry Pi).
+//
+// On Linux the serial port applies any baud rate (termios2, BOTHER) and SPI uses spidev. Pin is the sysfs GPIO
+// interface: it needs an exported line, and newer Raspberry Pi kernels may be built without sysfs GPIO.
 package devices
 
 // I2C represents an I2C bus in controller/master mode.

@@ -5,6 +5,7 @@ package devices
 import (
 	"fmt"
 	"os"
+	"runtime"
 	"syscall"
 	"unsafe"
 )
@@ -84,25 +85,22 @@ func NewSPIWithConfig(device string, config SPIConfig) (*LinuxSPI, error) {
 // configure applies SPI configuration using ioctls.
 func (b *LinuxSPI) configure() error {
 	// Set SPI mode
-	const SPI_IOC_WR_MODE = 0x40016B01
 	mode := uint8(b.config.Mode)
-	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, b.fd.Fd(), SPI_IOC_WR_MODE, uintptr(unsafe.Pointer(&mode)))
+	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, b.fd.Fd(), spiIocWrMode, uintptr(unsafe.Pointer(&mode)))
 	if errno != 0 {
 		return fmt.Errorf("failed to set SPI mode: %v", errno)
 	}
 
 	// Set bits per word
-	const SPI_IOC_WR_BITS_PER_WORD = 0x40016B03
 	bits := uint8(b.config.BitsPerWord)
-	_, _, errno = syscall.Syscall(syscall.SYS_IOCTL, b.fd.Fd(), SPI_IOC_WR_BITS_PER_WORD, uintptr(unsafe.Pointer(&bits)))
+	_, _, errno = syscall.Syscall(syscall.SYS_IOCTL, b.fd.Fd(), spiIocWrBitsPerWord, uintptr(unsafe.Pointer(&bits)))
 	if errno != 0 {
 		return fmt.Errorf("failed to set SPI bits per word: %v", errno)
 	}
 
 	// Set max speed
-	const SPI_IOC_WR_MAX_SPEED_HZ = 0x40046B04
 	speed := b.config.SpeedHz
-	_, _, errno = syscall.Syscall(syscall.SYS_IOCTL, b.fd.Fd(), SPI_IOC_WR_MAX_SPEED_HZ, uintptr(unsafe.Pointer(&speed)))
+	_, _, errno = syscall.Syscall(syscall.SYS_IOCTL, b.fd.Fd(), spiIocWrMaxSpeedHz, uintptr(unsafe.Pointer(&speed)))
 	if errno != 0 {
 		return fmt.Errorf("failed to set SPI speed: %v", errno)
 	}
@@ -132,20 +130,6 @@ func (b *LinuxSPI) Tx(w, r []byte) error {
 		length = len(r)
 	}
 
-	// Prepare spi_ioc_transfer structure
-	type spiIocTransfer struct {
-		txBuf       uint64
-		rxBuf       uint64
-		length      uint32
-		speedHz     uint32
-		delayUsecs  uint16
-		bitsPerWord uint8
-		csChange    uint8
-		txNbits     uint8
-		rxNbits     uint8
-		pad         uint16
-	}
-
 	transfer := spiIocTransfer{
 		length:      uint32(length),
 		speedHz:     b.config.SpeedHz,
@@ -159,9 +143,10 @@ func (b *LinuxSPI) Tx(w, r []byte) error {
 		transfer.rxBuf = uint64(uintptr(unsafe.Pointer(&r[0])))
 	}
 
-	// SPI_IOC_MESSAGE(1) ioctl
-	const SPI_IOC_MESSAGE = 0x40006B00
-	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, b.fd.Fd(), SPI_IOC_MESSAGE, uintptr(unsafe.Pointer(&transfer)))
+	// SPI_IOC_MESSAGE(1) ioctl; the buffers' addresses are in the struct as integers, so keep them alive.
+	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, b.fd.Fd(), spiIocMessage(1), uintptr(unsafe.Pointer(&transfer)))
+	runtime.KeepAlive(w)
+	runtime.KeepAlive(r)
 	if errno != 0 {
 		return fmt.Errorf("SPI transfer failed: %v", errno)
 	}

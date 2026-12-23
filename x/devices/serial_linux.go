@@ -50,7 +50,10 @@ func NewSerialWithConfig(device string, config SerialConfig) (*LinuxSerial, erro
 	}
 
 	// Configure serial port parameters using termios
-	termios, err := unix.IoctlGetTermios(int(file.Fd()), unix.TCGETS)
+	// TCGETS2/TCSETS2 (struct termios2) carry the speeds; the legacy TCGETS/TCSETS ignore c_ispeed and
+	// c_ospeed, so only the Bxxx bits in c_cflag would count. x/sys has no Termios2 type, but its Termios has the
+	// same 44-byte layout on Linux (checked by a test).
+	termios, err := unix.IoctlGetTermios(int(file.Fd()), unix.TCGETS2)
 	if err != nil {
 		file.Close()
 		return nil, fmt.Errorf("failed to get termios: %w", err)
@@ -62,17 +65,16 @@ func NewSerialWithConfig(device string, config SerialConfig) (*LinuxSerial, erro
 		baudRate = 115200 // Default if not set
 	}
 	baudConst := baudRateToConstant(baudRate)
+	// Clear the old rate flags (output and input), then name the rate: a Bxxx constant for the standard
+	// rates, BOTHER with the exact speed for any other.
+	termios.Cflag &^= unix.CBAUD | unix.CIBAUD
 	if baudConst == 0 {
-		// Try to set arbitrary baud rate using BOTHER
-		// Clear old baud rate flags
-		termios.Cflag &^= unix.CBAUD
 		termios.Cflag |= unix.BOTHER
-		termios.Ispeed = uint32(baudRate)
-		termios.Ospeed = uint32(baudRate)
 	} else {
-		termios.Ispeed = baudConst
-		termios.Ospeed = baudConst
+		termios.Cflag |= baudConst
 	}
+	termios.Ispeed = uint32(baudRate)
+	termios.Ospeed = uint32(baudRate)
 
 	// Set 8N1 (8 data bits, no parity, 1 stop bit)
 	termios.Cflag &^= unix.CSIZE | unix.PARENB | unix.CSTOPB
@@ -86,7 +88,7 @@ func NewSerialWithConfig(device string, config SerialConfig) (*LinuxSerial, erro
 	termios.Cc[unix.VMIN] = 0
 	termios.Cc[unix.VTIME] = 0
 
-	if err := unix.IoctlSetTermios(int(file.Fd()), unix.TCSETS, termios); err != nil {
+	if err := unix.IoctlSetTermios(int(file.Fd()), unix.TCSETS2, termios); err != nil {
 		file.Close()
 		return nil, fmt.Errorf("failed to set termios: %w", err)
 	}

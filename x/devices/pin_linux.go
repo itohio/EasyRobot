@@ -35,9 +35,13 @@ type LinuxPin struct {
 	doneCh   chan struct{}
 }
 
-// NewLinuxPin creates a new Pin interface for Linux GPIO.
+// NewPin creates a new Pin interface for Linux GPIO.
 // pinNum is the GPIO pin number (e.g., 18 for GPIO18).
 // The pin must be exported first (e.g., echo 18 > /sys/class/gpio/export).
+//
+// This is the sysfs GPIO interface. It needs an exported line, and newer Raspberry Pi kernels may be built
+// without sysfs GPIO (/sys/class/gpio is then absent and NewPin fails); the character-device interface
+// (/dev/gpiochipN) is not implemented here.
 func NewPin(pinNum int) (*LinuxPin, error) {
 	valuePath := fmt.Sprintf("/sys/class/gpio/gpio%d/value", pinNum)
 	value, err := os.OpenFile(valuePath, os.O_RDWR, 0)
