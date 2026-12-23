@@ -64,8 +64,13 @@ func Load(b []byte) (qnet.Graph, error) {
 	if err != nil {
 		return qnet.Graph{}, err
 	}
-	c := converter{m: m, prod: make(map[int]int)}
+	c := newConverter(m, false)
 	return c.run()
+}
+
+// newConverter returns the converter of m; detect is LoadDetection's.
+func newConverter(m *Model, detect bool) converter {
+	return converter{m: m, prod: make(map[int]int), detect: detect}
 }
 
 type converter struct {

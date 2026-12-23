@@ -43,7 +43,7 @@ func LoadDetection(b []byte) (qnet.Graph, PostProcess, error) {
 	if err != nil {
 		return qnet.Graph{}, PostProcess{}, err
 	}
-	c := converter{m: m, prod: make(map[int]int), detect: true}
+	c := newConverter(m, true)
 	g, err := c.run()
 	if err != nil {
 		return qnet.Graph{}, PostProcess{}, err
