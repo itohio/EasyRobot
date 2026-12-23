@@ -13,28 +13,6 @@ import (
 	"github.com/itohio/tinygui/fb"
 )
 
-// canvasFrame is scope.Frame over a tinygui canvas: a pixel set or cleared, off-panel pixels ignored.
-type canvasFrame struct{ c fb.Canvas }
-
-func (f canvasFrame) SetPixel(x, y int, on bool) {
-	if uint(x) >= ssd1306.Width || uint(y) >= ssd1306.Height {
-		return
-	}
-	if on {
-		f.c.SetPixel(int16(x), int16(y), fb.Lit)
-	} else {
-		f.c.SetPixel(int16(x), int16(y), fb.Dark)
-	}
-}
-
-// plotters draw a trace into a rectangle: scope.Plot, and tinygui's draw.Plot, which is the same drawing.
-var plotters = map[string]func(c fb.Canvas, r scope.Rect, trace []int16, g int){
-	"scope.Plot": func(c fb.Canvas, r scope.Rect, trace []int16, g int) { scope.Plot(canvasFrame{c}, r, trace, g) },
-	"draw.Plot": func(c fb.Canvas, r scope.Rect, trace []int16, g int) {
-		draw.Plot(c, fb.Lit, draw.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}, trace, g)
-	},
-}
-
 // paint draws what plot does on a dark screen of an unbuffered display, and returns the panel: its RAM is what the golden hashes
 // (as the old driver's 1025-byte transfer).
 func paint(plot func(fb.Canvas), buffered bool) *ssd1306test.Panel {
@@ -83,7 +61,7 @@ func stripSignals() map[string]func(int) int16 {
 }
 
 // The strip as the i2slpf firmware draws it (without the header): the frames of a ring fed 4096 frames of each signal, through Copy, Trigger,
-// the peak, Gain and Plot, flushed to an ssd1306.Device, as SHA-256 of the 1025-byte transfer. The hashes were taken from the firmware's own
+// the peak, Gain and tinygui's draw.Plot, flushed to an ssd1306.Device, as SHA-256 of the 1025-byte transfer. The hashes were taken from the firmware's own
 // code and the i2slpf ring, trigger and gain it had before they were deleted (ER-WAVE-3): the picture is pixel for pixel the same.
 var stripGolden = map[string]string{
 	"clipped (beyond range)": "92ee7c4c7284b883ee84ebc36620f90f09b66fe67de95b09915ecef5f03429c9",
@@ -98,7 +76,7 @@ var stripGolden = map[string]string{
 }
 
 // the strip the way drivers/i2slpf's draw composes it: the trace is 128 samples (the panel's width), in rows 14..63.
-func strip(sig func(int) int16, plot func(fb.Canvas, scope.Rect, []int16, int), buffered bool) [sha256.Size]byte {
+func strip(sig func(int) int16, buffered bool) [sha256.Size]byte {
 	var ring scope.Ring
 	for first := 0; first < 4096; first += 64 {
 		ring.Feed(fill(func(f int) int16 { return sig(first + f) }, 64))
@@ -114,7 +92,7 @@ func strip(sig func(int) int16, plot func(fb.Canvas, scope.Rect, []int16, int), 
 		peak = max(peak, int(v), -int(v))
 	}
 	g := scope.Gain(peak)
-	p := paint(func(c fb.Canvas) { plot(c, scope.Rect{X: 0, Y: 14, W: ssd1306.Width, H: 50}, trace, g) }, buffered)
+	p := paint(func(c fb.Canvas) { draw.Plot(c, fb.Lit, draw.Rect{X: 0, Y: 14, W: ssd1306.Width, H: 50}, trace, g) }, buffered)
 	return sha256.Sum256(p.Transfer())
 }
 
@@ -128,11 +106,9 @@ func TestStripIsPixelForPixelWhatTheFirmwareDrew(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s: no golden frame", name)
 		}
-		for pname, plot := range plotters {
-			for _, buffered := range []bool{false, true} {
-				if got := fmt.Sprintf("%x", strip(sig, plot, buffered)); got != want {
-					t.Fatalf("%s by %s (buffered %v): the strip's frame is %s, the firmware's was %s", name, pname, buffered, got, want)
-				}
+		for _, buffered := range []bool{false, true} {
+			if got := fmt.Sprintf("%x", strip(sig, buffered)); got != want {
+				t.Fatalf("%s (buffered %v): the strip's frame is %s, the firmware's was %s", name, buffered, got, want)
 			}
 		}
 	}
@@ -151,8 +127,8 @@ func TestPlotInAnotherRectIsTheSamePictureShifted(t *testing.T) {
 	for i := range trace {
 		trace[i] = int16(i*1500 - 30000)
 	}
-	a := paint(func(c fb.Canvas) { scope.Plot(canvasFrame{c}, scope.Rect{X: 0, Y: 10, W: 40, H: 30}, trace, 1) }, false)
-	b := paint(func(c fb.Canvas) { scope.Plot(canvasFrame{c}, scope.Rect{X: 30, Y: 20, W: 40, H: 30}, trace, 1) }, false)
+	a := paint(func(c fb.Canvas) { draw.Plot(c, fb.Lit, draw.Rect{X: 0, Y: 10, W: 40, H: 30}, trace, 1) }, false)
+	b := paint(func(c fb.Canvas) { draw.Plot(c, fb.Lit, draw.Rect{X: 30, Y: 20, W: 40, H: 30}, trace, 1) }, false)
 	for x := 0; x < 40; x++ {
 		for y := 10; y < 40; y++ {
 			if a.Lit(x, y) != b.Lit(x+30, y+10) {
@@ -161,8 +137,8 @@ func TestPlotInAnotherRectIsTheSamePictureShifted(t *testing.T) {
 		}
 	}
 	empty := paint(func(c fb.Canvas) {
-		scope.Plot(canvasFrame{c}, scope.Rect{X: 0, Y: 0, W: 0, H: 30}, trace, 1)
-		scope.Plot(canvasFrame{c}, scope.Rect{X: 0, Y: 0, W: 40, H: 30}, nil, 1)
+		draw.Plot(c, fb.Lit, draw.Rect{X: 0, Y: 0, W: 0, H: 30}, trace, 1)
+		draw.Plot(c, fb.Lit, draw.Rect{X: 0, Y: 0, W: 40, H: 30}, nil, 1)
 	}, false)
 	for _, v := range empty.RAM {
 		if v != 0 {
@@ -177,8 +153,8 @@ func TestPlotDoesNotAllocate(t *testing.T) {
 	for i := range trace {
 		trace[i] = int16(i * 200)
 	}
-	var f scope.Frame = canvasFrame{fb.NewMono(ssd1306.Width, ssd1306.Height, fb.Pages)} // boxed once: the call is what is counted
-	if n := testing.AllocsPerRun(100, func() { scope.Plot(f, scope.Rect{Y: 14, W: 128, H: 50}, trace, 2) }); n != 0 {
+	var c fb.Canvas = fb.NewMono(ssd1306.Width, ssd1306.Height, fb.Pages) // boxed once: the call is what is counted
+	if n := testing.AllocsPerRun(100, func() { draw.Plot(c, fb.Lit, draw.Rect{Y: 14, W: 128, H: 50}, trace, 2) }); n != 0 {
 		t.Fatalf("%v allocations a call", n)
 	}
 }

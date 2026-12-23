@@ -1,6 +1,6 @@
 // Package scope is what an audio program shows of its signal. The audio core keeps a decimated copy of what it sends in a Ring (Feed);
 // the display core reads it without a lock (Copy), finds where to start the trace so that it stands still (Trigger), picks a gain that
-// fits it (Gain) and draws it into a panel (Plot). Only Ring.Feed runs on the audio core and is RAM-resident; the rest is display-core code.
+// fits it (Gain); the caller draws it with tinygui's draw.Plot. Only Ring.Feed runs on the audio core and is RAM-resident; the rest is display-core code.
 package scope
 
 import _ "unsafe" // TinyGo honours //go:section only in a package that imports unsafe

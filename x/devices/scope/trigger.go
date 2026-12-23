@@ -22,7 +22,7 @@ func Trigger(snap []int16, width int) (start int, ok bool) {
 }
 
 // Gain returns the power of two (1, 2, ... 64) that scales the trace's peak to at most full height, and so the trace is not tiny for a
-// quiet input: peak is the trace's largest |sample|. It is the g that Plot takes.
+// quiet input: peak is the trace's largest |sample|. It is the g that tinygui's draw.Plot takes.
 func Gain(peak int) int {
 	g := 1
 	for g < 64 && peak*g*2 <= 32767 {
