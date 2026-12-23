@@ -156,7 +156,11 @@ func (m *Module) Bind(ctx context.Context) error {
 // out in the RC slots, one per period, so RC pacing continues during the walk;
 // an unanswered request is resent. It returns ErrCommandNotFound when no
 // command has that name and ErrCommandTimeout after the command timeout.
-func (m *Module) RunCommand(ctx context.Context, name string) error {
+func (m *Module) RunCommand(ctx context.Context, names ...string) error {
+	name := ""
+	if len(names) > 0 {
+		name = names[0]
+	}
 	_, err := m.submit(ctx, &request{kind: reqCommand, name: name}, fmt.Sprintf("run command %q", name))
 	return err
 }
