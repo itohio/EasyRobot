@@ -22,23 +22,30 @@ func call(f func() error) <-chan error {
 	return ch
 }
 
-// drive steps the clock until the call finished and returns its error. Every
-// step is one RC period: either an RC frame or the control frame that takes its
-// slot. RC frames that arrive meanwhile are counted.
-func (r *rig) drive(errc <-chan error, max int) (err error, rcFrames int) {
+// drive steps the clock until the call finished and returns its error and the
+// number of steps taken. Every step is one RC period (a request frame takes the
+// RC slot when there is one to send); drive fails if two steps are not exactly
+// one default period apart, which would mean the pacing stalled or burst.
+func (r *rig) drive(errc <-chan error, max int) (error, int) {
 	r.t.Helper()
+	steps := 0
+	prev := r.clock.Peek()
 	for i := 0; i < max; i++ {
 		select {
 		case err := <-errc:
-			return err, rcFrames
+			return err, steps
 		default:
 		}
-		r.clock.Step(r.t)
+		now := r.clock.Step(r.t)
+		steps++
+		if gap := now.Sub(prev); gap != DefaultPeriod && gap != 0 {
+			r.t.Fatalf("step %d: %v after the previous one, want the %v period", steps, gap, DefaultPeriod)
+		}
+		prev = now
 		until(r.t, "iteration to finish", func() bool { return r.clock.isArmed() || r.ended.Load() })
 		for {
 			select {
 			case <-r.sim.RC():
-				rcFrames++
 				continue
 			default:
 			}
@@ -47,11 +54,26 @@ func (r *rig) drive(errc <-chan error, max int) (err error, rcFrames int) {
 	}
 	select {
 	case err := <-errc:
-		return err, rcFrames
+		return err, steps
 	case <-time.After(guard):
 		r.t.Fatalf("call still running after %d steps", max)
-		return nil, rcFrames
+		return nil, steps
 	}
+}
+
+// stepUntilRequestSent steps the clock until the module has sent its first
+// parameter read, which proves the loop took the pending request.
+func (r *rig) stepUntilRequestSent() {
+	r.t.Helper()
+	for i := 0; i < 100 && len(r.sim.ParamReads()) == 0; i++ {
+		r.clock.Step(r.t)
+		until(r.t, "iteration to finish", func() bool { return r.clock.isArmed() || r.ended.Load() })
+		select {
+		case <-r.sim.RC():
+		default:
+		}
+	}
+	until(r.t, "parameter read at the module", func() bool { return len(r.sim.ParamReads()) > 0 })
 }
 
 func TestBindSendsTheGoldenFrameInTheNextSlot(t *testing.T) {
@@ -101,8 +123,10 @@ func TestRunCommandWalksTheTreeConfirmsAndCompletes(t *testing.T) {
 	r := newRig(t, nil, centered())
 	r.waitReady()
 	r.rc()
+	until(t, "first RC frame counted", func() bool { return r.m.Stats().RCSent >= 1 })
+	before := r.m.Stats()
 	errc := call(func() error { return r.m.RunCommand(context.Background(), elrssim.CommandUpdate) })
-	err, rc := r.drive(errc, 400)
+	err, steps := r.drive(errc, 400)
 	if err != nil {
 		t.Fatalf("RunCommand: %v", err)
 	}
@@ -130,16 +154,26 @@ func TestRunCommandWalksTheTreeConfirmsAndCompletes(t *testing.T) {
 			t.Fatalf("read %d = %v, want %v (all %v)", i, seq[i], w, seq)
 		}
 	}
-	// RC pacing continues during the walk: only the slots that carried a
-	// request are not RC frames.
-	if rc == 0 {
-		t.Error("no RC frame between the walk's requests: pacing stopped")
+	// RC pacing continues during the walk: every period is a slot, filled by
+	// the request when there is one and by an RC frame otherwise. Nothing is
+	// skipped and nothing is added.
+	until(t, "stats published", func() bool {
+		st := r.m.Stats()
+		return st.RCSent+st.CtrlSent >= before.RCSent+before.CtrlSent+uint32(steps)
+	})
+	st := r.m.Stats()
+	if got := st.RCSent + st.CtrlSent - before.RCSent - before.CtrlSent; got != uint32(steps) {
+		t.Errorf("%d frames written in %d periods", got, steps)
+	}
+	if st.CtrlSent-before.CtrlSent < 8 {
+		t.Errorf("only %d control frames for a walk of 6 fields, 7 reads, click and confirm", st.CtrlSent-before.CtrlSent)
 	}
 }
 
 func TestRunCommandWithoutConfirmation(t *testing.T) {
 	r := newRig(t, nil, centered())
 	r.waitReady()
+	r.rc()
 	errc := call(func() error { return r.m.RunCommand(context.Background(), elrssim.CommandReboot) })
 	if err, _ := r.drive(errc, 400); err != nil {
 		t.Fatalf("RunCommand: %v", err)
@@ -154,6 +188,7 @@ func TestRunCommandWithoutConfirmation(t *testing.T) {
 func TestRunCommandReadsAMultiChunkStatus(t *testing.T) {
 	r := newRig(t, nil, centered())
 	r.waitReady()
+	r.rc()
 	errc := call(func() error { return r.m.RunCommand(context.Background(), elrssim.CommandLongConfirm) })
 	if err, _ := r.drive(errc, 600); err != nil {
 		t.Fatalf("RunCommand: %v", err)
@@ -166,6 +201,7 @@ func TestRunCommandReadsAMultiChunkStatus(t *testing.T) {
 func TestRunCommandUnknownNameIsNotFound(t *testing.T) {
 	r := newRig(t, nil, centered())
 	r.waitReady()
+	r.rc()
 	errc := call(func() error { return r.m.RunCommand(context.Background(), "No Such Command") })
 	err, _ := r.drive(errc, 600)
 	if !errors.Is(err, ErrCommandNotFound) || !errors.Is(err, devices.ErrInvalidValue) {
@@ -189,6 +225,7 @@ func TestRunCommandUnknownNameIsNotFound(t *testing.T) {
 func TestRunCommandTimesOutWhenTheModuleStopsAnswering(t *testing.T) {
 	r := newRig(t, nil, centered(), WithCommandTimeout(time.Second), WithRetryInterval(100*time.Millisecond))
 	r.waitReady()
+	r.rc() // the first frame goes out at once; after it the timer is armed for the grid
 	r.sim.MuteParams(true)
 	errc := call(func() error { return r.m.RunCommand(context.Background(), elrssim.CommandUpdate) })
 	err, _ := r.drive(errc, 600)
@@ -209,16 +246,14 @@ func TestRunCommandTimesOutWhenTheModuleStopsAnswering(t *testing.T) {
 func TestOneRequestAtATimeAndCancel(t *testing.T) {
 	r := newRig(t, nil, centered())
 	r.waitReady()
+	r.rc() // the first frame goes out at once; after it the timer is armed for the grid
 	r.sim.MuteParams(true)
 	ctx, cancel := context.WithCancel(context.Background())
 	first := call(func() error { return r.m.RunCommand(ctx, elrssim.CommandUpdate) })
-	// Wait until the loop has taken the request: a second one is refused.
-	var err error
-	until(t, "second request refused", func() bool {
-		err = r.m.RunCommand(context.Background(), elrssim.CommandReboot)
-		return errors.Is(err, ErrBusy)
-	})
-	if !errors.Is(err, devices.ErrInvalidState) {
+	r.stepUntilRequestSent()
+	// The loop holds the request: a second one is refused.
+	err := r.m.RunCommand(context.Background(), elrssim.CommandReboot)
+	if !errors.Is(err, ErrBusy) || !errors.Is(err, devices.ErrInvalidState) {
 		t.Fatalf("busy error %v does not wrap devices.ErrInvalidState", err)
 	}
 	cancel()
@@ -241,9 +276,10 @@ func TestOneRequestAtATimeAndCancel(t *testing.T) {
 func TestPendingRequestFailsWhenRunEnds(t *testing.T) {
 	r := newRig(t, nil, centered())
 	r.waitReady()
+	r.rc() // the first frame goes out at once; after it the timer is armed for the grid
 	r.sim.MuteParams(true)
 	errc := call(func() error { return r.m.RunCommand(context.Background(), elrssim.CommandUpdate) })
-	until(t, "request taken", func() bool { return errors.Is(r.m.Bind(context.Background()), ErrBusy) })
+	r.stepUntilRequestSent()
 	r.cancel()
 	select {
 	case err := <-errc:

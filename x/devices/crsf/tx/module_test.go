@@ -290,6 +290,8 @@ func TestNoRCBeforeTheModuleAnswers(t *testing.T) {
 	if got := r.m.Device().Name; got != "ELRS TX" {
 		t.Errorf("device name %q", got)
 	}
+	// Stats are published once per loop iteration; wait for the last one.
+	until(t, "stats published", func() bool { st := r.m.Stats(); return st.Pings >= 6 && st.Parsed >= 2 })
 	st := r.m.Stats()
 	if st.Pings != 6 || st.Parsed != 2 {
 		t.Errorf("stats %+v, want 6 pings and 2 parsed frames (link statistics, device info)", st)
@@ -370,6 +372,7 @@ func TestHalfDuplexEchoNeverReachesTheParserOrTheSink(t *testing.T) {
 	// Every byte the module received came back; the filter must have eaten
 	// all of it, leaving only the three frames the module itself sent.
 	until(t, "all echo filtered", func() bool { return int64(r.m.Stats().EchoBytes) == r.sim.Received() })
+	until(t, "stats published", func() bool { return r.m.Stats().Parsed >= 3 })
 	if st := r.m.Stats(); st.Parsed != 3 || st.Dropped != 0 || st.BadCRC != 0 {
 		t.Fatalf("stats %+v, want exactly 3 parsed frames (device info, link, battery) and no garbage", st)
 	}

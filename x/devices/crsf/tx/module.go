@@ -2,12 +2,12 @@ package tx
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"sync"
 	"time"
 
+	"github.com/itohio/EasyRobot/x/devices"
 	"github.com/itohio/EasyRobot/x/devices/crsf"
 )
 
@@ -75,6 +75,7 @@ const (
 // Stats are counters of one Module.
 type Stats struct {
 	RCSent    uint32 // RC frames written
+	CtrlSent  uint32 // control frames written in an RC slot (bind, parameter requests, probe ping)
 	Pings     uint32 // device pings written
 	Parsed    uint32 // frames parsed from the line, echo excluded
 	Ignored   uint32 // parsed frames of a type the module does not use
@@ -98,8 +99,8 @@ type Timer interface {
 
 // Errors returned by Run.
 var (
-	ErrNoDevice = errors.New("crsf/tx: no device info from the TX module (check wiring, baud rate and half-duplex)")
-	ErrSilent   = errors.New("crsf/tx: TX module stopped answering")
+	ErrNoDevice = fmt.Errorf("crsf/tx: no device info from the TX module (check wiring, baud rate and half-duplex): %w", devices.ErrTimeout)
+	ErrSilent   = fmt.Errorf("crsf/tx: TX module stopped answering: %w", devices.ErrTimeout)
 )
 
 // Defaults of a Module.
@@ -109,6 +110,9 @@ const (
 	DefaultConnectTimeout = 5 * time.Second        // no device info for this long: ErrNoDevice
 	DefaultSilenceTimeout = 5 * time.Second        // nothing received for this long once ready: ErrSilent
 	DefaultReadPoll       = 50 * time.Millisecond  // port read timeout of the reader goroutine
+	DefaultCommandTimeout = 15 * time.Second       // a whole RunCommand
+	DefaultRetryInterval  = 300 * time.Millisecond // resend an unanswered parameter request
+	DefaultProbeTimeout   = 3 * time.Second        // wait for a fresh device info
 
 	// Accepted timing-sync rates in units of 0.1 us: 0.1 ms (10 kHz) to 200 ms (5 Hz).
 	minSyncRate = 1_000
@@ -188,6 +192,15 @@ type Module struct {
 	connectTimeout time.Duration
 	silenceTimeout time.Duration
 	readPoll       time.Duration
+	commandTimeout time.Duration
+	retryInterval  time.Duration
+	probeTimeout   time.Duration
+	probeOnly      bool // stop at the first device info (standalone Probe)
+
+	reqMu   sync.Mutex // guards reqs, cancel and runDone
+	reqs    chan *request
+	cancel  chan *request
+	runDone chan struct{}
 
 	mu  sync.Mutex
 	pub published
@@ -209,6 +222,14 @@ type Module struct {
 	lastRx   time.Time
 	stats    Stats
 	info     crsf.DeviceInfo
+
+	ctrl      [crsf.MaxFrameSize]byte // control frame sent in the next RC slot
+	ctrlLen   int
+	ctrlReply *request // Bind waiting for its frame to be written
+	op        *commandOp
+	probe     *request // Module.Probe waiting for a fresh device info
+	probeAt   time.Time
+	probed    bool // standalone Probe got its answer
 }
 
 // NewModule returns a Module on port. src supplies the RC values (nil: the
@@ -225,6 +246,9 @@ func NewModule(port Port, src ChannelSource, sink TelemetrySink, opts ...ModuleO
 		connectTimeout: DefaultConnectTimeout,
 		silenceTimeout: DefaultSilenceTimeout,
 		readPoll:       DefaultReadPoll,
+		commandTimeout: DefaultCommandTimeout,
+		retryInterval:  DefaultRetryInterval,
+		probeTimeout:   DefaultProbeTimeout,
 	}
 	for _, o := range opts {
 		o(m)
@@ -282,6 +306,7 @@ func (m *Module) Run(ctx context.Context) error {
 	m.info = crsf.DeviceInfo{}
 	m.state, m.period, m.offset = StateConnecting, m.defaultPeriod, 0
 	m.openedAt, m.lastRx, m.next, m.nextPing = now, now, now, now
+	m.ctrlLen, m.ctrlReply, m.op, m.probe, m.probed = 0, nil, nil, nil, false
 
 	chunks := make(chan chunk, chunkQueue)
 	stop := make(chan struct{})
@@ -289,7 +314,10 @@ func (m *Module) Run(ctx context.Context) error {
 	readDone := make(chan struct{})
 	go m.read(chunks, stop, readErr, readDone)
 	timer := m.clock.NewTimer(0)
+	reqs, cancelReqs := m.openRequests()
 	defer func() {
+		m.closeRequests()
+		m.failPending()
 		timer.Stop()
 		close(stop)
 		<-readDone
@@ -311,6 +339,13 @@ func (m *Module) Run(ctx context.Context) error {
 			return fmt.Errorf("crsf/tx: read: %w", err)
 		case c := <-chunks:
 			m.ingest(c.b[:c.n], m.clock.Now())
+			if m.probed {
+				return nil
+			}
+		case r := <-reqs:
+			m.handleRequest(r, m.clock.Now())
+		case r := <-cancelReqs:
+			m.cancelRequest(r)
 		case <-timer.C():
 			if ctx.Err() != nil {
 				return nil
@@ -358,7 +393,14 @@ func (m *Module) read(chunks chan<- chunk, stop <-chan struct{}, errc chan<- err
 // deadline is when the loop must wake next.
 func (m *Module) deadline() time.Time {
 	if m.state == StateReady {
-		return earlier(m.next, m.lastRx.Add(m.silenceTimeout))
+		d := earlier(m.next, m.lastRx.Add(m.silenceTimeout))
+		if m.op != nil {
+			d = earlier(d, earlier(m.op.retryAt, m.op.deadline))
+		}
+		if m.probe != nil {
+			d = earlier(d, m.probeAt)
+		}
+		return d
 	}
 	return earlier(m.nextPing, m.openedAt.Add(m.connectTimeout))
 }
@@ -389,7 +431,15 @@ func (m *Module) step(now time.Time) error {
 		}
 	case StateReady:
 		if !now.Before(m.next) {
-			if err := m.sendRC(); err != nil {
+			// A control frame takes the place of one RC frame; the schedule
+			// does not move.
+			var err error
+			if m.ctrlLen > 0 {
+				err = m.sendCtrl()
+			} else {
+				err = m.sendRC()
+			}
+			if err != nil {
 				return err
 			}
 			// Drift-free schedule; a late loop skips frames instead of bursting.
@@ -399,6 +449,7 @@ func (m *Module) step(now time.Time) error {
 				m.next = now.Add(m.period)
 			}
 		}
+		m.pollRequests(now)
 		if !now.Before(m.lastRx.Add(m.silenceTimeout)) {
 			return ErrSilent
 		}
@@ -498,9 +549,23 @@ func (m *Module) handleFrame(f *crsf.Frame, now time.Time) {
 			return
 		}
 		m.info = *di
+		if m.probe != nil {
+			m.probe.reply <- result{info: *di}
+			m.probe = nil
+		}
 		if m.state == StateConnecting {
+			if m.probeOnly {
+				m.probed = true
+				return
+			}
 			m.state = StateReady
 			m.next = now // the first RC frame is due at once
+		}
+	case crsf.TypeParamEntry:
+		if m.op != nil {
+			if c, err := crsf.DecodeParamChunk(f); err == nil {
+				m.op.onChunk(m, c, now)
+			}
 		}
 	default:
 		m.stats.Ignored++

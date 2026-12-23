@@ -303,7 +303,27 @@ moves one frame), drops the echo of its own bytes when `WithHalfDuplex(true)`,
 and passes telemetry (0x14, 0x08, 0x02, 0x1E, 0x21) to `sink`. Time comes from
 an injectable `tx.Clock` (`tx.WithClock`), so tests step a manual clock;
 `tx/elrssim` is a test double of the module. RC frames are built without
-allocating. Bind, parameter commands and probe are not part of `Module` yet.
+allocating.
+
+Commands, from any goroutine while `Run` is active (otherwise `ErrNotRunning`):
+
+- `Bind(ctx)` sends the bind command (`[0x10 0x01]`) in the next RC slot and
+  returns once it is written. The module must be ready (`ErrNotReady`).
+- `RunCommand(ctx, name)` walks the parameters (`ParamAssembler`, chunk by
+  chunk), finds the COMMAND parameter with exactly that name, clicks it,
+  confirms when the module asks, and returns nil when it reports the command
+  executing. `ErrCommandNotFound` (wraps `devices.ErrInvalidValue`) if there is
+  none; `ErrCommandTimeout` (wraps `devices.ErrTimeout`) after
+  `WithCommandTimeout` (15 s); unanswered requests are resent every
+  `WithRetryInterval` (300 ms). The names are the module's, not this package's.
+- `Probe(ctx)` pings and returns a fresh device info; `Probe(ctx, port, opts...)`
+  does it without running the module (pings only, no RC frames);
+  `DeviceInfo.SoftwareVersionString()` gives the version.
+
+One request at a time (`ErrBusy`). **RC pacing continues during a command**:
+a control frame takes the place of one RC frame in its slot, so the period
+grid does not move; `Stats.CtrlSent` counts them. Errors wrap the
+`x/devices` sentinels and name the device.
 
 ### tx.Device (transmitter/controller side)
 
