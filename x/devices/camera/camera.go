@@ -1,12 +1,12 @@
 // Package camera captures images from an SCCB-configured image sensor. The
-// API is the same on every host; each host has its own backend file chosen
-// by build tag (camera_k210.go: the K210 DVP; camera_esp32s3.go: the
-// ESP32-S3 LCD_CAM). A host without a backend has no Identify/Open, so a
+// API is the same on every host; each host has its own backend
+// package (k210dvp: the K210 DVP; esp32s3cam: the ESP32-S3 LCD_CAM, both under
+// this directory). A host without a backend has no Identify/Open, so a
 // firmware build for it fails at compile time.
 //
 // # Backend contract
 //
-// Every backend file defines, with these exact names:
+// Every backend package defines, with these exact names:
 //
 //	type Pins struct{ … }                                  // host-specific pin set
 //	func Identify(cfg Config, pins Pins) (sensor.ID, error) // power up, read the sensor id, configure nothing

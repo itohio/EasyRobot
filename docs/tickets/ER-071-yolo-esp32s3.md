@@ -22,7 +22,7 @@ updated: 2026-11-19
 - On the host the int8 path is done (see ER-069).
 - A TinyGo build for the S3 (stock `xiao-esp32s3` target, model and input embedded as strings so they stay in flash, arena in PSRAM) exists but has not run on the board.
 - Estimate from measured S3 kernel costs (conv 1.5–2 cycles/MAC, depthwise 18–24, element-wise ~51 per element): ≈ 2.5 Gcycles, about 10 s per frame at 240 MHz before PSRAM penalties. Element-wise layers (SiLU's LOGISTIC + MUL, ADD) are about half of it.
-- The PSRAM driver (`drivers/esp32s3/psram`) is on the `esp32cam` branch, not on main.
+- The PSRAM driver (`x/devices/esp32s3/psram`) came from the `esp32cam` branch.
 
 ## Blocked on
 
