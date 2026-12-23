@@ -165,10 +165,20 @@ var LogisticOutQuant = Quant{Scale: 1.0 / 256, ZP: -128}
 // Reshape, Concat, Const and (H, W) of the resizes are given; every other
 // part of Out is implied by In and the geometry (see OutShape).
 //
-// Build a Layer with keyed fields (Layer{Kind: Conv2D, ...}). The order of the
-// fields is not part of the API: it was changed once, to pack the one-byte
-// fields, and a positional (unkeyed) literal written against the earlier
-// order no longer compiles or puts its values in other fields.
+// Size. Layer is 392 bytes and TestLayerStaysWithinTheBoardsBudget keeps it
+// there: the one-byte fields are declared together, right after Kind, on
+// purpose, so that no padding sits between them and the 8-byte fields. A graph
+// holds one Layer per operation (the K210 YOLOX-nano model has 1,204), and a
+// Layer of 416 bytes ran out of memory while that model loaded on the UnitV,
+// with 3 MB of the heap still free, because the loader's last growth of its
+// layer slice needs one contiguous range. When adding a field, keep Layer
+// within the budget (take the bytes from padding or from another field), or
+// measure the board's boot first and raise the budget with that evidence.
+//
+// Field order. The order of the fields is not part of the API and has changed
+// once (commit 209fd83f, to pack them): an unkeyed (positional) qnet.Layer{...}
+// literal in an importer's code stops compiling or fills other fields. Build a
+// Layer with keyed fields: qnet.Layer{Kind: qnet.Conv2D, ...}.
 type Layer struct {
 	Kind Kind
 
