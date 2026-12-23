@@ -43,6 +43,8 @@ const (
 	reqBind reqKind = iota + 1
 	reqCommand
 	reqProbe
+	reqSuspend
+	reqResume
 )
 
 type result struct {
@@ -165,6 +167,25 @@ func (m *Module) RunCommand(ctx context.Context, names ...string) error {
 	return err
 }
 
+// Suspend stops the RC frames and the silence check and keeps the port
+// session, for a module that stops speaking CRSF on purpose, such as one that
+// was told to enter an update or Wi-Fi mode (RunCommand). Until Resume, Run
+// does not return ErrSilent; State is StateSuspended, nothing is sent, and
+// cancelling Run's context still ends it. The module must be ready and have no
+// request open (ErrNotReady, ErrBusy). Suspending a suspended module does
+// nothing.
+func (m *Module) Suspend(ctx context.Context) error {
+	_, err := m.submit(ctx, &request{kind: reqSuspend}, "suspend")
+	return err
+}
+
+// Resume undoes Suspend: RC frames start again at once and the silence timeout
+// counts from now. Resuming a module that is not suspended does nothing.
+func (m *Module) Resume(ctx context.Context) error {
+	_, err := m.submit(ctx, &request{kind: reqResume}, "resume")
+	return err
+}
+
 // Probe asks the running module for a fresh device info: a device ping in the
 // next RC slot, answered by the next device info frame (the info received
 // earlier is not an answer). It returns an error wrapping devices.ErrTimeout
@@ -196,6 +217,17 @@ func Probe(ctx context.Context, port Port, opts ...ModuleOption) (crsf.DeviceInf
 
 // handleRequest runs in the loop.
 func (m *Module) handleRequest(r *request, now time.Time) {
+	switch {
+	case r.kind == reqResume:
+		if m.state == StateSuspended {
+			m.state, m.lastRx, m.next, m.offset = StateReady, now, now, 0
+		}
+		r.reply <- result{}
+		return
+	case r.kind == reqSuspend && m.state == StateSuspended:
+		r.reply <- result{}
+		return
+	}
 	if m.state != StateReady {
 		r.reply <- result{err: ErrNotReady}
 		return
@@ -213,6 +245,9 @@ func (m *Module) handleRequest(r *request, now time.Time) {
 			[]byte{byte(crsf.AddrTransmitter), byte(crsf.AddrRemoteControl)})
 		m.probe = r
 		m.probeAt = now.Add(m.probeTimeout)
+	case reqSuspend:
+		m.state, m.wake = StateSuspended, now.Add(suspendedWake)
+		r.reply <- result{}
 	case reqCommand:
 		m.op = newCommandOp(m, r, now)
 		m.op.start(m, now)

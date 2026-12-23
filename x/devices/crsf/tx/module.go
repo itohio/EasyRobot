@@ -78,6 +78,8 @@ const (
 	StateIdle State = iota
 	StateConnecting
 	StateReady
+	// StateSuspended: Suspend stopped the RC frames and the silence check, and kept the port session.
+	StateSuspended
 )
 
 // Stats are counters of one Module.
@@ -121,6 +123,7 @@ const (
 	DefaultCommandTimeout = 15 * time.Second       // a whole RunCommand
 	DefaultRetryInterval  = 300 * time.Millisecond // resend an unanswered parameter request
 	DefaultProbeTimeout   = 3 * time.Second        // wait for a fresh device info
+	suspendedWake         = time.Minute            // loop wake-up period while suspended
 
 	// Accepted timing-sync rates in units of 0.1 us: 0.1 ms (10 kHz) to 200 ms (5 Hz).
 	minSyncRate = 1_000
@@ -230,6 +233,7 @@ type Module struct {
 	lastRx   time.Time
 	stats    Stats
 	info     crsf.DeviceInfo
+	wake     time.Time // next wake-up while suspended
 
 	ctrl      [crsf.MaxFrameSize]byte // control frame sent in the next RC slot
 	ctrlLen   int
@@ -402,6 +406,9 @@ func (m *Module) read(chunks chan<- chunk, stop <-chan struct{}, errc chan<- err
 
 // deadline is when the loop must wake next.
 func (m *Module) deadline() time.Time {
+	if m.state == StateSuspended {
+		return m.wake
+	}
 	if m.state == StateReady {
 		d := earlier(m.next, m.lastRx.Add(m.silenceTimeout))
 		if m.op != nil {
@@ -462,6 +469,12 @@ func (m *Module) step(now time.Time) error {
 		m.pollRequests(now)
 		if !now.Before(m.lastRx.Add(m.silenceTimeout)) {
 			return ErrSilent
+		}
+	case StateSuspended:
+		// Nothing to send and nothing to supervise; the wake-up only keeps the
+		// timer finite.
+		if !now.Before(m.wake) {
+			m.wake = now.Add(suspendedWake)
 		}
 	}
 	return nil

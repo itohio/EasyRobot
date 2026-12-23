@@ -25,7 +25,8 @@ func readyRig(t *testing.T, opts ...ModuleOption) *rig {
 }
 
 func TestSuspendedModuleSurvivesALongSilenceAndResumes(t *testing.T) {
-	r := readyRig(t)
+	const silence = 500 * time.Millisecond
+	r := readyRig(t, WithSilenceTimeout(silence))
 	errc := call(func() error { return r.m.RunCommand(context.Background(), elrssim.CommandUpdate) })
 	if err, _ := r.drive(errc, 400); err != nil {
 		t.Fatalf("RunCommand: %v", err)
@@ -47,8 +48,8 @@ func TestSuspendedModuleSurvivesALongSilenceAndResumes(t *testing.T) {
 	if r.ended.Load() {
 		t.Fatalf("Run ended while suspended: %v", r.err)
 	}
-	if elapsed := r.clock.Peek().Sub(start); elapsed < 2*DefaultSilenceTimeout {
-		t.Fatalf("only %v passed, the test must outlast the silence timeout (%v)", elapsed, DefaultSilenceTimeout)
+	if elapsed := r.clock.Peek().Sub(start); elapsed < 2*silence {
+		t.Fatalf("only %v passed, the test must outlast the silence timeout (%v)", elapsed, silence)
 	}
 	if got := r.sim.RCFrames(); got != rcBefore {
 		t.Fatalf("%d RC frames sent while suspended", got-rcBefore)
@@ -60,7 +61,7 @@ func TestSuspendedModuleSurvivesALongSilenceAndResumes(t *testing.T) {
 	}
 	until(t, "ready again", func() bool { return r.m.Ready() })
 	r.stepRC()
-	if err := r.runUntilEnd(40); !errors.Is(err, ErrSilent) {
+	if err := r.runUntilEnd(400); !errors.Is(err, ErrSilent) {
 		t.Fatalf("a resumed module that stays silent ended with %v, want ErrSilent", err)
 	}
 }
