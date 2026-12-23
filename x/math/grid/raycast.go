@@ -2,15 +2,35 @@ package grid
 
 import (
 	"github.com/chewxy/math32"
+	"github.com/itohio/EasyRobot/x/math/fast"
 	"github.com/itohio/EasyRobot/x/math/mat"
 	"github.com/itohio/EasyRobot/x/math/vec"
 )
+
+// RayTrigSize is the table size for the fast ray cast's trigonometry.
+const RayTrigSize = fast.Size1024
+
+// NewRayDirectionsFast is NewRayDirections with the table trig of x/math/fast.
+func NewRayDirectionsFast(rayAngles vec.Vector, trig *fast.Lerp) *RayDirections {
+	return NewRayDirections(rayAngles)
+}
+
+// headingSinCos returns the cosine and sine of a scan's heading.
+func (rd *RayDirections) headingSinCos(heading float32) (cos, sin float32) {
+	return math32.Cos(heading), math32.Sin(heading)
+}
+
+// RayCastFast is RayCast with the ray's direction from the table trig of x/math/fast.
+func RayCastFast(trig *fast.Lerp, pose vec.Vector, rayAngle float32, mapGrid mat.Matrix, mapResolution, mapOriginX, mapOriginY, maxRange float32) float32 {
+	return RayCast(pose, rayAngle, mapGrid, mapResolution, mapOriginX, mapOriginY, maxRange)
+}
 
 // RayDirections stores pre-computed ray directions for efficiency.
 type RayDirections struct {
 	cosAngles vec.Vector // Pre-computed cosines of ray angles
 	sinAngles vec.Vector // Pre-computed sines of ray angles
 	numRays   int        // Number of rays
+	trig      *fast.Lerp // the table a scan takes its heading from; nil: math32
 }
 
 // NewRayDirections pre-computes ray directions for efficiency.
