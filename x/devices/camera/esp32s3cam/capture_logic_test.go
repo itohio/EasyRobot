@@ -1,13 +1,14 @@
-package camera
+package esp32s3cam
 
 import (
 	"errors"
 	"testing"
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/camera/sensor"
-	"github.com/itohio/EasyRobot/drivers/camera/sensor/ov2640"
-	"github.com/itohio/EasyRobot/drivers/camera/sensor/ov3660"
+	"github.com/itohio/EasyRobot/x/devices/camera"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor/ov2640"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor/ov3660"
 )
 
 func TestFrameResultJPEG(t *testing.T) {
@@ -36,8 +37,8 @@ func TestFrameResultJPEG(t *testing.T) {
 		}
 	}
 	short := pad(len(j))[:len(j)/2] // the buffer holds only half the JPEG
-	if _, err := frameResult(true, short, len(short), 0, false); err != ErrBufSize {
-		t.Errorf("JPEG larger than the buffer: %v, want ErrBufSize", err)
+	if _, err := frameResult(true, short, len(short), 0, false); err != camera.ErrBufSize {
+		t.Errorf("JPEG larger than the buffer: %v, want camera.ErrBufSize", err)
 	}
 	// Shared contract (Leader, merge into main): a cut JPEG frame, one
 	// without its FF D8 or FF D9 marker, is ErrIncomplete, as on the K210;
@@ -49,11 +50,11 @@ func TestFrameResultJPEG(t *testing.T) {
 		ended bool
 		err   error
 	}{
-		{"deadline mid-JPEG with room left", buf, len(j) / 2, false, ErrIncomplete},
-		{"frame ended mid-JPEG (no EOI)", buf, len(j) / 2, true, ErrIncomplete},
-		{"frame ended, no SOI", append([]byte{0x00}, buf...), len(buf) + 1, true, ErrIncomplete},
-		{"nothing arrived", buf, 0, false, ErrTimeout},
-		{"frame ended with nothing in it", buf, 0, true, ErrIncomplete}, // as the K210's dvpJPEG (verify F2)
+		{"deadline mid-JPEG with room left", buf, len(j) / 2, false, camera.ErrIncomplete},
+		{"frame ended mid-JPEG (no EOI)", buf, len(j) / 2, true, camera.ErrIncomplete},
+		{"frame ended, no SOI", append([]byte{0x00}, buf...), len(buf) + 1, true, camera.ErrIncomplete},
+		{"nothing arrived", buf, 0, false, camera.ErrTimeout},
+		{"frame ended with nothing in it", buf, 0, true, camera.ErrIncomplete}, // as the K210's dvpJPEG (verify F2)
 	} {
 		if _, err := frameResult(true, tt.buf, tt.got, 0, tt.ended); err != tt.err {
 			t.Errorf("%s: %v, want %v", tt.name, err, tt.err)
@@ -70,16 +71,16 @@ func TestFrameResultRaw(t *testing.T) {
 		got   int
 		ended bool
 	}{{999, true}, {1001, true}, {1000, false}} {
-		if _, err := frameResult(false, buf, tt.got, 1000, tt.ended); err != ErrTimeout {
-			t.Errorf("got %d ended %v: %v, want ErrTimeout", tt.got, tt.ended, err)
+		if _, err := frameResult(false, buf, tt.got, 1000, tt.ended); err != camera.ErrTimeout {
+			t.Errorf("got %d ended %v: %v, want camera.ErrTimeout", tt.got, tt.ended, err)
 		}
 	}
 }
 
 func TestDriverModeErrorsMapToErrFormat(t *testing.T) {
 	for _, driverErr := range []error{ov3660.ErrMode, ov2640.ErrMode} {
-		if got := modeErr(driverErr, driverErr); got != ErrFormat {
-			t.Errorf("%v → %v, want ErrFormat", driverErr, got)
+		if got := modeErr(driverErr, driverErr); got != camera.ErrFormat {
+			t.Errorf("%v → %v, want camera.ErrFormat", driverErr, got)
 		}
 		other := errors.New("sccb nak")
 		if modeErr(other, driverErr) != other || modeErr(nil, driverErr) != nil {
@@ -185,14 +186,14 @@ func TestDMAOutcome(t *testing.T) {
 	}{
 		{sucEOF, true, nil},
 		{sucEOF | fullWM, true, nil},     // watermark is not an error
-		{dscrEmpty, false, nil},          // buffer ran out: frameResult decides (ErrBufSize/JPEG)
+		{dscrEmpty, false, nil},          // buffer ran out: frameResult decides (camera.ErrBufSize/JPEG)
 		{inDone | dscrEmpty, false, nil}, // IN_DONE (a descriptor filled) is not a frame end (verify fix C)
 		{dscrErr, false, nil},
 		{0, false, nil}, // deadline
-		{sucEOF | ovfL1, true, ErrOverflow},
-		{sucEOF | udfL1, true, ErrOverflow},
-		{ovfL3, false, ErrOverflow},
-		{dscrEmpty | udfL3, false, ErrOverflow},
+		{sucEOF | ovfL1, true, camera.ErrOverflow},
+		{sucEOF | udfL1, true, camera.ErrOverflow},
+		{ovfL3, false, camera.ErrOverflow},
+		{dscrEmpty | udfL3, false, camera.ErrOverflow},
 	} {
 		ended, err := dmaOutcome(tt.raw)
 		if ended != tt.ended || err != tt.err {
@@ -212,8 +213,8 @@ func TestDMAOutcome(t *testing.T) {
 		}
 	}
 	for _, bit := range []uint{6, 7, 8, 9} {
-		if _, err := dmaOutcome(1 << bit); err != ErrOverflow {
-			t.Errorf("dmaOutcome(bit %d): %v, want ErrOverflow", bit, err)
+		if _, err := dmaOutcome(1 << bit); err != camera.ErrOverflow {
+			t.Errorf("dmaOutcome(bit %d): %v, want camera.ErrOverflow", bit, err)
 		}
 	}
 }

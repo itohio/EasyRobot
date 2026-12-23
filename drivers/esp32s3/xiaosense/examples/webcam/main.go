@@ -34,12 +34,13 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/camera"
-	"github.com/itohio/EasyRobot/drivers/camera/frame"
-	"github.com/itohio/EasyRobot/drivers/camera/sensor"
-	"github.com/itohio/EasyRobot/drivers/camera/sensor/ov3660"
-	"github.com/itohio/EasyRobot/drivers/esp32s3/psram"
 	"github.com/itohio/EasyRobot/drivers/esp32s3/xiaosense"
+	"github.com/itohio/EasyRobot/x/devices/camera"
+	"github.com/itohio/EasyRobot/x/devices/camera/esp32s3cam"
+	"github.com/itohio/EasyRobot/x/devices/camera/frame"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor/ov3660"
+	"github.com/itohio/EasyRobot/x/devices/esp32s3/psram"
 )
 
 // usbWriter writes to the USB serial port, retrying while the host drains
@@ -99,7 +100,7 @@ func (r *lineReader) poll() ([]byte, bool) {
 }
 
 type webcam struct {
-	cam     *camera.Camera
+	cam     *esp32s3cam.Camera
 	buf     []byte
 	enc     *frame.Encoder
 	size    int
@@ -130,7 +131,7 @@ func (w *webcam) open() bool {
 		w.cam = nil
 	}
 	cfg := camera.Config{Mode: sensor.Mode{Resolution: sensor.Resolution{W: sizeW[w.size], H: sizeH[w.size]}, Format: sensor.JPEG}}
-	cam, err := camera.Open(cfg, xiaosense.CameraPins)
+	cam, err := esp32s3cam.Open(cfg, xiaosense.CameraPins)
 	if err != nil {
 		println("webcam: error open", err.Error())
 		return false
@@ -306,7 +307,7 @@ func main() {
 		fatal("psram", err)
 	}
 	arena := psram.NewArena(r)
-	buf, err := arena.Alloc(camera.JPEGBufSize(camera.Config{Mode: sensor.Mode{Resolution: sensor.Resolution{W: sizeW[0], H: sizeH[0]}, Format: sensor.JPEG}}))
+	buf, err := arena.Alloc(esp32s3cam.JPEGBufSize(camera.Config{Mode: sensor.Mode{Resolution: sensor.Resolution{W: sizeW[0], H: sizeH[0]}, Format: sensor.JPEG}}))
 	if err != nil {
 		fatal("alloc", err)
 	}

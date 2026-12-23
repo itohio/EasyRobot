@@ -32,7 +32,7 @@ TinyGo's `esp32s3.ld` doesn't define the ROM functions this package calls. `rom_
 ESP-IDF wraps two of these with patches (`Cache_Suspend_DCache`, `Cache_WriteBack_Addr` in `libesp_rom.a`). Their behaviour, read from the disassembly of `esp_rom_cache.c.obj` in the local Arduino-ESP32 SDK (ESP-IDF v4.4.7, no download), is reproduced in `psram_esp32s3.go`: suspend waits until `EXTMEM CACHE_STATE.DCACHE_STATE` = 1 (idle); writeback of a cache-line aligned range runs with D-cache autoload suspended. The patch's freeze-based writeback of unaligned head/tail lines is not needed, because this package only writes back aligned ranges.
 
 ```
-tinygo build -target=xiao-esp32s3 -print-allocs=psram -o memtest.bin ./drivers/esp32s3/psram/examples/memtest
+tinygo build -target=xiao-esp32s3 -print-allocs=psram -o memtest.bin ./drivers/esp32s3/xiaosense/examples/memtest
 ```
 
 ## Memory map

@@ -12,7 +12,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/camera/sensor"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 )
 
 // Addr is the OV3660's 7-bit SCCB address.

@@ -7,13 +7,14 @@ package main
 import (
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/camera"
 	"github.com/itohio/EasyRobot/drivers/esp32s3/xiaosense"
+	"github.com/itohio/EasyRobot/x/devices/camera"
+	"github.com/itohio/EasyRobot/x/devices/camera/esp32s3cam"
 )
 
 func main() {
 	for {
-		id, err := camera.Identify(camera.Config{}, xiaosense.CameraPins)
+		id, err := esp32s3cam.Identify(camera.Config{}, xiaosense.CameraPins)
 		if err != nil {
 			println("camid: err", err.Error())
 		} else {

@@ -1,9 +1,10 @@
-package camera
+package esp32s3cam
 
 import (
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/camera/sensor"
+	"github.com/itohio/EasyRobot/x/devices/camera"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 )
 
 // Host-independent capture decisions shared by the backends (no build tag,
@@ -27,14 +28,14 @@ func frameResult(jpeg bool, buf []byte, got, frameLen int, ended bool) ([]byte, 
 		}
 		switch {
 		case !ended && got == len(buf):
-			return nil, ErrBufSize
+			return nil, camera.ErrBufSize
 		case !ended && got == 0:
-			return nil, ErrTimeout
+			return nil, camera.ErrTimeout
 		}
-		return nil, ErrIncomplete
+		return nil, camera.ErrIncomplete
 	}
 	if !ended || got != frameLen {
-		return nil, ErrTimeout
+		return nil, camera.ErrTimeout
 	}
 	return buf[:frameLen], nil
 }
@@ -47,7 +48,7 @@ func frameResult(jpeg bool, buf []byte, got, frameLen int, ended bool) ([]byte, 
 // reflectlite there (~9 KB).
 func modeErr(err, driverErr error) error {
 	if err != nil && err == driverErr {
-		return ErrFormat
+		return camera.ErrFormat
 	}
 	return err
 }
@@ -124,7 +125,7 @@ func dmaDone(raw uint32) bool {
 func dmaOutcome(raw uint32) (ended bool, err error) {
 	ended = raw&dmaSucEOF != 0
 	if raw&dmaFIFOFault != 0 {
-		return ended, ErrOverflow
+		return ended, camera.ErrOverflow
 	}
 	return ended, nil
 }

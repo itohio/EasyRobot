@@ -4,7 +4,7 @@ import (
 	"errors"
 	"math"
 
-	"github.com/itohio/EasyRobot/drivers/camera/sensor"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 )
 
 // Control registers (esp32-camera ov3660.c set_exposure_ctrl, set_gain_ctrl,

@@ -15,11 +15,12 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/itohio/EasyRobot/drivers/camera"
-	"github.com/itohio/EasyRobot/drivers/camera/frame"
-	"github.com/itohio/EasyRobot/drivers/camera/sensor"
-	"github.com/itohio/EasyRobot/drivers/camera/sensor/ov3660"
 	"github.com/itohio/EasyRobot/drivers/esp32s3/xiaosense"
+	"github.com/itohio/EasyRobot/x/devices/camera"
+	"github.com/itohio/EasyRobot/x/devices/camera/esp32s3cam"
+	"github.com/itohio/EasyRobot/x/devices/camera/frame"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor/ov3660"
 )
 
 var (
@@ -60,11 +61,11 @@ func main() {
 	time.Sleep(2 * time.Second) // let the host open the port
 	cfg, f, q := config()
 	println("frame: mode", mode)
-	cam, err := camera.Open(cfg, xiaosense.CameraPins)
+	cam, err := esp32s3cam.Open(cfg, xiaosense.CameraPins)
 	for err != nil {
 		println("frame: open:", err.Error())
 		time.Sleep(time.Second)
-		cam, err = camera.Open(cfg, xiaosense.CameraPins)
+		cam, err = esp32s3cam.Open(cfg, xiaosense.CameraPins)
 	}
 	id := cam.Sensor()
 	println("frame: sensor", id.Model.String())
@@ -76,7 +77,7 @@ func main() {
 
 	n := camera.FrameSize(cfg)
 	if cfg.Format == sensor.JPEG {
-		n = min(camera.JPEGBufSize(cfg), jpegBuf) // internal SRAM: at most 290 KB next to the rest
+		n = min(esp32s3cam.JPEGBufSize(cfg), jpegBuf) // internal SRAM: at most 290 KB next to the rest
 	}
 	buf := align4(n)
 	enc := frame.NewEncoder(machine.Serial)

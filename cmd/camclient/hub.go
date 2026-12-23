@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/camera/frame"
+	"github.com/itohio/EasyRobot/x/devices/camera/frame"
 )
 
 // hub holds the latest image and the board's status and fans images out to

@@ -10,9 +10,10 @@ package main
 import (
 	"time"
 
-	"github.com/itohio/EasyRobot/drivers/camera"
-	"github.com/itohio/EasyRobot/drivers/camera/sensor"
 	"github.com/itohio/EasyRobot/drivers/esp32s3/xiaosense"
+	"github.com/itohio/EasyRobot/x/devices/camera"
+	"github.com/itohio/EasyRobot/x/devices/camera/esp32s3cam"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 )
 
 func show(label string, c sensor.Controls) {
@@ -24,11 +25,11 @@ func show(label string, c sensor.Controls) {
 func main() {
 	time.Sleep(2 * time.Second)
 	cfg := camera.Config{Mode: sensor.Mode{Resolution: sensor.QVGA, Format: sensor.Y8}}
-	cam, err := camera.Open(cfg, xiaosense.CameraPins)
+	cam, err := esp32s3cam.Open(cfg, xiaosense.CameraPins)
 	for err != nil {
 		println("controls: open:", err.Error())
 		time.Sleep(time.Second)
-		cam, err = camera.Open(cfg, xiaosense.CameraPins)
+		cam, err = esp32s3cam.Open(cfg, xiaosense.CameraPins)
 	}
 	buf := make([]byte, camera.FrameSize(cfg))
 	capture := func(n int) {

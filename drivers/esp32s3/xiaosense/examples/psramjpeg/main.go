@@ -7,7 +7,7 @@
 //	tinygo build -target=xiao-esp32s3 ./drivers/esp32s3/xiaosense/examples/psramjpeg
 //
 // Option (tinygo -ldflags "-X main.quality=6"): JPEG quality 0 (best) … 63,
-// default 10. The PSRAM buffer (camera.JPEGBufSize, 790 KB at 2048×1536)
+// default 10. The PSRAM buffer (esp32s3cam.JPEGBufSize, 790 KB at 2048×1536)
 // holds what internal RAM cannot (internal RAM fits 2048×1536 only at
 // quality ≥ 40, M3 evidence).
 package main
@@ -18,12 +18,13 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/itohio/EasyRobot/drivers/camera"
-	"github.com/itohio/EasyRobot/drivers/camera/frame"
-	"github.com/itohio/EasyRobot/drivers/camera/sensor"
-	"github.com/itohio/EasyRobot/drivers/camera/sensor/ov3660"
-	"github.com/itohio/EasyRobot/drivers/esp32s3/psram"
 	"github.com/itohio/EasyRobot/drivers/esp32s3/xiaosense"
+	"github.com/itohio/EasyRobot/x/devices/camera"
+	"github.com/itohio/EasyRobot/x/devices/camera/esp32s3cam"
+	"github.com/itohio/EasyRobot/x/devices/camera/frame"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor/ov3660"
+	"github.com/itohio/EasyRobot/x/devices/esp32s3/psram"
 )
 
 var quality = "10"
@@ -39,7 +40,7 @@ func main() {
 	}
 	cfg := camera.Config{Mode: sensor.Mode{Resolution: sensor.Resolution{W: 2048, H: 1536}, Format: sensor.JPEG}}
 	arena := psram.NewArena(r)
-	buf, err := arena.Alloc(camera.JPEGBufSize(cfg)) // 790 KB for 2048×1536
+	buf, err := arena.Alloc(esp32s3cam.JPEGBufSize(cfg)) // 790 KB for 2048×1536
 	if err != nil {
 		for {
 			println("psramjpeg: alloc:", err.Error())
@@ -48,11 +49,11 @@ func main() {
 	}
 	println("psramjpeg: psram", r.Size(), "B; buffer", len(buf), "B at", uintptr(unsafe.Pointer(&buf[0])))
 
-	cam, err := camera.Open(cfg, xiaosense.CameraPins)
+	cam, err := esp32s3cam.Open(cfg, xiaosense.CameraPins)
 	for err != nil {
 		println("psramjpeg: open:", err.Error())
 		time.Sleep(time.Second)
-		cam, err = camera.Open(cfg, xiaosense.CameraPins)
+		cam, err = esp32s3cam.Open(cfg, xiaosense.CameraPins)
 	}
 	cam.SetCacheSync(psram.Cache{})
 	q, _ := strconv.Atoi(quality)

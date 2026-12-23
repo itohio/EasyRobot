@@ -1,6 +1,6 @@
 //go:build esp32s3
 
-package camera
+package esp32s3cam
 
 import (
 	"errors"
@@ -8,8 +8,9 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/itohio/EasyRobot/drivers/camera/sensor"
-	"github.com/itohio/EasyRobot/drivers/camera/sensor/ov3660"
+	"github.com/itohio/EasyRobot/x/devices/camera"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor/ov3660"
 )
 
 // Pins are the ESP32-S3 GPIOs of an 8-bit DVP camera. Any GPIO works: the
@@ -46,7 +47,7 @@ const (
 // OV3660 JPEGs at quality ≥ 10 (≤ 0.18 B/pixel at 2048×1536, E7 evidence);
 // a busier scene at a low quality number can still exceed it (ErrBufSize:
 // raise the quality number). Sizes above ~300 KB need a PSRAM buffer.
-func JPEGBufSize(cfg Config) int { return jpegBufSize(cfg.W, cfg.H, MaxJPEG) }
+func JPEGBufSize(cfg camera.Config) int { return jpegBufSize(cfg.W, cfg.H, MaxJPEG) }
 
 func (p Pins) i2c() *machine.I2C {
 	if p.I2C == nil {
@@ -55,7 +56,7 @@ func (p Pins) i2c() *machine.I2C {
 	return p.I2C
 }
 
-func xclkHz(cfg Config) uint32 {
+func xclkHz(cfg camera.Config) uint32 {
 	if cfg.XCLK == 0 {
 		return defaultXCLK
 	}
@@ -64,7 +65,7 @@ func xclkHz(cfg Config) uint32 {
 
 // powerUp starts XCLK and SCCB; the sensor has no power or reset pin on the
 // supported boards, so it is already running.
-func powerUp(cfg Config, pins Pins, bus *sccbBus) error {
+func powerUp(cfg camera.Config, pins Pins, bus *sccbBus) error {
 	if _, err := startXCLK(pins, xclkHz(cfg)); err != nil {
 		return err
 	}
@@ -93,7 +94,7 @@ var identBus sccbBus
 
 // Identify starts XCLK and SCCB and reads the sensor id, without
 // configuring the sensor.
-func Identify(cfg Config, pins Pins) (sensor.ID, error) {
+func Identify(cfg camera.Config, pins Pins) (sensor.ID, error) {
 	if err := powerUp(cfg, pins, &identBus); err != nil {
 		return sensor.ID{}, err
 	}
@@ -106,13 +107,13 @@ func Identify(cfg Config, pins Pins) (sensor.ID, error) {
 // internal SRAM, or, after SetCacheSync, 32-byte aligned in PSRAM
 // (ErrBufAlign otherwise). Capture waits for a VSYNC, so it takes about two
 // frame periods.
-var _ Backend = (*Camera)(nil)
+var _ camera.Backend = (*Camera)(nil)
 
 // CacheSync is the D-cache maintenance Capture needs for buffers in PSRAM:
-// the GDMA writes PSRAM behind the cache. drivers/esp32s3/psram.Cache
+// the GDMA writes PSRAM behind the cache. x/devices/esp32s3/psram.Cache
 // implements it. Both methods take cache-line (32 B) aligned slices and
 // fail for memory they do not manage. It is an interface, called once per
-// frame, so that PSRAM stays optional and drivers/camera does not import the
+// frame, so that PSRAM stays optional and this package does not import the
 // psram package; the backend itself is still chosen by build tag.
 type CacheSync interface {
 	WritebackInvalidate([]byte) error
@@ -121,7 +122,7 @@ type CacheSync interface {
 
 // Camera is an opened ESP32-S3 camera.
 type Camera struct {
-	cfg         Config
+	cfg         camera.Config
 	pins        Pins
 	id          sensor.ID
 	drv         sensor.Sensor
@@ -143,14 +144,14 @@ func (c *Camera) SetCacheSync(s CacheSync) { c.ext = s }
 // Open starts the sensor clock, identifies the sensor, configures it for
 // cfg and sets LCD_CAM and the GDMA channel up. It allocates the Camera
 // (with its descriptor table) once.
-func Open(cfg Config, pins Pins) (*Camera, error) {
+func Open(cfg camera.Config, pins Pins) (*Camera, error) {
 	switch cfg.Format {
 	case sensor.Y8, sensor.YUV422, sensor.RGB565, sensor.JPEG:
 	default:
-		return nil, ErrFormat
+		return nil, camera.ErrFormat
 	}
-	if cfg.Format != sensor.JPEG && FrameSize(cfg) > maxNodes*nodeBytes {
-		return nil, ErrFormat
+	if cfg.Format != sensor.JPEG && camera.FrameSize(cfg) > maxNodes*nodeBytes {
+		return nil, camera.ErrFormat
 	}
 	if pins.DMA > 4 {
 		return nil, ErrPins
@@ -170,12 +171,12 @@ func Open(cfg Config, pins Pins) (*Camera, error) {
 	c.id = id
 	switch id.Model {
 	case sensor.OV3660:
-		if !ov3660.Supported(cfg.Mode) { // the shared ErrFormat, not the driver's ErrMode
-			return fail(ErrFormat)
+		if !ov3660.Supported(cfg.Mode) { // the shared camera.ErrFormat, not the driver's ErrMode
+			return fail(camera.ErrFormat)
 		}
 		c.drv = &ov3660.Sensor{Bus: &c.bus, Opts: ov3660.Options{XCLKHz: xclkHz(cfg)}}
 	default:
-		return fail(ErrNoDevice)
+		return fail(camera.ErrNoDevice)
 	}
 	if err := c.drv.Init(cfg.Mode); err != nil {
 		return fail(err)
@@ -183,7 +184,7 @@ func Open(cfg Config, pins Pins) (*Camera, error) {
 	camSetup(pins, c.ch)
 	active, pulses := vsyncLevel(pins.VSYNC, 400*time.Millisecond)
 	if pulses == 0 {
-		return fail(ErrTimeout)
+		return fail(camera.ErrTimeout)
 	}
 	c.vsyncActive = active
 	return c, nil
@@ -202,7 +203,7 @@ func (c *Camera) Device() sensor.Sensor { return c.drv }
 func (c *Camera) SetControls(ctl sensor.Controls) error {
 	d, ok := c.drv.(sensor.Controller)
 	if !ok {
-		return ErrNoControls
+		return camera.ErrNoControls
 	}
 	if err := d.SetControls(ctl); err != nil {
 		return err
@@ -215,7 +216,7 @@ func (c *Camera) SetControls(ctl sensor.Controls) error {
 func (c *Camera) ReadControls() (sensor.Controls, error) {
 	d, ok := c.drv.(sensor.Controller)
 	if !ok {
-		return sensor.Controls{}, ErrNoControls
+		return sensor.Controls{}, camera.ErrNoControls
 	}
 	return d.ReadControls()
 }
@@ -246,26 +247,26 @@ func inDMARAM(b []byte) bool {
 // goroutine, another DMA user) may read or write it meanwhile, or a PSRAM
 // line it pulls into the D-cache would hide what the GDMA writes behind it.
 // Frame.Data aliases buf and stays valid until the next Capture into it.
-func (c *Camera) Capture(buf []byte) (Frame, error) {
+func (c *Camera) Capture(buf []byte) (camera.Frame, error) {
 	c.dmaStatus = 0 // a Capture that returns before the DMA leaves 0, not the previous status
 	jpeg := c.cfg.Format == sensor.JPEG
-	n := FrameSize(c.cfg)
+	n := camera.FrameSize(c.cfg)
 	if jpeg {
 		n = min(len(buf), MaxJPEG) &^ 3
 		if n < nodeBytes {
-			return Frame{}, ErrBufSize
+			return camera.Frame{}, camera.ErrBufSize
 		}
 	} else if len(buf) < n {
-		return Frame{}, ErrBufSize
+		return camera.Frame{}, camera.ErrBufSize
 	}
 	p := uintptr(unsafe.Pointer(unsafe.SliceData(buf)))
 	ext := false
 	switch {
 	case p&3 != 0:
-		return Frame{}, ErrBufAlign
+		return camera.Frame{}, camera.ErrBufAlign
 	case inDMARAM(buf[:n]):
 	case c.ext == nil || p&(cacheLine-1) != 0:
-		return Frame{}, ErrBufAlign
+		return camera.Frame{}, camera.ErrBufAlign
 	default:
 		// PSRAM: the chain covers whole cache lines, so invalidating the
 		// received part never drops a line the CPU wrote outside it.
@@ -275,11 +276,11 @@ func (c *Camera) Capture(buf []byte) (Frame, error) {
 			n = (n + cacheLine - 1) &^ (cacheLine - 1)
 		}
 		if cap(buf) < n || c.ext.WritebackInvalidate(buf[:n:n]) != nil {
-			return Frame{}, ErrBufAlign
+			return camera.Frame{}, camera.ErrBufAlign
 		}
 		ext = true
 	}
-	frameLen := FrameSize(c.cfg)
+	frameLen := camera.FrameSize(c.cfg)
 	buf = buf[:n]
 	used := buildChain(&c.descs, buf, n)
 	got, raw := captureOnce(c.pins, c.vsyncActive, c.ch, &c.descs, used, ext, time.Now().Add(c.timeout))
@@ -288,21 +289,21 @@ func (c *Camera) Capture(buf []byte) (Frame, error) {
 	if ext {
 		m := (got + cacheLine - 1) &^ (cacheLine - 1)
 		if err := c.ext.Invalidate(buf[:m:m]); err != nil {
-			return Frame{}, err // unreachable today: the same range passed WritebackInvalidate
+			return camera.Frame{}, err // unreachable today: the same range passed WritebackInvalidate
 		}
 	}
 	if err != nil {
-		return Frame{}, err
+		return camera.Frame{}, err
 	}
 	data, err := frameResult(jpeg, buf, got, frameLen, ended)
 	if err != nil {
-		return Frame{}, err
+		return camera.Frame{}, err
 	}
 	if c.cfg.Format == sensor.RGB565 {
 		swap16(data)
 	}
 	c.seq++
-	return Frame{Width: c.cfg.W, Height: c.cfg.H, Format: c.cfg.Format, Seq: c.seq, Data: data}, nil
+	return camera.Frame{Width: c.cfg.W, Height: c.cfg.H, Format: c.cfg.Format, Seq: c.seq, Data: data}, nil
 }
 
 // DMAStatus is the GDMA RX status (IN_INT_RAW) the last Capture ended with,

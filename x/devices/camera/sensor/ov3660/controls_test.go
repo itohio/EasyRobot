@@ -5,7 +5,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/itohio/EasyRobot/drivers/camera/sensor"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 )
 
 func initQVGA(t *testing.T) (*Sensor, *regBus) {

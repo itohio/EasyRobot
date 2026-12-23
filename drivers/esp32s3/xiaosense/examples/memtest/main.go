@@ -11,7 +11,7 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/itohio/EasyRobot/drivers/esp32s3/psram"
+	"github.com/itohio/EasyRobot/x/devices/esp32s3/psram"
 )
 
 func hex(v uint32) string {

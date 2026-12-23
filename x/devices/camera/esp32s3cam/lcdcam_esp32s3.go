@@ -1,6 +1,6 @@
 //go:build esp32s3
 
-package camera
+package esp32s3cam
 
 // ESP32-S3 LCD_CAM camera mode + one GDMA RX channel, polling only (no CPU
 // interrupts). The register sequence follows espressif/esp32-camera v2.1.9

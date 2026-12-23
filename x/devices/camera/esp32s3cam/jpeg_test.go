@@ -1,4 +1,4 @@
-package camera
+package esp32s3cam
 
 import (
 	"bytes"

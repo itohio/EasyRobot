@@ -1,4 +1,4 @@
-package camera
+package esp32s3cam
 
 // Host-independent helpers used by capture backends (ESP32-S3); no build
 // tag, so they are tested on the host.
