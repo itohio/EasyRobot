@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/itohio/EasyRobot/x/devices/camera/frame"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -262,4 +263,54 @@ func TestDefaults(t *testing.T) {
 	if _, err := parseFlags([]string{"-hold"}, io.Discard); err == nil {
 		t.Error("-hold without -serial accepted")
 	}
+}
+
+// After a board reset its sequence number restarts, so the first new image can carry the same seq as the last old one: the stream must still send it.
+func TestStreamSendsAFrameWithTheSameSeqAfterAReset(t *testing.T) {
+	h := newHub(&bytes.Buffer{}, t.TempDir(), 50)
+	srv := httptest.NewServer(h.routes())
+	defer srv.Close()
+	jpg := func(tag byte) frame.Image {
+		return frame.Image{Meta: frame.Meta{Width: 1, Height: 1}, Seq: 7, Data: []byte{0xFF, 0xD8, tag, 0xFF, 0xD9}}
+	}
+	h.setImage(jpg(1), time.Now()) // the response headers go out with the first image
+	resp, err := http.Get(srv.URL + "/stream.mjpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	got := make(chan byte, 2)
+	go func() {
+		buf := make([]byte, 0, 4096)
+		tmp := make([]byte, 512)
+		for {
+			n, err := resp.Body.Read(tmp)
+			buf = append(buf, tmp[:n]...)
+			for {
+				i := bytes.Index(buf, []byte{0xFF, 0xD8})
+				if i < 0 || len(buf) < i+3 {
+					break
+				}
+				got <- buf[i+2]
+				buf = buf[i+5:]
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	wait := func(want byte) {
+		t.Helper()
+		select {
+		case b := <-got:
+			if b != want {
+				t.Fatalf("stream sent image %d, want %d", b, want)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("stream never sent image %d", want)
+		}
+	}
+	wait(1)
+	h.setImage(jpg(2), time.Now()) // same seq 7: the board restarted
+	wait(2)
 }
