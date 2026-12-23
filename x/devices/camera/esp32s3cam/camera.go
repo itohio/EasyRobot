@@ -159,6 +159,7 @@ func (c *Camera) Open(cfg camera.Config) error {
 	c.timeout = captureTimeout(sensor.Controls{AutoExposure: true})
 	attached := false
 	fail := func(err error) error {
+		c.drv = nil
 		if attached {
 			c.rx.Detach()
 		}
@@ -209,8 +210,14 @@ func (c *Camera) driverFor(m sensor.Model) *SensorDriver {
 // Sensor returns the identified sensor.
 func (c *Camera) Sensor() sensor.ID { return c.id }
 
-// Device returns the sensor device (for sensor-specific settings, e.g. (*ov3660.Sensor).SetQuality).
-func (c *Camera) Device() sensor.Sensor { return c.drv }
+// Device returns the sensor device (for sensor-specific settings, e.g. (*ov3660.Sensor).SetQuality) while the camera is open, else nil: after Close or a
+// failed Open the sensor is powered down on a stopped bus, and a driver kept from before would write to it.
+func (c *Camera) Device() sensor.Sensor {
+	if c.state != open {
+		return nil
+	}
+	return c.drv
+}
 
 // SetControls sets exposure, gain and white balance, if the sensor driver supports them. A manual exposure also lengthens Capture's wait for a
 // frame (2 s plus three exposures). It is not atomic (the sensor driver's note): on an error part of the controls may have been written, and the
@@ -362,6 +369,7 @@ func (c *Camera) Close() error {
 		return nil
 	}
 	c.state = idle
+	c.drv = nil
 	c.hw.stop()
 	c.rx.Stop()
 	c.rx.Detach()
