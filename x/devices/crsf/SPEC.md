@@ -320,16 +320,28 @@ Commands, from any goroutine while `Run` is active (otherwise `ErrNotRunning`):
 
 - `Bind(ctx)` sends the bind command (`[0x10 0x01]`) in the next RC slot and
   returns once it is written. The module must be ready (`ErrNotReady`).
-- `RunCommand(ctx, name)` walks the parameters (`ParamAssembler`, chunk by
-  chunk), finds the COMMAND parameter with exactly that name, clicks it,
-  confirms when the module asks, and returns nil when it reports the command
-  executing. `ErrCommandNotFound` (wraps `devices.ErrInvalidValue`) if there is
-  none; `ErrCommandTimeout` (wraps `devices.ErrTimeout`) after
+- `RunCommand(ctx, names...)` walks the parameters (`ParamAssembler`, chunk by
+  chunk), finds the COMMAND parameter whose name equals one of `names` (firmware
+  versions name a command differently; the command earliest in the module's
+  parameter order wins), clicks it, confirms when the module asks, and returns
+  nil when it reports the command executing. No names: an error wrapping
+  `devices.ErrInvalidValue`. `ErrCommandNotFound` (wraps
+  `devices.ErrInvalidValue`) if there is none; `ErrCommandTimeout` (wraps `devices.ErrTimeout`) after
   `WithCommandTimeout` (15 s); unanswered requests are resent every
   `WithRetryInterval` (300 ms). The names are the module's, not this package's.
 - `Probe(ctx)` pings and returns a fresh device info; `Probe(ctx, port, opts...)`
   does it without running the module (pings only, no RC frames);
   `DeviceInfo.SoftwareVersionString()` gives the version.
+
+- `Suspend(ctx)` / `Resume(ctx)`: a module told to enter an update or Wi-Fi mode
+  stops speaking CRSF. After `RunCommand`, `Suspend` keeps the port session but
+  stops the RC frames and the silence check (`State` is `StateSuspended`;
+  `Run` does not return `ErrSilent`; cancelling the context still ends it).
+  `Resume` restarts RC at once and the silence timeout from then. Both are
+  idempotent; `Suspend` needs a ready module with no request open.
+- `EchoFilter` (`Expect`, `Filter`, `Reset`, `Pending`, `Dropped`) is the
+  half-duplex echo filter `Module` uses, exported for tools on a single-wire
+  loopback; give `Filter` an output slice with capacity `len(in)+EchoReplay`.
 
 One request at a time (`ErrBusy`). **RC pacing continues during a command**:
 a control frame takes the place of one RC frame in its slot, so the period
