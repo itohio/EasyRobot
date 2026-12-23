@@ -5,8 +5,8 @@ Runs TensorFlow's quantised SSD-MobileNetV1 COCO detector (uint8, trained at
 layers, the logistic and the box decoding (`x/vision/detect/ssd`) on the
 CPU. The program runs on a test image linked into it and reports, on UARTHS
 (USB serial, 115200 baud), the hash of every segment's output, the time per
-stage, the detections and the heap figures. The camera and the web page of
-the `yolo` example are not wired to it yet.
+stage, the detections and the heap figures. Its camera mode (below) runs the
+same detector on the camera's frames and sends one record per frame.
 
 ## How the model gets on the board
 
@@ -28,19 +28,107 @@ place (`x/devices/k210/kpu/kgraph`):
    segment over one shared upload buffer and one shared output buffer, and
    `qnet.NewRunner` runs the graph.
 
-## Build and run
+## Build and run, from a fresh clone
 
-The model, the test image and the generated files are not in the repository
-(`.gitignore`).
+You need Go (the version in `go.mod`), TinyGo 0.43.0 (the images below were
+built with it) and, for the board, a UnitV and the K210 flasher `ktool.py`
+(`KTOOL` in the Makefile). The model, the test image and the generated
+files are not in the repository (`.gitignore`; the model file alone is
+4.4 MB), so the first three steps make them. Run everything from the
+repository root.
+
+**1. The model.** TensorFlow's SSD-MobileNetV1 COCO starter model (Apache-2.0),
+uint8, trained at 300×300:
 
 ```sh
-# model.kgraph, input.i8, data_unitv.c (the image: raw 256×256×3 uint8 RGB)
-go run ./drivers/unitv/examples/ssd -gen -model detect.tflite -image image256.u8
-# the reference: the same program on the emulated KPU
-go run ./drivers/unitv/examples/ssd -runs 3
-# the board image, then flash it (drivers/unitv/doc.go)
-make unitv UNITV_PROG=ssd
+curl -LO https://storage.googleapis.com/download.tensorflow.org/models/tflite/coco_ssd_mobilenet_v1_1.0_quant_2018_06_29.zip
+unzip coco_ssd_mobilenet_v1_1.0_quant_2018_06_29.zip detect.tflite labelmap.txt
 ```
+
+Check what you got (`md5sum` on Linux, `md5 -r` on macOS):
+
+| File | Size | MD5 | SHA-256 |
+|---|---|---|---|
+| the zip | | `3764f289165250252d2323d718c04d83` | `a809cd290b4d6a2e8a9d5dad076e0bd695b8091974e0eed1052b480b2f21b6dc` |
+| `detect.tflite` | 4,183,312 B | `efbf596715eec74b5d5cea0e9dff573b` | `e4b118e5e4531945de2e659742c7c590f7536f8d0ed26d135abcfe83b4779d13` |
+
+Keep both files anywhere (a directory outside the clone is tidy); `labelmap.txt`
+names the classes (see "Class names" below).
+
+**2. The picture linked into the image.** `-image` takes a raw 256×256×3
+uint8 RGB file: 196,608 bytes, no header, row by row, R G B per pixel. Any
+picture will do; this stretches it to the square, as the camera's sensor does
+(Pillow):
+
+```sh
+python3 -c 'import sys; from PIL import Image; open("image256.u8","wb").write(Image.open(sys.argv[1]).convert("RGB").resize((256,256), Image.BILINEAR).tobytes())' picture.jpg
+```
+
+The still-image detection is the detector's answer to this picture, so a
+different picture gives different boxes (and a different image file: the
+picture is linked into it). The figures below are for the author's picture,
+a 1600×1200 photograph stretched with the command above; it has one
+detection, class 71 (`tv`). The camera mode ignores the picture.
+
+**3. Generate, check on the host, build.**
+
+```sh
+# model.kgraph, input.i8, data_unitv.c, written next to this README
+go run ./drivers/unitv/examples/ssd -gen -model detect.tflite -image image256.u8
+# the reference: the same program on the emulated KPU (about 1.5 s a frame)
+go run ./drivers/unitv/examples/ssd -runs 3
+# the still-image board image (build/unitv-ssd.bin)
+make unitv UNITV_PROG=ssd
+# the camera board image (build/unitv-ssd-camera.bin): the same program with the camera mode set
+tinygo build -target=drivers/unitv/target/unitv.json -opt=2 -size=short -ldflags "-X main.mode=camera" -o build/unitv-ssd-camera.bin ./drivers/unitv/examples/ssd
+```
+
+`-gen` writes the model the fast image runs: `gen.go` re-derives it for
+256×256, compiles the KPU segments **chained** (a convolution's output stays
+on the KPU for the next one) and **widened** (maps smaller than 4×4 are
+padded up so the KPU computes them correctly; `compile.CompileWith` with
+`Chain` and `Widen`). On the author's machine (macOS arm64, Go 1.27.2)
+`model.kgraph` is 4,398,692 B with MD5 `112bd2b70188d39581c025b2516b8d7e`; it
+does not depend on the picture. `data_unitv.c` names `model.kgraph` and
+`input.i8` by absolute path, so run `-gen` again if you move the clone.
+
+What you should see:
+
+- `-runs 3` ends with `ssd: det anchor 1266 class 71 score 0.7656 0.1625 0.0505 0.9612 0.9287` (the author's picture; the same line comes from the board).
+- With the author's picture and TinyGo 0.43.0 the images are: still-image 4,843,312 B flash, MD5 `f678ec0ed1ef8a39a57877168c35af37`; camera 4,877,168 B flash, MD5 `e145f7d52de37d03c56f7712b096b231`. The same inputs give the same file; a different picture changes it.
+- A plain `make unitv` builds the still-image mode: **the camera mode is the `-ldflags` build above**, the Makefile has no variable for it.
+
+**4. Flash and read the board.** Flash the camera image with the command the
+Makefile uses (macOS port names look like `/dev/cu.usbserial-…`):
+
+```sh
+ktool.py -p /dev/cu.usbserial-XXXX -B kd233 -b 115200 -a 0 build/unitv-ssd-camera.bin
+```
+
+(`make flash-unitv UNITV_PROG=ssd UNITV_PORT=…` asks first, then flashes the
+still-image build.) The board talks on the USB serial port at 115200 baud.
+Still-image mode runs the linked picture for ever: the `ssd: seg …` lines
+(one per segment) come with the first frame and again every eighth frame, so
+a monitor can attach at any time; every frame prints `ssd: frame N total_us
+85771 …` (about 86 ms a frame on the UnitV) and the `ssd: det …` line. Camera mode prints `ssd: cam start mode
+camera …`, a frame line every 50 frames (`loop_us` about 89,300) and sends a
+detection record between the text, about 10.9 frames a second with the log
+and the record; its lines and the record are described in "Camera mode".
+
+**If `make unitv UNITV_PROG=ssd` ends with `linker could not find symbol
+ssd_model`**, the generated files of step 3 are missing: `make` prints no
+hint, only the linker's list:
+
+```
+drivers/unitv/examples/ssd/main.go:54: linker could not find symbol ssd_input_end
+drivers/unitv/examples/ssd/main.go:54: linker could not find symbol ssd_model
+drivers/unitv/examples/ssd/main.go:54: linker could not find symbol ssd_model_end
+…
+make: *** [unitv] Error 1
+```
+
+Run the `-gen` command of step 3 (it needs `detect.tflite` and `image256.u8`
+from steps 1 and 2) and build again.
 
 `tinygo build … -ldflags "-X main.mode=dump"` also prints the first frame's
 tensors as hex (about 1 MB, 100 s at 115200 baud), each as it is produced,
