@@ -12,7 +12,18 @@
 // The receive channel is the board's choice (Pins.DMA, 1 to 4). Channel 0 is TinyGo's I2S's, hard-coded in its code, so Open refuses it
 // (I2SChannel, ErrPins): the camera and the audio port can run together.
 //
-// It sets LCD_CAM, GDMA and GPIO-matrix registers directly, because TinyGo
-// 0.43 has no API for them; the sensor's SCCB bus is machine.I2C and its
-// clock an LEDC PWM.
+// # Deviations from TinyGo's API
+//
+// The sensor's SCCB bus is machine.I2C and its clock a machine LEDC PWM. Everything else is a direct register write, because TinyGo 0.43.0 has
+// no API for it (checked against /src/machine of 0.43.0). Each is outside TinyGo's interfaces; a TinyGo change can break one silently, and the
+// host tests pin the decisions the code makes (descriptor chains, end-of-frame, channel choice), not the register values.
+//   - LCD_CAM, camera mode: esp.LCD_CAM CAM_CTRL, CAM_CTRL1, CAM_RGB_YUV and LC_DMA_INT_CLR, and the peripheral's clock enable and reset in
+//     esp.SYSTEM PERIP_CLK_EN1 / PERIP_RST_EN1. TinyGo has no LCD_CAM support. Touches: the whole LCD_CAM block.
+//   - One GDMA receive channel, Pins.DMA (1 to 4): esp.DMA IN_CONF0, IN_CONF1, IN_INT_*, IN_LINK and IN_PERI_SEL of that channel (channels are
+//     gdmaChannelStride apart), plus the GDMA clock enable and reset (SYSTEM PERIP_CLK_EN1 DMA bit, DMA MISC_CONF). TinyGo exports no GDMA API;
+//     its I2S uses channel 0 internally (machine_esp32xx_i2s.go:15), which is why Open refuses it (I2SChannel). Touches: that channel and the
+//     controller's clock. Not checked: another user of the controller that TinyGo does not know of.
+//   - GPIO matrix inputs: GPIO.FUNCn_IN_SEL_CFG for the signals sigCamData0..sigCamVSync, to route the camera pins into LCD_CAM. TinyGo's routing
+//     (Pin.configure(config, signal), machine_esp32s3.go:164) is unexported. Touches: one input-select register per camera signal.
+//   - The cache maintenance around PSRAM buffers is the psram package's (CacheSync), under its own list.
 package esp32s3cam

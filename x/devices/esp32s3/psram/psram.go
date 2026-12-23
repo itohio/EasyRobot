@@ -12,6 +12,20 @@
 // The init sequence follows ESP-IDF v5.3.1 esp_psram_impl_octal.c
 // (Apache-2.0) at a conservative 40 MHz PSRAM clock (no timing tuning needed).
 // This file holds the hardware-independent parts, tested on the host.
+//
+// # Deviations from TinyGo's API
+//
+// TinyGo 0.43.0 has no PSRAM support (its /src/machine has nothing that initialises or maps the external RAM; searched for "psram"),
+// so the whole driver is direct register access and calls into the chip's ROM. A TinyGo change that starts to use the MSPI, the cache or
+// the MMU can break it silently, and the host tests pin the decisions (mode-register decoding, the MMU layout, the cache windows), not the
+// register writes. What it touches:
+//   - the ROM: esp_rom_opiflash_exec_cmd, esp_rom_opiflash_pin_config, esp_rom_spi_set_dtr_swap_mode and the cache functions, bound at their ROM
+//     addresses in rom_esp32s3.go (ESP32-S3 ROM, as ESP-IDF's patches call them);
+//   - SPI0 (the cache-access phases, the CS timing, the clock-pad drive in DATE, SRAM_CLK) and SPI1 (the mode-register reads and writes, its clock);
+//   - the IO MUX registers of the MSPI pads: drive strength 3 on the data pads and on CS1 (GPIO26, function 0);
+//   - APB_CTRL SRAM_ACE0_ATTR bit 8 (ECC off);
+//   - the MMU table at 0x600C5000 and the cache's data-bus window at 0x3C000000;
+//   - EXTMEM DCACHE state, and the D-cache itself: suspended with interrupts off during Init and around every cache maintenance call.
 package psram
 
 import "unsafe"
