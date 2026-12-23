@@ -3,6 +3,7 @@ package tx
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/itohio/EasyRobot/x/devices"
@@ -56,7 +57,7 @@ type result struct {
 // everything else; reply is buffered so it never blocks.
 type request struct {
 	kind  reqKind
-	name  string
+	names []string
 	reply chan result
 }
 
@@ -151,20 +152,33 @@ func (m *Module) Bind(ctx context.Context) error {
 	return err
 }
 
-// RunCommand runs the module's COMMAND parameter called name (an exact match;
-// the first one found). It reads the parameters in field order, joining
-// multi-frame entries, clicks the command, confirms it when the module asks,
-// and returns nil once the module reports the command executing. Requests go
-// out in the RC slots, one per period, so RC pacing continues during the walk;
-// an unanswered request is resent. It returns ErrCommandNotFound when no
-// command has that name and ErrCommandTimeout after the command timeout.
+// RunCommand runs the module's COMMAND parameter called one of names (exact
+// matches; firmware versions name the same command differently, so the caller
+// lists every name it accepts). The first command in the module's parameter
+// order that matches runs, whichever name matched. It reads the parameters in
+// field order, joining multi-frame entries, clicks the command, confirms when
+// the module asks, and returns nil once the module reports the command
+// executing. Requests go out in the RC slots, one per period, so RC pacing
+// continues during the walk; an unanswered request is resent. It returns
+// ErrCommandNotFound when no command has any of the names, ErrCommandTimeout
+// after the command timeout, and an error wrapping devices.ErrInvalidValue
+// when names is empty.
 func (m *Module) RunCommand(ctx context.Context, names ...string) error {
-	name := ""
-	if len(names) > 0 {
-		name = names[0]
+	what := "run command " + commandLabel(names)
+	if len(names) == 0 {
+		return m.wrap(fmt.Errorf("no command name given: %w", devices.ErrInvalidValue), what)
 	}
-	_, err := m.submit(ctx, &request{kind: reqCommand, name: name}, fmt.Sprintf("run command %q", name))
+	_, err := m.submit(ctx, &request{kind: reqCommand, names: names}, what)
 	return err
+}
+
+// commandLabel names the commands asked for in messages: "name" for one, a
+// list for several.
+func commandLabel(names []string) string {
+	if len(names) == 1 {
+		return fmt.Sprintf("%q", names[0])
+	}
+	return fmt.Sprintf("%q", names)
 }
 
 // Suspend stops the RC frames and the silence check and keeps the port
@@ -355,7 +369,7 @@ func (o *commandOp) finish(m *Module, err error) {
 // nextField moves the walk on, or fails when every field was read.
 func (o *commandOp) nextField(m *Module, now time.Time) {
 	if o.field >= o.last {
-		o.finish(m, fmt.Errorf("no command %q among %d parameters: %w", o.req.name, o.last, ErrCommandNotFound))
+		o.finish(m, fmt.Errorf("no command %s among %d parameters: %w", commandLabel(o.req.names), o.last, ErrCommandNotFound))
 		return
 	}
 	o.field++
@@ -383,7 +397,7 @@ func (o *commandOp) onChunk(m *Module, c crsf.ParamChunk, now time.Time) {
 	}
 	e, err := crsf.ParseParamEntry(o.field, o.asm.Data())
 	if o.phase == phaseWalk {
-		if err == nil && e.Type == crsf.ParamCommand && e.Name == o.req.name {
+		if err == nil && e.Type == crsf.ParamCommand && slices.Contains(o.req.names, e.Name) {
 			o.phase = phaseExecute
 			o.writeStep(m, crsf.CommandStepClick, now)
 			return
@@ -409,7 +423,7 @@ func (o *commandOp) onChunk(m *Module, c crsf.ParamChunk, now time.Time) {
 // poll resends an unanswered request and enforces the overall timeout.
 func (o *commandOp) poll(m *Module, now time.Time) {
 	if !now.Before(o.deadline) {
-		o.finish(m, fmt.Errorf("%q not finished within %v: %w", o.req.name, m.commandTimeout, ErrCommandTimeout))
+		o.finish(m, fmt.Errorf("%s not finished within %v: %w", commandLabel(o.req.names), m.commandTimeout, ErrCommandTimeout))
 		return
 	}
 	if now.Before(o.retryAt) {
