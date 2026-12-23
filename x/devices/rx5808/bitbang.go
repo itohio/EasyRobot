@@ -42,7 +42,9 @@ type bitDevice struct {
 
 // ShiftOut clocks the low bits of word out LSB first: latch low; per bit DATA = the bit, CLK high (the chip
 // samples on the rising edge), CLK low; then latch high. A line error stops the frame at once and leaves the
-// latch low, so the chip does not take a partial frame.
+// latch low, so the chip does not take a partial frame as a setting. The bits already clocked in stay in the
+// chip's 25-bit shift register; the next full frame shifts 25 new bits through it, so the next full frame is
+// what recovers the window.
 func (d bitDevice) ShiftOut(word uint32, bits int) error {
 	if bits < 1 || bits > 32 {
 		return fmt.Errorf("rx5808: %d bits, want 1 to 32: %w", bits, devices.ErrInvalidSize)
