@@ -7,6 +7,9 @@ const (
 	// Channel value domain (ExpressLRS crsf_protocol.h CRSF_CHANNEL_VALUE_*):
 	// 172 is -100 % (988 µs), 992 is centre (1500 µs), 1811 is +100 % (2012 µs).
 	// The 11-bit field can carry up to 2047.
+	//
+	// ChannelMin and ChannelMax are the nominal (100 %) limits; ELRS sends up
+	// to 0..2047 for ±125 %.
 	ChannelMin    uint16 = 172
 	ChannelCenter uint16 = 992
 	ChannelMax    uint16 = 1811
