@@ -28,7 +28,7 @@ func (s Status) FIFOFault() bool { return uint32(s)&stFIFOFault != 0 }
 // Done reports a status that ends the wait for a frame: EOF, a descriptor problem or a FIFO fault. The FIFO watermark bit does not.
 func (s Status) Done() bool { return uint32(s)&(stEOF|stDscrErr|stDscrEmpty|stFIFOFault) != 0 }
 
-// Peripheral is the value of a channel's PERI_SEL: which peripheral the channel serves.
+// Peripheral is the value of a channel's PERI_SEL: which peripheral the channel serves. Values come from ESP-IDF's gdma_reg.h / gdma_channel.h (0 SPI2, 1 SPI3, 2 UHCI0, 3 I2S0, 4 I2S1, 5 LCD_CAM ...), never from a guess; 0x3F is "none".
 type Peripheral uint8
 
 // PeriphLCDCAM selects LCD_CAM (PERI_SEL also gates the channel's memory access, ER-ESP32CAM-E3). Further peripherals are added when a user of

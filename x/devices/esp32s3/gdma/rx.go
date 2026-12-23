@@ -32,11 +32,13 @@ const (
 	linkAddrMask   = 0xFFFFF // IN_LINK.INLINK_ADDR: the descriptor address, low 20 bits
 	linkStop       = 1 << 21 // IN_LINK.INLINK_STOP
 	linkStart      = 1 << 22 // IN_LINK.INLINK_START
-	periSelNone    = 0       // PERI_SEL reset value: [INFERENCE] the idle value, no peripheral selected (board check)
-	dmaClkEn       = 1 << 6  // SYSTEM.PERIP_CLK_EN1.DMA_CLK_EN
-	dmaRst         = 1 << 6  // SYSTEM.PERIP_RST_EN1.DMA_RST
-	miscClkEn      = 1 << 4  // DMA.MISC_CONF.CLK_EN
-	channelStride  = 0xC0    // distance between one channel's register block and the next
+	// periSelNone is PERI_SEL's reset value, 0x3F: no peripheral. It is not 0, which selects SPI2 (ESP-IDF components/soc/esp32s3/register/soc/gdma_reg.h,
+	// GDMA_IN_PERI_SEL_CH0 default 6'h3f: "0: SPI2. 1: SPI3. 2: UHCI0. 3: I2S0. 4: I2S1. 5: LCD_CAM ..."; hal/gdma_channel.h SOC_GDMA_TRIG_PERIPH_SPI2 (0)).
+	periSelNone   = 0x3F
+	dmaClkEn      = 1 << 6 // SYSTEM.PERIP_CLK_EN1.DMA_CLK_EN
+	dmaRst        = 1 << 6 // SYSTEM.PERIP_RST_EN1.DMA_RST
+	miscClkEn     = 1 << 4 // DMA.MISC_CONF.CLK_EN
+	channelStride = 0xC0   // distance between one channel's register block and the next
 )
 
 // RX is one channel's receive half, a view of its registers. Its methods are concrete and do not allocate. Make one with Channel.RX (esp32s3 only).
