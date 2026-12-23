@@ -287,6 +287,24 @@ The read loop runs `crsf.Parser` and allocates nothing per frame; callback
 arguments alias device buffers and are valid only during the call. 0x1D (TX
 statistics) is a handset-side frame and arrives through `OnFrame` if at all.
 
+### tx.Module (drives an ExpressLRS TX module)
+
+```go
+// port: io.ReadWriter + SetReadTimeout(d) error (reads return (0, nil) on timeout)
+m := tx.NewModule(port, src, sink, tx.WithHalfDuplex(true)) // src: RC(us *[16]uint16) (send bool); sink: Telemetry(*tx.Telemetry)
+err := m.Run(ctx)  // nil on cancel; tx.ErrNoDevice, tx.ErrSilent, or the port's error
+m.Ready(); m.State(); m.Period(); m.Stats(); m.Device()
+```
+
+`Run` pings the module every 250 ms until its device info answers (no RC frame
+before that), then sends RC frames from `src` at the module's timing sync
+period (0.1 µs units, big-endian; 4 ms until the first sync; the sync's offset
+moves one frame), drops the echo of its own bytes when `WithHalfDuplex(true)`,
+and passes telemetry (0x14, 0x08, 0x02, 0x1E, 0x21) to `sink`. Time comes from
+an injectable `tx.Clock` (`tx.WithClock`), so tests step a manual clock;
+`tx/elrssim` is a test double of the module. RC frames are built without
+allocating. Bind, parameter commands and probe are not part of `Module` yet.
+
 ### tx.Device (transmitter/controller side)
 
 ```go

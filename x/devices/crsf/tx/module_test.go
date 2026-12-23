@@ -270,6 +270,19 @@ func TestNoRCBeforeTheModuleAnswers(t *testing.T) {
 		t.Fatalf("state %v ready=%v, want connecting", st, r.m.Ready())
 	}
 
+	// Other frames from the module do not open the gate; only its device info does.
+	if err := r.sim.SendLink(&crsf.LinkStatistics{UplinkQuality: 100}); err != nil {
+		t.Fatal(err)
+	}
+	if tl := r.telemetry(); tl.Kind != TelemetryLink {
+		t.Fatalf("telemetry %+v", tl)
+	}
+	r.clock.Step(t) // another ping, after the link frame was handled
+	until(t, "ping", func() bool { return r.sim.Pings() >= 5 })
+	if r.m.Ready() || r.sim.RCFrames() != 0 {
+		t.Fatalf("ready=%v after a link statistics frame, RC frames %d", r.m.Ready(), r.sim.RCFrames())
+	}
+
 	r.sim.Unmute()
 	r.clock.Step(t) // next ping
 	r.waitReady()
@@ -278,8 +291,8 @@ func TestNoRCBeforeTheModuleAnswers(t *testing.T) {
 		t.Errorf("device name %q", got)
 	}
 	st := r.m.Stats()
-	if st.Pings != 5 || st.Parsed != 1 {
-		t.Errorf("stats %+v, want 5 pings and 1 parsed frame (the device info)", st)
+	if st.Pings != 6 || st.Parsed != 2 {
+		t.Errorf("stats %+v, want 6 pings and 2 parsed frames (link statistics, device info)", st)
 	}
 }
 
@@ -446,6 +459,21 @@ func TestSilentModuleEndsWithErrSilentAndAnyFrameResetsTheTimer(t *testing.T) {
 	}
 	if err := r.runUntilEnd(40); !errors.Is(err, ErrSilent) {
 		t.Fatalf("got %v, want ErrSilent", err)
+	}
+}
+
+// A module that echoes while the link is not configured half-duplex: the
+// echoed RC frames and pings parse, but they are ours and must not make a
+// dead module look alive.
+func TestEchoOfOurOwnFramesDoesNotKeepTheLinkAlive(t *testing.T) {
+	r := newRig(t, []elrssim.Option{elrssim.WithEcho()}, centered(), WithSilenceTimeout(100*time.Millisecond))
+	r.waitReady()
+	r.rc()
+	if err := r.runUntilEnd(60); !errors.Is(err, ErrSilent) {
+		t.Fatalf("got %v, want ErrSilent although our own frames kept coming back", err)
+	}
+	if r.m.Stats().Ignored == 0 {
+		t.Error("no echoed frame was recognised as ours")
 	}
 }
 
