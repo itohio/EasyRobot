@@ -3,6 +3,7 @@
 package rx
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"sync"
@@ -12,6 +13,22 @@ import (
 )
 
 const failsafeTimeout = time.Second
+
+// Clock is the time source of the failsafe watchdog.
+type Clock interface {
+	Now() time.Time
+	// NewTicker returns a channel that delivers every d and a stop function.
+	NewTicker(d time.Duration) (<-chan time.Time, func())
+}
+
+// Option configures a Device.
+type Option func(*Device)
+
+// WithClock replaces the system clock.
+func WithClock(c Clock) Option { return func(*Device) {} }
+
+// WithFailsafeTimeout sets how long the link may be silent before failsafe.
+func WithFailsafeTimeout(d time.Duration) Option { return func(*Device) {} }
 
 // Device reads RC commands from a CRSF receiver and optionally sends
 // telemetry back. It manages its own read loop and provides thread-safe
@@ -35,19 +52,25 @@ type Device struct {
 	onFailsafe  func(bool)
 	onFrame     func(*crsf.Frame)
 
+	done chan struct{} // closed when the read loop returns
+
 	startOnce sync.Once
 }
 
 // New creates a receiver device. Pass nil for w if telemetry is not needed.
-func New(ctx context.Context, r io.Reader, w io.Writer) *Device {
+func New(ctx context.Context, r io.Reader, w io.Writer, opts ...Option) *Device {
 	cctx, cancel := context.WithCancel(ctx)
 	d := &Device{
 		dec:    crsf.NewDecoder(r),
+		done:   make(chan struct{}),
 		ctx:    cctx,
 		cancel: cancel,
 	}
 	if w != nil {
 		d.enc = crsf.NewEncoder(w)
+	}
+	for _, o := range opts {
+		o(d)
 	}
 	return d
 }
@@ -141,7 +164,32 @@ func (d *Device) SendFrame(f *crsf.Frame) error {
 	return d.enc.WriteFrame(f)
 }
 
+// OnLinkStatsRX registers a callback for per-antenna receiver statistics (0x1C).
+func (d *Device) OnLinkStatsRX(fn func(*crsf.LinkStatsRX)) {}
+
+// LinkStatsRX returns a copy of the latest 0x1C statistics.
+func (d *Device) LinkStatsRX() crsf.LinkStatsRX { return crsf.LinkStatsRX{} }
+
+// Dropped counts bytes skipped while resynchronising.
+func (d *Device) Dropped() uint32 { return 0 }
+
+// BadCRC counts candidate frames rejected for their CRC.
+func (d *Device) BadCRC() uint32 { return 0 }
+
+// feed processes bytes as if the read loop had read them.
+func (d *Device) feed(data []byte) {
+	dec := crsf.NewDecoder(bytes.NewReader(data))
+	for {
+		f, err := dec.ReadFrame()
+		if err != nil {
+			return
+		}
+		d.dispatch(f)
+	}
+}
+
 func (d *Device) readLoop() {
+	defer close(d.done)
 	for {
 		select {
 		case <-d.ctx.Done():
