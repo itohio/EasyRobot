@@ -214,8 +214,8 @@ type Module struct {
 	pub published
 
 	parser   crsf.Parser
-	echo     echoFilter
-	filtered [readBufLen + echoReplay]byte
+	echo     EchoFilter
+	filtered [readBufLen + EchoReplay]byte
 	frame    [crsf.MaxFrameSize]byte
 	channels crsf.Channels
 	us       [crsf.NumChannels]uint16
@@ -294,7 +294,7 @@ func (m *Module) Device() crsf.DeviceInfo { m.mu.Lock(); defer m.mu.Unlock(); re
 
 func (m *Module) publish() {
 	m.stats.Dropped, m.stats.BadCRC = m.parser.Dropped(), m.parser.BadCRC()
-	m.stats.EchoBytes = m.echo.dropped
+	m.stats.EchoBytes = m.echo.Dropped()
 	m.mu.Lock()
 	m.pub = published{state: m.state, period: m.period, stats: m.stats, info: m.info}
 	m.mu.Unlock()
@@ -308,8 +308,7 @@ func (m *Module) publish() {
 func (m *Module) Run(ctx context.Context) error {
 	now := m.clock.Now()
 	m.parser.Reset()
-	m.echo.reset()
-	m.echo.dropped = 0
+	m.echo = EchoFilter{}
 	m.stats = Stats{}
 	m.info = crsf.DeviceInfo{}
 	m.state, m.period, m.offset = StateConnecting, m.defaultPeriod, 0
@@ -488,7 +487,7 @@ func (m *Module) sendRC() error {
 func (m *Module) write(n int) error {
 	frame := m.frame[:n]
 	if m.halfDuplex {
-		m.echo.expect(frame)
+		m.echo.Expect(frame)
 	}
 	w, err := m.port.Write(frame)
 	if err != nil {
@@ -503,7 +502,7 @@ func (m *Module) write(n int) error {
 // ingest drops our echo and handles every complete frame in data.
 func (m *Module) ingest(data []byte, now time.Time) {
 	if m.halfDuplex {
-		data = m.echo.filter(m.filtered[:0], data)
+		data = m.echo.Filter(m.filtered[:0], data)
 	}
 	for {
 		n, ok := m.parser.Feed(data)
