@@ -3,9 +3,12 @@
 package devices
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"testing"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -80,3 +83,86 @@ func TestLinuxSerialIsRaw8N1(t *testing.T) {
 		t.Errorf("lflag %#x is not raw", tio.Lflag)
 	}
 }
+
+// With a read timeout set, Read waits that long for data and then returns (0, nil): it neither spins nor
+// blocks for good, which is what crsf/tx.Port asks of its reader.
+func TestLinuxSerialReadTimesOutWithNoData(t *testing.T) {
+	_, slave := openPty(t)
+	s, err := NewSerialWithConfig(slave, SerialConfig{BaudRate: 420000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.SetReadTimeout(80 * time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 16)
+	start := time.Now()
+	n, err := s.Read(buf)
+	el := time.Since(start)
+	if n != 0 || err != nil {
+		t.Fatalf("Read = %d, %v; want 0, nil", n, err)
+	}
+	if el < 60*time.Millisecond {
+		t.Fatalf("Read returned after %v with no data, want it to wait about the 80ms timeout", el)
+	}
+	if el > 2*time.Second {
+		t.Fatalf("Read took %v, want it to give up at the timeout", el)
+	}
+}
+
+// Data that arrives inside the timeout ends the wait at once.
+func TestLinuxSerialReadReturnsDataBeforeTheTimeout(t *testing.T) {
+	master, slave := openPty(t)
+	s, err := NewSerialWithConfig(slave, SerialConfig{BaudRate: 420000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.SetReadTimeout(5 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		time.Sleep(30 * time.Millisecond)
+		master.Write([]byte{0xC8})
+	}()
+	buf := make([]byte, 16)
+	start := time.Now()
+	n, err := s.Read(buf)
+	if err != nil || n != 1 || buf[0] != 0xC8 {
+		t.Fatalf("Read = %d, %v, %#x; want the one byte 0xC8", n, err, buf[0])
+	}
+	if el := time.Since(start); el > 2*time.Second {
+		t.Fatalf("Read took %v for data that arrived after 30ms", el)
+	}
+}
+
+// A zero timeout keeps the old behaviour (Read returns at once), and a negative one is refused.
+func TestLinuxSerialZeroTimeoutReturnsAtOnceAndNegativeIsRefused(t *testing.T) {
+	_, slave := openPty(t)
+	s, err := NewSerialWithConfig(slave, SerialConfig{BaudRate: 115200})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.SetReadTimeout(-time.Second); !errors.Is(err, ErrInvalidValue) {
+		t.Fatalf("SetReadTimeout(-1s) = %v, want ErrInvalidValue", err)
+	}
+	if err := s.SetReadTimeout(0); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if n, err := s.Read(make([]byte, 4)); n != 0 || err != nil {
+		t.Fatalf("Read = %d, %v; want 0, nil", n, err)
+	}
+	if el := time.Since(start); el > 50*time.Millisecond {
+		t.Fatalf("a zero-timeout Read took %v", el)
+	}
+}
+
+// *LinuxSerial has the method set of crsf/tx.Port (io.ReadWriter and SetReadTimeout), the contract of the
+// ELRS module driver's port; it is spelled out here so x/devices needs no import of crsf/tx.
+var _ interface {
+	io.ReadWriter
+	SetReadTimeout(d time.Duration) error
+} = (*LinuxSerial)(nil)

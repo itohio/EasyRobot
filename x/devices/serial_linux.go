@@ -7,7 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"sync/atomic"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -17,6 +19,8 @@ import (
 type LinuxSerial struct {
 	file   *os.File
 	config SerialConfig
+
+	readTimeout atomic.Int64 // time.Duration; see SetReadTimeout
 }
 
 // NewSerial creates a new Serial interface for Linux.
@@ -167,12 +171,39 @@ func baudRateToConstant(baud int) uint32 {
 	}
 }
 
-// Read reads data from the serial port.
+// SetReadTimeout sets how long Read waits for data. With d > 0 a Read that finds nothing waits up to d (at
+// millisecond granularity, rounded up) and then returns (0, nil); data arriving earlier ends the wait. With
+// d == 0, the default, Read returns at once when nothing is waiting. A negative d is refused with
+// ErrInvalidValue. This is what crsf/tx.Port asks of a port. It may be called while another goroutine reads;
+// the next Read uses the new value.
+func (s *LinuxSerial) SetReadTimeout(d time.Duration) error {
+	if d < 0 {
+		return fmt.Errorf("serial read timeout %v: %w", d, ErrInvalidValue)
+	}
+	s.readTimeout.Store(int64(d))
+	return nil
+}
+
+// Read reads data from the serial port. With a read timeout (SetReadTimeout) it waits for data up to that
+// long and returns (0, nil) when none came.
 // On Linux, os.File.Read() can incorrectly return EOF for serial ports.
 // We use syscall.Read directly to avoid this issue.
 func (s *LinuxSerial) Read(p []byte) (n int, err error) {
 	if len(p) == 0 {
 		return 0, nil
+	}
+	if d := time.Duration(s.readTimeout.Load()); d > 0 {
+		fds := [1]unix.PollFd{{Fd: int32(s.file.Fd()), Events: unix.POLLIN}}
+		ready, err := unix.Poll(fds[:], int((d+time.Millisecond-1)/time.Millisecond))
+		if err == unix.EINTR {
+			return 0, nil
+		}
+		if err != nil {
+			return 0, err
+		}
+		if ready == 0 {
+			return 0, nil
+		}
 	}
 	n, err = syscall.Read(int(s.file.Fd()), p)
 	if err != nil {
