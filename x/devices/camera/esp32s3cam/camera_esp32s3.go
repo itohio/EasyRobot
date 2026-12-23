@@ -123,17 +123,6 @@ func Identify(cfg camera.Config, pins Pins) (sensor.ID, error) {
 // frame periods.
 var _ camera.Backend = (*Camera)(nil)
 
-// CacheSync is the D-cache maintenance Capture needs for buffers in PSRAM:
-// the GDMA writes PSRAM behind the cache. x/devices/esp32s3/psram.Cache
-// implements it. Both methods take cache-line (32 B) aligned slices and
-// fail for memory they do not manage. It is an interface, called once per
-// frame, so that PSRAM stays optional and this package does not import the
-// psram package; the backend itself is still chosen by build tag.
-type CacheSync interface {
-	WritebackInvalidate([]byte) error
-	Invalidate([]byte) error
-}
-
 // Camera is an opened ESP32-S3 camera.
 type Camera struct {
 	closed      bool // Close was called: Capture refuses
@@ -292,30 +281,27 @@ func (c *Camera) Capture(buf []byte) (camera.Frame, error) {
 	case c.ext == nil || p&(cacheLine-1) != 0:
 		return camera.Frame{}, camera.ErrBufAlign
 	default:
-		// PSRAM: the chain covers whole cache lines, so invalidating the
-		// received part never drops a line the CPU wrote outside it.
-		if jpeg {
-			n &^= cacheLine - 1
-		} else {
-			n = (n + cacheLine - 1) &^ (cacheLine - 1)
-		}
-		if cap(buf) < n || c.ext.WritebackInvalidate(buf[:n:n]) != nil {
+		// PSRAM: the chain covers whole cache lines (extLen).
+		n = extLen(jpeg, n)
+		if cap(buf) < n {
 			return camera.Frame{}, camera.ErrBufAlign
 		}
 		ext = true
 	}
 	frameLen := camera.FrameSize(c.cfg)
 	buf = buf[:n]
-	used := buildChain(&c.descs, buf, n)
-	got, raw := captureOnce(c.pins, c.vsyncActive, c.ch, &c.descs, used, ext, time.Now().Add(c.timeout))
-	c.dmaStatus = raw
-	ended, err := dmaOutcome(raw)
+	cache := CacheSync(nil)
 	if ext {
-		m := (got + cacheLine - 1) &^ (cacheLine - 1)
-		if err := c.ext.Invalidate(buf[:m:m]); err != nil {
-			return camera.Frame{}, err // unreachable today: the same range passed WritebackInvalidate
-		}
+		cache = c.ext
 	}
+	got, raw, err := dmaRun(cache, &c.descs, buf, n, func(used int) (int, uint32) {
+		return captureOnce(c.pins, c.vsyncActive, c.ch, &c.descs, used, ext, time.Now().Add(c.timeout))
+	})
+	c.dmaStatus = raw
+	if err != nil {
+		return camera.Frame{}, err // a refused write-back, or an invalidation that failed (unreachable today: same range)
+	}
+	ended, err := dmaOutcome(raw)
 	if err != nil {
 		return camera.Frame{}, err
 	}

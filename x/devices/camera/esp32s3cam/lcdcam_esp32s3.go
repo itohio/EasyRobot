@@ -52,18 +52,12 @@ const (
 )
 
 const (
-	maxNodes  = 384 // 1.5 MB: a PSRAM JPEG buffer (internal SRAM holds at most ~400 KB)
-	cacheLine = 32  // D-cache line; PSRAM buffers and chain lengths are multiples of it
-	camClkHz  = 160_000_000
+	camClkHz = 160_000_000
 
 	// DMA-capable internal SRAM on the data bus (SOC_DMA_LOW … SOC_DMA_HIGH).
 	dmaLow  = 0x3FC88000
 	dmaHigh = 0x3FD00000
 )
-
-// dmaDesc is a GDMA linked-list descriptor: dw0 = size[11:0] |
-// length[23:12] | suc_eof[30] | owner[31]; buffer address; next descriptor.
-type dmaDesc struct{ dw0, buf, next uint32 }
 
 // gdmaIn is one GDMA RX channel's register block (IN_CONF0_CHn at
 // DMA + n×0xC0; offsets as in device/esp's DMA_Type for channel 0).
@@ -178,37 +172,6 @@ func vsyncLevel(p machine.Pin, d time.Duration) (active bool, pulses int) {
 		total++
 	}
 	return hi*2 < total, edges / 2
-}
-
-// buildChain points the descriptors at buf[:n] in nodeBytes pieces and
-// returns how many it used.
-func buildChain(d *[maxNodes]dmaDesc, buf []byte, n int) int {
-	used := chainNodes(n)
-	base := uintptr(unsafe.Pointer(unsafe.SliceData(buf)))
-	for i := 0; i < used; i++ {
-		next := uint32(0)
-		if i+1 < used {
-			next = uint32(uintptr(unsafe.Pointer(&d[i+1])))
-		}
-		volatile.StoreUint32(&d[i].dw0, descWord(nodeSize(n, i)))
-		volatile.StoreUint32(&d[i].buf, uint32(base+uintptr(i*nodeBytes)))
-		volatile.StoreUint32(&d[i].next, next)
-	}
-	return used
-}
-
-// received sums the descriptor lengths up to the EOF descriptor (or all of
-// them when there is none).
-func received(d *[maxNodes]dmaDesc, used int, eofDesc uint32) int {
-	last := eofIndex(eofDesc, uint32(uintptr(unsafe.Pointer(&d[0]))), used)
-	if last < 0 {
-		last = used - 1
-	}
-	total := 0
-	for i := 0; i <= last; i++ {
-		total += descLength(volatile.LoadUint32(&d[i].dw0))
-	}
-	return total
 }
 
 // captureOnce arms LCD_CAM and the GDMA channel right after a VSYNC pulse and

@@ -2,6 +2,7 @@ package esp32s3cam
 
 import (
 	"time"
+	"unsafe"
 
 	"github.com/itohio/EasyRobot/x/devices/camera"
 	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
@@ -159,4 +160,84 @@ func waitDMA(poll func() uint32, yield func(), expired func() bool) uint32 {
 		yield()
 	}
 	return raw
+}
+
+const (
+	maxNodes  = 384 // 1.5 MB: a PSRAM JPEG buffer (internal SRAM holds at most ~400 KB)
+	cacheLine = 32  // D-cache line; PSRAM buffers and chain lengths are multiples of it
+)
+
+// dmaDesc is a GDMA linked-list descriptor: dw0 = size[11:0] |
+// length[23:12] | suc_eof[30] | owner[31]; buffer address; next descriptor.
+type dmaDesc struct{ dw0, buf, next uint32 }
+
+// buildChain points the descriptors at buf[:n] in nodeBytes pieces and
+// returns how many it used.
+func buildChain(d *[maxNodes]dmaDesc, buf []byte, n int) int {
+	used := chainNodes(n)
+	base := uintptr(unsafe.Pointer(unsafe.SliceData(buf)))
+	for i := 0; i < used; i++ {
+		next := uint32(0)
+		if i+1 < used {
+			next = uint32(uintptr(unsafe.Pointer(&d[i+1])))
+		}
+		store32(&d[i].dw0, descWord(nodeSize(n, i)))
+		store32(&d[i].buf, uint32(base+uintptr(i*nodeBytes)))
+		store32(&d[i].next, next)
+	}
+	return used
+}
+
+// received sums the descriptor lengths up to the EOF descriptor (or all of
+// them when there is none).
+func received(d *[maxNodes]dmaDesc, used int, eofDesc uint32) int {
+	last := eofIndex(eofDesc, uint32(uintptr(unsafe.Pointer(&d[0]))), used)
+	if last < 0 {
+		last = used - 1
+	}
+	total := 0
+	for i := 0; i <= last; i++ {
+		total += descLength(load32(&d[i].dw0))
+	}
+	return total
+}
+
+// extLen rounds a PSRAM capture length to whole cache lines, so that invalidating what was received never drops a line the CPU wrote outside it:
+// a JPEG buffer (its length is only a limit) rounds down, a raw frame (exactly n bytes arrive) rounds up.
+func extLen(jpeg bool, n int) int {
+	if jpeg {
+		return n &^ (cacheLine - 1)
+	}
+	return (n + cacheLine - 1) &^ (cacheLine - 1)
+}
+
+// dmaRun is the order of one capture into buf[:n]: build the descriptor chain, for PSRAM (ext != nil) write back and invalidate the range before
+// the DMA starts, run the DMA through arm, and invalidate the received part, rounded up to a cache line, after it. The invalidation runs also when
+// the capture failed, so the cache never holds stale lines of the buffer. arm gets the number of descriptors used. A failed write-back is
+// camera.ErrBufAlign (the memory is not managed by the cache adapter).
+func dmaRun(ext CacheSync, d *[maxNodes]dmaDesc, buf []byte, n int, arm func(used int) (got int, raw uint32)) (int, uint32, error) {
+	if ext != nil {
+		if ext.WritebackInvalidate(buf[:n:n]) != nil {
+			return 0, 0, camera.ErrBufAlign
+		}
+	}
+	got, raw := arm(buildChain(d, buf, n))
+	if ext != nil {
+		m := (got + cacheLine - 1) &^ (cacheLine - 1)
+		if err := ext.Invalidate(buf[:m:m]); err != nil {
+			return got, raw, err
+		}
+	}
+	return got, raw, nil
+}
+
+// CacheSync is the D-cache maintenance Capture needs for buffers in PSRAM:
+// the GDMA writes PSRAM behind the cache. x/devices/esp32s3/psram.Cache
+// implements it. Both methods take cache-line (32 B) aligned slices and
+// fail for memory they do not manage. It is an interface, called once per
+// frame, so that PSRAM stays optional and this package does not import the
+// psram package; the backend itself is still chosen by build tag.
+type CacheSync interface {
+	WritebackInvalidate([]byte) error
+	Invalidate([]byte) error
 }
