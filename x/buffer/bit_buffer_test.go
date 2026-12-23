@@ -9,6 +9,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// Bits is a byte writer and reader of the standard library: vet's stdmethods
+// check holds WriteByte and ReadByte to those signatures.
+var (
+	_ io.ByteWriter = (*Bits)(nil)
+	_ io.ByteReader = (*Bits)(nil)
+)
+
 func TestBits_Basic(t *testing.T) {
 	bb, err := NewBits(3)
 	require.NoError(t, err)
@@ -23,8 +30,8 @@ func TestBits_Basic(t *testing.T) {
 	bb.Reset()
 
 	// Read first value: 5 (first 3 bits of first byte)
-	value, ok := bb.ReadByte()
-	assert.True(t, ok)
+	value, err := bb.ReadByte()
+	assert.NoError(t, err)
 	assert.Equal(t, byte(5), value)
 
 	// Read second value: 2 (next 3 bits, but we only have 5 bits left in first byte)
@@ -34,18 +41,18 @@ func TestBits_Basic(t *testing.T) {
 	// WriteByte(5) with bitLength=3: 5 = 101 in binary, writes as 101
 	// WriteByte(2) with bitLength=3: 2 = 010 in binary, writes as 010
 	// So we have: 101010...
-	value, ok = bb.ReadByte()
-	assert.True(t, ok)
+	value, err = bb.ReadByte()
+	assert.NoError(t, err)
 	assert.Equal(t, byte(2), value)
 
 	// Read third value: 7
-	value, ok = bb.ReadByte()
-	assert.True(t, ok)
+	value, err = bb.ReadByte()
+	assert.NoError(t, err)
 	assert.Equal(t, byte(7), value)
 
 	// No more complete values
-	_, ok = bb.ReadByte()
-	assert.False(t, ok)
+	_, err = bb.ReadByte()
+	assert.ErrorIs(t, err, io.EOF)
 }
 
 func TestBits_WriteReadBytes_4Bit(t *testing.T) {
@@ -126,18 +133,18 @@ func TestBits_PartialValue(t *testing.T) {
 	bb.ReadFromBytes([]byte{0x80})
 
 	// Should be able to read first value: 1000 = 8
-	value, ok := bb.ReadByte()
-	assert.True(t, ok)
+	value, err := bb.ReadByte()
+	assert.NoError(t, err)
 	assert.Equal(t, byte(8), value)
 
 	// Should be able to read second value: 0000 = 0
-	value, ok = bb.ReadByte()
-	assert.True(t, ok)
+	value, err = bb.ReadByte()
+	assert.NoError(t, err)
 	assert.Equal(t, byte(0), value)
 
 	// No more values
-	_, ok = bb.ReadByte()
-	assert.False(t, ok)
+	_, err = bb.ReadByte()
+	assert.ErrorIs(t, err, io.EOF)
 }
 
 func TestBits_MultipleValues_2Bit(t *testing.T) {
@@ -149,14 +156,14 @@ func TestBits_MultipleValues_2Bit(t *testing.T) {
 
 	expected := []byte{0, 1, 2, 3}
 	for _, exp := range expected {
-		value, ok := bb.ReadByte()
+		value, err := bb.ReadByte()
 		assert.True(t, ok, "Should read value %d", exp)
 		assert.Equal(t, exp, value)
 	}
 
 	// No more values
-	_, ok := bb.ReadByte()
-	assert.False(t, ok)
+	_, err := bb.ReadByte()
+	assert.ErrorIs(t, err, io.EOF)
 }
 
 func TestBits_GetRemainingBits(t *testing.T) {
@@ -187,7 +194,7 @@ func TestBits_Roundtrip(t *testing.T) {
 
 	expected := []byte{5, 2, 7}
 	for _, exp := range expected {
-		value, ok := bb.ReadByte()
+		value, err := bb.ReadByte()
 		assert.True(t, ok, "Should read value %d", exp)
 		assert.Equal(t, exp, value)
 	}
@@ -212,7 +219,7 @@ func TestBits_Roundtrip_MultipleBitLengths(t *testing.T) {
 			bb.Reset()
 
 			for _, exp := range testValues {
-				value, ok := bb.ReadByte()
+				value, err := bb.ReadByte()
 				assert.True(t, ok, "Should read value %d for bitLength %d", exp, bitLen)
 				// Mask to expected bit length
 				mask := byte((1 << bitLen) - 1)
@@ -325,8 +332,8 @@ func TestBits_Position(t *testing.T) {
 	assert.Equal(t, 0, bb.Position())
 
 	// Can read from beginning
-	value, ok := bb.ReadByte()
-	assert.True(t, ok)
+	value, err := bb.ReadByte()
+	assert.NoError(t, err)
 	assert.Equal(t, byte(5), value)
 }
 
@@ -340,14 +347,14 @@ func TestBits_Reset(t *testing.T) {
 
 	// Read one value
 	bb.Reset()
-	value, ok := bb.ReadByte()
-	assert.True(t, ok)
+	value, err := bb.ReadByte()
+	assert.NoError(t, err)
 	assert.Equal(t, byte(5), value)
 
 	// Reset again
 	bb.Reset()
-	value, ok = bb.ReadByte()
-	assert.True(t, ok)
+	value, err = bb.ReadByte()
+	assert.NoError(t, err)
 	assert.Equal(t, byte(5), value)
 }
 
@@ -399,12 +406,12 @@ func TestBits_ReadFromBytes(t *testing.T) {
 	bb.ReadFromBytes([]byte{0x80})
 
 	// Should be able to read two 4-bit values
-	value, ok := bb.ReadByte()
-	assert.True(t, ok)
+	value, err := bb.ReadByte()
+	assert.NoError(t, err)
 	assert.Equal(t, byte(8), value) // 1000 = 8
 
-	value, ok = bb.ReadByte()
-	assert.True(t, ok)
+	value, err = bb.ReadByte()
+	assert.NoError(t, err)
 	assert.Equal(t, byte(0), value) // 0000 = 0
 }
 
@@ -421,8 +428,8 @@ func TestBits_SharedState(t *testing.T) {
 
 	// Reset and read
 	bb.Reset()
-	value, ok := bb.ReadByte()
-	assert.True(t, ok)
+	value, err := bb.ReadByte()
+	assert.NoError(t, err)
 	assert.Equal(t, byte(5), value)
 
 	// Position is now at 3 again
@@ -434,12 +441,12 @@ func TestBits_SharedState(t *testing.T) {
 
 	// Reset and read both
 	bb.Reset()
-	value, ok = bb.ReadByte()
-	assert.True(t, ok)
+	value, err = bb.ReadByte()
+	assert.NoError(t, err)
 	assert.Equal(t, byte(5), value)
 
-	value, ok = bb.ReadByte()
-	assert.True(t, ok)
+	value, err = bb.ReadByte()
+	assert.NoError(t, err)
 	assert.Equal(t, byte(2), value)
 }
 
@@ -487,8 +494,8 @@ func TestBits_WriteInterface(t *testing.T) {
 	// Reset and verify we can read them back
 	bb.Reset()
 	for _, exp := range values {
-		value, ok := bb.ReadByte()
-		assert.True(t, ok)
+		value, err := bb.ReadByte()
+		assert.NoError(t, err)
 		assert.Equal(t, exp, value)
 	}
 }
