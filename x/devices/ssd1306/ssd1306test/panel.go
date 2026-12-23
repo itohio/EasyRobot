@@ -115,6 +115,19 @@ func (p *Panel) Tx(addr uint16, w, r []byte) error {
 	}
 	p.reset()
 	p.need, p.got = 0, 0
+	if err := walk(w, p.command, p.data); err != nil {
+		return err
+	}
+	if p.need > p.got {
+		p.need, p.got = 0, 0
+		return errors.New("ssd1306test: a command is missing its arguments")
+	}
+	return nil
+}
+
+// walk splits one write into its control bytes and what each covers, and calls command or data for every byte. A control byte with other bits
+// set, or a Co = 1 control byte with no byte after it, is an error.
+func walk(w []byte, command, data func(byte)) error {
 	for b := w; len(b) > 0; {
 		ctl := b[0]
 		b = b[1:]
@@ -131,15 +144,11 @@ func (p *Panel) Tx(addr uint16, w, r []byte) error {
 		b = b[len(body):]
 		for _, v := range body {
 			if ctl&0x40 != 0 {
-				p.data(v)
+				data(v)
 			} else {
-				p.command(v)
+				command(v)
 			}
 		}
-	}
-	if p.need > p.got {
-		p.need, p.got = 0, 0
-		return errors.New("ssd1306test: a command is missing its arguments")
 	}
 	return nil
 }
