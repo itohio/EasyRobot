@@ -96,7 +96,7 @@ Each row of §2 is a test threshold: the measured maximum of the sweep above, ro
 - Until a board run exists, no cycle or boot-time figure is claimed.
 
 ## 7. Out of scope
-- The ray-cast switch (`raycast.go:151-152,391-392`) and the kinematics switches: later tickets, after the board numbers of item 6.
+- The kinematics switches: a later ticket, after the board numbers of item 6. The ray-cast switch is an option of `x/math/grid` (`NewRayDirectionsFast`, `RayCastFast`); the exact cast stays the default and the pinned one.
 - Memoisation (`Memo`): dropped by the owner's answer 1; the host figures are in the sketch (hit 1.78 ns, miss 5.06 ns against 3.30 ns for `math.Sin`).
 - A phase accumulator in turns, an `atan2` or `sqrt` table, and any type other than float32 and the Q formats above.
 - The fixed-point sweep itself (ER-FAST-FIXED-SWEEP), and the board run.

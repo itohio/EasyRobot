@@ -117,6 +117,10 @@ func TestFastCastMatchesTheExactCastCells(t *testing.T) {
 				if d := math.Max(math.Abs(float64(fxe-fxf)), math.Abs(float64(fye-fyf))); d > bound {
 					t.Fatalf("%s: pose %v ray %d: the end point moved %g cells, over the bound %g", name, pose, i, d, bound)
 				}
+				// one ray alone takes the same table heading as the scan
+				if one := RayCastOptimized(pose, i, fastRD, pg.cells, pinRes, pg.originX, pg.originY, pinRange); math.Float32bits(one) != math.Float32bits(dstF[i]) {
+					t.Fatalf("%s: pose %v ray %d: RayCastOptimized gives %v, the scan %v", name, pose, i, one, dstF[i])
+				}
 				endMoved := xe != xf || ye != yf
 				if endMoved {
 					moved++

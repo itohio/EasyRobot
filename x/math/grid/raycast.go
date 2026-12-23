@@ -7,30 +7,18 @@ import (
 	"github.com/itohio/EasyRobot/x/math/vec"
 )
 
-// RayTrigSize is the table size for the fast ray cast's trigonometry.
+// RayTrigSize is the table size to give fast.NewLerp for the ray cast's fast trigonometry: 1,024 entries, a 4 KiB table, whose sine and
+// cosine are within 4.8e-6 of the exact ones for any angle below 2^20 radians (x/math/fast README, "Accuracy and table memory"). A ray
+// direction that far off moves a ray's end point by about 5e-6 of the range in cells, so a hit cell can differ from the exact cast's only
+// when the end point lies that close to a cell edge: see TestFastCastMatchesTheExactCastCells for how often that is.
 const RayTrigSize = fast.Size1024
-
-// NewRayDirectionsFast is NewRayDirections with the table trig of x/math/fast.
-func NewRayDirectionsFast(rayAngles vec.Vector, trig *fast.Lerp) *RayDirections {
-	return NewRayDirections(rayAngles)
-}
-
-// headingSinCos returns the cosine and sine of a scan's heading.
-func (rd *RayDirections) headingSinCos(heading float32) (cos, sin float32) {
-	return math32.Cos(heading), math32.Sin(heading)
-}
-
-// RayCastFast is RayCast with the ray's direction from the table trig of x/math/fast.
-func RayCastFast(trig *fast.Lerp, pose vec.Vector, rayAngle float32, mapGrid mat.Matrix, mapResolution, mapOriginX, mapOriginY, maxRange float32) float32 {
-	return RayCast(pose, rayAngle, mapGrid, mapResolution, mapOriginX, mapOriginY, maxRange)
-}
 
 // RayDirections stores pre-computed ray directions for efficiency.
 type RayDirections struct {
 	cosAngles vec.Vector // Pre-computed cosines of ray angles
 	sinAngles vec.Vector // Pre-computed sines of ray angles
 	numRays   int        // Number of rays
-	trig      *fast.Lerp // the table a scan takes its heading from; nil: math32
+	trig      *fast.Lerp // The table a scan takes its heading's sine and cosine from; nil: math32
 }
 
 // NewRayDirections pre-computes ray directions for efficiency.
@@ -50,6 +38,32 @@ func NewRayDirections(rayAngles vec.Vector) *RayDirections {
 		sinAngles: sinAngles,
 		numRays:   numRays,
 	}
+}
+
+// NewRayDirectionsFast is NewRayDirections with the table trig of x/math/fast: the ray angles are read from trig (a table made with
+// fast.NewLerp, RayTrigSize entries), and so is the heading of every scan or ray cast with the directions it returns
+// (RayCastOptimized, RayCastAllOptimized, GetOccupancyReadings): no math32.Sin or math32.Cos call is left on that path. The table is shared,
+// not copied, and is read-only: one table can serve any number of directions and goroutines. trig must not be nil.
+//
+// The results are the exact cast's but for a hit cell that differs when a ray's end point is within the table's error (RayTrigSize) of a
+// cell edge; NewRayDirections is the bit-for-bit pinned one.
+func NewRayDirectionsFast(rayAngles vec.Vector, trig *fast.Lerp) *RayDirections {
+	numRays := len(rayAngles)
+	cosAngles := vec.New(numRays)
+	sinAngles := vec.New(numRays)
+	for i := 0; i < numRays; i++ {
+		sinAngles[i], cosAngles[i] = trig.SinCos(rayAngles[i])
+	}
+	return &RayDirections{cosAngles: cosAngles, sinAngles: sinAngles, numRays: numRays, trig: trig}
+}
+
+// headingSinCos returns the cosine and sine of a scan's heading: from the table the directions were made with, or from math32.
+func (rd *RayDirections) headingSinCos(heading float32) (cos, sin float32) {
+	if rd.trig != nil {
+		sin, cos = rd.trig.SinCos(heading)
+		return cos, sin
+	}
+	return math32.Cos(heading), math32.Sin(heading)
 }
 
 // RayCast casts a single ray against an occupancy grid map and returns the distance to the first obstacle.
@@ -93,6 +107,34 @@ func RayCast(
 	dirX := math32.Cos(rayAngleAbs)
 	dirY := math32.Sin(rayAngleAbs)
 
+	return rayMarch(gridX, gridY, dirX, dirY, mapGrid, mapResolution, maxRange)
+}
+
+// RayCastFast is RayCast with the ray's direction from the table trig of x/math/fast: trig is a table made with fast.NewLerp (RayTrigSize
+// entries), shared and read-only. It makes no math32 call and allocates nothing. The distance is RayCast's but for a step that lands on
+// the other side of a cell edge when the direction is within the table's error of the exact one (RayTrigSize).
+func RayCastFast(
+	trig *fast.Lerp,
+	pose vec.Vector,
+	rayAngle float32,
+	mapGrid mat.Matrix,
+	mapResolution, mapOriginX, mapOriginY, maxRange float32,
+) float32 {
+	if len(pose) < 3 {
+		return maxRange
+	}
+	gridX := (pose[0] - mapOriginX) / mapResolution
+	gridY := (pose[1] - mapOriginY) / mapResolution
+	if gridX < 0 || gridX >= float32(len(mapGrid[0])) || gridY < 0 || gridY >= float32(len(mapGrid)) {
+		return maxRange
+	}
+	dirY, dirX := trig.SinCos(pose[2] + rayAngle)
+	return rayMarch(gridX, gridY, dirX, dirY, mapGrid, mapResolution, maxRange)
+}
+
+// rayMarch steps a ray of direction (dirX, dirY) from the grid position (gridX, gridY), which is inside the map, a half cell at a time, and
+// returns the distance in meters to the first occupied cell, or maxRange.
+func rayMarch(gridX, gridY, dirX, dirY float32, mapGrid mat.Matrix, mapResolution, maxRange float32) float32 {
 	// Cast ray step by step
 	step := mapResolution / 2.0 // Half cell for accuracy
 	distance := float32(0)
@@ -145,8 +187,8 @@ func RayCastOptimized(
 	if len(pose) < 3 || rayIdx < 0 || rayIdx >= rayDirs.numRays {
 		return maxRange
 	}
-	heading := pose[2]
-	return rayCastHeading(pose, rayIdx, rayDirs, math32.Cos(heading), math32.Sin(heading), mapGrid, mapResolution, mapOriginX, mapOriginY, maxRange)
+	cosHeading, sinHeading := rayDirs.headingSinCos(pose[2])
+	return rayCastHeading(pose, rayIdx, rayDirs, cosHeading, sinHeading, mapGrid, mapResolution, mapOriginX, mapOriginY, maxRange)
 }
 
 // rayCastHeading is RayCastOptimized with the cosine and sine of the pose's
@@ -286,8 +328,7 @@ func RayCastAllOptimized(
 	}
 
 	// The heading's cosine and sine are the same for every ray of the scan.
-	cosHeading := math32.Cos(pose[2])
-	sinHeading := math32.Sin(pose[2])
+	cosHeading, sinHeading := rayDirs.headingSinCos(pose[2])
 	for i := 0; i < rayDirs.numRays; i++ {
 		distances[i] = rayCastHeading(pose, i, rayDirs, cosHeading, sinHeading, mapGrid, mapResolution, mapOriginX, mapOriginY, maxRange)
 	}
@@ -424,8 +465,7 @@ func GetOccupancyReadings(
 	// The heading's cosine and sine are the same for every ray of the scan.
 	px := pose[0]
 	py := pose[1]
-	cosHeading := math32.Cos(pose[2])
-	sinHeading := math32.Sin(pose[2])
+	cosHeading, sinHeading := rayDirs.headingSinCos(pose[2])
 
 	// Cast rays and get occupancy at endpoints
 	for i := 0; i < numRays; i++ {

@@ -22,11 +22,30 @@ Pre-computes ray directions (cos/sin) for efficiency.
 rayDirs := grid.NewRayDirections(rayAngles)
 ```
 
+#### NewRayDirectionsFast
+Like `NewRayDirections`, with the table trigonometry of `x/math/fast`: the ray angles and every scan's heading are read from a
+`fast.Lerp` (`grid.RayTrigSize` entries, error 4.8e-6), so no `math32.Sin` or `math32.Cos` call is left on the path of
+`RayCastOptimized`, `RayCastAllOptimized` and `GetOccupancyReadings`. It is not bit for bit the exact cast: a ray whose end point the
+table error moves across a cell edge can hit another cell (66 of 80,000 rays move their end cell in the tests, 4 to 7 change a
+distance); every other ray gives the same distance. `NewRayDirections` stays the pinned exact one.
+
+```go
+trig := fast.NewLerp(grid.RayTrigSize) // one table, shared
+rayDirs := grid.NewRayDirectionsFast(rayAngles, trig)
+```
+
 #### RayCast
 Casts a single ray and returns distance to obstacle.
 
 ```go
 distance := grid.RayCast(pose, rayAngle, mapGrid, mapResolution, mapOriginX, mapOriginY, maxRange)
+```
+
+#### RayCastFast
+`RayCast` with the ray's direction from a `fast.Lerp` (no `math32` call, no allocation).
+
+```go
+distance := grid.RayCastFast(trig, pose, rayAngle, mapGrid, mapResolution, mapOriginX, mapOriginY, maxRange)
 ```
 
 #### RayCastOptimized
