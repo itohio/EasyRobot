@@ -187,3 +187,13 @@ func TestDecodeBiPhase_InsufficientTransitions(t *testing.T) {
 	assert.Error(t, err)
 }
 
+
+func TestLTCDemodulator_EmptyInputDecodesNothing(t *testing.T) {
+	d := NewLTCDemodulator(44100, FrameRate30)
+	out := []*SMPTETimeCode{{FrameRate: FrameRate30}}
+	if n := d.Decode(out, vec.New(0)); n != 0 {
+		t.Errorf("Decode of no samples = %d frames, want 0", n)
+	}
+	d.Reset()
+	d.Reset() // a reset of a reset demodulator is harmless
+}
