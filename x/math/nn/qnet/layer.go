@@ -171,9 +171,10 @@ var LogisticOutQuant = Quant{Scale: 1.0 / 256, ZP: -128}
 // holds one Layer per operation (the K210 YOLOX-nano model has 1,204), and a
 // Layer of 416 bytes ran out of memory while that model loaded on the UnitV,
 // with 3 MB of the heap still free, because the loader's last growth of its
-// layer slice needs one contiguous range. When adding a field, keep Layer
-// within the budget (take the bytes from padding or from another field), or
-// measure the board's boot first and raise the budget with that evidence.
+// layer slice (since changed to one allocation) needed one contiguous range.
+// When adding a field, keep Layer within the budget (take the bytes from
+// padding or from another field), or measure the board's boot first and raise
+// the budget with that evidence.
 //
 // Field order. The order of the fields is not part of the API and has changed
 // once (commit 209fd83f, to pack them): an unkeyed (positional) qnet.Layer{...}
