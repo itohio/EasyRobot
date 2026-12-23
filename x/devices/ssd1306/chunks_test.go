@@ -215,7 +215,7 @@ func TestChunkLenDividesAPage(t *testing.T) {
 }
 
 // Begin, Step and the page writes allocate nothing, on either chip.
-func TestChunksAllocNothing(t *testing.T) {
+func TestChunksNoAlloc(t *testing.T) {
 	for name, opts := range map[string][]Option{"SSD1306": nil, "SH1106": {WithSH1106()}} {
 		var p ssd1306test.Panel
 		var q ssd1306test.SH1106Panel

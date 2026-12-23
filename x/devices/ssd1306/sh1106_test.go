@@ -288,7 +288,7 @@ func (b *flakyBus) ReadRegister(addr uint8, reg uint8, buf []byte) error  { retu
 func (b *flakyBus) WriteRegister(addr uint8, reg uint8, buf []byte) error { return nil }
 
 // After setup the Keeper's recovery makes no allocation: the loss, the probes, the display's own Init.
-func TestKeeperRecoveryAllocsNothing(t *testing.T) {
+func TestKeeperRecoveryNoAlloc(t *testing.T) {
 	for name, opts := range map[string][]Option{"SSD1306": nil, "SH1106": {WithSH1106()}} {
 		bus := &flakyBus{}
 		d := New(bus, Address, opts...)
