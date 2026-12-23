@@ -1,22 +1,31 @@
 package crsf
 
-// CommandID identifies a direct command sub-type (first payload byte after extended header).
+// CommandID identifies a direct command realm (first payload byte after the
+// extended header).
 type CommandID byte
 
 const (
-	CmdGeneralFC       CommandID = 0x0A // Flight controller general commands
+	CmdGeneralFC CommandID = 0x0A // Flight controller general commands
+	// CmdGeneralBluetooth is kept for source compatibility. In ExpressLRS
+	// (crsf_protocol.h) 0x10 is CRSF_COMMAND_SUBCMD_RX, the receiver realm that
+	// carries bind: use CmdRX. No ExpressLRS source names 0x10 Bluetooth.
 	CmdGeneralBluetooth CommandID = 0x10
-	CmdGeneralWifi     CommandID = 0x11
-	CmdGeneralVTX      CommandID = 0x08
-	CmdGeneralOSD      CommandID = 0x09
-	CmdGeneralRX       CommandID = 0x20 // Receiver-specific commands
+	CmdGeneralWifi      CommandID = 0x11
+	CmdGeneralVTX       CommandID = 0x08
+	CmdGeneralOSD       CommandID = 0x09
+	// CmdGeneralRX is kept for source compatibility. 0x20 is not the receiver
+	// realm of an ExpressLRS TX module; a frame using it does not bind. Use
+	// CmdRX with SubCmdBindRX, or EncodeBind.
+	CmdGeneralRX CommandID = 0x20
+	// CmdRX is the receiver command realm (CRSF_COMMAND_SUBCMD_RX).
+	CmdRX CommandID = 0x10
 )
 
 // SubCommandID provides finer granularity within a CommandID.
 type SubCommandID byte
 
 const (
-	SubCmdBindRX      SubCommandID = 0x01 // Bind receiver
+	SubCmdBindRX      SubCommandID = 0x01 // Bind receiver (CRSF_COMMAND_SUBCMD_RX_BIND, under CmdRX)
 	SubCmdModelSelect SubCommandID = 0x05 // Select model ID
 	SubCmdSetRXBaud   SubCommandID = 0x70 // Propose baud rate change (RX→FC)
 	SubCmdConfirmBaud SubCommandID = 0x71 // Confirm baud rate change (FC→RX)
@@ -50,6 +59,15 @@ func EncodeCommand(cmd *Command) *Frame {
 	p[payloadLen-1] = CommandCRC8(crcBuf)
 
 	return &Frame{Type: TypeCommand, Payload: p}
+}
+
+// EncodeBind creates the command that makes an ExpressLRS TX module enter bind
+// mode: type 0x32, payload [dest][origin][0x10][0x01]. ExpressLRS
+// (TXModuleEndpoint.cpp) matches those two bytes and accepts the frame without
+// the optional command CRC that EncodeCommand appends, so this is the form a
+// handset sends (golden frame ee0632eeea10018e for sync 0xEE).
+func EncodeBind(dest, origin Address) *Frame {
+	return &Frame{Type: TypeCommand, Payload: []byte{byte(dest), byte(origin), byte(CmdRX), byte(SubCmdBindRX)}}
 }
 
 // DecodeCommand parses a direct command frame and validates its command CRC8.

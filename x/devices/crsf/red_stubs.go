@@ -22,10 +22,5 @@ func EncodeParamWriteByteTo(dst *[MaxFrameSize]byte, sync byte, dest, origin Add
 	return 0
 }
 
-// CmdRX is the receiver command realm.
-const CmdRX CommandID = 0x10
-
-func EncodeBind(dest, origin Address) *Frame { return &Frame{} }
-
 func PowerMilliwatts(idx uint8) uint16 { return 0 }
 func PowerIndex(mw uint16) uint8       { return 0 }
