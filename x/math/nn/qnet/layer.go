@@ -164,6 +164,11 @@ var LogisticOutQuant = Quant{Scale: 1.0 / 256, ZP: -128}
 // Out.C is the output channel count of Conv2D and FullyConnected; Out of
 // Reshape, Concat, Const and (H, W) of the resizes are given; every other
 // part of Out is implied by In and the geometry (see OutShape).
+//
+// Build a Layer with keyed fields (Layer{Kind: Conv2D, ...}). The order of the
+// fields is not part of the API: it was changed once, to pack the one-byte
+// fields, and a positional (unkeyed) literal written against the earlier
+// order no longer compiles or puts its values in other fields.
 type Layer struct {
 	Kind Kind
 

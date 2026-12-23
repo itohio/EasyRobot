@@ -13,6 +13,15 @@ import (
 // the start, 2.27 MB live after setup); one of 416 ends in "fatal error: out
 // of memory" during setup. Adding a field to Layer must be paid for by
 // removing padding or another field, or this budget raised on a board run.
+//
+// What fails is the last growth of the loader's layer slice (TinyGo doubles a
+// slice's capacity: 2,048 elements, 802,816 bytes at 392, 851,968 at 416) for
+// want of one contiguous free range, not of free bytes: at 416 the allocator
+// had 3.08 MB free in total after a collection and 760,352 bytes in its largest
+// range. At 392 the largest range was 920,704 bytes for the 802,816 asked, a
+// slack of about 118 kB that shrinks by about 8.7 kB for every byte added to
+// Layer: the headroom is some 13 bytes (a linear estimate from two
+// measurements).
 const layerSizeBudget = 392
 
 func TestLayerStaysWithinTheBoardsBudget(t *testing.T) {
