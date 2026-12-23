@@ -38,6 +38,8 @@ import (
 const (
 	bckPin, lrckPin, dinPin, doutPin = 4, 5, 7, 8
 	reportEvery                      = time.Second
+	// idleSeconds is how long the baseline runs with the camera closed, before the first frame: one "idle lost N" line per second.
+	idleSeconds = 5
 )
 
 var (
