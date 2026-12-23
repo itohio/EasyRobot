@@ -159,11 +159,11 @@ func (d *Device) command(c ...byte) error {
 }
 
 // Errors returns how many bus writes to the display have failed since New. A Keeper watches it.
-func (d *Device) Errors() uint32 { return 0 }
+func (d *Device) Errors() uint32 { return d.errs }
 
 // Probe reports whether the display's address answers: a device ACKs a read of one byte, an empty address does not. It is not counted as a
 // failed write.
-func (d *Device) Probe() bool { return false }
+func (d *Device) Probe() bool { return d.bus.Tx(d.addr, nil, d.rx[:]) == nil }
 
 // Probe asks the device at addr on bus for one byte and reports whether it answered. (It allocates the byte; a Device's Probe does not.)
 func Probe(bus devices.I2C, addr uint16) bool {
@@ -174,6 +174,11 @@ func Probe(bus devices.I2C, addr uint16) bool {
 // Detect probes the two addresses a display can have, 0x3C (Address) then 0x3D, and returns the first that answers. found is false when
 // neither does, and the address is then Address.
 func Detect(bus devices.I2C) (addr uint16, found bool) {
+	for _, a := range [...]uint16{Address, Address + 1} {
+		if Probe(bus, a) {
+			return a, true
+		}
+	}
 	return Address, false
 }
 
@@ -189,7 +194,7 @@ func (d *Device) Configure() error {
 
 // Init sends the same start-up as Configure, to the end: a command that fails is counted (Errors) and the others are still sent, and the
 // first error is returned. It is the call to run again when a panel comes back after it lost its power: a Keeper makes it.
-func (d *Device) Init() error { return nil }
+func (d *Device) Init() error { return d.start(false, false) }
 
 // start sends the chip's start-up commands and then display on. scrollOff adds Configure's command that turns scrolling off (an SSD1306
 // only); stop ends the sequence at the first error.

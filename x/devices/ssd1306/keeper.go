@@ -66,7 +66,42 @@ func (k *Keeper) Recoveries() uint32 { return k.recovered }
 func (k *Keeper) Downtime(now time.Duration) time.Duration { return now - k.lostAt }
 
 // Tick is called from the caller's main loop with the time since boot.
-func (k *Keeper) Tick(now time.Duration) Event { return EventNone }
+func (k *Keeper) Tick(now time.Duration) Event {
+	if !k.down {
+		if e := k.link.Errors(); e != k.seen { // a write failed
+			k.seen, k.down, k.lostAt = e, true, now
+			// look at once, but run Init at most once per period, whatever the errors do
+			k.next = max(now, k.lastInit+k.every)
+			return EventLost
+		}
+		if now < k.next {
+			return EventNone
+		}
+		k.next = now + k.every
+		if k.link.Probe() {
+			return EventNone
+		}
+		k.down, k.lostAt = true, now
+		return EventLost
+	}
+	if now < k.next {
+		return EventNone
+	}
+	k.next = now + k.every
+	if !k.link.Probe() {
+		return EventNone
+	}
+	err := k.link.Init()
+	k.seen = k.link.Errors() // the init's own failures are not a new loss
+	k.lastInit = now
+	if err != nil { // the panel answers but would not take its init: it stays down, and the next probe tries again
+		k.initFails++
+		return EventNone
+	}
+	k.down = false
+	k.recovered++
+	return EventRecovered
+}
 
 // A Device is a Link.
 var _ Link = (*Device)(nil)

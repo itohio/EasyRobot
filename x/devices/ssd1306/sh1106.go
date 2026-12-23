@@ -27,7 +27,7 @@ type config struct{ sh1106 bool }
 
 // WithSH1106 builds the display for an SH1106: a page is addressed with 0xB0+page and the first visible column (2), and the start-up turns
 // the DC-DC converter on (0xAD 0x8B) instead of the charge pump. Paint, WritePage, Begin and Step are the same calls as on an SSD1306.
-func WithSH1106() Option { return func(c *config) {} }
+func WithSH1106() Option { return func(c *config) { c.sh1106 = true } }
 
 // Chip returns the controller the display was built for.
 func (d *Device) Chip() Chip { return d.spec.chip }
