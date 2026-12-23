@@ -140,8 +140,9 @@ func (bb *Bits) WriteBit(bit bool) {
 	}
 }
 
-// WriteByte writes a byte value using bitLength bits.
-func (bb *Bits) WriteByte(value byte) {
+// WriteByte writes a byte value using bitLength bits. It implements
+// io.ByteWriter; the buffer grows, so the error is always nil.
+func (bb *Bits) WriteByte(value byte) error {
 	mask := byte((1 << bb.bitLength) - 1)
 	value &= mask
 
@@ -175,6 +176,7 @@ func (bb *Bits) WriteByte(value byte) {
 	if bb.pos > bb.writtenBits {
 		bb.writtenBits = bb.pos
 	}
+	return nil
 }
 
 // Write implements Writer[byte] interface by writing bytes as a bit stream.
@@ -182,7 +184,9 @@ func (bb *Bits) WriteByte(value byte) {
 // Returns the number of bits written and any error encountered.
 func (bb *Bits) Write(p []byte) (n int, err error) {
 	for _, b := range p {
-		bb.WriteByte(b)
+		if err := bb.WriteByte(b); err != nil {
+			return n, err
+		}
 		n += bb.bitLength
 	}
 	return n, nil
@@ -205,12 +209,12 @@ func (bb *Bits) ReadBit() (bool, bool) {
 	return bit, true
 }
 
-// ReadByte reads a byte value using bitLength bits from the buffer.
-// Returns the value and true if a complete value was read, false otherwise.
-func (bb *Bits) ReadByte() (byte, bool) {
+// ReadByte reads a byte value using bitLength bits from the buffer. It
+// implements io.ByteReader: io.EOF when fewer than bitLength bits remain.
+func (bb *Bits) ReadByte() (byte, error) {
 	bitsAvailable := bb.writtenBits - bb.pos
 	if bitsAvailable < bb.bitLength {
-		return 0, false
+		return 0, io.EOF
 	}
 
 	var value byte
@@ -232,7 +236,7 @@ func (bb *Bits) ReadByte() (byte, bool) {
 		bb.pos++
 	}
 
-	return value, true
+	return value, nil
 }
 
 // Read implements Reader[byte] interface by reading bytes as a bit stream.
@@ -245,8 +249,8 @@ func (bb *Bits) Read(p []byte) (n int, err error) {
 
 	valuesRead := 0
 	for i := range p {
-		value, ok := bb.ReadByte()
-		if !ok {
+		value, err := bb.ReadByte()
+		if err != nil {
 			if valuesRead > 0 {
 				return valuesRead * bb.bitLength, io.EOF
 			}

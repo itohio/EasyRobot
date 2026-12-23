@@ -157,12 +157,12 @@ func TestBits_MultipleValues_2Bit(t *testing.T) {
 	expected := []byte{0, 1, 2, 3}
 	for _, exp := range expected {
 		value, err := bb.ReadByte()
-		assert.True(t, ok, "Should read value %d", exp)
+		assert.NoError(t, err, "Should read value %d", exp)
 		assert.Equal(t, exp, value)
 	}
 
 	// No more values
-	_, err := bb.ReadByte()
+	_, err = bb.ReadByte()
 	assert.ErrorIs(t, err, io.EOF)
 }
 
@@ -195,7 +195,7 @@ func TestBits_Roundtrip(t *testing.T) {
 	expected := []byte{5, 2, 7}
 	for _, exp := range expected {
 		value, err := bb.ReadByte()
-		assert.True(t, ok, "Should read value %d", exp)
+		assert.NoError(t, err, "Should read value %d", exp)
 		assert.Equal(t, exp, value)
 	}
 }
@@ -220,7 +220,7 @@ func TestBits_Roundtrip_MultipleBitLengths(t *testing.T) {
 
 			for _, exp := range testValues {
 				value, err := bb.ReadByte()
-				assert.True(t, ok, "Should read value %d for bitLength %d", exp, bitLen)
+				assert.NoError(t, err, "Should read value %d for bitLength %d", exp, bitLen)
 				// Mask to expected bit length
 				mask := byte((1 << bitLen) - 1)
 				assert.Equal(t, exp&mask, value&mask, "Value mismatch for bitLength %d", bitLen)
@@ -472,8 +472,8 @@ func TestBits_CompatibilityWithBytesBuffer(t *testing.T) {
 	// Should read same values
 	expected := []byte{5, 2, 7}
 	for _, exp := range expected {
-		value, ok := bb2.ReadByte()
-		assert.True(t, ok, "Should read value %d", exp)
+		value, err := bb2.ReadByte()
+		assert.NoError(t, err, "Should read value %d", exp)
 		assert.Equal(t, exp, value)
 	}
 }
