@@ -3,14 +3,15 @@
 package types
 
 import (
-	mt "github.com/itohio/EasyRobot/x/convert/mt"
+	st "github.com/itohio/EasyRobot/x/types/st"
 )
 
-// Re-export vector/matrix conversion functions from single-threaded implementation
+// Re-export vector/matrix conversion functions from the single-threaded implementation until a multi-threaded one exists: the package this
+// file used to import, x/convert/mt, was never committed.
 func CastVecClampedStrided[T, U Number](dst []T, src []U, n int, strideDst, strideSrc int) {
-	mt.CastVecClampedStrided(dst, src, n, strideDst, strideSrc)
+	st.CastVecClampedStrided(dst, src, n, strideDst, strideSrc)
 }
 
 func CastMatClampedStrided[T, U Number](dst []T, src []U, rows, cols int, ldDst, ldSrc int) {
-	mt.CastMatClampedStrided(dst, src, rows, cols, ldDst, ldSrc)
+	st.CastMatClampedStrided(dst, src, rows, cols, ldDst, ldSrc)
 }
