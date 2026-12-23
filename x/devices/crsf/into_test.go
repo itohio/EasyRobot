@@ -134,3 +134,18 @@ func TestDecodeTimingCorrectionIntoMatchesDecodeWithoutAllocating(t *testing.T) 
 		t.Errorf("wrong sub-command: %v", err)
 	}
 }
+
+// ExpressLRS packs the firmware version as 0x00MMmmpp (VersionStrToU32).
+func TestDeviceInfoSoftwareVersion(t *testing.T) {
+	di := DeviceInfo{SoftwareVersion: 3<<16 | 5<<8 | 6}
+	if a, b, c := di.SoftwareVersionParts(); a != 3 || b != 5 || c != 6 {
+		t.Errorf("parts %d.%d.%d, want 3.5.6", a, b, c)
+	}
+	if s := di.SoftwareVersionString(); s != "3.5.6" {
+		t.Errorf("string %q", s)
+	}
+	di.SoftwareVersion = 12<<16 | 0<<8 | 255
+	if s := di.SoftwareVersionString(); s != "12.0.255" {
+		t.Errorf("string %q, want 12.0.255", s)
+	}
+}

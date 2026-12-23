@@ -1,6 +1,8 @@
 // Package elrssim is a test double for an ExpressLRS TX module on the CRSF
 // side of a serial port. It answers the handset's device ping, can echo every
-// byte it receives (a half-duplex single wire), and sends timing sync and
+// byte it receives (a half-duplex single wire), serves a parameter tree with
+// folders, info text and commands (entries that do not fit one frame are
+// split into chunks), records the bind command, and sends timing sync and
 // telemetry frames when the test asks, so a test controls every event and
 // needs no timers. Attach one Module to the module end of a net.Pipe.
 package elrssim
@@ -12,6 +14,21 @@ import (
 
 	"github.com/itohio/EasyRobot/x/devices/crsf"
 )
+
+// Names of the commands in the parameter tree.
+const (
+	CommandBind        = "Bind"         // field 1, runs at once
+	CommandReboot      = "Reboot Rx"    // field 4 in folder 3, runs at once
+	CommandUpdate      = "Update Mode"  // field 5 in folder 3, asks for confirmation
+	CommandLongConfirm = "Long Confirm" // field 7, asks for confirmation with a status text of two chunks
+)
+
+// Parameter field ids of the tree: 1 Bind, 2 Notes (info, two chunks),
+// 3 Settings (folder of 4, 5), 4 Reboot Rx, 5 Update Mode, 6 Version (info),
+// 7 Long Confirm.
+const FieldCount = 7
+
+const longConfirmText = "Really enter the long confirmation flow? This question is deliberately longer than one frame"
 
 // Option configures a Module.
 type Option func(*Module)
@@ -38,15 +55,66 @@ type Module struct {
 
 	wmu sync.Mutex // serialises writes: replies, echo and the Send* calls
 	w   io.Writer
+
+	pmu         sync.Mutex // guards the fields below
+	params      []param
+	binds       [][]byte // raw bind command frames received
+	paramReads  []ParamRead
+	clicks      map[string]int
+	confirms    map[string]int
+	paramsMuted bool
 }
+
+// ParamRead is one parameter read request the module received.
+type ParamRead struct{ Field, Chunk uint8 }
 
 // New returns a module that reports name in its device info.
 func New(name string, opts ...Option) *Module {
-	m := &Module{name: name, rc: make(chan crsf.Channels, 256)}
+	m := &Module{name: name, rc: make(chan crsf.Channels, 256), clicks: map[string]int{}, confirms: map[string]int{}}
 	for _, o := range opts {
 		o(m)
 	}
+	m.params = defaultParams()
 	return m
+}
+
+// Mute makes the module ignore device pings until Unmute.
+func (m *Module) Mute() { m.muted.Store(true) }
+
+// MuteParams makes the module ignore parameter reads and writes (it keeps
+// answering pings and echoing), as a module busy elsewhere would.
+func (m *Module) MuteParams(on bool) {
+	m.pmu.Lock()
+	m.paramsMuted = on
+	m.pmu.Unlock()
+}
+
+// BindFrames returns the raw bind command frames (type 0x32) received.
+func (m *Module) BindFrames() [][]byte {
+	m.pmu.Lock()
+	defer m.pmu.Unlock()
+	return append([][]byte(nil), m.binds...)
+}
+
+// ParamReads returns every parameter read request received, in order.
+func (m *Module) ParamReads() []ParamRead {
+	m.pmu.Lock()
+	defer m.pmu.Unlock()
+	return append([]ParamRead(nil), m.paramReads...)
+}
+
+// Clicks counts the click steps written to the named command.
+func (m *Module) Clicks(name string) int {
+	m.pmu.Lock()
+	defer m.pmu.Unlock()
+	return m.clicks[name]
+}
+
+// Confirms counts the confirm steps written to the named command.
+func (m *Module) Confirms(name string) int {
+	m.pmu.Lock()
+	defer m.pmu.Unlock()
+	return m.confirms[name]
 }
 
 // Unmute makes the module answer pings again.
@@ -96,7 +164,7 @@ func (m *Module) Serve(rw io.ReadWriter) {
 				if !ok {
 					break
 				}
-				if m.handle(p.Frame()) != nil {
+				if m.handle(p.Frame(), p.Raw()) != nil {
 					return
 				}
 			}
@@ -107,7 +175,7 @@ func (m *Module) Serve(rw io.ReadWriter) {
 	}
 }
 
-func (m *Module) handle(f crsf.Frame) error {
+func (m *Module) handle(f crsf.Frame, raw []byte) error {
 	switch f.Type {
 	case crsf.TypeChannelsPacked:
 		m.rcFrames.Add(1)
@@ -125,9 +193,21 @@ func (m *Module) handle(f crsf.Frame) error {
 		}
 		di := &crsf.DeviceInfo{
 			Dest: f.Origin(), Origin: crsf.AddrTransmitter, Name: m.name,
-			SerialNumber: 0x454C5253, SoftwareVersion: 3<<16 | 5<<8 | 6, ParamCount: 6,
+			SerialNumber: 0x454C5253, SoftwareVersion: 3<<16 | 5<<8 | 6, ParamCount: FieldCount,
 		}
 		return m.SendFrame(crsf.SyncByte, crsf.EncodeDeviceInfo(di))
+	case crsf.TypeCommand:
+		m.pmu.Lock()
+		m.binds = append(m.binds, append([]byte(nil), raw...))
+		m.pmu.Unlock()
+	case crsf.TypeParamRead:
+		if p := f.ExtPayload(); len(p) >= 2 {
+			return m.readParam(uint8(f.Origin()), p[0], p[1])
+		}
+	case crsf.TypeParamWrite:
+		if p := f.ExtPayload(); len(p) >= 2 {
+			return m.writeParam(uint8(f.Origin()), p[0], p[1])
+		}
 	}
 	return nil
 }
