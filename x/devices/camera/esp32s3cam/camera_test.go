@@ -412,3 +412,28 @@ func TestCameraSourceNamesNoGDMARegister(t *testing.T) {
 		}
 	}
 }
+
+// Device is the driver of the sensor on the open camera: after Close or a failed Open the sensor is powered down on a stopped bus, and a caller
+// holding its driver would write to a dead SCCB.
+func TestDeviceIsNilUnlessOpen(t *testing.T) {
+	r := newRig()
+	if r.cam.Device() != nil {
+		t.Error("Device before Open is not nil")
+	}
+	r.hw.noVSYNC = true
+	if err := r.cam.Open(jpegCfg); err == nil {
+		t.Fatal("Open without VSYNC succeeded")
+	}
+	if r.cam.Device() != nil {
+		t.Error("Device after a failed Open is not nil")
+	}
+	r.hw.noVSYNC = false
+	r.open(t)
+	if r.cam.Device() != sensor.Sensor(r.sensor) {
+		t.Error("Device while open is not the driver")
+	}
+	r.cam.Close()
+	if r.cam.Device() != nil {
+		t.Error("Device after Close is not nil")
+	}
+}
