@@ -590,3 +590,30 @@ func BenchmarkRCFrame(b *testing.B) {
 		b.Fatal("nothing written")
 	}
 }
+
+// emptyPort answers every Read at once with (0, nil), the way a port whose
+// timeout is zero or ignored does.
+type emptyPort struct{ reads atomic.Int64 }
+
+func (p *emptyPort) Read([]byte) (int, error)          { p.reads.Add(1); return 0, nil }
+func (p *emptyPort) Write(b []byte) (int, error)       { return len(b), nil }
+func (p *emptyPort) SetReadTimeout(time.Duration) error { return nil }
+
+func TestReaderDoesNotSpinOnEmptyReads(t *testing.T) {
+	p := &emptyPort{}
+	m := NewModule(p, nil, nil, WithClock(newFakeClock()))
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- m.Run(ctx) }()
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(guard):
+		t.Fatal("Run did not return on cancel")
+	}
+	// One read per EmptyReadPause at most, with slack for a slow machine.
+	if n := p.reads.Load(); n > 300 {
+		t.Fatalf("%d reads in 100 ms: the reader spins on (0, nil)", n)
+	}
+}
