@@ -7,6 +7,10 @@ const (
 	MinFrameSize = 4 // sync + len + type + crc
 	MaxPayload   = 60 // 64 - sync - len - type - crc
 
+	// Range of the length byte, which counts type, payload and CRC.
+	minLengthByte = 2
+	maxLengthByte = MaxFrameSize - 2
+
 	SyncByte byte = 0xC8
 )
 
@@ -138,7 +142,7 @@ func (f *Frame) Unmarshal(buf []byte) (int, error) {
 	}
 
 	frameLen := int(buf[1])
-	if frameLen < 2 || frameLen > 62 {
+	if frameLen < minLengthByte || frameLen > maxLengthByte {
 		return 0, ErrInvalidLength
 	}
 

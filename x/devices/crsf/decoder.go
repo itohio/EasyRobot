@@ -2,83 +2,48 @@ package crsf
 
 import "io"
 
-// Decoder reads CRSF frames from a byte stream.
-// It handles sync-byte scanning and frame reassembly.
+// Decoder reads CRSF frames from a byte stream. It is a blocking io.Reader
+// front end for Parser: it scans for sync bytes, resynchronises after garbage
+// or a bad CRC and reassembles frames split across reads, without allocating.
 type Decoder struct {
 	r   io.Reader
-	buf [MaxFrameSize]byte
-	pos int // valid bytes in buf
+	p   Parser
+	in  [MaxFrameSize]byte // bytes read but not yet fed to p: in[pos:end]
+	pos int
+	end int
+	err error // read error held back until buffered bytes are consumed
+	f   Frame
 }
 
+// NewDecoder returns a Decoder reading from r.
 func NewDecoder(r io.Reader) *Decoder {
 	return &Decoder{r: r}
 }
 
-// ReadFrame reads the next valid frame from the stream.
-// Scans forward to the next sync byte on framing errors.
-// The returned Frame owns its Payload (copied from the internal buffer).
+// ReadFrame reads the next valid frame from the stream. The returned Frame and
+// its Payload belong to the Decoder and are valid until the next call to
+// ReadFrame; copy the payload to keep it. Bytes read together with an error are
+// processed first, so a complete frame delivered with io.EOF is returned and
+// the error is reported by the next call.
 func (d *Decoder) ReadFrame() (*Frame, error) {
 	for {
-		if err := d.ensureBytes(2); err != nil {
+		n, ok := d.p.Feed(d.in[d.pos:d.end])
+		d.pos += n
+		if ok {
+			d.f = d.p.Frame()
+			return &d.f, nil
+		}
+		if d.err != nil {
+			err := d.err
+			d.err = nil
 			return nil, err
 		}
-
-		if !d.isSyncByte(d.buf[0]) {
-			d.advance(1)
-			continue
-		}
-
-		frameLen := int(d.buf[1])
-		if frameLen < 2 || frameLen > 62 {
-			d.advance(1)
-			continue
-		}
-
-		total := 2 + frameLen
-		if err := d.ensureBytes(total); err != nil {
-			return nil, err
-		}
-
-		var f Frame
-		if _, err := f.Unmarshal(d.buf[:total]); err != nil {
-			d.advance(1)
-			continue
-		}
-
-		// Copy payload out before advancing (Unmarshal returns a sub-slice of buf)
-		if len(f.Payload) > 0 {
-			owned := make([]byte, len(f.Payload))
-			copy(owned, f.Payload)
-			f.Payload = owned
-		}
-
-		d.advance(total)
-		return &f, nil
-	}
-}
-
-func (d *Decoder) ensureBytes(n int) error {
-	for d.pos < n {
-		read, err := d.r.Read(d.buf[d.pos:])
-		d.pos += read
+		n, err := d.r.Read(d.in[:])
+		d.pos, d.end = 0, n
 		if err != nil {
-			if d.pos >= n {
-				return nil
-			}
-			return err
+			d.err = err
+		} else if n == 0 {
+			d.err = io.ErrNoProgress
 		}
 	}
-	return nil
-}
-
-func (d *Decoder) advance(n int) {
-	remaining := d.pos - n
-	if remaining > 0 {
-		copy(d.buf[:remaining], d.buf[n:d.pos])
-	}
-	d.pos = remaining
-}
-
-func (d *Decoder) isSyncByte(b byte) bool {
-	return b == SyncByte || isDeviceAddress(b)
 }

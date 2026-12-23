@@ -108,7 +108,7 @@ func TestParserResync(t *testing.T) {
 		{"length too big", cat([]byte{0xEA, 63}, frames[4]), frames[4:5], false, 2},
 		{"bad crc", cat(corrupt, frames[0]), frames[:1], true, 1},
 		{"truncated then frames", cat(truncated, frames[3], frames[5]), [][]byte{frames[3], frames[5]}, true, 1},
-		{"sync bytes inside garbage", cat([]byte{0xC8, 0x05, 0xEE, 0xEC, 0x02}, frames[0]), frames[:1], false, 1},
+		{"sync bytes inside garbage", cat([]byte{0xC8, 0x05, 0xEE, 0xEC, 0x02}, frames[0]), frames[:1], true, 1},
 		{"frame hidden in a bad frame", cat([]byte{0xC8, 40}, frames[5], bytes.Repeat([]byte{0x11}, 30), frames[0]), [][]byte{frames[5], frames[0]}, true, 1},
 	}
 	for _, tt := range tests {
