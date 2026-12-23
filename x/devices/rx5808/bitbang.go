@@ -8,12 +8,17 @@ import (
 	"github.com/itohio/EasyRobot/x/devices"
 )
 
+// DefaultHalfPeriod is the HalfPeriod a bus from NewBitBang starts with: the value the fpv-arena rig ran against
+// real receivers. Set HalfPeriod to 0 for no wait, or to another value to change the clock.
+const DefaultHalfPeriod = time.Microsecond
+
 // BitBus is a DATA and CLK pair of GPIO lines shared by several receivers. Each receiver adds its own latch
 // line with Device. One frame at a time goes out on the shared lines: a frame of one receiver is never
 // interleaved with a frame of another.
 type BitBus struct {
-	// HalfPeriod is the least time between two edges on DATA and CLK. The zero value adds no wait: use it when
-	// the line driver is slower than the chip's clock limit already. Set it before the first frame.
+	// HalfPeriod is the least time between two edges on DATA and CLK. NewBitBang sets DefaultHalfPeriod (1 µs).
+	// Zero is an explicit opt-out that adds no wait: use it only when the line driver is slower than the chip's
+	// clock limit already (on a Raspberry Pi each Set is a system call). Set it before the first frame.
 	HalfPeriod time.Duration
 
 	data, clk Line
@@ -22,9 +27,9 @@ type BitBus struct {
 	last time.Time
 }
 
-// NewBitBang returns a bus over the shared DATA and CLK lines. It touches no line.
+// NewBitBang returns a bus over the shared DATA and CLK lines, paced at DefaultHalfPeriod. It touches no line.
 func NewBitBang(data, clk Line) *BitBus {
-	return &BitBus{data: data, clk: clk}
+	return &BitBus{HalfPeriod: DefaultHalfPeriod, data: data, clk: clk}
 }
 
 // Device returns the Bus of the receiver whose latch is le.

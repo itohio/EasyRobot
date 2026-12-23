@@ -184,3 +184,33 @@ func TestBitBangShiftOutAllocatesNothing(t *testing.T) {
 		t.Fatalf("bit-bang ShiftOut: %v allocs", n)
 	}
 }
+
+// A bus made by NewBitBang paces its edges by default: the value fpv-arena ran, not "no wait", so a first
+// board run on a fast MCU does not clock the chip faster than it can follow.
+func TestNewBitBangPacesEdgesByDefault(t *testing.T) {
+	rec := &recorder{}
+	shared, first, _ := newFakeBus(rec)
+	if shared.HalfPeriod != DefaultHalfPeriod || DefaultHalfPeriod != time.Microsecond {
+		t.Fatalf("HalfPeriod = %v, DefaultHalfPeriod = %v, want both 1µs", shared.HalfPeriod, DefaultHalfPeriod)
+	}
+	start := time.Now()
+	if err := first.ShiftOut(0x503B1, 25); err != nil {
+		t.Fatal(err)
+	}
+	if el := time.Since(start); el < 76*DefaultHalfPeriod {
+		t.Fatalf("a default frame took %v, want >= %v (77 edges, one half period apart)", el, 76*DefaultHalfPeriod)
+	}
+}
+
+// Zero stays an explicit opt-out: no wait, and the bus does not even read the clock.
+func TestBitBangZeroHalfPeriodIsNoWait(t *testing.T) {
+	rec := &recorder{}
+	shared, first, _ := newFakeBus(rec)
+	shared.HalfPeriod = 0
+	if err := first.ShiftOut(0x503B1, 25); err != nil {
+		t.Fatal(err)
+	}
+	if !shared.last.IsZero() {
+		t.Fatal("a zero HalfPeriod still stamped the clock")
+	}
+}

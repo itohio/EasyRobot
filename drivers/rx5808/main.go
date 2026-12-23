@@ -27,7 +27,7 @@ func line(n machine.Pin) out {
 }
 
 func main() {
-	bus := rx5808.NewBitBang(line(10), line(11))
+	bus := rx5808.NewBitBang(line(10), line(11)) // paced at rx5808.DefaultHalfPeriod (1 µs) between edges
 	rx := rx5808.New(bus.Device(line(12)), nil)
 	for {
 		for ch := 1; ch <= rx5808.ChannelsPerBand; ch++ {
