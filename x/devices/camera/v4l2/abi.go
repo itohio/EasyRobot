@@ -4,7 +4,8 @@
 // offers neither format is refused, naming what it lists.
 //
 // The reader runs on Linux only (Capture on any other host returns an error wrapping ErrUnavailable and
-// devices.ErrNotSupported) and supports 64-bit kernels only. Tests use an in-memory driver behind the unexported
+// devices.ErrNotSupported) and supports 64-bit Linux only: on a 32-bit build, as on a 32-bit Raspberry Pi OS,
+// Capture returns an error wrapping ErrUnavailable. Tests use an in-memory driver behind the unexported
 // kernel interface, so no camera is needed; the ABI test checks the struct layouts and ioctl numbers where the
 // code runs.
 //
