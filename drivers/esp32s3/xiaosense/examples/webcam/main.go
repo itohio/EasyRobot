@@ -101,6 +101,7 @@ func (r *lineReader) poll() ([]byte, bool) {
 
 type webcam struct {
 	cam     *esp32s3cam.Camera
+	mem     *psram.Device // the camera's CacheSync
 	buf     []byte
 	enc     *frame.Encoder
 	size    int
@@ -136,7 +137,7 @@ func (w *webcam) open() bool {
 		println("webcam: error open", err.Error())
 		return false
 	}
-	cam.SetCacheSync(psram.Cache{})
+	cam.SetCacheSync(w.mem)
 	w.cam = cam
 	w.setQuality()
 	w.setMirror()
@@ -300,16 +301,15 @@ func (w *webcam) handle(c command) {
 
 func main() {
 	time.Sleep(time.Second)
-	r, _, err := psram.Init()
-	if err != nil {
+	mem := psram.New()
+	if _, err := mem.Init(); err != nil {
 		fatal("psram", err)
 	}
-	arena := psram.NewArena(r)
-	buf, err := arena.Alloc(esp32s3cam.JPEGBufSize(camera.Config{Mode: sensor.Mode{Resolution: sensor.Resolution{W: sizeW[0], H: sizeH[0]}, Format: sensor.JPEG}}))
+	buf, err := mem.Alloc(esp32s3cam.JPEGBufSize(camera.Config{Mode: sensor.Mode{Resolution: sensor.Resolution{W: sizeW[0], H: sizeH[0]}, Format: sensor.JPEG}}))
 	if err != nil {
 		fatal("alloc", err)
 	}
-	w := &webcam{buf: buf, enc: frame.NewEncoder(usbWriter{}), quality: defaultQuality,
+	w := &webcam{mem: mem, buf: buf, enc: frame.NewEncoder(usbWriter{}), quality: defaultQuality,
 		ctl: sensor.Controls{AutoExposure: true, AutoGain: false, Gain: minGain, AutoWB: true}, mirrorH: true}
 	println("webcam: ready")
 	var lr lineReader

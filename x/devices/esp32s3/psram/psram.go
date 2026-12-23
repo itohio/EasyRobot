@@ -1,13 +1,17 @@
 // Package psram drives the 8 MB octal PSRAM inside the ESP32-S3R8 (APMemory
 // or UniIC, 3.3 V, on MSPI chip-select CS1) under TinyGo, without ESP-IDF.
 //
-// Init (esp32s3 only) configures the PSRAM's mode registers over SPI1,
-// programs the SPI0 cache-access phases for octal DTR, and maps the memory
-// into the data bus through the MMU. The memory is a fixed region outside the
-// Go heap: the GC never scans or moves it. Allocate from it with an Arena;
-// keep DMA buffers cache-line aligned and call WritebackInvalidate /
-// Invalidate around GDMA transfers: the GDMA writes PSRAM behind the D-cache
-// (shown on the board, ER-ESP32CAM-E7 evidence, outside the repo).
+// New (esp32s3 only) returns the chip's Device; main creates one and calls
+// Init, which configures the PSRAM's mode registers over SPI1, programs the
+// SPI0 cache-access phases for octal DTR, and maps the memory into the data
+// bus through the MMU. The memory is a fixed region outside the Go heap: the GC
+// never scans or moves it. Allocate from it with the Device's Alloc (or an
+// Arena over a sub-region); keep DMA buffers cache-line aligned and call the
+// Device's WritebackInvalidate / Invalidate around GDMA transfers: the GDMA
+// writes PSRAM behind the D-cache (shown on the board, ER-ESP32CAM-E7
+// evidence, outside the repo). *Device is its own camera CacheSync. One Device
+// per program, created by main: everything the driver keeps is the Device's
+// field, and the package has no state of its own.
 //
 // The init sequence follows ESP-IDF v5.3.1 esp_psram_impl_octal.c
 // (Apache-2.0) at a conservative 40 MHz PSRAM clock (no timing tuning needed).
