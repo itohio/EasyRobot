@@ -4,6 +4,9 @@ package main
 
 import (
 	"math"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -234,5 +237,110 @@ func TestFNV1a(t *testing.T) {
 	}
 	if got := fnv1a([]int8{'a'}); got != 0xe40c292c {
 		t.Errorf("a: %x", got)
+	}
+}
+
+// randBytes returns n bytes from a generator seeded with seed.
+func randBytes(seed uint64, n int) []byte {
+	r := rand.New(rand.NewPCG(seed, seed))
+	b := make([]byte, n)
+	for i := range b {
+		b[i] = byte(r.Uint32())
+	}
+	return b
+}
+
+// TinyGo caches the compiled data_unitv.c by its text, and the model and the
+// picture only enter it through .incbin, so the text must change with every
+// byte of both and with their paths, and be the same for the same files.
+func TestDataCFollowsTheData(t *testing.T) {
+	model, input := randBytes(1, 4096), randBytes(2, 768)
+	flip := func(b []byte, i int) []byte {
+		c := append([]byte(nil), b...)
+		c[i] ^= 1
+		return c
+	}
+	base := dataC("/d/model.kgraph", "/d/input.i8", model, input)
+	if again := dataC("/d/model.kgraph", "/d/input.i8", append([]byte(nil), model...), append([]byte(nil), input...)); again != base {
+		t.Error("the same files gave different text")
+	}
+	for name, other := range map[string]string{
+		"model, first byte": dataC("/d/model.kgraph", "/d/input.i8", flip(model, 0), input),
+		"model, last byte":  dataC("/d/model.kgraph", "/d/input.i8", flip(model, len(model)-1), input),
+		"input, first byte": dataC("/d/model.kgraph", "/d/input.i8", model, flip(input, 0)),
+		"input, last byte":  dataC("/d/model.kgraph", "/d/input.i8", model, flip(input, len(input)-1)),
+		"model longer":      dataC("/d/model.kgraph", "/d/input.i8", append(append([]byte(nil), model...), 0), input),
+		"another directory": dataC("/e/model.kgraph", "/e/input.i8", model, input),
+	} {
+		if other == base {
+			t.Errorf("%s changed, the text did not", name)
+		}
+	}
+}
+
+// checkGenerated is the build's guard for the files being replaced without
+// -gen: it passes for what -gen wrote and fails for anything else.
+func TestCheckGenerated(t *testing.T) {
+	model, input := randBytes(3, 4096), randBytes(4, 768)
+	dir := t.TempDir()
+	if err := writeInputs(dir, model, input); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkGenerated(dir); err != nil {
+		t.Fatalf("files just written: %v", err)
+	}
+	put := func(name string, b []byte) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		name string
+		file string
+		with []byte
+		orig []byte
+	}{
+		{"model replaced", modelFile, randBytes(5, 4096), model},
+		{"model one byte shorter", modelFile, model[:len(model)-1], model},
+		{"input replaced", inputFile, randBytes(6, 768), input},
+	} {
+		put(c.file, c.with)
+		err := checkGenerated(dir)
+		if err == nil || !strings.Contains(err.Error(), "-gen") {
+			t.Errorf("%s: %v, want an error that says to run -gen", c.name, err)
+		}
+		put(c.file, c.orig)
+		if err := checkGenerated(dir); err != nil {
+			t.Errorf("%s, then put back: %v", c.name, err)
+		}
+	}
+	for _, name := range []string{modelFile, inputFile, dataFile} {
+		path := filepath.Join(dir, name)
+		saved, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := checkGenerated(dir); err == nil {
+			t.Errorf("%s missing: no error", name)
+		}
+		put(name, saved)
+	}
+	// The same files in another directory: data_unitv.c names the first one.
+	moved := t.TempDir()
+	for _, name := range []string{modelFile, inputFile, dataFile} {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(moved, name), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := checkGenerated(moved); err == nil {
+		t.Error("files copied to another directory: no error")
 	}
 }

@@ -7,7 +7,12 @@
 //
 //	go run ./drivers/unitv/examples/ssd -gen -model detect.tflite -image image256.u8
 //
-// Without it, it runs the same program as the board on the emulated KPU,
+// With -check it tells whether data_unitv.c is the one -gen wrote for the
+// model.kgraph and input.i8 beside it (the build's check: make unitv).
+//
+//	go run ./drivers/unitv/examples/ssd -check
+//
+// Without either, it runs the same program as the board on the emulated KPU,
 // from model.kgraph and input.i8, and prints the board's lines: its hashes
 // and detections are the reference the board is compared with.
 //
@@ -29,6 +34,7 @@ import (
 func main() {
 	dir := "drivers/unitv/examples/ssd"
 	gen := flag.Bool("gen", false, "write model.kgraph, input.i8 and data_unitv.c into -dir")
+	check := flag.Bool("check", false, "exit 1 unless data_unitv.c in -dir is the one -gen wrote for the model.kgraph and input.i8 there")
 	modelPath := flag.String("model", filepath.Join(dir, "detect.tflite"), "with -gen: SSD-MobileNetV1 TFLite detection model")
 	imagePath := flag.String("image", filepath.Join(dir, "input.u8"), "with -gen: 256×256×3 uint8 RGB image (raw)")
 	out := flag.String("dir", dir, "directory of model.kgraph and input.i8")
@@ -36,9 +42,12 @@ func main() {
 	dump := flag.Bool("dump", false, "also print the first frame's tensors")
 	flag.Parse()
 	var err error
-	if *gen {
+	switch {
+	case *gen:
 		err = generate(*modelPath, *imagePath, *out)
-	} else {
+	case *check:
+		err = checkGenerated(*out)
+	default:
 		err = run(*out, *runs, *dump)
 	}
 	if err != nil {
@@ -48,12 +57,12 @@ func main() {
 }
 
 func run(dir string, runs int, dump bool) error {
-	raw, err := os.ReadFile(filepath.Join(dir, "model.kgraph"))
+	raw, err := os.ReadFile(filepath.Join(dir, modelFile))
 	if err != nil {
 		return err
 	}
 	model := kpu.AlignedCopy(raw) // the board links it at an aligned address
-	img, err := os.ReadFile(filepath.Join(dir, "input.i8"))
+	img, err := os.ReadFile(filepath.Join(dir, inputFile))
 	if err != nil {
 		return err
 	}
