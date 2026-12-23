@@ -5,16 +5,32 @@ import (
 	"math"
 )
 
+// rssiFromWire converts a link statistics RSSI byte ("dBm * -1", uint8 in
+// crsf_protocol.h) to dBm. 130 is -130 dBm; an int8 would wrap at 128.
+func rssiFromWire(b byte) int16 { return -int16(b) }
+
+// rssiToWire is the inverse of rssiFromWire; values above 0 dBm encode as 0
+// and values below -255 dBm saturate at 255.
+func rssiToWire(dBm int16) byte {
+	switch {
+	case dBm >= 0:
+		return 0
+	case dBm < -255:
+		return 255
+	}
+	return byte(-dBm)
+}
+
 // LinkStatistics represents uplink/downlink RF quality (Type 0x14).
 type LinkStatistics struct {
-	UplinkRSSI1     int8  // dBm (negated in wire format)
-	UplinkRSSI2     int8  // dBm
+	UplinkRSSI1     int16 // dBm; the wire byte is dBm * -1 (uint8)
+	UplinkRSSI2     int16 // dBm
 	UplinkQuality   uint8 // 0..100 %
 	UplinkSNR       int8  // dB
 	ActiveAntenna   uint8
 	RFProfile       uint8
-	UplinkPower     uint8 // enum index (see RFPowerDBm)
-	DownlinkRSSI    int8  // dBm
+	UplinkPower     uint8 // enum index (see RFPowerDBm, RFPowerMilliwatts)
+	DownlinkRSSI    int16 // dBm
 	DownlinkQuality uint8 // 0..100 %
 	DownlinkSNR     int8  // dB
 }
@@ -22,38 +38,74 @@ type LinkStatistics struct {
 // RFPowerDBm converts the UplinkPower enum to dBm.
 var RFPowerDBm = [...]int{0, 10, 14, 20, 27, 30, 33, 24, 17}
 
+// RFPowerMilliwatts converts the UplinkPower enum to mW. Indexes 0..6 are
+// listed in crsf_protocol.h (0, 10, 25, 100, 500, 1000, 2000 mW); 7 and 8
+// (250 and 50 mW) are later ExpressLRS additions [not in the pinned source
+// tree, matches RFPowerDBm].
+var RFPowerMilliwatts = [...]uint16{0, 10, 25, 100, 500, 1000, 2000, 250, 50}
+
+// PowerMilliwatts returns the mW of an UplinkPower index, 0 when unknown.
+func PowerMilliwatts(idx uint8) uint16 {
+	if int(idx) >= len(RFPowerMilliwatts) {
+		return 0
+	}
+	return RFPowerMilliwatts[idx]
+}
+
+// PowerIndex returns the UplinkPower index of the largest power not above mw.
+func PowerIndex(mw uint16) uint8 {
+	best := uint8(0)
+	for i, v := range RFPowerMilliwatts {
+		if v <= mw && v >= RFPowerMilliwatts[best] {
+			best = uint8(i)
+		}
+	}
+	return best
+}
+
 func DecodeLinkStats(f *Frame) (*LinkStatistics, error) {
+	ls := &LinkStatistics{}
+	if err := DecodeLinkStatsInto(f, ls); err != nil {
+		return nil, err
+	}
+	return ls, nil
+}
+
+// DecodeLinkStatsInto is DecodeLinkStats into a caller-owned value, without
+// allocating.
+func DecodeLinkStatsInto(f *Frame, ls *LinkStatistics) error {
 	if f.Type != TypeLinkStats {
-		return nil, ErrTypeMismatch
+		return ErrTypeMismatch
 	}
 	if len(f.Payload) < 10 {
-		return nil, ErrFrameTooShort
+		return ErrFrameTooShort
 	}
 	p := f.Payload
-	return &LinkStatistics{
-		UplinkRSSI1:     -int8(p[0]),
-		UplinkRSSI2:     -int8(p[1]),
+	*ls = LinkStatistics{
+		UplinkRSSI1:     rssiFromWire(p[0]),
+		UplinkRSSI2:     rssiFromWire(p[1]),
 		UplinkQuality:   p[2],
 		UplinkSNR:       int8(p[3]),
 		ActiveAntenna:   p[4],
 		RFProfile:       p[5],
 		UplinkPower:     p[6],
-		DownlinkRSSI:    -int8(p[7]),
+		DownlinkRSSI:    rssiFromWire(p[7]),
 		DownlinkQuality: p[8],
 		DownlinkSNR:     int8(p[9]),
-	}, nil
+	}
+	return nil
 }
 
 func EncodeLinkStats(ls *LinkStatistics) *Frame {
 	p := []byte{
-		byte(-ls.UplinkRSSI1),
-		byte(-ls.UplinkRSSI2),
+		rssiToWire(ls.UplinkRSSI1),
+		rssiToWire(ls.UplinkRSSI2),
 		ls.UplinkQuality,
 		byte(ls.UplinkSNR),
 		ls.ActiveAntenna,
 		ls.RFProfile,
 		ls.UplinkPower,
-		byte(-ls.DownlinkRSSI),
+		rssiToWire(ls.DownlinkRSSI),
 		ls.DownlinkQuality,
 		byte(ls.DownlinkSNR),
 	}
@@ -62,33 +114,44 @@ func EncodeLinkStats(ls *LinkStatistics) *Frame {
 
 // LinkStatsRX provides per-antenna receiver statistics (Type 0x1C).
 type LinkStatsRX struct {
-	RSSIDB     int8
+	RSSIDB      int16
 	RSSIPercent uint8
 	LinkQuality uint8
-	SNR        int8
-	RFPower    uint8
+	SNR         int8
+	RFPower     uint8
 }
 
 func DecodeLinkStatsRX(f *Frame) (*LinkStatsRX, error) {
+	ls := &LinkStatsRX{}
+	if err := DecodeLinkStatsRXInto(f, ls); err != nil {
+		return nil, err
+	}
+	return ls, nil
+}
+
+// DecodeLinkStatsRXInto is DecodeLinkStatsRX into a caller-owned value,
+// without allocating.
+func DecodeLinkStatsRXInto(f *Frame, ls *LinkStatsRX) error {
 	if f.Type != TypeLinkStatsRX {
-		return nil, ErrTypeMismatch
+		return ErrTypeMismatch
 	}
 	if len(f.Payload) < 5 {
-		return nil, ErrFrameTooShort
+		return ErrFrameTooShort
 	}
 	p := f.Payload
-	return &LinkStatsRX{
-		RSSIDB:      -int8(p[0]),
+	*ls = LinkStatsRX{
+		RSSIDB:      rssiFromWire(p[0]),
 		RSSIPercent: p[1],
 		LinkQuality: p[2],
 		SNR:         int8(p[3]),
 		RFPower:     p[4],
-	}, nil
+	}
+	return nil
 }
 
 func EncodeLinkStatsRX(ls *LinkStatsRX) *Frame {
 	p := []byte{
-		byte(-ls.RSSIDB),
+		rssiToWire(ls.RSSIDB),
 		ls.RSSIPercent,
 		ls.LinkQuality,
 		byte(ls.SNR),
@@ -99,12 +162,12 @@ func EncodeLinkStatsRX(ls *LinkStatsRX) *Frame {
 
 // LinkStatsTX provides transmitter-side statistics (Type 0x1D).
 type LinkStatsTX struct {
-	RSSIDB     int8
+	RSSIDB      int16
 	RSSIPercent uint8
 	LinkQuality uint8
-	SNR        int8
-	RFPower    uint8
-	FPS        uint16
+	SNR         int8
+	RFPower     uint8
+	FPS         uint16
 }
 
 func DecodeLinkStatsTX(f *Frame) (*LinkStatsTX, error) {
@@ -116,7 +179,7 @@ func DecodeLinkStatsTX(f *Frame) (*LinkStatsTX, error) {
 	}
 	p := f.Payload
 	return &LinkStatsTX{
-		RSSIDB:      -int8(p[0]),
+		RSSIDB:      rssiFromWire(p[0]),
 		RSSIPercent: p[1],
 		LinkQuality: p[2],
 		SNR:         int8(p[3]),
@@ -127,7 +190,7 @@ func DecodeLinkStatsTX(f *Frame) (*LinkStatsTX, error) {
 
 func EncodeLinkStatsTX(ls *LinkStatsTX) *Frame {
 	p := make([]byte, 7)
-	p[0] = byte(-ls.RSSIDB)
+	p[0] = rssiToWire(ls.RSSIDB)
 	p[1] = ls.RSSIPercent
 	p[2] = ls.LinkQuality
 	p[3] = byte(ls.SNR)
@@ -145,19 +208,30 @@ type Battery struct {
 }
 
 func DecodeBattery(f *Frame) (*Battery, error) {
+	b := &Battery{}
+	if err := DecodeBatteryInto(f, b); err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+
+// DecodeBatteryInto is DecodeBattery into a caller-owned value, without
+// allocating.
+func DecodeBatteryInto(f *Frame, b *Battery) error {
 	if f.Type != TypeBattery {
-		return nil, ErrTypeMismatch
+		return ErrTypeMismatch
 	}
 	if len(f.Payload) < 8 {
-		return nil, ErrFrameTooShort
+		return ErrFrameTooShort
 	}
 	p := f.Payload
-	return &Battery{
+	*b = Battery{
 		Voltage:      float32(binary.BigEndian.Uint16(p[0:2])) / 10.0,
 		Current:      float32(binary.BigEndian.Uint16(p[2:4])) / 10.0,
 		CapacityUsed: uint32(p[4])<<16 | uint32(p[5])<<8 | uint32(p[6]),
 		Remaining:    p[7],
-	}, nil
+	}
+	return nil
 }
 
 func EncodeBattery(b *Battery) *Frame {
@@ -182,28 +256,51 @@ type GPS struct {
 }
 
 func DecodeGPS(f *Frame) (*GPS, error) {
+	g := &GPS{}
+	if err := DecodeGPSInto(f, g); err != nil {
+		return nil, err
+	}
+	return g, nil
+}
+
+// DecodeGPSInto is DecodeGPS into a caller-owned value, without allocating.
+func DecodeGPSInto(f *Frame, g *GPS) error {
 	if f.Type != TypeGPS {
-		return nil, ErrTypeMismatch
+		return ErrTypeMismatch
 	}
 	if len(f.Payload) < 15 {
-		return nil, ErrFrameTooShort
+		return ErrFrameTooShort
 	}
 	p := f.Payload
-	return &GPS{
+	*g = GPS{
 		Latitude:   float64(int32(binary.BigEndian.Uint32(p[0:4]))) / 1e7,
 		Longitude:  float64(int32(binary.BigEndian.Uint32(p[4:8]))) / 1e7,
-		Speed:      float32(binary.BigEndian.Uint16(p[8:10])) / 100.0,
+		Speed:      float32(binary.BigEndian.Uint16(p[8:10])) / 10.0, // groundspeed: km/h / 10
 		Heading:    float32(binary.BigEndian.Uint16(p[10:12])) / 100.0,
 		Altitude:   float32(binary.BigEndian.Uint16(p[12:14])) - 1000.0,
 		Satellites: p[14],
-	}, nil
+	}
+	return nil
+}
+
+// speedToWire encodes km/h as the 0.1 km/h unit of crsf_sensor_gps_t.groundspeed,
+// rounded and clamped to the uint16 range.
+func speedToWire(kmh float32) uint16 {
+	v := kmh*10 + 0.5
+	switch {
+	case v < 0:
+		return 0
+	case v > 65535:
+		return 65535
+	}
+	return uint16(v)
 }
 
 func EncodeGPS(g *GPS) *Frame {
 	p := make([]byte, 15)
 	binary.BigEndian.PutUint32(p[0:4], uint32(int32(g.Latitude*1e7)))
 	binary.BigEndian.PutUint32(p[4:8], uint32(int32(g.Longitude*1e7)))
-	binary.BigEndian.PutUint16(p[8:10], uint16(g.Speed*100))
+	binary.BigEndian.PutUint16(p[8:10], speedToWire(g.Speed))
 	binary.BigEndian.PutUint16(p[10:12], uint16(g.Heading*100))
 	binary.BigEndian.PutUint16(p[12:14], uint16(g.Altitude+1000))
 	p[14] = g.Satellites
@@ -218,19 +315,30 @@ type Attitude struct {
 }
 
 func DecodeAttitude(f *Frame) (*Attitude, error) {
+	a := &Attitude{}
+	if err := DecodeAttitudeInto(f, a); err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+// DecodeAttitudeInto is DecodeAttitude into a caller-owned value, without
+// allocating.
+func DecodeAttitudeInto(f *Frame, a *Attitude) error {
 	if f.Type != TypeAttitude {
-		return nil, ErrTypeMismatch
+		return ErrTypeMismatch
 	}
 	if len(f.Payload) < 6 {
-		return nil, ErrFrameTooShort
+		return ErrFrameTooShort
 	}
 	p := f.Payload
 	const lsb = 1e-4 // 100 µrad
-	return &Attitude{
+	*a = Attitude{
 		Pitch: float32(int16(binary.BigEndian.Uint16(p[0:2]))) * lsb,
 		Roll:  float32(int16(binary.BigEndian.Uint16(p[2:4]))) * lsb,
 		Yaw:   float32(int16(binary.BigEndian.Uint16(p[4:6]))) * lsb,
-	}, nil
+	}
+	return nil
 }
 
 func EncodeAttitude(a *Attitude) *Frame {

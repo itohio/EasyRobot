@@ -37,6 +37,9 @@ type Device struct {
 }
 
 // New creates a transmitter device.
+//
+// Deprecated: Device only encodes frames onto a writer; it does not pace RC
+// frames, ping the module or detect a silent one. Use Module (NewModule).
 func New(ctx context.Context, r io.Reader, w io.Writer) *Device {
 	cctx, cancel := context.WithCancel(ctx)
 	return &Device{
@@ -60,7 +63,9 @@ func (d *Device) OnAttitude(fn func(*crsf.Attitude))         { d.onAttitude = fn
 func (d *Device) OnFlightMode(fn func(*crsf.FlightMode))     { d.onFlightMode = fn }
 func (d *Device) OnLinkStats(fn func(*crsf.LinkStatistics))  { d.onLinkStats = fn }
 
-// OnFrame registers a catch-all for frame types not handled internally.
+// OnFrame registers a catch-all for frame types not handled internally. The
+// frame and its Payload are only valid during the callback (they alias the
+// decoder buffer); copy them to keep them.
 func (d *Device) OnFrame(fn func(*crsf.Frame)) { d.onFrame = fn }
 
 // SendFrame writes an arbitrary frame to the receiver.
@@ -76,6 +81,9 @@ func (d *Device) Start() {
 }
 
 // SendChannels writes an RC channels frame to the receiver.
+//
+// Deprecated: use Module, which sends RC frames at the module's rate and
+// reports failures (NewModule, Module.Run).
 func (d *Device) SendChannels(ch *crsf.Channels) error {
 	return d.enc.WriteChannels(ch)
 }

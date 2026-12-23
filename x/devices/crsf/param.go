@@ -5,30 +5,52 @@ import (
 	"errors"
 )
 
-// ParamType identifies the data type of a CRSF parameter.
+// ParamType identifies the data type of a CRSF parameter. The values are
+// ExpressLRS crsf_value_type_e (crsf_protocol.h).
 type ParamType uint8
 
 const (
-	ParamUint8      ParamType = 0
-	ParamInt8       ParamType = 1
-	ParamUint16     ParamType = 2
-	ParamInt16      ParamType = 3
-	ParamUint32     ParamType = 8
-	ParamInt32      ParamType = 9
-	ParamFloat      ParamType = 10
-	ParamTextSelect ParamType = 11
-	ParamString     ParamType = 12
-	ParamFolder     ParamType = 13
-	ParamCommand    ParamType = 14
-	ParamOutOfRange ParamType = 127
+	ParamUint8      ParamType = 0   // CRSF_UINT8
+	ParamInt8       ParamType = 1   // CRSF_INT8
+	ParamUint16     ParamType = 2   // CRSF_UINT16
+	ParamInt16      ParamType = 3   // CRSF_INT16
+	ParamUint32     ParamType = 4   // CRSF_UINT32
+	ParamInt32      ParamType = 5   // CRSF_INT32
+	ParamUint64     ParamType = 6   // CRSF_UINT64
+	ParamInt64      ParamType = 7   // CRSF_INT64
+	ParamFloat      ParamType = 8   // CRSF_FLOAT
+	ParamTextSelect ParamType = 9   // CRSF_TEXT_SELECTION
+	ParamString     ParamType = 10  // CRSF_STRING
+	ParamFolder     ParamType = 11  // CRSF_FOLDER
+	ParamInfo       ParamType = 12  // CRSF_INFO, a read-only name/value text
+	ParamCommand    ParamType = 13  // CRSF_COMMAND
+	ParamVTX        ParamType = 15  // CRSF_VTX
+	ParamOutOfRange ParamType = 127 // CRSF_OUT_OF_RANGE
+
+	// ParamHiddenFlag is or'ed into the type byte on the wire to hide the
+	// field from the normal Lua view (CRSF_FIELD_HIDDEN).
+	ParamHiddenFlag = 0x80
+)
+
+// Command steps of a ParamCommand field (ExpressLRS commandStep_e). A handset
+// starts a command by writing CommandStepClick; the module may answer
+// CommandStepAskConfirm, which the handset confirms with CommandStepConfirmed.
+const (
+	CommandStepIdle       = 0
+	CommandStepClick      = 1
+	CommandStepExecuting  = 2
+	CommandStepAskConfirm = 3
+	CommandStepConfirmed  = 4
+	CommandStepCancel     = 5
+	CommandStepQuery      = 6
 )
 
 // ParamAccess flags for parameter read/write access.
 type ParamAccess uint8
 
 const (
-	ParamHidden   ParamAccess = 0
-	ParamReadOnly ParamAccess = 1
+	ParamHidden    ParamAccess = 0
+	ParamReadOnly  ParamAccess = 1
 	ParamReadWrite ParamAccess = 3
 )
 
@@ -37,20 +59,24 @@ var (
 	ErrParamInvalid         = errors.New("crsf: invalid parameter data")
 )
 
-// ParamEntry represents a decoded CRSF parameter (Type 0x2B).
+// ParamEntry is a parameter settings entry (Type 0x2B) once its first chunk
+// (or all chunks, see ParamAssembler) is available.
 type ParamEntry struct {
 	Dest   Address
 	Origin Address
-	Index  uint8
-	Chunks uint8 // total number of chunks
-	Chunk  uint8 // chunk index being delivered (0-based)
+	// Index is the field id the entry describes.
+	Index uint8
+	// ChunksRemaining is how many chunks follow the frame this entry was
+	// decoded from; 0 means the entry was complete.
+	ChunksRemaining uint8
 
-	// Fields below are populated from chunk 0
 	Parent uint8
 	Type   ParamType
+	// Hidden is set when the module marked the field hidden (ParamHiddenFlag).
+	Hidden bool
 	Name   string
 
-	// Raw value payload (interpretation depends on Type)
+	// Value holds the type-specific bytes after the name.
 	Value []byte
 }
 
@@ -118,72 +144,159 @@ func DecodeParamWrite(f *Frame) (*ParamWrite, error) {
 	}, nil
 }
 
-// DecodeParamEntry parses a parameter entry frame (Type 0x2B).
-// Chunk 0 includes the header (parent, type, name); subsequent chunks
-// carry only the remaining value bytes.
-func DecodeParamEntry(f *Frame) (*ParamEntry, error) {
-	if f.Type != TypeParamEntry {
-		return nil, ErrTypeMismatch
-	}
-	if len(f.Payload) < 5 {
-		return nil, ErrFrameTooShort
-	}
-	pe := &ParamEntry{
-		Dest:   Address(f.Payload[0]),
-		Origin: Address(f.Payload[1]),
-		Index:  f.Payload[2],
-		Chunks: f.Payload[3],
-		Chunk:  f.Payload[4],
-	}
+// ParamChunk is one parameter settings entry frame (Type 0x2B). ExpressLRS
+// sends [dest][origin][field][chunks remaining] followed by a slice of the
+// entry; the frame does not say which chunk it is, the requester knows
+// (ParamAssembler tracks it). Data aliases the frame payload.
+type ParamChunk struct {
+	Dest            Address
+	Origin          Address
+	Index           uint8
+	ChunksRemaining uint8
+	Data            []byte
+}
 
-	data := f.Payload[5:]
-	if pe.Chunk == 0 {
-		if len(data) < 3 {
-			return nil, ErrParamInvalid
-		}
-		pe.Parent = data[0]
-		pe.Type = ParamType(data[1] & 0x7F)
-		nameEnd := 2
-		for nameEnd < len(data) && data[nameEnd] != 0 {
-			nameEnd++
-		}
-		pe.Name = string(data[2:nameEnd])
-		if nameEnd+1 < len(data) {
-			pe.Value = data[nameEnd+1:]
-		}
-	} else {
-		pe.Value = data
+// ParamChunkMax is the most entry data bytes one 0x2B frame can carry.
+const ParamChunkMax = MaxPayload - 4
+
+// ParamEntryMax bounds an assembled parameter entry (ExpressLRS builds
+// entries of at most 256 bytes plus a 4 byte header).
+const ParamEntryMax = 320
+
+// DecodeParamChunk parses a parameter settings entry frame without
+// interpreting its data.
+func DecodeParamChunk(f *Frame) (ParamChunk, error) {
+	if f.Type != TypeParamEntry {
+		return ParamChunk{}, ErrTypeMismatch
+	}
+	if len(f.Payload) < 4 {
+		return ParamChunk{}, ErrFrameTooShort
+	}
+	return ParamChunk{
+		Dest:            Address(f.Payload[0]),
+		Origin:          Address(f.Payload[1]),
+		Index:           f.Payload[2],
+		ChunksRemaining: f.Payload[3],
+		Data:            f.Payload[4:],
+	}, nil
+}
+
+// ParamAssembler joins the chunks of one parameter entry in a fixed buffer.
+// The zero value is ready after Reset.
+type ParamAssembler struct {
+	buf    [ParamEntryMax]byte
+	n      int
+	index  uint8
+	chunks uint8 // chunks received
+}
+
+// Reset starts assembling the entry of field index.
+func (a *ParamAssembler) Reset(index uint8) {
+	a.n, a.index, a.chunks = 0, index, 0
+}
+
+// NextChunk is the chunk number to request next (ParamRead.Chunk).
+func (a *ParamAssembler) NextChunk() uint8 { return a.chunks }
+
+// Add appends a chunk. done reports that the entry is complete. ok is false
+// when the chunk belongs to another field or would overflow ParamEntryMax; the
+// assembler keeps its state and the caller may ignore the chunk.
+func (a *ParamAssembler) Add(c ParamChunk) (done, ok bool) {
+	if c.Index != a.index || a.n+len(c.Data) > len(a.buf) {
+		return false, false
+	}
+	a.n += copy(a.buf[a.n:], c.Data)
+	a.chunks++
+	return c.ChunksRemaining == 0, true
+}
+
+// Data returns the entry data assembled so far; it aliases the assembler.
+func (a *ParamAssembler) Data() []byte { return a.buf[:a.n] }
+
+// Index returns the field being assembled.
+func (a *ParamAssembler) Index() uint8 { return a.index }
+
+// ParseParamEntry parses assembled entry data: [parent][type|hidden][name NUL]
+// followed by the type-specific value. Value aliases data.
+func ParseParamEntry(index uint8, data []byte) (ParamEntry, error) {
+	if len(data) < 3 {
+		return ParamEntry{}, ErrParamInvalid
+	}
+	nameEnd := 2
+	for nameEnd < len(data) && data[nameEnd] != 0 {
+		nameEnd++
+	}
+	if nameEnd == len(data) {
+		return ParamEntry{}, ErrParamInvalid // name not terminated
+	}
+	pe := ParamEntry{
+		Index:  index,
+		Parent: data[0],
+		Type:   ParamType(data[1] &^ ParamHiddenFlag),
+		Hidden: data[1]&ParamHiddenFlag != 0,
+		Name:   string(data[2:nameEnd]),
+	}
+	if rest := data[nameEnd+1:]; len(rest) > 0 {
+		pe.Value = rest
 	}
 	return pe, nil
 }
 
-// EncodeParamEntry creates a parameter entry response frame.
-func EncodeParamEntry(pe *ParamEntry) *Frame {
-	var payload []byte
-	if pe.Chunk == 0 {
-		nameBytes := len(pe.Name) + 1 // null-terminated
-		headerSize := 5 + 2 + nameBytes
-		payload = make([]byte, headerSize+len(pe.Value))
-		payload[0] = byte(pe.Dest)
-		payload[1] = byte(pe.Origin)
-		payload[2] = pe.Index
-		payload[3] = pe.Chunks
-		payload[4] = pe.Chunk
-		payload[5] = pe.Parent
-		payload[6] = byte(pe.Type)
-		copy(payload[7:], pe.Name)
-		// null terminator at payload[7+len(pe.Name)] is already zero
-		copy(payload[7+nameBytes:], pe.Value)
-	} else {
-		payload = make([]byte, 5+len(pe.Value))
-		payload[0] = byte(pe.Dest)
-		payload[1] = byte(pe.Origin)
-		payload[2] = pe.Index
-		payload[3] = pe.Chunks
-		payload[4] = pe.Chunk
-		copy(payload[5:], pe.Value)
+// DecodeParamEntry parses a parameter entry frame that carries the first
+// chunk of an entry (the whole entry when ChunksRemaining is 0). For entries
+// that span several frames use DecodeParamChunk and ParamAssembler.
+func DecodeParamEntry(f *Frame) (*ParamEntry, error) {
+	c, err := DecodeParamChunk(f)
+	if err != nil {
+		return nil, err
 	}
+	pe, err := ParseParamEntry(c.Index, c.Data)
+	if err != nil {
+		return nil, err
+	}
+	pe.Dest, pe.Origin, pe.ChunksRemaining = c.Dest, c.Origin, c.ChunksRemaining
+	return &pe, nil
+}
+
+// EncodeParamEntry creates a parameter entry frame holding the whole entry as
+// its first chunk.
+func EncodeParamEntry(pe *ParamEntry) *Frame {
+	nameBytes := len(pe.Name) + 1 // null-terminated
+	payload := make([]byte, 4+2+nameBytes+len(pe.Value))
+	payload[0] = byte(pe.Dest)
+	payload[1] = byte(pe.Origin)
+	payload[2] = pe.Index
+	payload[3] = pe.ChunksRemaining
+	payload[4] = pe.Parent
+	payload[5] = byte(pe.Type) &^ ParamHiddenFlag
+	if pe.Hidden {
+		payload[5] |= ParamHiddenFlag
+	}
+	copy(payload[6:], pe.Name)
+	copy(payload[6+nameBytes:], pe.Value)
 	return &Frame{Type: TypeParamEntry, Payload: payload}
+}
+
+// CommandState is the state carried by the value of a ParamCommand entry.
+type CommandState struct {
+	Step    uint8  // one of the CommandStep constants
+	Timeout uint8  // in units of 10 ms
+	Info    string // status text shown to the user
+}
+
+// Command decodes the value of a ParamCommand entry.
+func (pe *ParamEntry) Command() (CommandState, error) {
+	if pe.Type != ParamCommand || len(pe.Value) < 2 {
+		return CommandState{}, ErrParamInvalid
+	}
+	info := pe.Value[2:]
+	for i, c := range info {
+		if c == 0 {
+			info = info[:i]
+			break
+		}
+	}
+	return CommandState{Step: pe.Value[0], Timeout: pe.Value[1], Info: string(info)}, nil
 }
 
 // ParamValueUint8 extracts a uint8 value from a parameter entry's Value field.

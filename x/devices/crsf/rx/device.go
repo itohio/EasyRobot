@@ -6,53 +6,121 @@ import (
 	"context"
 	"io"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/itohio/EasyRobot/x/devices/crsf"
 )
 
-const failsafeTimeout = time.Second
+// DefaultFailsafeTimeout is how long the link may be silent before failsafe.
+const DefaultFailsafeTimeout = time.Second
+
+// watchdogDivisor sets the failsafe check period: timeout / watchdogDivisor.
+const watchdogDivisor = 4
+
+// Clock is the time source of the failsafe watchdog. The default is the
+// system clock; tests inject a manual one.
+type Clock interface {
+	Now() time.Time
+	// NewTicker returns a channel that delivers every d and a stop function.
+	NewTicker(d time.Duration) (<-chan time.Time, func())
+}
+
+type systemClock struct{}
+
+func (systemClock) Now() time.Time { return time.Now() }
+
+func (systemClock) NewTicker(d time.Duration) (<-chan time.Time, func()) {
+	t := time.NewTicker(d)
+	return t.C, t.Stop
+}
+
+// Option configures a Device.
+type Option func(*Device)
+
+// WithClock replaces the system clock.
+func WithClock(c Clock) Option { return func(d *Device) { d.clock = c } }
+
+// WithFailsafeTimeout sets how long the link may be silent before failsafe
+// (default DefaultFailsafeTimeout).
+func WithFailsafeTimeout(t time.Duration) Option { return func(d *Device) { d.timeout = t } }
 
 // Device reads RC commands from a CRSF receiver and optionally sends
 // telemetry back. It manages its own read loop and provides thread-safe
 // access to the latest channel/link state.
+//
+// Callbacks run on the read loop goroutine (OnFailsafe also on the watchdog
+// goroutine, or on the caller of IsFailsafe). The values passed to them alias
+// device-owned buffers and are only valid during the call; copy to keep.
 type Device struct {
-	dec    *crsf.Decoder
-	enc    *crsf.Encoder
+	r      io.Reader
+	p      crsf.Parser
+	cur    crsf.Frame // frame being dispatched; callbacks get a pointer to it
 	ctx    context.Context
 	cancel func()
+	clock  Clock
+
+	timeout time.Duration
+
+	// Scratch values decoded into, owned by the read loop.
+	chScratch crsf.Channels
+	lsScratch crsf.LinkStatistics
+	rxScratch crsf.LinkStatsRX
 
 	mu            sync.RWMutex
 	channels      crsf.Channels
 	link          crsf.LinkStatistics
+	linkRX        crsf.LinkStatsRX
 	lastChannelAt time.Time
 	failsafe      bool
 
+	// wmu serialises writes: the read loop sends scheduled telemetry while the
+	// application calls the Send* methods, and both share one encoder buffer.
+	wmu sync.Mutex
+	enc *crsf.Encoder
+
+	dropped atomic.Uint32
+	badCRC  atomic.Uint32
+
 	Telemetry Scheduler
 
-	onChannels  func(*crsf.Channels)
-	onLinkStats func(*crsf.LinkStatistics)
-	onFailsafe  func(bool)
-	onFrame     func(*crsf.Frame)
+	onChannels    func(*crsf.Channels)
+	onLinkStats   func(*crsf.LinkStatistics)
+	onLinkStatsRX func(*crsf.LinkStatsRX)
+	onFailsafe    func(bool)
+	onFrame       func(*crsf.Frame)
 
+	done      chan struct{} // closed when the read loop returns
 	startOnce sync.Once
 }
 
 // New creates a receiver device. Pass nil for w if telemetry is not needed.
-func New(ctx context.Context, r io.Reader, w io.Writer) *Device {
+//
+// The link counts as lost when no channel frame has arrived for the failsafe
+// timeout, measured from New until the first frame, so a receiver that never
+// connects also ends up in failsafe.
+func New(ctx context.Context, r io.Reader, w io.Writer, opts ...Option) *Device {
 	cctx, cancel := context.WithCancel(ctx)
 	d := &Device{
-		dec:    crsf.NewDecoder(r),
-		ctx:    cctx,
-		cancel: cancel,
+		r:       r,
+		done:    make(chan struct{}),
+		ctx:     cctx,
+		cancel:  cancel,
+		clock:   systemClock{},
+		timeout: DefaultFailsafeTimeout,
 	}
 	if w != nil {
 		d.enc = crsf.NewEncoder(w)
 	}
+	for _, o := range opts {
+		o(d)
+	}
+	d.lastChannelAt = d.clock.Now()
 	return d
 }
 
-// Close stops the read loop.
+// Close stops the read loop and the watchdog. A Read already blocked in the
+// reader is not interrupted; close the port to release it.
 func (d *Device) Close() {
 	if d.cancel != nil {
 		d.cancel()
@@ -62,19 +130,27 @@ func (d *Device) Close() {
 func (d *Device) OnChannels(fn func(*crsf.Channels))        { d.onChannels = fn }
 func (d *Device) OnLinkStats(fn func(*crsf.LinkStatistics)) { d.onLinkStats = fn }
 
+// OnLinkStatsRX registers a callback for per-antenna receiver statistics
+// (type 0x1C). They are not delivered to OnLinkStats (0x14).
+func (d *Device) OnLinkStatsRX(fn func(*crsf.LinkStatsRX)) { d.onLinkStatsRX = fn }
+
 // OnFailsafe registers a callback for failsafe state changes.
-// Called with true when channel frames stop arriving (>1s), false when they resume.
+// Called with true when no channel frame arrived for the failsafe timeout
+// (no matter whether the reader returns errors or blocks silently), and with
+// false when the next valid channel frame arrives.
 func (d *Device) OnFailsafe(fn func(active bool)) { d.onFailsafe = fn }
 
 // OnFrame registers a catch-all callback for any frame type not handled internally.
 // Use this to implement device discovery, parameter config, or direct commands
-// without modifying the library.
+// without modifying the library. The frame and its Payload are only valid
+// during the callback (they alias the decoder buffer); copy them to keep them.
 func (d *Device) OnFrame(fn func(*crsf.Frame)) { d.onFrame = fn }
 
-// Start begins the background read loop that decodes incoming frames.
+// Start begins the background read loop and the failsafe watchdog.
 func (d *Device) Start() {
 	d.startOnce.Do(func() {
 		go d.readLoop()
+		go d.watchdog()
 	})
 }
 
@@ -85,79 +161,121 @@ func (d *Device) Channels() crsf.Channels {
 	return d.channels
 }
 
-// LinkStats returns a copy of the latest link statistics.
+// LinkStats returns a copy of the latest link statistics (0x14).
 func (d *Device) LinkStats() crsf.LinkStatistics {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 	return d.link
 }
 
-// IsFailsafe reports whether the receiver has lost connection (no channel
-// frames for >1 second).
+// LinkStatsRX returns a copy of the latest per-antenna receiver statistics
+// (0x1C).
+func (d *Device) LinkStatsRX() crsf.LinkStatsRX {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return d.linkRX
+}
+
+// Dropped counts bytes the parser skipped while resynchronising.
+func (d *Device) Dropped() uint32 { return d.dropped.Load() }
+
+// BadCRC counts candidate frames the parser rejected for their CRC.
+func (d *Device) BadCRC() uint32 { return d.badCRC.Load() }
+
+// IsFailsafe reports whether the link is lost: no channel frame for the
+// failsafe timeout. It evaluates the clock itself, so it is right even when
+// the reader is silent and the watchdog has not ticked yet.
 func (d *Device) IsFailsafe() bool {
+	d.checkFailsafe()
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 	return d.failsafe
 }
 
-// SendBattery writes battery telemetry to the transmitter.
-func (d *Device) SendBattery(b *crsf.Battery) error {
+// write sends a frame under the write lock.
+func (d *Device) write(f func(*crsf.Encoder) error) error {
 	if d.enc == nil {
 		return nil
 	}
-	return d.enc.WriteBattery(b)
+	d.wmu.Lock()
+	defer d.wmu.Unlock()
+	return f(d.enc)
+}
+
+// SendBattery writes battery telemetry to the transmitter.
+func (d *Device) SendBattery(b *crsf.Battery) error {
+	return d.write(func(e *crsf.Encoder) error { return e.WriteBattery(b) })
 }
 
 // SendGPS writes GPS telemetry to the transmitter.
 func (d *Device) SendGPS(g *crsf.GPS) error {
-	if d.enc == nil {
-		return nil
-	}
-	return d.enc.WriteGPS(g)
+	return d.write(func(e *crsf.Encoder) error { return e.WriteGPS(g) })
 }
 
 // SendAttitude writes attitude telemetry to the transmitter.
 func (d *Device) SendAttitude(a *crsf.Attitude) error {
-	if d.enc == nil {
-		return nil
-	}
-	return d.enc.WriteAttitude(a)
+	return d.write(func(e *crsf.Encoder) error { return e.WriteAttitude(a) })
 }
 
 // SendFlightMode writes flight mode string to the transmitter.
 func (d *Device) SendFlightMode(fm *crsf.FlightMode) error {
-	if d.enc == nil {
-		return nil
-	}
-	return d.enc.WriteFlightMode(fm)
+	return d.write(func(e *crsf.Encoder) error { return e.WriteFlightMode(fm) })
 }
 
 // SendFrame writes an arbitrary frame (for config responses, etc.).
 func (d *Device) SendFrame(f *crsf.Frame) error {
-	if d.enc == nil {
-		return nil
-	}
-	return d.enc.WriteFrame(f)
+	return d.write(func(e *crsf.Encoder) error { return e.WriteFrame(f) })
 }
 
+// readLoop feeds what the reader delivers to the parser. Read errors do not
+// matter to failsafe; the watchdog owns that.
 func (d *Device) readLoop() {
+	defer close(d.done)
+	var buf [crsf.MaxFrameSize]byte
 	for {
 		select {
 		case <-d.ctx.Done():
 			return
 		default:
 		}
-
-		f, err := d.dec.ReadFrame()
-		if err != nil {
-			if err == io.EOF {
-				return
-			}
-			d.checkFailsafe()
-			time.Sleep(time.Millisecond)
-			continue
+		n, err := d.r.Read(buf[:])
+		d.feed(buf[:n])
+		if err == io.EOF {
+			return
 		}
-		d.dispatch(f)
+		if err != nil || n == 0 {
+			time.Sleep(time.Millisecond) // do not spin on a failing or empty reader
+		}
+	}
+}
+
+// feed runs data through the parser and dispatches every complete frame. It
+// allocates nothing.
+func (d *Device) feed(data []byte) {
+	for {
+		n, ok := d.p.Feed(data)
+		data = data[n:]
+		if !ok {
+			break
+		}
+		d.cur = d.p.Frame()
+		d.dispatch(&d.cur)
+	}
+	d.dropped.Store(d.p.Dropped())
+	d.badCRC.Store(d.p.BadCRC())
+}
+
+// watchdog evaluates failsafe on a clock tick, independent of reads.
+func (d *Device) watchdog() {
+	tick, stop := d.clock.NewTicker(d.timeout / watchdogDivisor)
+	defer stop()
+	for {
+		select {
+		case <-d.ctx.Done():
+			return
+		case <-tick:
+			d.checkFailsafe()
+		}
 	}
 }
 
@@ -165,8 +283,10 @@ func (d *Device) dispatch(f *crsf.Frame) {
 	switch f.Type {
 	case crsf.TypeChannelsPacked:
 		d.handleChannels(f)
-	case crsf.TypeLinkStats, crsf.TypeLinkStatsRX:
+	case crsf.TypeLinkStats:
 		d.handleLinkStats(f)
+	case crsf.TypeLinkStatsRX:
+		d.handleLinkStatsRX(f)
 	default:
 		if d.onFrame != nil {
 			d.onFrame(f)
@@ -175,13 +295,12 @@ func (d *Device) dispatch(f *crsf.Frame) {
 }
 
 func (d *Device) handleChannels(f *crsf.Frame) {
-	ch, err := crsf.DecodeChannels(f)
-	if err != nil {
+	if crsf.DecodeChannelsInto(f, &d.chScratch) != nil {
 		return
 	}
 	d.mu.Lock()
-	d.channels = *ch
-	d.lastChannelAt = time.Now()
+	d.channels = d.chScratch
+	d.lastChannelAt = d.clock.Now()
 	wasFailsafe := d.failsafe
 	d.failsafe = false
 	d.mu.Unlock()
@@ -190,7 +309,7 @@ func (d *Device) handleChannels(f *crsf.Frame) {
 		d.onFailsafe(false)
 	}
 	if d.onChannels != nil {
-		d.onChannels(ch)
+		d.onChannels(&d.chScratch)
 	}
 	d.sendScheduledTelemetry()
 }
@@ -200,36 +319,45 @@ func (d *Device) sendScheduledTelemetry() {
 		return
 	}
 	if tf := d.Telemetry.Next(); tf != nil {
-		_ = d.enc.WriteFrame(tf)
+		_ = d.SendFrame(tf)
 	}
 }
 
 func (d *Device) handleLinkStats(f *crsf.Frame) {
-	ls, err := crsf.DecodeLinkStats(f)
-	if err != nil {
+	if crsf.DecodeLinkStatsInto(f, &d.lsScratch) != nil {
 		return
 	}
 	d.mu.Lock()
-	d.link = *ls
+	d.link = d.lsScratch
 	d.mu.Unlock()
 	if d.onLinkStats != nil {
-		d.onLinkStats(ls)
+		d.onLinkStats(&d.lsScratch)
 	}
 }
 
+func (d *Device) handleLinkStatsRX(f *crsf.Frame) {
+	if crsf.DecodeLinkStatsRXInto(f, &d.rxScratch) != nil {
+		return
+	}
+	d.mu.Lock()
+	d.linkRX = d.rxScratch
+	d.mu.Unlock()
+	if d.onLinkStatsRX != nil {
+		d.onLinkStatsRX(&d.rxScratch)
+	}
+}
+
+// checkFailsafe sets failsafe when no channel frame arrived for the timeout.
+// It is idempotent; the callback fires once per transition.
 func (d *Device) checkFailsafe() {
 	d.mu.Lock()
-	if d.lastChannelAt.IsZero() || d.failsafe {
-		d.mu.Unlock()
-		return
-	}
-	if time.Since(d.lastChannelAt) > failsafeTimeout {
+	lost := d.clock.Now().Sub(d.lastChannelAt) > d.timeout
+	changed := lost && !d.failsafe
+	if changed {
 		d.failsafe = true
-		d.mu.Unlock()
-		if d.onFailsafe != nil {
-			d.onFailsafe(true)
-		}
-		return
 	}
 	d.mu.Unlock()
+	if changed && d.onFailsafe != nil {
+		d.onFailsafe(true)
+	}
 }
