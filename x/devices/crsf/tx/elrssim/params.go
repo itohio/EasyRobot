@@ -37,25 +37,16 @@ func defaultParams() []param {
 	}
 }
 
-// entryData renders a parameter entry the way ExpressLRS does:
-// [parent][type][name NUL] then the type-specific bytes.
+// entryData renders a parameter entry the way ExpressLRS does.
 func entryData(p *param) []byte {
-	d := append([]byte(nil), p.parent, byte(p.typ))
-	d = append(d, p.name...)
-	d = append(d, 0)
 	switch p.typ {
 	case crsf.ParamCommand:
-		d = append(d, p.step, commandTimeoutField)
-		d = append(d, p.value...)
-		d = append(d, 0)
+		return crsf.AppendParamCommand(nil, p.parent, p.name, p.step, commandTimeoutField, p.value)
 	case crsf.ParamFolder:
-		d = append(d, p.children...)
-		d = append(d, 0xFF)
+		return crsf.AppendParamFolder(nil, p.parent, p.name, p.children)
 	default:
-		d = append(d, p.value...)
-		d = append(d, 0)
+		return crsf.AppendParamInfo(nil, p.parent, p.name, p.value)
 	}
-	return d
 }
 
 func (m *Module) param(field uint8) *param {
@@ -75,8 +66,9 @@ func (m *Module) sendChunk(dest, field uint8, p *param, k uint8) (uint8, error) 
 	start := int(k) * crsf.ParamChunkMax
 	end := min(start+crsf.ParamChunkMax, len(data))
 	remaining := uint8(total - int(k) - 1)
-	payload := append([]byte{dest, byte(crsf.AddrTransmitter), field, remaining}, data[start:end]...)
-	return remaining, m.SendFrame(crsf.SyncByte, &crsf.Frame{Type: crsf.TypeParamEntry, Payload: payload})
+	var b [crsf.MaxFrameSize]byte
+	n := crsf.EncodeParamChunkTo(&b, crsf.SyncByte, crsf.Address(dest), crsf.AddrTransmitter, field, remaining, data[start:end])
+	return remaining, m.write(b[:n])
 }
 
 func (m *Module) readParam(dest, field, chunk uint8) error {

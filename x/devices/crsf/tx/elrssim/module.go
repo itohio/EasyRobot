@@ -218,14 +218,18 @@ func (m *Module) SendFrame(sync byte, f *crsf.Frame) error {
 	if len(f.Payload) > crsf.MaxPayload {
 		return crsf.ErrPayloadTooLarge
 	}
-	n := crsf.EncodeFrameTo(&b, sync, f.Type, f.Payload)
+	return m.write(b[:crsf.EncodeFrameTo(&b, sync, f.Type, f.Payload)])
+}
+
+// write sends an encoded frame to the handset.
+func (m *Module) write(b []byte) error {
 	m.wmu.Lock()
 	defer m.wmu.Unlock()
 	if m.w == nil {
 		return io.ErrClosedPipe
 	}
-	m.sent.Add(int64(n))
-	_, err := m.w.Write(b[:n])
+	m.sent.Add(int64(len(b)))
+	_, err := m.w.Write(b)
 	return err
 }
 
