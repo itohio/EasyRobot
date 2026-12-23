@@ -13,17 +13,15 @@ import (
 	"machine"
 	"time"
 
+	"github.com/itohio/EasyRobot/x/devices"
 	"github.com/itohio/EasyRobot/x/devices/rx5808"
 )
 
-// out is a machine.Pin as an rx5808.Line.
-type out machine.Pin
-
-func (o out) Set(high bool) error { machine.Pin(o).Set(high); return nil }
-
-func line(n machine.Pin) out {
+// line configures n as an output and returns it as an rx5808.Line (a machine.Pin is a devices.Pin through
+// devices.NewTinyGoPin).
+func line(n machine.Pin) rx5808.Line {
 	n.Configure(machine.PinConfig{Mode: machine.PinOutput})
-	return out(n)
+	return rx5808.PinLine(devices.NewTinyGoPin(n))
 }
 
 func main() {

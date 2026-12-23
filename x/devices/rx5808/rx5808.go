@@ -106,6 +106,14 @@ type Line interface {
 	Set(high bool) error
 }
 
+// PinLine returns a Line that drives p. The pin must be configured as an output already. On TinyGo wrap a
+// machine.Pin with devices.NewTinyGoPin first.
+func PinLine(p devices.Pin) Line { return pinLine{p} }
+
+type pinLine struct{ p devices.Pin }
+
+func (l pinLine) Set(high bool) error { l.p.Set(high); return nil }
+
 // RSSIReader reads the receiver's signal strength output, digitised by whatever the board has for it (the
 // module's RSSI pin is analog). The unit is the reader's own: raw counts.
 type RSSIReader interface {
