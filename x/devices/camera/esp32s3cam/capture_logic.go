@@ -145,3 +145,17 @@ func captureTimeout(c sensor.Controls) time.Duration {
 	}
 	return d
 }
+
+// waitDMA polls the GDMA status until dmaDone says the frame ended or expired reports the deadline, and returns the last status read (0 if
+// expired at once). yield is called between two polls that found nothing; Capture passes runtime.Gosched, so that on TinyGo's cooperative
+// scheduler (runtime/scheduler_cooperative.go: Gosched pushes the current task back on the run queue and pauses it) another goroutine, the USB
+// writer or a servo, can run while the DMA does its work. The sensor-edge waits are not this loop and stay tight: arming latency matters there.
+func waitDMA(poll func() uint32, yield func(), expired func() bool) uint32 {
+	raw := uint32(0)
+	for !expired() {
+		if raw = poll(); dmaDone(raw) {
+			break
+		}
+	}
+	return raw
+}

@@ -15,6 +15,7 @@ package esp32s3cam
 import (
 	"device/esp"
 	"machine"
+	"runtime"
 	"runtime/volatile"
 	"time"
 	"unsafe"
@@ -234,12 +235,7 @@ func captureOnce(pins Pins, vsyncActive bool, ch *gdmaIn, d *[maxNodes]dmaDesc, 
 	cam.SetCAM_CTRL_CAM_UPDATE(1)
 	cam.SetCAM_CTRL1_CAM_START(1)
 
-	raw := uint32(0)
-	for time.Now().Before(deadline) {
-		if raw = ch.intRaw.Get(); dmaDone(raw) {
-			break
-		}
-	}
+	raw := waitDMA(ch.intRaw.Get, runtime.Gosched, func() bool { return !time.Now().Before(deadline) })
 	cam.SetCAM_CTRL1_CAM_START(0)
 	ch.link.SetBits(esp.DMA_IN_LINK_CH_INLINK_STOP)
 	raw = ch.intRaw.Get() // final status, incl. a fault after the EOF
