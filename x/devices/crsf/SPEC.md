@@ -270,13 +270,22 @@ enc := crsf.NewEncoder(w)       // writes raw frames to io.Writer
 ### rx.Device (receiver side)
 
 ```go
-dev := rx.New(ctx, reader, writer, handler)
+dev := rx.New(ctx, reader, writer)     // optional: rx.WithClock(c), rx.WithFailsafeTimeout(d)
+dev.OnChannels(f); dev.OnLinkStats(f)  // 0x14
+dev.OnLinkStatsRX(f)                   // 0x1C, own callback and LinkStatsRX() snapshot
+dev.OnFailsafe(f)
 dev.Start()
 dev.Channels()    // latest snapshot
 dev.LinkStats()   // latest snapshot
-dev.SendBattery(&crsf.Battery{...})
+dev.IsFailsafe()  // true after the failsafe timeout (1 s) without a channel frame, silent reader or not
+dev.Dropped(); dev.BadCRC()            // parser resync counters
+dev.SendBattery(&crsf.Battery{...})    // safe while the read loop sends scheduled telemetry
 dev.Close()
 ```
+
+The read loop runs `crsf.Parser` and allocates nothing per frame; callback
+arguments alias device buffers and are valid only during the call. 0x1D (TX
+statistics) is a handset-side frame and arrives through `OnFrame` if at all.
 
 ### tx.Device (transmitter/controller side)
 
