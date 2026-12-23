@@ -104,6 +104,8 @@ make unitv                                                            # the K210
 - [How e-paper works, and how I drive it from TinyGo](https://itohi.com/blog/crowpanel-epaper-tinygo/): driving a 4.2 inch e-paper panel with four greys from TinyGo (`x/devices/epd`).
 - [DNDM: named data messaging for robots, in Go](https://itohi.com/blog/dndm-what-and-why/): why a robot's programs should ask for data by name, not by address, and how [dndm](https://github.com/itohio/dndm) adapts named data networking for Go.
 - [DNDM wire: one .proto, typed packets, small devices](https://itohi.com/blog/dndm-wire-small-devices/): how one `.proto` gives a host and a TinyGo board the same typed packets, one frame byte by byte, and what it costs on an RP2040 (`drivers/manipulator`, `dndm/edge`).
+- [DMA in TinyGo: theory, RP2040, ESP32 and the lofi pedal](https://itohi.com/blog/dma-tinygo-rp2040/): how DMA works, then DMA in TinyGo on the RP2040 and the ESP32 family, and how it moves audio through the pedal.
+- [Lofi noise pedal in TinyGo: vinyl noise on an RP2040](https://itohi.com/blog/lofi-noise-pedal/): vinyl hiss, dust, pops and scratches added to a line-level signal, with PIO I2S and DMA on two cores (`drivers/i2sloop`, `x/devices/pcm1802`, `x/devices/pcm5102a`).
 
 ## Documentation
 
