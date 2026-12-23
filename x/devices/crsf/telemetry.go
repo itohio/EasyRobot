@@ -64,14 +64,24 @@ func PowerIndex(mw uint16) uint8 {
 }
 
 func DecodeLinkStats(f *Frame) (*LinkStatistics, error) {
+	ls := &LinkStatistics{}
+	if err := DecodeLinkStatsInto(f, ls); err != nil {
+		return nil, err
+	}
+	return ls, nil
+}
+
+// DecodeLinkStatsInto is DecodeLinkStats into a caller-owned value, without
+// allocating.
+func DecodeLinkStatsInto(f *Frame, ls *LinkStatistics) error {
 	if f.Type != TypeLinkStats {
-		return nil, ErrTypeMismatch
+		return ErrTypeMismatch
 	}
 	if len(f.Payload) < 10 {
-		return nil, ErrFrameTooShort
+		return ErrFrameTooShort
 	}
 	p := f.Payload
-	return &LinkStatistics{
+	*ls = LinkStatistics{
 		UplinkRSSI1:     rssiFromWire(p[0]),
 		UplinkRSSI2:     rssiFromWire(p[1]),
 		UplinkQuality:   p[2],
@@ -82,7 +92,8 @@ func DecodeLinkStats(f *Frame) (*LinkStatistics, error) {
 		DownlinkRSSI:    rssiFromWire(p[7]),
 		DownlinkQuality: p[8],
 		DownlinkSNR:     int8(p[9]),
-	}, nil
+	}
+	return nil
 }
 
 func EncodeLinkStats(ls *LinkStatistics) *Frame {
@@ -111,20 +122,31 @@ type LinkStatsRX struct {
 }
 
 func DecodeLinkStatsRX(f *Frame) (*LinkStatsRX, error) {
+	ls := &LinkStatsRX{}
+	if err := DecodeLinkStatsRXInto(f, ls); err != nil {
+		return nil, err
+	}
+	return ls, nil
+}
+
+// DecodeLinkStatsRXInto is DecodeLinkStatsRX into a caller-owned value,
+// without allocating.
+func DecodeLinkStatsRXInto(f *Frame, ls *LinkStatsRX) error {
 	if f.Type != TypeLinkStatsRX {
-		return nil, ErrTypeMismatch
+		return ErrTypeMismatch
 	}
 	if len(f.Payload) < 5 {
-		return nil, ErrFrameTooShort
+		return ErrFrameTooShort
 	}
 	p := f.Payload
-	return &LinkStatsRX{
+	*ls = LinkStatsRX{
 		RSSIDB:      rssiFromWire(p[0]),
 		RSSIPercent: p[1],
 		LinkQuality: p[2],
 		SNR:         int8(p[3]),
 		RFPower:     p[4],
-	}, nil
+	}
+	return nil
 }
 
 func EncodeLinkStatsRX(ls *LinkStatsRX) *Frame {

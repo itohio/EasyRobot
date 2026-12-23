@@ -70,12 +70,20 @@ func MarshalChannels(ch *Channels) []byte {
 
 // UnmarshalChannels decodes a 22-byte payload into Channels.
 func UnmarshalChannels(payload []byte) (*Channels, error) {
-	if len(payload) < channelsPayload {
-		return nil, ErrFrameTooShort
-	}
 	ch := &Channels{}
-	unpackChannels(payload, ch)
+	if err := UnmarshalChannelsInto(payload, ch); err != nil {
+		return nil, err
+	}
 	return ch, nil
+}
+
+// UnmarshalChannelsInto decodes a 22-byte payload into ch without allocating.
+func UnmarshalChannelsInto(payload []byte, ch *Channels) error {
+	if len(payload) < channelsPayload {
+		return ErrFrameTooShort
+	}
+	unpackChannels(payload, ch)
+	return nil
 }
 
 // packChannels packs 16 × 11-bit values into 22 bytes (little-endian bitstream).
@@ -113,10 +121,20 @@ func unpackChannels(src []byte, ch *Channels) {
 
 // DecodeChannels extracts Channels from a TypeChannelsPacked frame.
 func DecodeChannels(f *Frame) (*Channels, error) {
-	if f.Type != TypeChannelsPacked {
-		return nil, ErrTypeMismatch
+	ch := &Channels{}
+	if err := DecodeChannelsInto(f, ch); err != nil {
+		return nil, err
 	}
-	return UnmarshalChannels(f.Payload)
+	return ch, nil
+}
+
+// DecodeChannelsInto is DecodeChannels into a caller-owned Channels, without
+// allocating.
+func DecodeChannelsInto(f *Frame, ch *Channels) error {
+	if f.Type != TypeChannelsPacked {
+		return ErrTypeMismatch
+	}
+	return UnmarshalChannelsInto(f.Payload, ch)
 }
 
 // EncodeChannels builds a complete Frame containing packed RC channels.
