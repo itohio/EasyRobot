@@ -124,12 +124,13 @@ missing; `make` checks the three before it builds (the linker alone only says
 Run the `-gen` command of step 3 (it needs `detect.tflite` and `image256.u8`
 from steps 1 and 2) and build again.
 
-If you change the model or the picture and run `-gen` again, run
-`tinygo clean` before building. TinyGo caches the compiled `data_unitv.c` by
-its text, which `-gen` writes the same for the same directory, and it does not
-notice that `model.kgraph` or `input.i8` changed: a changed picture, `-gen` and
-`make` gave the old image byte for byte, and the new one only after
-`tinygo clean`.
+`data_unitv.c` records the SHA-256 of `model.kgraph` and `input.i8`, because
+TinyGo caches the compiled file by its text and does not see the files it
+links: a new model or picture means new text, so `-gen` and `make` give the new
+image. If you replace `model.kgraph` or `input.i8` by hand instead, `make`
+stops (`go run ./drivers/unitv/examples/ssd -check` is the test it runs, about
+a second): run `-gen` again. The same goes for a clone moved to another
+directory.
 
 `tinygo build … -ldflags "-X main.mode=dump"` also prints the first frame's
 tensors as hex (about 1 MB, 100 s at 115200 baud), each as it is produced,

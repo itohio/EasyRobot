@@ -104,6 +104,9 @@ UNITV_OPT ?= 2
 SSD_MODE ?=
 # Files an example's -gen step writes (not in the repository), by UNITV_PROG.
 UNITV_GENERATED_ssd = model.kgraph input.i8 data_unitv.c
+# What tells that those files are still the ones -gen wrote together, by
+# UNITV_PROG (TinyGo does not notice a changed .incbin file by itself).
+UNITV_CHECK_ssd = go run ./drivers/unitv/examples/ssd -check
 
 UNITV_NAME = unitv-$(UNITV_PROG)$(if $(SSD_MODE),-$(SSD_MODE))
 UNITV_LDFLAGS = $(if $(SSD_MODE), -ldflags "-X main.mode=$(SSD_MODE)")
@@ -114,6 +117,7 @@ unitv:
 	@for f in $(UNITV_GENERATED_$(UNITV_PROG)); do \
 		test -f drivers/unitv/examples/$(UNITV_PROG)/$$f || { echo "unitv: drivers/unitv/examples/$(UNITV_PROG)/$$f is missing: generate it first (drivers/unitv/examples/$(UNITV_PROG)/README.md, \"Build and run, from a fresh clone\", step 3)."; exit 1; }; \
 	done
+	@$(UNITV_CHECK_$(UNITV_PROG))
 	@mkdir -p build
 	tinygo build -target=drivers/unitv/target/unitv.json -opt=$(UNITV_OPT) -size=short$(UNITV_LDFLAGS) -o build/$(UNITV_NAME).bin ./drivers/unitv/examples/$(UNITV_PROG)
 
