@@ -1,7 +1,8 @@
 // Package camera captures images from an SCCB-configured image sensor. The
 // API is the same on every host; each host has its own backend file chosen
-// by build tag (camera_k210.go: the K210 DVP). A host without a backend has
-// no Identify/Open, so a firmware build for it fails at compile time.
+// by build tag (camera_k210.go: the K210 DVP; camera_esp32s3.go: the
+// ESP32-S3 LCD_CAM). A host without a backend has no Identify/Open, so a
+// firmware build for it fails at compile time.
 //
 // # Backend contract
 //
@@ -18,23 +19,30 @@
 //	var _ Backend = (*Camera)(nil)
 //
 // Shared rules:
-//   - Errors: unsupported format or size ErrFormat; buffer too small
+//   - Errors: unsupported format or size ErrFormat (also when the sensor
+//     driver rejects the mode); buffer too small
 //     ErrBufSize; buffer misaligned or in memory the capture engine cannot
 //     write ErrBufAlign; no frame in time ErrTimeout; unknown sensor
-//     ErrNoDevice; a sensor device without controls ErrNoControls; a JPEG frame
-//     without its FF D8 or FF D9 marker ErrIncomplete.
+//     ErrNoDevice; a sensor device without controls ErrNoControls; the capture
+//     engine lost data (FIFO overflow/underflow, where the host reports it)
+//     ErrOverflow; a JPEG frame without its FF D8 or FF D9 marker, a cut
+//     frame, ErrIncomplete.
 //   - A failed Open leaves the sensor powered down.
 //   - Raw formats (Y8, RGB565, RGB888Planar, YUV422): Capture needs
 //     FrameSize(cfg) bytes; RGB565 comes out little-endian, pixels in raster
 //     order; RGB888Planar as the R, G and B planes, each W×H in raster order.
-//   - JPEG: FrameSize returns 0 because the sensor decides the size. The
-//     caller passes a buffer of the backend's maximum JPEG size (documented
-//     per backend); Frame.Data is truncated to the JPEG's length, from FF D8
-//     to FF D9 inclusive. (Proposed rule; to be agreed with the ESP32-S3
-//     backend.)
+//   - JPEG: FrameSize returns 0 because the sensor decides the size. Every
+//     backend documents the buffer to pass for a JPEG: the K210 DVP's
+//     JPEGBufSize constant; the ESP32-S3's function JPEGBufSize(cfg Config)
+//     int, which follows the resolution, at most MaxJPEG, PSRAM for large
+//     ones. Frame.Data is truncated to the JPEG's length, from FF D8 to FF D9
+//     inclusive. A JPEG larger than the buffer gives ErrBufSize; a cut frame
+//     ErrIncomplete.
 //   - Frame.Data aliases the caller's buffer (or a host alias of it) and is
 //     valid until the next Capture.
-//   - Capture and the controls do not allocate.
+//   - Capture does not allocate. The controls and Identify go over SCCB and
+//     may allocate where the host's I2C driver does (ESP32-S3: TinyGo 0.43's
+//     machine.I2C allocates per transfer).
 //   - A backend whose capture engine writes frames by itself may also offer
 //     [Overlapped], so that the next frame is captured while the CPU works
 //     on the last one (the K210 DVP does).
@@ -76,6 +84,7 @@ var (
 	ErrFormat     = errors.New("camera: format or size not supported by this backend")
 	ErrNoDevice   = errors.New("camera: no device for this sensor")
 	ErrNoControls = errors.New("camera: sensor device has no exposure/gain/white-balance controls")
+	ErrOverflow   = errors.New("camera: capture FIFO overflowed or underflowed; frame data lost")
 	ErrBusy       = errors.New("camera: a started capture is still pending")
 	ErrNotStarted = errors.New("camera: no capture was started")
 

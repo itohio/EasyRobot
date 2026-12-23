@@ -1,0 +1,146 @@
+package camera
+
+import (
+	"time"
+
+	"github.com/itohio/EasyRobot/drivers/camera/sensor"
+)
+
+// Host-independent capture decisions shared by the backends (no build tag,
+// tested on the host).
+
+// frameResult turns what the DMA delivered into the frame data or an error.
+// buf is the capture buffer, got the bytes received, ended whether the frame
+// ended (VSYNC/EOF) before the buffer or the deadline ran out.
+//   - JPEG: a complete JPEG (SOI … SOS … EOI) inside the received bytes is
+//     the frame, even if the sensor's padding after the EOI overran the
+//     buffer. Otherwise a full buffer means the JPEG is larger than it
+//     (ErrBufSize), nothing received before the deadline means no frame
+//     came (ErrTimeout), and anything else, including a frame that ended
+//     with nothing in it, is a cut frame without its FF D8 or FF D9 marker
+//     (ErrIncomplete, the shared contract; the K210 does the same).
+//   - Raw: the frame ended with exactly frameLen bytes, else ErrTimeout.
+func frameResult(jpeg bool, buf []byte, got, frameLen int, ended bool) ([]byte, error) {
+	if jpeg {
+		if data, ok := jpegSpan(buf[:got]); ok {
+			return data, nil
+		}
+		switch {
+		case !ended && got == len(buf):
+			return nil, ErrBufSize
+		case !ended && got == 0:
+			return nil, ErrTimeout
+		}
+		return nil, ErrIncomplete
+	}
+	if !ended || got != frameLen {
+		return nil, ErrTimeout
+	}
+	return buf[:frameLen], nil
+}
+
+// modeErr maps the sensor driver's "mode not supported" sentinel (driverErr,
+// e.g. ov3660.ErrMode) to the shared ErrFormat (contract m8); other errors
+// pass through. Each backend passes its own driver's sentinel, so a
+// firmware build links only the drivers it uses. The ESP32-S3 backend asks
+// ov3660.Supported first instead: an interface comparison links TinyGo's
+// reflectlite there (~9 KB).
+func modeErr(err, driverErr error) error {
+	if err != nil && err == driverErr {
+		return ErrFormat
+	}
+	return err
+}
+
+// GDMA descriptor chain arithmetic (ESP32-S3 backend; pure, host-tested).
+// A descriptor's first word is size[11:0] | length[23:12] | suc_eof[30] |
+// owner[31]; descriptors are 12 bytes (dw0, buffer, next).
+const (
+	nodeBytes = 4032 // descriptor buffer: ≤ 4095, multiple of 4 and of the 32 B cache line
+	descSize  = 12
+)
+
+// chainNodes is the number of descriptors covering n bytes.
+func chainNodes(n int) int { return (n + nodeBytes - 1) / nodeBytes }
+
+// nodeSize is the buffer size of descriptor i of a chain covering n bytes.
+func nodeSize(n, i int) int {
+	if i == chainNodes(n)-1 {
+		return n - i*nodeBytes
+	}
+	return nodeBytes
+}
+
+// descWord is a fresh descriptor's first word: owned by the DMA, size bytes
+// of buffer, nothing received yet.
+func descWord(size int) uint32 { return 1<<31 | uint32(size) }
+
+// descLength is the byte count the DMA wrote into a descriptor.
+func descLength(dw0 uint32) int { return int(dw0>>12) & 0xFFF }
+
+// eofIndex is the index of the descriptor at eofAddr (IN_SUC_EOF_DES_ADDR) in
+// a table of used descriptors at base, or -1 if eofAddr is none of them.
+func eofIndex(eofAddr, base uint32, used int) int {
+	if eofAddr < base || (eofAddr-base)%descSize != 0 {
+		return -1
+	}
+	i := int((eofAddr - base) / descSize)
+	if i >= used {
+		return -1
+	}
+	return i
+}
+
+// jpegBufSize is the JPEG buffer to use for a w×h frame: w·h/4 bytes (OV3660
+// JPEGs at quality ≥ 10 stayed under 0.18 B/pixel at 2048×1536, E7
+// evidence), rounded up to whole descriptors, at least one, at most limit.
+// Computed in uint32: w·h of any uint16 pair fits (65535² < 2³²), where the
+// target's 32-bit int would overflow (review C3-2).
+func jpegBufSize(w, h uint16, limit int) int {
+	n := int((uint32(w)*uint32(h)/4 + nodeBytes - 1) / nodeBytes * nodeBytes)
+	return min(max(n, nodeBytes), limit)
+}
+
+// GDMA RX channel status bits (IN_INT_RAW, ESP32-S3), as in ESP-IDF's
+// soc/esp32s3/include/soc/gdma_reg.h and TinyGo's SVD. TRM v1.8 documents
+// bits 0–5 only and marks the FIFO-fault bits 6–9 reserved; on the board they
+// stayed clear on 80 good back-to-back frames (ER-ESP32CAM-E7 review fixes).
+const (
+	dmaSucEOF    = 1 << 1
+	dmaDscrErr   = 1 << 3
+	dmaDscrEmpty = 1 << 4
+	dmaFIFOFault = 1<<6 | 1<<7 | 1<<8 | 1<<9 // INFIFO_OVF_L1, UDF_L1, OVF_L3, UDF_L3
+)
+
+// dmaDone reports a status that ends the wait for a frame: EOF, a
+// descriptor problem, or a FIFO fault (the FIFO watermark bit does not).
+func dmaDone(raw uint32) bool {
+	return raw&(dmaSucEOF|dmaDscrErr|dmaDscrEmpty|dmaFIFOFault) != 0
+}
+
+// dmaOutcome turns the final GDMA status into whether the frame ended and
+// whether data was lost: any FIFO overflow or underflow is ErrOverflow, even
+// with an EOF (such a frame can still look like a JPEG).
+func dmaOutcome(raw uint32) (ended bool, err error) {
+	ended = raw&dmaSucEOF != 0
+	if raw&dmaFIFOFault != 0 {
+		return ended, ErrOverflow
+	}
+	return ended, nil
+}
+
+// maxManualExposure bounds the exposure captureTimeout allows for: the
+// OV3660 caps a manual exposure at 65,531 lines, ≈ 3.77 s at 2048×1536.
+const maxManualExposure = 4 * time.Second
+
+// captureTimeout is how long Capture waits for a frame under controls c: 2 s,
+// plus three exposures when the exposure is manual (at most
+// maxManualExposure each), because a long manual exposure stretches the
+// frame and Capture may first wait out the frame in progress.
+func captureTimeout(c sensor.Controls) time.Duration {
+	d := 2 * time.Second
+	if !c.AutoExposure {
+		d += 3 * min(time.Duration(c.ExposureUS)*time.Microsecond, maxManualExposure)
+	}
+	return d
+}
