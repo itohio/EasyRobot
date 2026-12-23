@@ -206,12 +206,10 @@ func (w *webcam) send() bool {
 		return true
 	}
 	var fr camera.Frame
-	var err error
-	for range 3 {
-		if fr, err = w.cam.Capture(w.buf); err == nil {
-			break
-		}
-	}
+	err := captureRetry(captureAttempts, func() (err error) {
+		fr, err = w.cam.Capture(w.buf)
+		return err
+	}, func() bool { return machine.Serial.Buffered() > 0 })
 	if err != nil {
 		w.capFail++
 		println("webcam: error capture", err.Error())
