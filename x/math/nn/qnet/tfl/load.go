@@ -68,9 +68,15 @@ func Load(b []byte) (qnet.Graph, error) {
 	return c.run()
 }
 
-// newConverter returns the converter of m; detect is LoadDetection's.
+// newConverter returns the converter of m; detect is LoadDetection's. Its
+// layers are allocated once, with the operator count as the capacity: an
+// operator makes at most one layer in the models tried (YOLOX-nano: 1,207
+// operators, 1,204 layers), and a slice that grows by doubling ends in a block
+// of twice the size while the half-size one is live, which a fragmented MCU
+// heap cannot always find. Should an operator ever make two, append grows the
+// slice as usual.
 func newConverter(m *Model, detect bool) converter {
-	return converter{m: m, prod: make(map[int]int), detect: detect}
+	return converter{m: m, layers: make([]qnet.Layer, 0, m.ops.n), prod: make(map[int]int), detect: detect}
 }
 
 type converter struct {
