@@ -10,3 +10,17 @@ Freesound under CC0 1.0 (public domain dedication); no attribution is required, 
 
 The cut (time ranges, processing) is in x/math/dsp/noise/bankgen/BANK.md; the generator is x/math/dsp/noise/bankgen/make_bank.py and the sources
 (file names, SHA-256) are in x/math/dsp/noise/bankgen/SOURCES.md.
+
+Code derived from Apache-2.0 sources. The full licence text is LICENSES/Apache-2.0.txt (the Apache Software Foundation's text, unmodified); each derived file
+says in its header which source it follows. EasyRobot's own code is under the repository's LICENSE; the files below keep the notices of the work they come from.
+
+  espressif/esp32-camera v2.1.9   Apache-2.0   Copyright Espressif Systems
+      x/devices/camera/sensor/ov3660/ (ov3660.go, controls.go, tables.go): register tables and the set-up sequences, transcribed from
+          sensors/ov3660.c and sensors/private_include/ov3660_settings.h
+      x/devices/camera/sensor/ov2640/: register tables, transcribed from sensors/private_include/ov2640_settings.h (the SVGA and UXGA mode
+          tables from its master branch); the register names are from OpenMV's ov2640_regs.h (MIT)
+      x/devices/camera/esp32s3cam/lcdcam_esp32s3.go: the LCD_CAM and GDMA sequence follows target/esp32s3/ll_cam.c
+  ESP-IDF v5.3.1                  Apache-2.0   Copyright Espressif Systems (Shanghai) CO LTD
+      x/devices/esp32s3/psram/ (psram.go, psram_esp32s3.go): the octal PSRAM start-up follows components/esp_psram/system_layer/esp_psram_impl_octal.c;
+          the cache-maintenance sequences follow the patches in components/esp_rom/patches
+      x/devices/esp32s3/psram/rom_esp32s3.go: the ROM function addresses are from components/esp_rom/esp32s3/ld/esp32s3.rom.ld
