@@ -80,3 +80,42 @@ func TestAllocatorClaimReleaseReserve(t *testing.T) {
 		t.Errorf("claim with none free: %d, %v, want None and an error", c, err)
 	}
 }
+
+// A channel view comes only from a claim: two devices that took the same channel number with no Claim would drive one channel and nobody would know.
+func TestRXViewNeedsAClaim(t *testing.T) {
+	a := Chip
+	if err := a.checkRX(3); !errors.Is(err, devices.ErrInvalidState) {
+		t.Errorf("view of an unclaimed channel: %v, want ErrInvalidState", err)
+	}
+	c, _ := a.Claim()
+	if err := a.checkRX(c); err != nil {
+		t.Errorf("view of the claimed channel %d: %v, want nil", c, err)
+	}
+	if err := a.Release(c); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.checkRX(c); !errors.Is(err, devices.ErrInvalidState) {
+		t.Errorf("view after Release: %v, want ErrInvalidState", err)
+	}
+	for _, bad := range []Channel{TinyGoI2S, Channels, None} {
+		if err := a.checkRX(bad); !errors.Is(err, devices.ErrInvalidValue) {
+			t.Errorf("view of channel %d: %v, want ErrInvalidValue", bad, err)
+		}
+	}
+}
+
+// Channel 0 is claimed from the start and stays so: releasing it would let Claim hand out TinyGo's I2S channel.
+func TestTinyGoI2SChannelCannotBeReleased(t *testing.T) {
+	a := Chip
+	if err := a.Release(TinyGoI2S); !errors.Is(err, devices.ErrInvalidValue) {
+		t.Fatalf("Release(%d): %v, want ErrInvalidValue", TinyGoI2S, err)
+	}
+	if !a.Claimed(TinyGoI2S) {
+		t.Error("channel 0 is free after a refused Release")
+	}
+	for i := 0; i < Channels; i++ {
+		if c, err := a.Claim(); err == nil && c == TinyGoI2S {
+			t.Fatal("Claim returned channel 0")
+		}
+	}
+}

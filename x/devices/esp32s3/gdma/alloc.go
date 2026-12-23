@@ -64,6 +64,11 @@ func (a *Allocator) Release(c Channel) error {
 	return nil
 }
 
+// checkRX is the allocator's part of Allocator.RX: a channel view is only for a channel this allocator has claimed. It fails for a channel that is
+// not valid or is TinyGoI2S (devices.ErrInvalidValue: the channel belongs to TinyGo's I2S, whatever is claimed), and for a channel that is not claimed
+// (devices.ErrInvalidState).
+func (a *Allocator) checkRX(c Channel) error { return nil }
+
 // Reserve takes a specific channel out of what Claim hands out, for a channel that code outside this package drives. A reservation is a claim:
 // Claimed reports it and Release gives it back. It fails for a channel that is not valid (devices.ErrInvalidValue) or is already claimed
 // (devices.ErrInvalidState), changing nothing.
