@@ -30,6 +30,26 @@ const (
 )
 
 const (
+	// gdmaChannelStride is the distance in bytes between one GDMA channel's register block and the next: IN_CONF0_CH1 sits 0xC0 above IN_CONF0_CH0
+	// (device/esp esp32s3.go, the DMA_Type layout; the channels' blocks are 0xC0 apart in the TRM's GDMA register map).
+	gdmaChannelStride = 0xC0
+	// gpioInSelStride is the distance in bytes between GPIO.FUNCn_IN_SEL_CFG registers: one 32-bit register per peripheral input signal n.
+	gpioInSelStride = 4
+	// nsPerSecond turns a frequency into the period TinyGo's PWMConfig takes, in nanoseconds.
+	nsPerSecond = 1_000_000_000
+	// camPixelClockHz is the LCD_CAM camera clock the divider is set for, from camClkHz; it is not the sensor's pixel clock (the sensor drives PCLK).
+	camPixelClockHz = 20_000_000
+	// camClkSelPLL160 is the value of LCD_CAM CAM_CLK_SEL that selects the 160 MHz PLL.
+	camClkSelPLL160 = 3
+	// camVsyncFilterThreshold is the number of LCD_CAM clocks a VSYNC level must hold to count (CAM_VSYNC_FILTER_THRES), as esp32-camera sets it.
+	camVsyncFilterThreshold = 4
+	// gdmaIntAll is every bit of a GDMA channel's interrupt registers; writing it to INT_CLR clears them all.
+	gdmaIntAll = 0xFFFFFFFF
+	// lcdCamIntAll is every defined bit of LCD_CAM's LC_DMA_INT_CLR register (bits 0-3: VSYNC, HS, TRANS_DONE, and the DMA-done bit).
+	lcdCamIntAll = 0xF
+)
+
+const (
 	maxNodes  = 384 // 1.5 MB: a PSRAM JPEG buffer (internal SRAM holds at most ~400 KB)
 	cacheLine = 32  // D-cache line; PSRAM buffers and chain lengths are multiples of it
 	camClkHz  = 160_000_000
@@ -53,7 +73,7 @@ type gdmaIn struct {
 }
 
 func gdmaChannel(n uint8) *gdmaIn {
-	return (*gdmaIn)(unsafe.Add(unsafe.Pointer(&esp.DMA.IN_CONF0_CH0), uintptr(n)*0xC0))
+	return (*gdmaIn)(unsafe.Add(unsafe.Pointer(&esp.DMA.IN_CONF0_CH0), uintptr(n)*gdmaChannelStride))
 }
 
 func inSignal(p machine.Pin, sig uint32, invert bool) {
@@ -62,7 +82,7 @@ func inSignal(p machine.Pin, sig uint32, invert bool) {
 	if invert {
 		v |= esp.GPIO_FUNC_IN_SEL_CFG_IN_INV_SEL
 	}
-	(*volatile.Register32)(unsafe.Add(unsafe.Pointer(&esp.GPIO.FUNC0_IN_SEL_CFG), uintptr(sig)*4)).Set(v)
+	(*volatile.Register32)(unsafe.Add(unsafe.Pointer(&esp.GPIO.FUNC0_IN_SEL_CFG), uintptr(sig)*gpioInSelStride)).Set(v)
 }
 
 // startXCLK drives pins.XCLK with a 50 % LEDC PWM at hz.
@@ -71,7 +91,7 @@ func startXCLK(pins Pins, hz uint32) (uint8, error) {
 	if pwm == nil {
 		pwm = machine.PWM0
 	}
-	if err := pwm.Configure(machine.PWMConfig{Period: uint64(1_000_000_000 / hz)}); err != nil {
+	if err := pwm.Configure(machine.PWMConfig{Period: uint64(nsPerSecond / hz)}); err != nil {
 		return 0, err
 	}
 	ch, err := pwm.Channel(pins.XCLK)
@@ -101,9 +121,9 @@ func camSetup(pins Pins, ch *gdmaIn) {
 
 	cam := esp.LCD_CAM
 	cam.CAM_CTRL.Set(0)
-	cam.SetCAM_CTRL_CAM_CLKM_DIV_NUM(camClkHz / 20_000_000)
-	cam.SetCAM_CTRL_CAM_CLK_SEL(3) // PLL 160 MHz
-	cam.SetCAM_CTRL_CAM_VSYNC_FILTER_THRES(4)
+	cam.SetCAM_CTRL_CAM_CLKM_DIV_NUM(camClkHz / camPixelClockHz)
+	cam.SetCAM_CTRL_CAM_CLK_SEL(camClkSelPLL160)
+	cam.SetCAM_CTRL_CAM_VSYNC_FILTER_THRES(camVsyncFilterThreshold)
 	cam.SetCAM_CTRL_CAM_VS_EOF_EN(1)
 	cam.CAM_CTRL1.Set(0)
 	cam.SetCAM_CTRL1_CAM_REC_DATA_BYTELEN(nodeBytes - 1)
@@ -111,7 +131,7 @@ func camSetup(pins Pins, ch *gdmaIn) {
 	cam.CAM_RGB_YUV.Set(0)
 	cam.SetCAM_CTRL_CAM_UPDATE(1)
 
-	ch.intClr.Set(0xFFFFFFFF)
+	ch.intClr.Set(gdmaIntAll)
 	ch.intEna.Set(0)
 	ch.conf0.Set(0)
 	ch.conf0.SetBits(esp.DMA_IN_CONF0_CH_IN_RST)
@@ -193,7 +213,7 @@ func captureOnce(pins Pins, vsyncActive bool, ch *gdmaIn, d *[maxNodes]dmaDesc, 
 		return 0, 0
 	}
 	cam := esp.LCD_CAM
-	cam.LC_DMA_INT_CLR.Set(0xF)
+	cam.LC_DMA_INT_CLR.Set(lcdCamIntAll)
 	cam.SetCAM_CTRL1_CAM_START(0)
 	cam.SetCAM_CTRL1_CAM_RESET(1)
 	cam.SetCAM_CTRL1_CAM_RESET(0)
@@ -208,7 +228,7 @@ func captureOnce(pins Pins, vsyncActive bool, ch *gdmaIn, d *[maxNodes]dmaDesc, 
 	} else {
 		ch.conf0.SetBits(bursts)
 	}
-	ch.intClr.Set(0xFFFFFFFF)
+	ch.intClr.Set(gdmaIntAll)
 	cam.SetCAM_CTRL1_CAM_REC_DATA_BYTELEN(nodeBytes - 1)
 	ch.link.Set(uint32(uintptr(unsafe.Pointer(&d[0])))&esp.DMA_IN_LINK_CH_INLINK_ADDR_Msk | esp.DMA_IN_LINK_CH_INLINK_START)
 	cam.SetCAM_CTRL_CAM_UPDATE(1)

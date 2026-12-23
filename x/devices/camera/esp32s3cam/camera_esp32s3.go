@@ -29,7 +29,17 @@ type Pins struct {
 
 const (
 	defaultXCLK = 20_000_000
-	sccbHz      = 100_000
+
+	// xclkSettle is how long powerUp waits after XCLK and SCCB are up before the first SCCB access.
+	xclkSettle = 20 * time.Millisecond
+	// vsyncProbe is how long Open watches VSYNC to find its pulse level and to see that the sensor is streaming; no pulse in that time is ErrTimeout.
+	vsyncProbe = 400 * time.Millisecond
+
+	// The OmniVision SYSTEM_CTROL0 register (0x3008) and the value that puts an OV3660 or OV5640 into software power-down (bit 6; bit 1 keeps the
+	// reset value), written by powerDown.
+	sensorSystemCtrl0       = 0x3008
+	sensorSoftwarePowerDown = 0x42
+	sccbHz                  = 100_000
 	// MaxJPEG is the largest buffer Capture uses for JPEG: maxNodes
 	// descriptors of nodeBytes (1,548,288 B), reachable with a PSRAM buffer
 	// (SetCacheSync). Internal SRAM buffers are limited by the free heap
@@ -68,7 +78,7 @@ func powerUp(cfg camera.Config, pins Pins, bus *sccbBus) error {
 	if err := bus.i2c.Configure(machine.I2CConfig{SCL: pins.SCL, SDA: pins.SDA, Frequency: sccbHz}); err != nil {
 		return err
 	}
-	time.Sleep(20 * time.Millisecond)
+	time.Sleep(xclkSettle)
 	return nil
 }
 
@@ -76,7 +86,7 @@ func powerUp(cfg camera.Config, pins Pins, bus *sccbBus) error {
 // (SYSTEM_CTROL0 0x42) and stops XCLK.
 func powerDown(pins Pins, bus *sccbBus, id sensor.ID) {
 	if bus.i2c != nil && (id.Model == sensor.OV3660 || id.Model == sensor.OV5640) {
-		bus.WriteReg16(id.Addr, 0x3008, 0x42)
+		bus.WriteReg16(id.Addr, sensorSystemCtrl0, sensorSoftwarePowerDown)
 	}
 	pins.XCLK.Configure(machine.PinConfig{Mode: machine.PinOutput})
 	pins.XCLK.Low()
@@ -177,7 +187,7 @@ func Open(cfg camera.Config, pins Pins) (*Camera, error) {
 		return fail(err)
 	}
 	camSetup(pins, c.ch)
-	active, pulses := vsyncLevel(pins.VSYNC, 400*time.Millisecond)
+	active, pulses := vsyncLevel(pins.VSYNC, vsyncProbe)
 	if pulses == 0 {
 		return fail(camera.ErrTimeout)
 	}

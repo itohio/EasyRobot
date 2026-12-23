@@ -74,6 +74,22 @@ func writeBack(addr, size uint32) int32 {
 const romModeOPIDTR = 7
 
 const (
+	// The mode registers' addresses in the PSRAM's register space, and how wide a read of them is. MR0 and MR1 are one 16-bit read, as are MR2 and
+	// MR3; MR4 and MR8 are 8-bit (APMemory APS6408L, UniIC mode-register map).
+	mrAddr01, mrAddr23, mrAddr4, mrAddr8 = 0x0, 0x2, 0x4, 0x8
+	regBits8, regBits16                  = 8, 16
+	// mr1Mask keeps MR1, the high byte of the MR0/MR1 word, when MR0 is rewritten.
+	mr1Mask = 0xFF00
+	// regWriteBits is the width of a mode-register write: always the 16-bit word.
+	regWriteBits = regBits16
+
+	// IO MUX pad register fields, as TinyGo's SVD has them (device/esp esp32s3.go, IO_MUX GPIOn_FUN_DRV mask 0xc00 and GPIOn_MCU_SEL mask 0x7000):
+	// FUN_DRV, the pad's drive strength, bits 11:10 (3 is the strongest), and MCU_SEL, the pad's function, bits 14:12 (0 is the one wanted on CS1).
+	ioMuxDriveMask  = 3 << 10
+	ioMuxDrive3     = 3 << 10
+	ioMuxFunSelMask = 7 << 12
+	sramAce0ECC     = 1 << 8 // SYSCON SRAM_ACE0_ATTR bit 8: the driver clears it (ECC off)
+
 	csMaskCS1 = 1 << 1 // BIT(1): chip-select 1
 	spi1      = 1
 	clkDiv    = 2 // MSPI core 80 MHz / 2 = 40 MHz PSRAM clock (no tuning needed)
@@ -96,7 +112,7 @@ func regRead(addr uint32, bits int32) uint16 {
 func regWrite(addr uint32, v uint16) {
 	txBuf[0] = uint32(v)
 	romOpiExecCmd(spi1, romModeOPIDTR, cmdRegWrite, cmdBits, addr, addrBits, 0,
-		(*byte)(unsafe.Pointer(&txBuf[0])), 16, nil, 0, csMaskCS1, false)
+		(*byte)(unsafe.Pointer(&txBuf[0])), regWriteBits, nil, 0, csMaskCS1, false)
 }
 
 func reg32(addr uintptr) *volatile.Register32 { return (*volatile.Register32)(unsafe.Pointer(addr)) }
@@ -120,12 +136,12 @@ func Init() (Region, ModeRegs, error) {
 	// control on, flash and PSRAM clock drive 3) and on the data pads; CS1 =
 	// GPIO26 IO MUX function 0 (SPICS1), drive 3.
 	romOpiflashPinConfig()
-	esp.SPI0.DATE.SetBits(0x10 | 0x3 | 0xC)
+	esp.SPI0.DATE.SetBits(esp.SPI0_DATE_SPI_SPICLK_PAD_DRV_CTL_EN | esp.SPI0_DATE_SPI_SMEM_SPICLK_FUN_DRV_Msk | esp.SPI0_DATE_SPI_FMEM_SPICLK_FUN_DRV_Msk)
 	for _, p := range mspiDataPins {
-		reg32(ioMuxAddr(p)).SetBits(3 << 10)
+		reg32(ioMuxAddr(p)).SetBits(ioMuxDrive3)
 	}
 	mux := reg32(ioMuxAddr(cs1GPIO))
-	mux.Set(mux.Get()&^(7<<12|3<<10) | 3<<10)
+	mux.Set(mux.Get()&^(ioMuxFunSelMask|ioMuxDriveMask) | ioMuxDrive3) // function 0, drive 3
 
 	// 2. CS timing (SPI0 registers, shared with SPI1).
 	esp.SPI0.SetSPI_SMEM_AC_SPI_SMEM_CS_HOLD(1)
@@ -135,7 +151,7 @@ func Init() (Region, ModeRegs, error) {
 	esp.SPI0.SetSPI_SMEM_AC_SPI_SMEM_CS_HOLD_DELAY(2)
 
 	// 3. ECC off (SYSCON SRAM_ACE0_ATTR bit 8).
-	esp.APB_CTRL.SRAM_ACE0_ATTR.ClearBits(1 << 8)
+	esp.APB_CTRL.SRAM_ACE0_ATTR.ClearBits(sramAce0ECC)
 
 	// 4. 40 MHz for the register phase on SPI1 and for cache access on SPI0.
 	spi1Clock := esp.SPI1.CLOCK.Get()
@@ -147,12 +163,12 @@ func Init() (Region, ModeRegs, error) {
 	romSetDTRSwap(spi1, false, false)
 
 	// 6. Mode registers: MR0 = fixed latency, read latency 2, drive 0.
-	mr01 := regRead(0x0, 16)
-	regWrite(0x0, mr01&0xFF00|uint16(mr0Value(uint8(mr01))))
-	mr01 = regRead(0x0, 16)
-	mr23 := regRead(0x2, 16)
-	mr4 := regRead(0x4, 8)
-	mr8 := regRead(0x8, 8)
+	mr01 := regRead(mrAddr01, regBits16)
+	regWrite(mrAddr01, mr01&mr1Mask|uint16(mr0Value(uint8(mr01))))
+	mr01 = regRead(mrAddr01, regBits16)
+	mr23 := regRead(mrAddr23, regBits16)
+	mr4 := regRead(mrAddr4, regBits8)
+	mr8 := regRead(mrAddr8, regBits8)
 	regs = ModeRegs{MR0: uint8(mr01), MR1: uint8(mr01 >> 8), MR2: uint8(mr23), MR3: uint8(mr23 >> 8),
 		MR4: uint8(mr4), MR8: uint8(mr8)}
 	esp.SPI1.CLOCK.Set(spi1Clock)
