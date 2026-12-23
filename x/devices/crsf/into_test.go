@@ -53,3 +53,63 @@ func TestDecodeIntoMatchesDecodeWithoutAllocating(t *testing.T) {
 		t.Errorf("short 0x1C: %v", err)
 	}
 }
+
+func TestSensorDecodeIntoMatchesDecodeWithoutAllocating(t *testing.T) {
+	bat := &Battery{Voltage: 11.1, Current: 2.5, CapacityUsed: 1234, Remaining: 80}
+	gps := &GPS{Latitude: 54.6872, Longitude: 25.2797, Speed: 62.5, Heading: 90, Altitude: 100, Satellites: 9}
+	att := &Attitude{Pitch: 0.1, Roll: -0.2, Yaw: 0.3}
+	bf, gf, af := EncodeBattery(bat), EncodeGPS(gps), EncodeAttitude(att)
+
+	var b Battery
+	var g GPS
+	var a Attitude
+	if err := DecodeBatteryInto(bf, &b); err != nil || b != *mustBattery(t, bf) {
+		t.Fatalf("battery %+v %v", b, err)
+	}
+	if err := DecodeGPSInto(gf, &g); err != nil || g != *mustGPS(t, gf) || g.Speed != 62.5 {
+		t.Fatalf("gps %+v %v", g, err)
+	}
+	if err := DecodeAttitudeInto(af, &a); err != nil || a != *mustAttitude(t, af) {
+		t.Fatalf("attitude %+v %v", a, err)
+	}
+	if n := testing.AllocsPerRun(100, func() {
+		_ = DecodeBatteryInto(bf, &b)
+		_ = DecodeGPSInto(gf, &g)
+		_ = DecodeAttitudeInto(af, &a)
+	}); n != 0 {
+		t.Errorf("%v allocs, want 0", n)
+	}
+	if err := DecodeBatteryInto(gf, &b); err != ErrTypeMismatch {
+		t.Errorf("battery from gps frame: %v", err)
+	}
+	if err := DecodeGPSInto(&Frame{Type: TypeGPS, Payload: make([]byte, 14)}, &g); err != ErrFrameTooShort {
+		t.Errorf("short gps: %v", err)
+	}
+	if err := DecodeAttitudeInto(&Frame{Type: TypeAttitude, Payload: make([]byte, 5)}, &a); err != ErrFrameTooShort {
+		t.Errorf("short attitude: %v", err)
+	}
+}
+
+func mustBattery(t *testing.T, f *Frame) *Battery {
+	b, err := DecodeBattery(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func mustGPS(t *testing.T, f *Frame) *GPS {
+	g, err := DecodeGPS(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
+
+func mustAttitude(t *testing.T, f *Frame) *Attitude {
+	a, err := DecodeAttitude(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
