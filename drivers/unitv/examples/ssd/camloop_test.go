@@ -297,26 +297,72 @@ func (s sleepyDetector) detect(in []int8) ([]nms.Box, error) {
 	return s.fakeDetector.detect(in)
 }
 
+// fakeClock is the loop's clock in a test: every reading moves it on by
+// tick, and a stage moves it on by the time it takes, so the stage times the
+// loop logs are known exactly whatever the load on the machine.
+type fakeClock struct {
+	cur  time.Time
+	tick time.Duration
+}
+
+func (c *fakeClock) now() time.Time {
+	c.cur = c.cur.Add(c.tick)
+	return c.cur
+}
+
+func (c *fakeClock) advance(d time.Duration) { c.cur = c.cur.Add(d) }
+
+// clockedCamera and clockedDetector take a known time per call, on the clock.
+type clockedCamera struct {
+	*fakeCamera
+	clk *fakeClock
+	d   time.Duration
+}
+
+func (c clockedCamera) Capture(buf []byte) ([]byte, error) {
+	c.clk.advance(c.d)
+	return c.fakeCamera.Capture(buf)
+}
+
+type clockedDetector struct {
+	*fakeDetector
+	clk *fakeClock
+	d   time.Duration
+}
+
+func (s clockedDetector) detect(in []int8) ([]nms.Box, error) {
+	s.clk.advance(s.d)
+	return s.fakeDetector.detect(in)
+}
+
 // Each stage time is the time of its own stage: the capture's wait is not
-// the detector's, and the loop time covers all three.
+// the detector's, the preparation is the time between them, and the loop time
+// covers all three. The loop's clock is a fake one, so the times are exact.
 func TestStageTimesAreThoseOfTheirStages(t *testing.T) {
-	const capture, detect = 4 * time.Millisecond, 8 * time.Millisecond
+	const capture, detect, tick = 4 * time.Millisecond, 8 * time.Millisecond, 250 * time.Microsecond
 	var out bytes.Buffer
 	cam, det := &fakeCamera{}, &fakeDetector{}
 	l := newLoop(t, 192, cam, det, &out)
 	l.summaryEvery = 0
-	l.cam, l.det = sleepyCamera{cam, capture}, sleepyDetector{det, detect}
+	clk := &fakeClock{cur: time.Unix(0, 0), tick: tick}
+	l.now = clk.now
+	l.cam, l.det = clockedCamera{cam, clk, capture}, clockedDetector{det, clk, detect}
 	if err := l.run(1); err != nil {
 		t.Fatal(err)
 	}
+	// The clock is read at the start, after the capture, after the
+	// preparation and after the detector: three ticks inside the frame, one
+	// before each stage's end.
 	v := fields(t, lines(&out)[0], "capture_us", "prepare_us", "detect_us", "loop_us")
-	if v[0] < int(capture.Microseconds()) || v[2] < int(detect.Microseconds()) {
-		t.Errorf("capture_us %d, detect_us %d: want at least %d and %d", v[0], v[2], capture.Microseconds(), detect.Microseconds())
+	want := []int{
+		int((capture + tick).Microseconds()),
+		int(tick.Microseconds()),
+		int((detect + tick).Microseconds()),
+		int((capture + detect + 3*tick).Microseconds()),
 	}
-	if v[1] == 0 || v[1] >= int(capture.Microseconds()) {
-		t.Errorf("prepare_us %d: want the time of the preparation alone, between 0 and the capture's sleep", v[1])
-	}
-	if v[3] < v[0]+v[1]+v[2] {
-		t.Errorf("loop_us %d < capture+prepare+detect %d", v[3], v[0]+v[1]+v[2])
+	for i, name := range []string{"capture_us", "prepare_us", "detect_us", "loop_us"} {
+		if v[i] != want[i] {
+			t.Errorf("%s %d, want %d", name, v[i], want[i])
+		}
 	}
 }

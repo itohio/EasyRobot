@@ -63,6 +63,10 @@ type cameraLoop struct {
 	prevSend time.Duration
 	dets     []frame.Detection // the record's detections
 
+	// now is the clock the stage times are read from: time.Now, or a fake
+	// one in a test.
+	now func() time.Time
+
 	winStart  time.Time // first capture of the summary window
 	winFrames int
 	winErrors int
@@ -76,7 +80,7 @@ type cameraLoop struct {
 // camera captures into (inputChannels×inputSide×rows bytes at least) and in
 // the detector's input, both allocated by the caller.
 func newCameraLoop(cam frameSource, det boxDetector, w io.Writer, rows int, buf []byte, in []int8) *cameraLoop {
-	return &cameraLoop{cam: cam, det: det, w: w, rows: rows, buf: buf, in: in,
+	return &cameraLoop{cam: cam, det: det, w: w, rows: rows, buf: buf, in: in, now: time.Now,
 		summaryEvery: camSummaryEvery, logEvery: camLogEvery, line: make([]byte, 0, 256), dets: make([]frame.Detection, 0, maxDetections)}
 }
 
