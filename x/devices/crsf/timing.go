@@ -2,10 +2,13 @@ package crsf
 
 import "encoding/binary"
 
+// timingSubCmd is CRSF_HANDSET_SUBCMD_TIMING (crsf_protocol.h).
 const timingSubCmd byte = 0x10
 
-// TimingCorrection represents CRSF Shot timing data (Type 0x3A, sub 0x10).
-// Allows FC to synchronize PID loop to the exact moment channels arrive.
+// TimingCorrection is the handset timing sync (Type 0x3A, sub-command 0x10) an
+// ExpressLRS TX module sends so the handset can pace its RC frames. Both
+// numbers are big-endian int32 in units of 0.1 µs ("10ths of us", ExpressLRS
+// CRSFHandset.cpp: rate = htobe32(interval_us*10)).
 type TimingCorrection struct {
 	Dest   Address
 	Origin Address
@@ -30,10 +33,10 @@ func DecodeTimingCorrection(f *Frame) (*TimingCorrection, error) {
 		return nil, ErrTypeMismatch
 	}
 	return &TimingCorrection{
-		Dest:           Address(p[0]),
-		Origin:         Address(p[1]),
-		UpdateInterval100ns: int32(binary.LittleEndian.Uint32(p[3:7])),
-		Offset100ns:         int32(binary.LittleEndian.Uint32(p[7:11])),
+		Dest:                Address(p[0]),
+		Origin:              Address(p[1]),
+		UpdateInterval100ns: int32(binary.BigEndian.Uint32(p[3:7])),
+		Offset100ns:         int32(binary.BigEndian.Uint32(p[7:11])),
 	}, nil
 }
 
@@ -43,7 +46,7 @@ func EncodeTimingCorrection(tc *TimingCorrection) *Frame {
 	p[0] = byte(tc.Dest)
 	p[1] = byte(tc.Origin)
 	p[2] = timingSubCmd
-	binary.LittleEndian.PutUint32(p[3:7], uint32(tc.UpdateInterval100ns))
-	binary.LittleEndian.PutUint32(p[7:11], uint32(tc.Offset100ns))
+	binary.BigEndian.PutUint32(p[3:7], uint32(tc.UpdateInterval100ns))
+	binary.BigEndian.PutUint32(p[7:11], uint32(tc.Offset100ns))
 	return &Frame{Type: TypeTimingCorrect, Payload: p}
 }
