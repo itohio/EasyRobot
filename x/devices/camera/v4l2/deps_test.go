@@ -1,29 +1,35 @@
 package v4l2
 
 import (
+	"embed"
 	"go/parser"
 	"go/token"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 )
 
+// sources holds the package's own files, so the test reads them wherever the test binary runs (a container has
+// no source tree).
+//
+//go:embed *.go
+var sources embed.FS
+
 // The reader is a device: it may import the standard library, golang.org/x/sys/unix and x/devices, and nothing of
 // an application. In particular no media pipeline type (mjpeg) and no module of fpv-arena.
 func TestPackageHoldsNoApplicationImports(t *testing.T) {
-	files, err := filepath.Glob("*.go")
+	files, err := sources.ReadDir(".")
 	if err != nil || len(files) == 0 {
-		t.Fatalf("no Go files found: %v", err)
+		t.Fatalf("no Go files embedded: %v", err)
 	}
 	fset := token.NewFileSet()
 	checked := 0
-	for _, name := range files {
+	for _, e := range files {
+		name := e.Name()
 		if strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		src, err := os.ReadFile(name)
+		src, err := sources.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
 		}
