@@ -167,6 +167,35 @@ var LogisticOutQuant = Quant{Scale: 1.0 / 256, ZP: -128}
 type Layer struct {
 	Kind Kind
 
+	// The one-byte fields come first, together, so that no padding sits
+	// between them and the 8-byte fields after them: Layer is a few hundred
+	// bytes and a graph holds a thousand of them on a K210 (see
+	// layerSizeBudget in layer_size_test.go).
+
+	// Padding is the convolutions' and pools' padding mode.
+	Padding qi8.Padding
+	// TiesUp: AvgPool2D rounds .5 ties toward +∞ (TFLite's uint8 kernel;
+	// see qi8.Pool2DParams).
+	TiesUp bool
+	// Fused activation clamp (Conv2D, DepthwiseConv2D, FullyConnected, Add,
+	// Mul). The zero value [0, 0] clamps everything to 0.
+	ActMin, ActMax int8
+	// Round is the requantisation rounding (Conv2D, DepthwiseConv2D,
+	// FullyConnected, Add, Mul, Mean, Requantize): qi8.RoundExact (zero
+	// value) or qi8.RoundTFLite.
+	Round qi8.Rounding
+	// WZP is the weights' zero point: 0 for symmetric weights; TFLite's uint8
+	// models (loaded as int8, see qnet/tfl) have asymmetric ones.
+	WZP int8
+	// PadValue fills Pad's padding (Pads).
+	PadValue int8
+	// AlignCorners and HalfPixel select the resizes' index mapping
+	// (TFLite's align_corners and half_pixel_centers).
+	AlignCorners, HalfPixel bool
+	// PerPixel: Mul's second input is In.H×In.W×1, one value per pixel
+	// broadcast over C (YOLOX's objectness × class scores).
+	PerPixel bool
+
 	// From lists the producing layers (indices below this one; −1 is the
 	// graph input). nil means the previous layer (the graph input for layer
 	// 0). Single-input kinds take at most one entry, Add and Mul exactly two,
@@ -178,29 +207,14 @@ type Layer struct {
 	// In2Q is the quantisation of Add's or Mul's second input.
 	In2Q Quant
 
-	// Spatial geometry (Conv2D, DepthwiseConv2D, MaxPool2D, AvgPool2D).
+	// Spatial geometry (Conv2D, DepthwiseConv2D, MaxPool2D, AvgPool2D); the
+	// padding mode is Padding.
 	KH, KW           int
 	StrideH, StrideW int
-	Padding          qi8.Padding
-	// TiesUp: AvgPool2D rounds .5 ties toward +∞ (TFLite's uint8 kernel;
-	// see qi8.Pool2DParams).
-	TiesUp bool
-
-	// Fused activation clamp (Conv2D, DepthwiseConv2D, FullyConnected, Add,
-	// Mul). The zero value [0, 0] clamps everything to 0.
-	ActMin, ActMax int8
-
-	// Round is the requantisation rounding (Conv2D, DepthwiseConv2D,
-	// FullyConnected, Add, Mul, Mean, Requantize): qi8.RoundExact (zero
-	// value) or qi8.RoundTFLite.
-	Round qi8.Rounding
 
 	// Weights: Conv2D OHWI [Out.C][KH][KW][In.C]; DepthwiseConv2D [KH][KW][C];
 	// FullyConnected [Out.C][In.Len()]; Const its data.
 	Weights []int8
-	// WZP is the weights' zero point: 0 for symmetric weights; TFLite's uint8
-	// models (loaded as int8, see qnet/tfl) have asymmetric ones.
-	WZP int8
 	// Bias is nil or one int32 per output channel (accumulator scale).
 	Bias []int32
 	// Requant has one entry per output channel.
@@ -230,17 +244,10 @@ type Layer struct {
 	Rescale []*[256]int8
 	// Pads is Pad's top, bottom, left, right, front (C) and back (C)
 	// padding; PadValue fills it.
-	Pads     [6]int
-	PadValue int8
-	// AlignCorners and HalfPixel select the resizes' index mapping
-	// (TFLite's align_corners and half_pixel_centers).
-	AlignCorners, HalfPixel bool
+	Pads [6]int
 	// Perm is Transpose's permutation of (H, W, C): output axis k is input
 	// axis Perm[k].
 	Perm [3]int
-	// PerPixel: Mul's second input is In.H×In.W×1, one value per pixel
-	// broadcast over C (YOLOX's objectness × class scores).
-	PerPixel bool
 }
 
 // Conv2DParams returns the qi8 parameters of a Conv2D layer.
