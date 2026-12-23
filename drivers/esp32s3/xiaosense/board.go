@@ -3,6 +3,10 @@
 // Package xiaosense holds the pin map of the Seeed Studio XIAO ESP32-S3
 // Sense: the XIAO ESP32-S3 with its camera/microSD expansion board (OV3660
 // on the units here; OV2640 on earlier ones).
+//
+// Only the OV3660 is supported. esp32s3cam.Open has a driver for it alone; the OV2640 driver exists (x/devices/camera/sensor/ov2640) but is not
+// wired into Open, and there is no board with that sensor here to bring it up on. A Sense with an OV2640 gets camera.ErrNoDevice from Open (and
+// the sensor's id from esp32s3cam.Identify, which does not need a driver).
 package xiaosense
 
 import (

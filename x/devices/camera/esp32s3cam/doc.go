@@ -5,6 +5,10 @@
 // device is x/devices/camera/sensor/ov3660 and the PSRAM driver
 // x/devices/esp32s3/psram.
 //
+// Sensors: only the OV3660 (x/devices/camera/sensor/ov3660). The OV2640 driver exists in x/devices/camera/sensor/ov2640 but Open does not use it:
+// there is no OV2640 board here to bring it up on, so an OV2640 Sense gets camera.ErrNoDevice from Open; Identify still reads its id. Adding one
+// is a new case in Open's switch on the sensor model.
+//
 // The backend itself (Open, Identify, Camera, Pins) builds for the esp32s3
 // target only. The descriptor, end-of-frame and JPEG decisions (capture_logic.go,
 // jpeg.go) are plain Go and are tested on the host.
