@@ -3,7 +3,6 @@
 package esp32s3cam
 
 import (
-	"errors"
 	"machine"
 	"time"
 	"unsafe"
@@ -27,10 +26,6 @@ type Pins struct {
 	// DMA is the GDMA RX channel, 0…4.
 	DMA uint8
 }
-
-// ErrPins is returned by Open for a pin set it cannot use (a GDMA channel
-// above 4). ESP32-S3 only.
-var ErrPins = errors.New("camera: pin set invalid (GDMA channel must be 0–4)")
 
 const (
 	defaultXCLK = 20_000_000
@@ -153,8 +148,8 @@ func Open(cfg camera.Config, pins Pins) (*Camera, error) {
 	if cfg.Format != sensor.JPEG && camera.FrameSize(cfg) > maxNodes*nodeBytes {
 		return nil, camera.ErrFormat
 	}
-	if pins.DMA > 4 {
-		return nil, ErrPins
+	if err := checkChannel(pins.DMA); err != nil {
+		return nil, err
 	}
 	c := &Camera{cfg: cfg, pins: pins, ch: gdmaChannel(pins.DMA), timeout: captureTimeout(sensor.Controls{AutoExposure: true})}
 	fail := func(err error) (*Camera, error) {
