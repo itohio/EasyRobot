@@ -3,7 +3,9 @@ package tx
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"sync"
 	"time"
 
 	"github.com/itohio/EasyRobot/x/devices/crsf"
@@ -100,52 +102,428 @@ var (
 	ErrSilent   = errors.New("crsf/tx: TX module stopped answering")
 )
 
+// Defaults of a Module.
+const (
+	DefaultPeriod         = 4 * time.Millisecond   // RC period before the first timing sync (250 Hz)
+	DefaultPingInterval   = 250 * time.Millisecond // device ping period while connecting
+	DefaultConnectTimeout = 5 * time.Second        // no device info for this long: ErrNoDevice
+	DefaultSilenceTimeout = 5 * time.Second        // nothing received for this long once ready: ErrSilent
+	DefaultReadPoll       = 50 * time.Millisecond  // port read timeout of the reader goroutine
+
+	// Accepted timing-sync rates in units of 0.1 us: 0.1 ms (10 kHz) to 200 ms (5 Hz).
+	minSyncRate = 1_000
+	maxSyncRate = 2_000_000
+
+	readBufLen = 256 // bytes per port read
+	chunkQueue = 64  // reads buffered between the reader goroutine and the loop
+)
+
 // ModuleOption configures a Module.
 type ModuleOption func(*Module)
 
 // WithClock replaces the system clock.
-func WithClock(c Clock) ModuleOption { return func(m *Module) {} }
+func WithClock(c Clock) ModuleOption { return func(m *Module) { m.clock = c } }
 
 // WithHalfDuplex drops the echo of our own bytes on a single-wire link.
-func WithHalfDuplex(on bool) ModuleOption { return func(m *Module) {} }
+func WithHalfDuplex(on bool) ModuleOption { return func(m *Module) { m.halfDuplex = on } }
 
 // WithDefaultPeriod sets the RC period used until the first timing sync.
-func WithDefaultPeriod(d time.Duration) ModuleOption { return func(m *Module) {} }
+func WithDefaultPeriod(d time.Duration) ModuleOption { return func(m *Module) { m.defaultPeriod = d } }
 
 // WithPingInterval sets the device ping period while connecting.
-func WithPingInterval(d time.Duration) ModuleOption { return func(m *Module) {} }
+func WithPingInterval(d time.Duration) ModuleOption { return func(m *Module) { m.pingInterval = d } }
 
 // WithConnectTimeout sets how long to wait for the first device info.
-func WithConnectTimeout(d time.Duration) ModuleOption { return func(m *Module) {} }
-
-// WithSilenceTimeout sets how long a ready module may stay silent.
-func WithSilenceTimeout(d time.Duration) ModuleOption { return func(m *Module) {} }
-
-// WithReadPoll sets the port read timeout the reader uses to notice a stop.
-func WithReadPoll(d time.Duration) ModuleOption { return func(m *Module) {} }
-
-// Module drives an ExpressLRS TX module over a Port.
-type Module struct{}
-
-// NewModule returns a Module; src and sink may be nil.
-func NewModule(port Port, src ChannelSource, sink TelemetrySink, opts ...ModuleOption) *Module {
-	return &Module{}
+func WithConnectTimeout(d time.Duration) ModuleOption {
+	return func(m *Module) { m.connectTimeout = d }
 }
 
-// Run drives the module until ctx is done (nil) or the link fails.
-func (m *Module) Run(ctx context.Context) error { return errors.New("not implemented") }
+// WithSilenceTimeout sets how long a ready module may stay silent.
+func WithSilenceTimeout(d time.Duration) ModuleOption {
+	return func(m *Module) { m.silenceTimeout = d }
+}
 
-func (m *Module) State() State            { return StateIdle }
-func (m *Module) Ready() bool             { return false }
-func (m *Module) Period() time.Duration   { return 0 }
-func (m *Module) Stats() Stats            { return Stats{} }
-func (m *Module) Device() crsf.DeviceInfo { return crsf.DeviceInfo{} }
+// WithReadPoll sets the port read timeout the reader uses to notice a stop.
+func WithReadPoll(d time.Duration) ModuleOption { return func(m *Module) { m.readPoll = d } }
 
-// sendRC writes one RC frame; used by the allocation test and benchmark.
-func (m *Module) sendRC(now time.Time) error { return nil }
+// failsafeMicroseconds are the RC values sent when no ChannelSource is set:
+// every channel centred, except AUX1 (channel 5), which ExpressLRS treats as
+// the arm switch, low.
+const (
+	failsafeMid  = 1500
+	failsafeAux1 = 988
+	aux1Index    = 4
+)
 
-type echoFilter struct{}
+type chunk struct {
+	b [readBufLen]byte
+	n int
+}
 
-func (e *echoFilter) expect(frame []byte)          {}
-func (e *echoFilter) filter(out, in []byte) []byte { return append(out, in...) }
-func (e *echoFilter) pending() int                 { return 0 }
+// published is the part of the module state other goroutines may read.
+type published struct {
+	state  State
+	period time.Duration
+	stats  Stats
+	info   crsf.DeviceInfo
+}
+
+// Module drives an ExpressLRS TX module over a Port the way a handset does:
+// it pings the module until its device info answers (the ready gate), then
+// sends RC frames paced by the module's timing sync, drops the echo of its
+// own bytes on a half-duplex wire and hands decoded telemetry to a sink. All
+// time comes from the injected Clock.
+//
+// A Module serves one Run at a time. Everything below the mutex is owned by
+// the goroutine that called Run.
+type Module struct {
+	port  Port
+	src   ChannelSource
+	sink  TelemetrySink
+	clock Clock
+
+	halfDuplex     bool
+	defaultPeriod  time.Duration
+	pingInterval   time.Duration
+	connectTimeout time.Duration
+	silenceTimeout time.Duration
+	readPoll       time.Duration
+
+	mu  sync.Mutex
+	pub published
+
+	parser   crsf.Parser
+	echo     echoFilter
+	filtered [readBufLen + echoReplay]byte
+	frame    [crsf.MaxFrameSize]byte
+	channels crsf.Channels
+	us       [crsf.NumChannels]uint16
+	tele     Telemetry
+
+	state    State
+	period   time.Duration // RC period, from timing sync
+	offset   time.Duration // one-shot correction of the next RC frame
+	next     time.Time     // next RC frame due
+	nextPing time.Time
+	openedAt time.Time
+	lastRx   time.Time
+	stats    Stats
+	info     crsf.DeviceInfo
+}
+
+// NewModule returns a Module on port. src supplies the RC values (nil: the
+// failsafe values, all channels centred and AUX1 low); sink receives
+// telemetry (nil: telemetry is decoded and dropped).
+func NewModule(port Port, src ChannelSource, sink TelemetrySink, opts ...ModuleOption) *Module {
+	m := &Module{
+		port:           port,
+		src:            src,
+		sink:           sink,
+		clock:          systemClock{},
+		defaultPeriod:  DefaultPeriod,
+		pingInterval:   DefaultPingInterval,
+		connectTimeout: DefaultConnectTimeout,
+		silenceTimeout: DefaultSilenceTimeout,
+		readPoll:       DefaultReadPoll,
+	}
+	for _, o := range opts {
+		o(m)
+	}
+	for i := range m.us {
+		m.us[i] = failsafeMid
+	}
+	m.us[aux1Index] = failsafeAux1
+	m.packChannels()
+	return m
+}
+
+// packChannels converts m.us to ticks.
+func (m *Module) packChannels() {
+	for i, us := range m.us {
+		m.channels.SetMicroseconds(i, us)
+	}
+}
+
+// State returns the link state.
+func (m *Module) State() State { m.mu.Lock(); defer m.mu.Unlock(); return m.pub.state }
+
+// Ready reports whether the module's device info arrived.
+func (m *Module) Ready() bool { return m.State() == StateReady }
+
+// Period returns the current RC period: the module's timing sync once
+// received, the default before.
+func (m *Module) Period() time.Duration { m.mu.Lock(); defer m.mu.Unlock(); return m.pub.period }
+
+// Stats returns the counters.
+func (m *Module) Stats() Stats { m.mu.Lock(); defer m.mu.Unlock(); return m.pub.stats }
+
+// Device returns the last device info the module sent.
+func (m *Module) Device() crsf.DeviceInfo { m.mu.Lock(); defer m.mu.Unlock(); return m.pub.info }
+
+func (m *Module) publish() {
+	m.stats.Dropped, m.stats.BadCRC = m.parser.Dropped(), m.parser.BadCRC()
+	m.stats.EchoBytes = m.echo.dropped
+	m.mu.Lock()
+	m.pub = published{state: m.state, period: m.period, stats: m.stats, info: m.info}
+	m.mu.Unlock()
+}
+
+// Run drives the module until ctx is done (it then returns nil) or the link
+// fails: ErrNoDevice when no device info answers within the connect timeout,
+// ErrSilent when a ready module goes quiet, or the port's error. The port
+// must honour SetReadTimeout: Run waits for its reader goroutine to see the
+// stop request before it returns. Run does not close the port.
+func (m *Module) Run(ctx context.Context) error {
+	now := m.clock.Now()
+	m.parser.Reset()
+	m.echo.reset()
+	m.echo.dropped = 0
+	m.stats = Stats{}
+	m.info = crsf.DeviceInfo{}
+	m.state, m.period, m.offset = StateConnecting, m.defaultPeriod, 0
+	m.openedAt, m.lastRx, m.next, m.nextPing = now, now, now, now
+
+	chunks := make(chan chunk, chunkQueue)
+	stop := make(chan struct{})
+	readErr := make(chan error, 1)
+	readDone := make(chan struct{})
+	go m.read(chunks, stop, readErr, readDone)
+	timer := m.clock.NewTimer(0)
+	defer func() {
+		timer.Stop()
+		close(stop)
+		<-readDone
+		m.state = StateIdle
+		m.publish()
+	}()
+
+	for {
+		if ctx.Err() != nil {
+			return nil
+		}
+		now = m.clock.Now()
+		m.publish()
+		timer.Reset(m.deadline().Sub(now))
+		select {
+		case <-ctx.Done():
+			return nil
+		case err := <-readErr:
+			return fmt.Errorf("crsf/tx: read: %w", err)
+		case c := <-chunks:
+			m.ingest(c.b[:c.n], m.clock.Now())
+		case <-timer.C():
+			if ctx.Err() != nil {
+				return nil
+			}
+			if err := m.step(m.clock.Now()); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+// read is the reader goroutine: it hands port reads to the loop.
+func (m *Module) read(chunks chan<- chunk, stop <-chan struct{}, errc chan<- error, done chan<- struct{}) {
+	defer close(done)
+	if err := m.port.SetReadTimeout(m.readPoll); err != nil {
+		errc <- fmt.Errorf("set read timeout: %w", err)
+		return
+	}
+	var c chunk
+	for {
+		select {
+		case <-stop:
+			return
+		default:
+		}
+		n, err := m.port.Read(c.b[:])
+		if n > 0 {
+			c.n = n
+			select {
+			case chunks <- c:
+			case <-stop:
+				return
+			}
+		}
+		if err != nil {
+			select {
+			case errc <- err:
+			default:
+			}
+			return
+		}
+	}
+}
+
+// deadline is when the loop must wake next.
+func (m *Module) deadline() time.Time {
+	if m.state == StateReady {
+		return earlier(m.next, m.lastRx.Add(m.silenceTimeout))
+	}
+	return earlier(m.nextPing, m.openedAt.Add(m.connectTimeout))
+}
+
+func earlier(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+	return a
+}
+
+// step does what is due at now: a ping while connecting, an RC frame when
+// ready, and the timeouts.
+func (m *Module) step(now time.Time) error {
+	switch m.state {
+	case StateConnecting:
+		if !now.Before(m.nextPing) {
+			n := crsf.EncodeFrameTo(&m.frame, byte(crsf.AddrTransmitter), crsf.TypePingDevices,
+				[]byte{byte(crsf.AddrTransmitter), byte(crsf.AddrRemoteControl)})
+			if err := m.write(n); err != nil {
+				return err
+			}
+			m.stats.Pings++
+			m.nextPing = now.Add(m.pingInterval)
+		}
+		if !now.Before(m.openedAt.Add(m.connectTimeout)) {
+			return ErrNoDevice
+		}
+	case StateReady:
+		if !now.Before(m.next) {
+			if err := m.sendRC(); err != nil {
+				return err
+			}
+			// Drift-free schedule; a late loop skips frames instead of bursting.
+			m.next = m.next.Add(m.period + m.offset)
+			m.offset = 0
+			if m.next.Before(now) {
+				m.next = now.Add(m.period)
+			}
+		}
+		if !now.Before(m.lastRx.Add(m.silenceTimeout)) {
+			return ErrSilent
+		}
+	}
+	return nil
+}
+
+// sendRC writes one RC frame, or none when the source declines.
+func (m *Module) sendRC() error {
+	if m.src != nil {
+		if !m.src.RC(&m.us) {
+			return nil
+		}
+		m.packChannels()
+	}
+	n := crsf.EncodeChannelsTo(&m.frame, byte(crsf.AddrTransmitter), &m.channels)
+	if err := m.write(n); err != nil {
+		return err
+	}
+	m.stats.RCSent++
+	return nil
+}
+
+// write sends m.frame[:n], remembering it for the echo filter.
+func (m *Module) write(n int) error {
+	frame := m.frame[:n]
+	if m.halfDuplex {
+		m.echo.expect(frame)
+	}
+	w, err := m.port.Write(frame)
+	if err != nil {
+		return fmt.Errorf("crsf/tx: write: %w", err)
+	}
+	if w != n {
+		return fmt.Errorf("crsf/tx: write: %w", io.ErrShortWrite)
+	}
+	return nil
+}
+
+// ingest drops our echo and handles every complete frame in data.
+func (m *Module) ingest(data []byte, now time.Time) {
+	if m.halfDuplex {
+		data = m.echo.filter(m.filtered[:0], data)
+	}
+	for {
+		n, ok := m.parser.Feed(data)
+		data = data[n:]
+		if !ok {
+			return
+		}
+		f := m.parser.Frame()
+		m.handleFrame(&f, now)
+	}
+}
+
+func (m *Module) handleFrame(f *crsf.Frame, now time.Time) {
+	m.stats.Parsed++
+	// Our own frames (an echo that slipped through the filter) are not the
+	// module's and do not prove it is alive.
+	if f.Type == crsf.TypeChannelsPacked || (f.Type.IsExtended() && f.Origin() == crsf.AddrRemoteControl) {
+		m.stats.Ignored++
+		return
+	}
+	m.lastRx = now
+	switch f.Type {
+	case crsf.TypeLinkStats:
+		if crsf.DecodeLinkStatsInto(f, &m.tele.Link) == nil {
+			m.deliver(TelemetryLink)
+		}
+	case crsf.TypeBattery:
+		if crsf.DecodeBatteryInto(f, &m.tele.Battery) == nil {
+			m.deliver(TelemetryBattery)
+		}
+	case crsf.TypeGPS:
+		if crsf.DecodeGPSInto(f, &m.tele.GPS) == nil {
+			m.deliver(TelemetryGPS)
+		}
+	case crsf.TypeAttitude:
+		if crsf.DecodeAttitudeInto(f, &m.tele.Attitude) == nil {
+			m.deliver(TelemetryAttitude)
+		}
+	case crsf.TypeFlightMode:
+		// The mode string is allocated per frame (a few per second at most).
+		if fm, err := crsf.DecodeFlightMode(f); err == nil {
+			m.tele.FlightMode = *fm
+			m.deliver(TelemetryFlightMode)
+		}
+	case crsf.TypeTimingCorrect:
+		var tc crsf.TimingCorrection
+		if crsf.DecodeTimingCorrectionInto(f, &tc) == nil {
+			m.applySync(&tc)
+		}
+	case crsf.TypeDeviceInfo:
+		di, err := crsf.DecodeDeviceInfo(f) // allocates the name; once per answer
+		if err != nil || (di.Dest != crsf.AddrRemoteControl && di.Dest != crsf.AddrBroadcast) {
+			m.stats.Ignored++
+			return
+		}
+		m.info = *di
+		if m.state == StateConnecting {
+			m.state = StateReady
+			m.next = now // the first RC frame is due at once
+		}
+	default:
+		m.stats.Ignored++
+	}
+}
+
+func (m *Module) deliver(kind TelemetryKind) {
+	if m.sink != nil {
+		m.tele.Kind = kind
+		m.sink.Telemetry(&m.tele)
+	}
+}
+
+// applySync follows the module's timing sync: the RC period becomes its packet
+// interval, and one later frame moves by its offset (positive = later) so
+// frames reach the module just before it transmits. A rate outside
+// 0.1 ms..200 ms is ignored.
+func (m *Module) applySync(tc *crsf.TimingCorrection) {
+	rate := tc.UpdateInterval100ns
+	if rate < minSyncRate || rate > maxSyncRate {
+		return
+	}
+	m.period = time.Duration(rate) * 100 * time.Nanosecond
+	off := time.Duration(tc.Offset100ns) * 100 * time.Nanosecond
+	m.offset = min(max(off, -m.period/2), m.period/2)
+}

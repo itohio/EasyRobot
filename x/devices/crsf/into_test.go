@@ -113,3 +113,24 @@ func mustAttitude(t *testing.T, f *Frame) *Attitude {
 	}
 	return a
 }
+
+func TestDecodeTimingCorrectionIntoMatchesDecodeWithoutAllocating(t *testing.T) {
+	tc := &TimingCorrection{Dest: AddrRemoteControl, Origin: AddrTransmitter, UpdateInterval100ns: 40000, Offset100ns: -200}
+	f := EncodeTimingCorrection(tc)
+	var got TimingCorrection
+	if err := DecodeTimingCorrectionInto(f, &got); err != nil || got != *tc {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	if n := testing.AllocsPerRun(100, func() { _ = DecodeTimingCorrectionInto(f, &got) }); n != 0 {
+		t.Errorf("%v allocs, want 0", n)
+	}
+	if err := DecodeTimingCorrectionInto(&Frame{Type: TypeGPS}, &got); err != ErrTypeMismatch {
+		t.Errorf("wrong type: %v", err)
+	}
+	if err := DecodeTimingCorrectionInto(&Frame{Type: TypeTimingCorrect, Payload: make([]byte, 10)}, &got); err != ErrFrameTooShort {
+		t.Errorf("short: %v", err)
+	}
+	if err := DecodeTimingCorrectionInto(&Frame{Type: TypeTimingCorrect, Payload: make([]byte, 11)}, &got); err != ErrTypeMismatch {
+		t.Errorf("wrong sub-command: %v", err)
+	}
+}

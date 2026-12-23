@@ -19,10 +19,16 @@ const guard = 3 * time.Second // real-time limit on any wait; a healthy run neve
 
 // fakeClock is a manual clock with one timer. Step jumps to the timer's
 // deadline and fires it, so a test advances time exactly one event at a time.
+//
+// The module computes a timer duration from the time Now last returned to it;
+// Reset measures that duration from the same instant (observed), not from the
+// time the test may have advanced to meanwhile, exactly as if the two calls
+// were atomic. A timer whose deadline is already due fires at once.
 type fakeClock struct {
 	mu       sync.Mutex
 	cond     *sync.Cond
 	now      time.Time
+	observed time.Time // what the module last saw from Now
 	ch       chan time.Time
 	armed    bool
 	deadline time.Time
@@ -31,11 +37,21 @@ type fakeClock struct {
 
 func newFakeClock() *fakeClock {
 	c := &fakeClock{now: time.Unix(1_700_000_000, 0), ch: make(chan time.Time, 1)}
+	c.observed = c.now
 	c.cond = sync.NewCond(&c.mu)
 	return c
 }
 
+// Now is the Clock method; only the module calls it.
 func (c *fakeClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.observed = c.now
+	return c.now
+}
+
+// Peek is the test's view of the time; it does not count as the module's.
+func (c *fakeClock) Peek() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.now
@@ -51,8 +67,8 @@ func (c *fakeClock) Reset(d time.Duration) {
 	case <-c.ch:
 	default:
 	}
-	c.deadline, c.armed = c.now.Add(d), true
-	if d <= 0 {
+	c.deadline, c.armed = c.observed.Add(d), true
+	if !c.deadline.After(c.now) {
 		c.fireLocked()
 	}
 	c.cond.Broadcast()
@@ -141,7 +157,8 @@ type rig struct {
 	sim    *elrssim.Module
 	m      *Module
 	cancel context.CancelFunc
-	done   chan error
+	done   chan struct{} // closed when Run returned; err holds its result
+	err    error
 	ended  atomic.Bool
 	tele   chan Telemetry
 	conns  [2]net.Conn
@@ -149,7 +166,7 @@ type rig struct {
 
 func newRig(t *testing.T, simOpts []elrssim.Option, src ChannelSource, opts ...ModuleOption) *rig {
 	t.Helper()
-	r := &rig{t: t, clock: newFakeClock(), done: make(chan error, 1), tele: make(chan Telemetry, 64)}
+	r := &rig{t: t, clock: newFakeClock(), done: make(chan struct{}), tele: make(chan Telemetry, 64)}
 	a, b := net.Pipe()
 	r.conns = [2]net.Conn{a, b}
 	r.sim = elrssim.New("ELRS TX", simOpts...)
@@ -165,9 +182,9 @@ func newRig(t *testing.T, simOpts []elrssim.Option, src ChannelSource, opts ...M
 	ctx, cancel := context.WithCancel(context.Background())
 	r.cancel = cancel
 	go func() {
-		err := r.m.Run(ctx)
+		r.err = r.m.Run(ctx)
 		r.ended.Store(true)
-		r.done <- err
+		close(r.done)
 	}()
 	t.Cleanup(func() {
 		cancel()
@@ -180,6 +197,15 @@ func newRig(t *testing.T, simOpts []elrssim.Option, src ChannelSource, opts ...M
 		b.Close()
 	})
 	return r
+}
+
+func (r *rig) waitDone() {
+	r.t.Helper()
+	select {
+	case <-r.done:
+	case <-time.After(guard):
+		r.t.Fatal("Run did not return")
+	}
 }
 
 func (r *rig) waitReady() {
@@ -260,7 +286,7 @@ func TestNoRCBeforeTheModuleAnswers(t *testing.T) {
 func TestRCPeriodFollowsTheModulesTimingSync(t *testing.T) {
 	r := newRig(t, nil, centered())
 	r.waitReady()
-	prev := r.clock.Now()
+	prev := r.clock.Peek()
 	r.rc() // first frame goes out as soon as the module is ready
 	gap := func(want time.Duration, what string) {
 		t.Helper()
@@ -347,13 +373,9 @@ func TestStopsOnContextCancel(t *testing.T) {
 	r.rc()
 	r.stepRC()
 	r.cancel()
-	select {
-	case err := <-r.done:
-		if err != nil {
-			t.Fatalf("Run returned %v on cancel, want nil", err)
-		}
-	case <-time.After(guard):
-		t.Fatal("Run did not return after cancel")
+	r.waitDone()
+	if r.err != nil {
+		t.Fatalf("Run returned %v on cancel, want nil", r.err)
 	}
 	if r.m.State() != StateIdle {
 		t.Errorf("state %v after Run, want idle", r.m.State())
@@ -370,13 +392,9 @@ func TestStopsOnCancelWhileConnecting(t *testing.T) {
 	r := newRig(t, []elrssim.Option{elrssim.Muted()}, centered())
 	until(t, "first ping", func() bool { return r.sim.Pings() >= 1 })
 	r.cancel()
-	select {
-	case err := <-r.done:
-		if err != nil {
-			t.Fatalf("Run returned %v", err)
-		}
-	case <-time.After(guard):
-		t.Fatal("Run did not return after cancel")
+	r.waitDone()
+	if r.err != nil {
+		t.Fatalf("Run returned %v", r.err)
 	}
 }
 
@@ -387,7 +405,8 @@ func (r *rig) runUntilEnd(max int) error {
 		r.clock.Step(r.t)
 		until(r.t, "iteration to finish", func() bool { return r.clock.isArmed() || r.ended.Load() })
 		if r.ended.Load() {
-			return <-r.done
+			r.waitDone()
+			return r.err
 		}
 		select {
 		case <-r.sim.RC():
@@ -513,10 +532,9 @@ func (p *discardPort) SetReadTimeout(time.Duration) error { return nil }
 func TestRCFrameDoesNotAllocate(t *testing.T) {
 	port := &discardPort{}
 	m := NewModule(port, centered(), nil)
-	now := time.Unix(1_700_000_000, 0)
 	const runs = 100
 	if a := testing.AllocsPerRun(runs, func() {
-		if err := m.sendRC(now); err != nil {
+		if err := m.sendRC(); err != nil {
 			t.Fatal(err)
 		}
 	}); a != 0 {
@@ -530,11 +548,10 @@ func TestRCFrameDoesNotAllocate(t *testing.T) {
 func BenchmarkRCFrame(b *testing.B) {
 	port := &discardPort{}
 	m := NewModule(port, centered(), nil)
-	now := time.Unix(1_700_000_000, 0)
 	b.ReportAllocs()
 	b.SetBytes(26)
 	for b.Loop() {
-		if err := m.sendRC(now); err != nil {
+		if err := m.sendRC(); err != nil {
 			b.Fatal(err)
 		}
 	}

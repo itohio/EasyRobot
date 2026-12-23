@@ -22,22 +22,33 @@ type TimingCorrection struct {
 
 // DecodeTimingCorrection parses a timing correction extended frame.
 func DecodeTimingCorrection(f *Frame) (*TimingCorrection, error) {
+	tc := &TimingCorrection{}
+	if err := DecodeTimingCorrectionInto(f, tc); err != nil {
+		return nil, err
+	}
+	return tc, nil
+}
+
+// DecodeTimingCorrectionInto is DecodeTimingCorrection into a caller-owned
+// value, without allocating.
+func DecodeTimingCorrectionInto(f *Frame, tc *TimingCorrection) error {
 	if f.Type != TypeTimingCorrect {
-		return nil, ErrTypeMismatch
+		return ErrTypeMismatch
 	}
 	if len(f.Payload) < 11 { // dest(1) + origin(1) + sub(1) + interval(4) + offset(4)
-		return nil, ErrFrameTooShort
+		return ErrFrameTooShort
 	}
 	p := f.Payload
 	if p[2] != timingSubCmd {
-		return nil, ErrTypeMismatch
+		return ErrTypeMismatch
 	}
-	return &TimingCorrection{
+	*tc = TimingCorrection{
 		Dest:                Address(p[0]),
 		Origin:              Address(p[1]),
 		UpdateInterval100ns: int32(binary.BigEndian.Uint32(p[3:7])),
 		Offset100ns:         int32(binary.BigEndian.Uint32(p[7:11])),
-	}, nil
+	}
+	return nil
 }
 
 // EncodeTimingCorrection creates a timing correction frame.
