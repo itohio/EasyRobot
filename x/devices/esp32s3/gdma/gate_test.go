@@ -69,7 +69,7 @@ func TestGateFailsOnAGDMARegisterOutsideGdma(t *testing.T) {
 
 func TestGatePassesWithoutOne(t *testing.T) {
 	code, out := gate(t, map[string]string{
-		"drivers/x/ok2.go":            "package x\n// esp.DMA in a comment is not a use\nvar s = \"esp.DMA in a string\"\n",
+		"drivers/x/ok2.go":            "package x\n// esp.DMA in a comment is not a use\n/* nor esp.DMA_IN_LINK_CH_INLINK_START in a block comment */\n",
 		"x/devices/esp32s3/gdma/b.go": "package gdma\nvar _ = esp.DMA.IN_CONF0_CH1\n", // the owner itself may
 	})
 	if code != 0 {

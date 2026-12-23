@@ -5,20 +5,28 @@ package gdma
 // (ER-ESP32CAM-E7 review fixes).
 type Status uint32
 
+// Bits of IN_INT_RAW the predicates read.
+const (
+	stEOF       = 1 << 1                    // IN_SUC_EOF
+	stDscrErr   = 1 << 3                    // IN_DSCR_ERR
+	stDscrEmpty = 1 << 4                    // IN_DSCR_EMPTY
+	stFIFOFault = 1<<6 | 1<<7 | 1<<8 | 1<<9 // INFIFO_OVF_L1, UDF_L1, OVF_L3, UDF_L3
+)
+
 // EOF reports a received end-of-frame descriptor (IN_SUC_EOF).
-func (s Status) EOF() bool { return false }
+func (s Status) EOF() bool { return uint32(s)&stEOF != 0 }
 
 // DescErr reports a descriptor error (IN_DSCR_ERR).
-func (s Status) DescErr() bool { return false }
+func (s Status) DescErr() bool { return uint32(s)&stDscrErr != 0 }
 
 // DescEmpty reports that the controller ran out of descriptors (IN_DSCR_EMPTY).
-func (s Status) DescEmpty() bool { return false }
+func (s Status) DescEmpty() bool { return uint32(s)&stDscrEmpty != 0 }
 
 // FIFOFault reports an overflow or underflow of the channel's FIFO (L1 or L3).
-func (s Status) FIFOFault() bool { return false }
+func (s Status) FIFOFault() bool { return uint32(s)&stFIFOFault != 0 }
 
 // Done reports a status that ends the wait for a frame: EOF, a descriptor problem or a FIFO fault. The FIFO watermark bit does not.
-func (s Status) Done() bool { return false }
+func (s Status) Done() bool { return uint32(s)&(stEOF|stDscrErr|stDscrEmpty|stFIFOFault) != 0 }
 
 // Peripheral is the value of a channel's PERI_SEL: which peripheral the channel serves.
 type Peripheral uint8

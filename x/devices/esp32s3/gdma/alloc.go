@@ -38,15 +38,29 @@ type Allocator struct {
 // Chip is the chip's allocator, the one every device on it claims from, because there is one GDMA controller. Channel TinyGoI2S is claimed.
 var Chip = Allocator{claimed: 1 << TinyGoI2S}
 
-// Claim returns the lowest free channel. It fails (devices.ErrInvalidState) when all of them are claimed.
+// Claim returns the lowest free channel. It fails (devices.ErrInvalidState) when all of them are claimed. The errors are the devices sentinels,
+// unwrapped: fmt.Errorf would link fmt into every firmware that claims a channel (about 28 KB on the ESP32-S3).
 func (a *Allocator) Claim() (Channel, error) {
-	return None, nil
+	for c := Channel(0); c < Channels; c++ {
+		if a.claimed&(1<<c) == 0 {
+			a.claimed |= 1 << c
+			return c, nil
+		}
+	}
+	return None, devices.ErrInvalidState
 }
 
 // Release gives a claimed channel back. It fails, changing nothing, for a channel that is not valid (devices.ErrInvalidValue) or not claimed
 // (devices.ErrInvalidState: released twice, or never claimed). TinyGoI2S can be released like any other claim; the allocator does not know whether I2S is
 // still running.
 func (a *Allocator) Release(c Channel) error {
+	if !c.Valid() {
+		return devices.ErrInvalidValue
+	}
+	if a.claimed&(1<<c) == 0 {
+		return devices.ErrInvalidState
+	}
+	a.claimed &^= 1 << c
 	return nil
 }
 
@@ -54,13 +68,26 @@ func (a *Allocator) Release(c Channel) error {
 // Claimed reports it and Release gives it back. It fails for a channel that is not valid (devices.ErrInvalidValue) or is already claimed
 // (devices.ErrInvalidState), changing nothing.
 func (a *Allocator) Reserve(c Channel) error {
+	if !c.Valid() {
+		return devices.ErrInvalidValue
+	}
+	if a.claimed&(1<<c) != 0 {
+		return devices.ErrInvalidState
+	}
+	a.claimed |= 1 << c
 	return nil
 }
 
 // Claimed reports whether the channel is claimed.
-func (a *Allocator) Claimed(c Channel) bool { return false }
+func (a *Allocator) Claimed(c Channel) bool { return c.Valid() && a.claimed&(1<<c) != 0 }
 
 // Free is the number of channels not claimed.
-func (a *Allocator) Free() int { return 0 }
-
-var _ = devices.ErrInvalidState
+func (a *Allocator) Free() int {
+	n := 0
+	for c := Channel(0); c < Channels; c++ {
+		if a.claimed&(1<<c) == 0 {
+			n++
+		}
+	}
+	return n
+}

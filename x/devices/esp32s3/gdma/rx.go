@@ -1,6 +1,10 @@
 package gdma
 
-import "github.com/itohio/EasyRobot/x/devices"
+import (
+	"unsafe"
+
+	"github.com/itohio/EasyRobot/x/devices"
+)
 
 // rxBlock is one channel's RX register block (IN_CONF0_CHn at DMA + n*0xC0; offsets as in TinyGo's device/esp DMA_Type for channel 0).
 type rxBlock struct {
@@ -46,22 +50,53 @@ func newRX(b *rxBlock, ctl *controller) RX { return RX{b, ctl} }
 // Attach prepares the channel for peripheral p, once, before the first Start: it turns the controller's clock on and releases its reset
 // (the reset is only ever released here, never asserted: that would stop a channel another driver is running), resets the channel, masks its
 // interrupts (this package owns the enable bits and wires none yet: callers poll Status), clears the descriptor-owner check and selects p.
-func (r RX) Attach(p Peripheral) {}
+func (r RX) Attach(p Peripheral) {
+	r.ctl.clkEn1.SetBits(dmaClkEn)
+	r.ctl.rstEn1.ClearBits(dmaRst)
+	r.ctl.misc.SetBits(miscClkEn)
+
+	b := r.b
+	b.intClr.Set(intAll)
+	b.intEna.Set(0)
+	b.conf0.Set(0)
+	b.conf0.SetBits(inRst)
+	b.conf0.ClearBits(inRst)
+	b.conf0.SetBits(bursts)
+	b.conf1.ClearBits(inCheckOwner)
+	b.periSel.Set(uint32(p))
+}
 
 // Start arms the channel for one transfer into the descriptors d (BuildChain made them): it resets the channel, sets the bursts for m, clears
 // the status, then points the link at d[0] and starts it. It fails (devices.ErrInvalidValue) for an empty d.
-func (r RX) Start(d []Desc, m Mem) error { return nil }
+func (r RX) Start(d []Desc, m Mem) error {
+	if len(d) == 0 {
+		return devices.ErrInvalidValue
+	}
+	b := r.b
+	b.conf0.SetBits(inRst)
+	b.conf0.ClearBits(inRst)
+	if m == MemExternal {
+		b.conf0.ClearBits(bursts)
+		b.conf1.ClearBits(inExtMemBkSize)
+	} else {
+		b.conf0.SetBits(bursts)
+	}
+	b.intClr.Set(intAll)
+	b.link.Set(uint32(uintptr(unsafe.Pointer(&d[0])))&linkAddrMask | linkStart)
+	return nil
+}
 
 // Status is the channel's raw interrupt status.
-func (r RX) Status() Status { return 0 }
+func (r RX) Status() Status { return Status(r.b.intRaw.Get()) }
 
 // EOFDesc is the address of the descriptor that ended the transfer (IN_SUC_EOF_DES_ADDR); meaningful when Status().EOF().
-func (r RX) EOFDesc() uint32 { return 0 }
+func (r RX) EOFDesc() uint32 { return r.b.sucEOFDesc.Get() }
 
 // Stop stops the channel's descriptor link.
-func (r RX) Stop() {}
+func (r RX) Stop() { r.b.link.SetBits(linkStop) }
 
 // Detach stops the link and deselects the peripheral (PERI_SEL back to its reset value), for a channel that is free again.
-func (r RX) Detach() {}
-
-var _ = devices.ErrInvalidValue
+func (r RX) Detach() {
+	r.b.link.SetBits(linkStop)
+	r.b.periSel.Set(periSelNone)
+}
