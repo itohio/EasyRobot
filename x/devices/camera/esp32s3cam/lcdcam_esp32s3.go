@@ -15,26 +15,23 @@ package esp32s3cam
 import (
 	"device/esp"
 	"machine"
-	"runtime"
 	"runtime/volatile"
 	"time"
 	"unsafe"
+
+	"github.com/itohio/EasyRobot/x/devices/camera"
+	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 )
 
 // GPIO matrix input signals (soc/esp32s3 gpio_sig_map.h).
 const (
-	sigCamData0      = 133
-	sigCamPCLK       = 149
-	sigCamHEnable    = 150
-	sigCamVSync      = 152
-	gdmaPeriSelReset = 0 // PERI_SEL reset value: the channel is no longer selected for LCD_CAM (INFERRED to be the idle value; board check)
-	periSelCam       = 5 // GDMA peripheral select: LCD_CAM (PERI_SEL also gates memory access, E3 §74)
+	sigCamData0   = 133
+	sigCamPCLK    = 149
+	sigCamHEnable = 150
+	sigCamVSync   = 152
 )
 
 const (
-	// gdmaChannelStride is the distance in bytes between one GDMA channel's register block and the next: IN_CONF0_CH1 sits 0xC0 above IN_CONF0_CH0
-	// (device/esp esp32s3.go, the DMA_Type layout; the channels' blocks are 0xC0 apart in the TRM's GDMA register map).
-	gdmaChannelStride = 0xC0
 	// gpioInSelStride is the distance in bytes between GPIO.FUNCn_IN_SEL_CFG registers: one 32-bit register per peripheral input signal n.
 	gpioInSelStride = 4
 	// nsPerSecond turns a frequency into the period TinyGo's PWMConfig takes, in nanoseconds.
@@ -45,32 +42,13 @@ const (
 	camClkSelPLL160 = 3
 	// camVsyncFilterThreshold is the number of LCD_CAM clocks a VSYNC level must hold to count (CAM_VSYNC_FILTER_THRES), as esp32-camera sets it.
 	camVsyncFilterThreshold = 4
-	// gdmaIntAll is every bit of a GDMA channel's interrupt registers; writing it to INT_CLR clears them all.
-	gdmaIntAll = 0xFFFFFFFF
 	// lcdCamIntAll is every defined bit of LCD_CAM's LC_DMA_INT_CLR register (bits 0-3: VSYNC, HS, TRANS_DONE, and the DMA-done bit).
 	lcdCamIntAll = 0xF
 )
 
 const (
 	camClkHz = 160_000_000
-
-	// DMA-capable internal SRAM on the data bus (SOC_DMA_LOW … SOC_DMA_HIGH).
-	dmaLow  = 0x3FC88000
-	dmaHigh = 0x3FD00000
 )
-
-// gdmaIn is one GDMA RX channel's register block (IN_CONF0_CHn at
-// DMA + n×0xC0; offsets as in device/esp's DMA_Type for channel 0).
-type gdmaIn struct {
-	conf0, conf1, intRaw, intSt, intEna, intClr volatile.Register32 // 0x00–0x14
-	fifoStatus, pop, link, state, sucEOFDesc    volatile.Register32 // 0x18–0x28
-	errEOFDesc, dscr, dscrBF0, dscrBF1, wight   volatile.Register32 // 0x2C–0x3C
-	_, pri, periSel                             volatile.Register32 // 0x40–0x48
-}
-
-func gdmaChannel(n uint8) *gdmaIn {
-	return (*gdmaIn)(unsafe.Add(unsafe.Pointer(&esp.DMA.IN_CONF0_CH0), uintptr(n)*gdmaChannelStride))
-}
 
 func inSignal(p machine.Pin, sig uint32, invert bool) {
 	p.Configure(machine.PinConfig{Mode: machine.PinInput})
@@ -98,9 +76,39 @@ func startXCLK(pins Pins, hz uint32) error {
 	return nil
 }
 
-// camSetup routes the data and sync pins into LCD_CAM and resets the GDMA
-// channel (ll_cam_set_pin, ll_cam_config, ll_cam_dma_reset).
-func camSetup(pins Pins, ch *gdmaIn) {
+// lcdcam is the camera's side of the chip: the pins, XCLK, the SCCB bus and LCD_CAM in camera mode. It is the esp32s3 implementation of hardware.
+type lcdcam struct {
+	pins        Pins
+	bus         sccbBus
+	vsyncActive bool // the level VSYNC has during its pulse, found by probe
+}
+
+func (l *lcdcam) powerUp(cfg camera.Config) error {
+	if err := startXCLK(l.pins, xclkHz(cfg)); err != nil {
+		return err
+	}
+	l.bus.i2c = l.pins.i2c()
+	if err := l.bus.i2c.Configure(machine.I2CConfig{SCL: l.pins.SCL, SDA: l.pins.SDA, Frequency: sccbHz}); err != nil {
+		return err
+	}
+	time.Sleep(xclkSettle)
+	return nil
+}
+
+func (l *lcdcam) sccb() sensor.Bus { return &l.bus }
+
+// powerDown puts an OV3660/OV5640 into software power-down (SYSTEM_CTROL0 0x42) and stops XCLK.
+func (l *lcdcam) powerDown(id sensor.ID) {
+	if l.bus.i2c != nil && (id.Model == sensor.OV3660 || id.Model == sensor.OV5640) {
+		l.bus.WriteReg16(id.Addr, sensorSystemCtrl0, sensorSoftwarePowerDown)
+	}
+	l.pins.XCLK.Configure(machine.PinConfig{Mode: machine.PinOutput})
+	l.pins.XCLK.Low()
+}
+
+// setup routes the data and sync pins into LCD_CAM and configures it (ll_cam_set_pin, ll_cam_config).
+func (l *lcdcam) setup() error {
+	pins := l.pins
 	for i, p := range pins.D {
 		inSignal(p, sigCamData0+uint32(i), false)
 	}
@@ -111,9 +119,6 @@ func camSetup(pins Pins, ch *gdmaIn) {
 	esp.SYSTEM.SetPERIP_CLK_EN1_LCD_CAM_CLK_EN(1)
 	esp.SYSTEM.SetPERIP_RST_EN1_LCD_CAM_RST(1)
 	esp.SYSTEM.SetPERIP_RST_EN1_LCD_CAM_RST(0)
-	esp.SYSTEM.SetPERIP_CLK_EN1_DMA_CLK_EN(1)
-	esp.SYSTEM.SetPERIP_RST_EN1_DMA_RST(0)
-	esp.DMA.SetMISC_CONF_CLK_EN(1)
 
 	cam := esp.LCD_CAM
 	cam.CAM_CTRL.Set(0)
@@ -126,23 +131,44 @@ func camSetup(pins Pins, ch *gdmaIn) {
 	cam.SetCAM_CTRL1_CAM_VSYNC_FILTER_EN(1)
 	cam.CAM_RGB_YUV.Set(0)
 	cam.SetCAM_CTRL_CAM_UPDATE(1)
-
-	ch.intClr.Set(gdmaIntAll)
-	ch.intEna.Set(0)
-	ch.conf0.Set(0)
-	ch.conf0.SetBits(esp.DMA_IN_CONF0_CH_IN_RST)
-	ch.conf0.ClearBits(esp.DMA_IN_CONF0_CH_IN_RST)
-	ch.conf0.SetBits(esp.DMA_IN_CONF0_CH_INDSCR_BURST_EN | esp.DMA_IN_CONF0_CH_IN_DATA_BURST_EN)
-	ch.conf1.ClearBits(esp.DMA_IN_CONF1_CH_IN_CHECK_OWNER)
-	ch.periSel.Set(periSelCam)
+	return nil
 }
 
-// stopCapture stops LCD_CAM, stops the channel's descriptor link and detaches the channel from LCD_CAM (periSel back to its reset value, 0), so
-// that nothing of this camera is left running or selected on a GDMA channel that is free again.
-func stopCapture(ch *gdmaIn) {
-	esp.LCD_CAM.SetCAM_CTRL1_CAM_START(0)
-	ch.link.SetBits(esp.DMA_IN_LINK_CH_INLINK_STOP)
-	ch.periSel.Set(gdmaPeriSelReset)
+// probe watches VSYNC for vsyncProbe to find its pulse level; false when it never pulses (no sensor streaming).
+func (l *lcdcam) probe() bool {
+	active, pulses := vsyncLevel(l.pins.VSYNC, vsyncProbe)
+	l.vsyncActive = active
+	return pulses != 0
+}
+
+// waitFrameStart waits for a whole VSYNC pulse, tight, so that arming starts right after it.
+func (l *lcdcam) waitFrameStart(deadline time.Time) bool {
+	return waitPin(l.pins.VSYNC, l.vsyncActive, deadline) && waitPin(l.pins.VSYNC, !l.vsyncActive, deadline)
+}
+
+// prepare resets LCD_CAM and its asynchronous FIFO for one frame, and sets the record length the descriptors' node size needs.
+func (l *lcdcam) prepare() {
+	cam := esp.LCD_CAM
+	cam.LC_DMA_INT_CLR.Set(lcdCamIntAll)
+	cam.SetCAM_CTRL1_CAM_START(0)
+	cam.SetCAM_CTRL1_CAM_RESET(1)
+	cam.SetCAM_CTRL1_CAM_RESET(0)
+	cam.SetCAM_CTRL1_CAM_AFIFO_RESET(1)
+	cam.SetCAM_CTRL1_CAM_AFIFO_RESET(0)
+	cam.SetCAM_CTRL1_CAM_REC_DATA_BYTELEN(nodeBytes - 1)
+}
+
+func (l *lcdcam) start() {
+	esp.LCD_CAM.SetCAM_CTRL_CAM_UPDATE(1)
+	esp.LCD_CAM.SetCAM_CTRL1_CAM_START(1)
+}
+
+func (l *lcdcam) stop() { esp.LCD_CAM.SetCAM_CTRL1_CAM_START(0) }
+
+// dmaCapable reports whether b lies in the DMA-capable internal SRAM.
+func (l *lcdcam) dmaCapable(b []byte) bool {
+	p := uintptr(unsafe.Pointer(unsafe.SliceData(b)))
+	return p >= dmaLow && p+uintptr(len(b)) <= dmaHigh
 }
 
 func waitPin(p machine.Pin, level bool, deadline time.Time) bool {
@@ -172,48 +198,4 @@ func vsyncLevel(p machine.Pin, d time.Duration) (active bool, pulses int) {
 		total++
 	}
 	return hi*2 < total, edges / 2
-}
-
-// captureOnce arms LCD_CAM and the GDMA channel right after a VSYNC pulse and
-// waits until the GDMA status ends the frame (dmaDone: EOF, descriptors out
-// or in error, FIFO overflow/underflow) or the deadline. It returns the
-// received length and the raw IN_INT_RAW status (dmaOutcome decides).
-//
-// ext selects PSRAM mode as esp32-camera's psram_mode does: no descriptor or
-// data bursts, external-memory block size 16 B (IN_EXT_MEM_BK_SIZE 0).
-func captureOnce(pins Pins, vsyncActive bool, ch *gdmaIn, d *[maxNodes]dmaDesc, used int, ext bool, deadline time.Time) (int, uint32) {
-	if !waitPin(pins.VSYNC, vsyncActive, deadline) || !waitPin(pins.VSYNC, !vsyncActive, deadline) {
-		return 0, 0
-	}
-	cam := esp.LCD_CAM
-	cam.LC_DMA_INT_CLR.Set(lcdCamIntAll)
-	cam.SetCAM_CTRL1_CAM_START(0)
-	cam.SetCAM_CTRL1_CAM_RESET(1)
-	cam.SetCAM_CTRL1_CAM_RESET(0)
-	cam.SetCAM_CTRL1_CAM_AFIFO_RESET(1)
-	cam.SetCAM_CTRL1_CAM_AFIFO_RESET(0)
-	ch.conf0.SetBits(esp.DMA_IN_CONF0_CH_IN_RST)
-	ch.conf0.ClearBits(esp.DMA_IN_CONF0_CH_IN_RST)
-	const bursts = esp.DMA_IN_CONF0_CH_INDSCR_BURST_EN | esp.DMA_IN_CONF0_CH_IN_DATA_BURST_EN
-	if ext {
-		ch.conf0.ClearBits(bursts)
-		ch.conf1.ClearBits(esp.DMA_IN_CONF1_CH_IN_EXT_MEM_BK_SIZE_Msk)
-	} else {
-		ch.conf0.SetBits(bursts)
-	}
-	ch.intClr.Set(gdmaIntAll)
-	cam.SetCAM_CTRL1_CAM_REC_DATA_BYTELEN(nodeBytes - 1)
-	ch.link.Set(uint32(uintptr(unsafe.Pointer(&d[0])))&esp.DMA_IN_LINK_CH_INLINK_ADDR_Msk | esp.DMA_IN_LINK_CH_INLINK_START)
-	cam.SetCAM_CTRL_CAM_UPDATE(1)
-	cam.SetCAM_CTRL1_CAM_START(1)
-
-	raw := waitDMA(ch.intRaw.Get, runtime.Gosched, func() bool { return !time.Now().Before(deadline) })
-	cam.SetCAM_CTRL1_CAM_START(0)
-	ch.link.SetBits(esp.DMA_IN_LINK_CH_INLINK_STOP)
-	raw = ch.intRaw.Get() // final status, incl. a fault after the EOF
-	eof := uint32(0)
-	if raw&dmaSucEOF != 0 {
-		eof = ch.sucEOFDesc.Get()
-	}
-	return received(d, used, eof), raw
 }

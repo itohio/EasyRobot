@@ -13,8 +13,9 @@ import (
 )
 
 func main() {
+	cam := esp32s3cam.New(xiaosense.CameraPins, esp32s3cam.Deps{}) // Identify needs no GDMA channel
 	for {
-		id, err := esp32s3cam.Identify(camera.Config{}, xiaosense.CameraPins)
+		id, err := cam.Identify(camera.Config{})
 		if err != nil {
 			println("camid: err", err.Error())
 		} else {

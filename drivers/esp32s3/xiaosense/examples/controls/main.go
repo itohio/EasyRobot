@@ -14,6 +14,7 @@ import (
 	"github.com/itohio/EasyRobot/x/devices/camera"
 	"github.com/itohio/EasyRobot/x/devices/camera/esp32s3cam"
 	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
+	"github.com/itohio/EasyRobot/x/devices/esp32s3/gdma"
 )
 
 func show(label string, c sensor.Controls) {
@@ -25,11 +26,24 @@ func show(label string, c sensor.Controls) {
 func main() {
 	time.Sleep(2 * time.Second)
 	cfg := camera.Config{Mode: sensor.Mode{Resolution: sensor.QVGA, Format: sensor.Y8}}
-	cam, err := esp32s3cam.Open(cfg, xiaosense.CameraPins)
-	for err != nil {
+	ch, err := gdma.Chip.Claim()
+	if err != nil {
+		println("controls: gdma claim:", err.Error())
+		for {
+			time.Sleep(time.Second)
+		}
+	}
+	rx, err := ch.RX()
+	if err != nil {
+		println("controls: gdma rx:", err.Error())
+		for {
+			time.Sleep(time.Second)
+		}
+	}
+	cam := esp32s3cam.New(xiaosense.CameraPins, esp32s3cam.Deps{RX: rx})
+	for err = cam.Open(cfg); err != nil; err = cam.Open(cfg) {
 		println("controls: open:", err.Error())
 		time.Sleep(time.Second)
-		cam, err = esp32s3cam.Open(cfg, xiaosense.CameraPins)
 	}
 	buf := make([]byte, camera.FrameSize(cfg))
 	capture := func(n int) {

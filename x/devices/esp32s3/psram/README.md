@@ -13,7 +13,7 @@ mem.WritebackInvalidate(buf)       // before a DMA engine writes buf
 mem.Invalidate(buf)                // after it, before the CPU reads buf
 ```
 
-`*psram.Device` is its own `esp32s3cam.CacheSync`: `cam.SetCacheSync(mem)`. `mem.Region()`, `Size()`, `Used()` and `Reset()` are there too; `NewArena(mem.Region())` makes a second arena over a region.
+`*psram.Device` is its own `esp32s3cam.CacheSync`: `esp32s3cam.New(pins, esp32s3cam.Deps{RX: rx, Mem: mem})`. `mem.Region()`, `Size()`, `Used()` and `Reset()` are there too; `NewArena(mem.Region())` makes a second arena over a region.
 
 ## ROM functions
 

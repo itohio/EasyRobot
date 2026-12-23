@@ -2,10 +2,10 @@ package esp32s3cam
 
 import (
 	"time"
-	"unsafe"
 
 	"github.com/itohio/EasyRobot/x/devices/camera"
 	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
+	"github.com/itohio/EasyRobot/x/devices/esp32s3/gdma"
 )
 
 // Host-independent capture decisions shared by the backends (no build tag,
@@ -54,44 +54,9 @@ func modeErr(err, driverErr error) error {
 	return err
 }
 
-// GDMA descriptor chain arithmetic (ESP32-S3 backend; pure, host-tested).
-// A descriptor's first word is size[11:0] | length[23:12] | suc_eof[30] |
-// owner[31]; descriptors are 12 bytes (dw0, buffer, next).
-const (
-	nodeBytes = 4032 // descriptor buffer: ≤ 4095, multiple of 4 and of the 32 B cache line
-	descSize  = 12
-)
-
-// chainNodes is the number of descriptors covering n bytes.
-func chainNodes(n int) int { return (n + nodeBytes - 1) / nodeBytes }
-
-// nodeSize is the buffer size of descriptor i of a chain covering n bytes.
-func nodeSize(n, i int) int {
-	if i == chainNodes(n)-1 {
-		return n - i*nodeBytes
-	}
-	return nodeBytes
-}
-
-// descWord is a fresh descriptor's first word: owned by the DMA, size bytes
-// of buffer, nothing received yet.
-func descWord(size int) uint32 { return 1<<31 | uint32(size) }
-
-// descLength is the byte count the DMA wrote into a descriptor.
-func descLength(dw0 uint32) int { return int(dw0>>12) & 0xFFF }
-
-// eofIndex is the index of the descriptor at eofAddr (IN_SUC_EOF_DES_ADDR) in
-// a table of used descriptors at base, or -1 if eofAddr is none of them.
-func eofIndex(eofAddr, base uint32, used int) int {
-	if eofAddr < base || (eofAddr-base)%descSize != 0 {
-		return -1
-	}
-	i := int((eofAddr - base) / descSize)
-	if i >= used {
-		return -1
-	}
-	return i
-}
+// nodeBytes is the buffer of one GDMA descriptor the camera uses: at most gdma.MaxNode, a multiple of 4 and of the 32-byte cache line, and one
+// less than LCD_CAM's CAM_REC_DATA_BYTELEN (an LCD_CAM fact, set in the camera's prepare).
+const nodeBytes = 4032
 
 // jpegBufSize is the JPEG buffer to use for a w×h frame: w·h/4 bytes (OV3660
 // JPEGs at quality ≥ 10 stayed under 0.18 B/pixel at 2048×1536, E7
@@ -103,29 +68,12 @@ func jpegBufSize(w, h uint16, limit int) int {
 	return min(max(n, nodeBytes), limit)
 }
 
-// GDMA RX channel status bits (IN_INT_RAW, ESP32-S3), as in ESP-IDF's
-// soc/esp32s3/include/soc/gdma_reg.h and TinyGo's SVD. TRM v1.8 documents
-// bits 0–5 only and marks the FIFO-fault bits 6–9 reserved; on the board they
-// stayed clear on 80 good back-to-back frames (ER-ESP32CAM-E7 review fixes).
-const (
-	dmaSucEOF    = 1 << 1
-	dmaDscrErr   = 1 << 3
-	dmaDscrEmpty = 1 << 4
-	dmaFIFOFault = 1<<6 | 1<<7 | 1<<8 | 1<<9 // INFIFO_OVF_L1, UDF_L1, OVF_L3, UDF_L3
-)
-
-// dmaDone reports a status that ends the wait for a frame: EOF, a
-// descriptor problem, or a FIFO fault (the FIFO watermark bit does not).
-func dmaDone(raw uint32) bool {
-	return raw&(dmaSucEOF|dmaDscrErr|dmaDscrEmpty|dmaFIFOFault) != 0
-}
-
 // dmaOutcome turns the final GDMA status into whether the frame ended and
 // whether data was lost: any FIFO overflow or underflow is ErrOverflow, even
 // with an EOF (such a frame can still look like a JPEG).
-func dmaOutcome(raw uint32) (ended bool, err error) {
-	ended = raw&dmaSucEOF != 0
-	if raw&dmaFIFOFault != 0 {
+func dmaOutcome(st gdma.Status) (ended bool, err error) {
+	ended = st.EOF()
+	if st.FIFOFault() {
 		return ended, camera.ErrOverflow
 	}
 	return ended, nil
@@ -147,59 +95,31 @@ func captureTimeout(c sensor.Controls) time.Duration {
 	return d
 }
 
-// waitDMA polls the GDMA status until dmaDone says the frame ended or expired reports the deadline, and returns the last status read (0 if
-// expired at once). yield is called between two polls that found nothing; Capture passes runtime.Gosched, so that on TinyGo's cooperative
-// scheduler (runtime/scheduler_cooperative.go: Gosched pushes the current task back on the run queue and pauses it) another goroutine, the USB
-// writer or a servo, can run while the DMA does its work. The sensor-edge waits are not this loop and stay tight: arming latency matters there.
-func waitDMA(poll func() uint32, yield func(), expired func() bool) uint32 {
-	raw := uint32(0)
-	for !expired() {
-		if raw = poll(); dmaDone(raw) {
-			break
-		}
-		yield()
-	}
-	return raw
-}
-
 const (
 	maxNodes  = 384 // 1.5 MB: a PSRAM JPEG buffer (internal SRAM holds at most ~400 KB)
 	cacheLine = 32  // D-cache line; PSRAM buffers and chain lengths are multiples of it
+
+	// MaxJPEG is the largest buffer Capture uses for JPEG: maxNodes descriptors of nodeBytes (1,548,288 B), reachable with a PSRAM buffer (Deps.Mem).
+	// Internal SRAM buffers are limited by the free heap (~400 KB in all; M3/M45 evidence: 290-322 KB next to FatFs).
+	MaxJPEG = maxNodes * nodeBytes
+
+	// dmaLow and dmaHigh bound the DMA-capable internal SRAM on the data bus (SOC_DMA_LOW ... SOC_DMA_HIGH).
+	dmaLow  = 0x3FC88000
+	dmaHigh = 0x3FD00000
+
+	defaultXCLK = 20_000_000
 )
 
-// dmaDesc is a GDMA linked-list descriptor: dw0 = size[11:0] |
-// length[23:12] | suc_eof[30] | owner[31]; buffer address; next descriptor.
-type dmaDesc struct{ dw0, buf, next uint32 }
+// JPEGBufSize is the JPEG buffer to pass to Capture for cfg's resolution: W*H/4 bytes rounded up to whole descriptors, at most MaxJPEG. That
+// holds OV3660 JPEGs at quality >= 10 (<= 0.18 B/pixel at 2048x1536, E7 evidence); a busier scene at a low quality number can still exceed it
+// (ErrBufSize: raise the quality number). Sizes above ~300 KB need a PSRAM buffer.
+func JPEGBufSize(cfg camera.Config) int { return jpegBufSize(cfg.W, cfg.H, MaxJPEG) }
 
-// buildChain points the descriptors at buf[:n] in nodeBytes pieces and
-// returns how many it used.
-func buildChain(d *[maxNodes]dmaDesc, buf []byte, n int) int {
-	used := chainNodes(n)
-	base := uintptr(unsafe.Pointer(unsafe.SliceData(buf)))
-	for i := 0; i < used; i++ {
-		next := uint32(0)
-		if i+1 < used {
-			next = uint32(uintptr(unsafe.Pointer(&d[i+1])))
-		}
-		store32(&d[i].dw0, descWord(nodeSize(n, i)))
-		store32(&d[i].buf, uint32(base+uintptr(i*nodeBytes)))
-		store32(&d[i].next, next)
+func xclkHz(cfg camera.Config) uint32 {
+	if cfg.XCLK == 0 {
+		return defaultXCLK
 	}
-	return used
-}
-
-// received sums the descriptor lengths up to the EOF descriptor (or all of
-// them when there is none).
-func received(d *[maxNodes]dmaDesc, used int, eofDesc uint32) int {
-	last := eofIndex(eofDesc, uint32(uintptr(unsafe.Pointer(&d[0]))), used)
-	if last < 0 {
-		last = used - 1
-	}
-	total := 0
-	for i := 0; i <= last; i++ {
-		total += descLength(load32(&d[i].dw0))
-	}
-	return total
+	return cfg.XCLK
 }
 
 // extLen rounds a PSRAM capture length to whole cache lines, so that invalidating what was received never drops a line the CPU wrote outside it:
@@ -211,24 +131,20 @@ func extLen(jpeg bool, n int) int {
 	return (n + cacheLine - 1) &^ (cacheLine - 1)
 }
 
-// dmaRun is the order of one capture into buf[:n]: build the descriptor chain, for PSRAM (ext != nil) write back and invalidate the range before
-// the DMA starts, run the DMA through arm, and invalidate the received part, rounded up to a cache line, after it. The invalidation runs also when
-// the capture failed, so the cache never holds stale lines of the buffer. arm gets the number of descriptors used. A failed write-back is
-// camera.ErrBufAlign (the memory is not managed by the cache adapter).
-func dmaRun(ext CacheSync, d *[maxNodes]dmaDesc, buf []byte, n int, arm func(used int) (got int, raw uint32)) (int, uint32, error) {
-	if ext != nil {
-		if ext.WritebackInvalidate(buf[:n:n]) != nil {
-			return 0, 0, camera.ErrBufAlign
+// waitDMA polls the channel's status until it says the frame ended (Done) or the deadline passed, and returns the last status read (0 if the
+// deadline had passed at once). yield is called between two polls that found nothing; Capture passes runtime.Gosched, so that on TinyGo's
+// cooperative scheduler (runtime/scheduler_cooperative.go: Gosched pushes the current task back on the run queue and pauses it) another goroutine,
+// the USB writer or a servo, can run while the DMA does its work. now is time.Now, passed so that a test has a clock; neither is a closure, so the
+// loop allocates nothing. The sensor-edge waits are not this loop and stay tight: arming latency matters there.
+func waitDMA(rx RXChannel, yield func(), now func() time.Time, deadline time.Time) gdma.Status {
+	var st gdma.Status
+	for now().Before(deadline) {
+		if st = rx.Status(); st.Done() {
+			break
 		}
+		yield()
 	}
-	got, raw := arm(buildChain(d, buf, n))
-	if ext != nil {
-		m := (got + cacheLine - 1) &^ (cacheLine - 1)
-		if err := ext.Invalidate(buf[:m:m]); err != nil {
-			return got, raw, err
-		}
-	}
-	return got, raw, nil
+	return st
 }
 
 // CacheSync is the D-cache maintenance Capture needs for buffers in PSRAM:

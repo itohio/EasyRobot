@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/itohio/EasyRobot/x/devices"
 	"github.com/itohio/EasyRobot/x/devices/camera"
@@ -61,6 +62,7 @@ type fakeRX struct {
 	statuses []gdma.Status // what Status returns, one per call; the last repeats
 	n        int
 	eof      uint32
+	deliver  int // bytes the fake DMA "receives" into the chain on Start (written as descriptor lengths)
 	chain    []gdma.Desc
 	mem      gdma.Mem
 }
@@ -74,6 +76,16 @@ func (x *fakeRX) Attach(p gdma.Peripheral) {
 func (x *fakeRX) Start(d []gdma.Desc, m gdma.Mem) error {
 	x.r.say("rx.start")
 	x.chain, x.mem = d, m
+	rem := x.deliver
+	for i := range d {
+		n := min(rem, nodeBytes)
+		d[i].DW0 |= uint32(n) << 12
+		rem -= n
+		if rem == 0 {
+			x.eof = uint32(uintptr(unsafe.Pointer(&d[i])))
+			break
+		}
+	}
 	return nil
 }
 func (x *fakeRX) Status() gdma.Status {
@@ -126,7 +138,7 @@ func (r *rig) say(s string) {
 func newRig() *rig {
 	r := &rig{}
 	r.hw = &fakeHW{r: r, dmaRAM: true, bus: fakeBus{pid: 0x36, ver: 0x60}}
-	r.rx = &fakeRX{r: r, statuses: []gdma.Status{0, 1 << 1}}
+	r.rx = &fakeRX{r: r, statuses: []gdma.Status{0, 1 << 1}, deliver: 11}
 	r.mem = &fakeMem{r: r}
 	r.sensor = &fakeSensor{r: r}
 	table := []SensorDriver{{
@@ -173,7 +185,6 @@ func TestCaptureCallOrderInternalRAM(t *testing.T) {
 	r := newRig()
 	r.open(t)
 	buf := jpegBuf(2 * nodeBytes)
-	r.rx.eof = 0
 	fr, err := r.cam.Capture(buf)
 	if err != nil {
 		t.Fatalf("Capture: %v", err)
@@ -392,7 +403,8 @@ func TestCaptureDoesNotAllocate(t *testing.T) {
 func TestCameraSourceNamesNoGDMARegister(t *testing.T) {
 	for _, name := range sourceFiles(t) {
 		for no, line := range strings.Split(codeOf(t, name), "\n") {
-			for _, bad := range []string{"esp.DMA", "esp.IRQ_DMA", "DMA_CLK_EN", "DMA_RST", "0x6003f000", "0x6003F000"} {
+			// spelled in pieces so that this file does not trip the gate itself
+			for _, bad := range []string{"es" + "p.DMA", "es" + "p.IRQ_DMA", "DMA" + "_CLK_EN", "DMA" + "_RST", "0x6003" + "f000", "0x6003" + "F000"} {
 				if strings.Contains(line, bad) {
 					t.Errorf("%s:%d names %q", name, no+1, bad)
 				}

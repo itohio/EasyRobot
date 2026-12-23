@@ -9,6 +9,7 @@ import (
 	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 	"github.com/itohio/EasyRobot/x/devices/camera/sensor/ov2640"
 	"github.com/itohio/EasyRobot/x/devices/camera/sensor/ov3660"
+	"github.com/itohio/EasyRobot/x/devices/esp32s3/gdma"
 )
 
 func TestFrameResultJPEG(t *testing.T) {
@@ -89,52 +90,6 @@ func TestDriverModeErrorsMapToErrFormat(t *testing.T) {
 	}
 }
 
-func TestDescriptorChain(t *testing.T) {
-	for _, tt := range []struct {
-		n, nodes, last int
-	}{{nodeBytes * 3, 3, nodeBytes}, {nodeBytes*2 + 100, 3, 100}, {1, 1, 1}, {153600, 39, 153600 - 38*nodeBytes}} {
-		if got := chainNodes(tt.n); got != tt.nodes {
-			t.Errorf("n %d: %d nodes, want %d", tt.n, got, tt.nodes)
-		}
-		total := 0
-		for i := range tt.nodes {
-			total += nodeSize(tt.n, i)
-		}
-		if last := nodeSize(tt.n, tt.nodes-1); last != tt.last || total != tt.n {
-			t.Errorf("n %d: last node %d, total %d; want %d, %d", tt.n, last, total, tt.last, tt.n)
-		}
-	}
-	if w := descWord(4032); w != 1<<31|4032 || descLength(w) != 0 {
-		t.Errorf("descriptor word %#x (length %d), want owner=DMA, size 4032, length 0", w, descLength(w))
-	}
-	if got := descLength(1<<31 | 1<<30 | 1234<<12 | 4032); got != 1234 {
-		t.Errorf("received length %d, want 1234", got)
-	}
-	// A full node reports 4032, above 2048: the 12-bit length field must be
-	// read whole (verify V-BATCH-2 fix 2: a 0x7FF mask survived).
-	if got := descLength(1<<31 | nodeBytes<<12 | nodeBytes); got != nodeBytes {
-		t.Errorf("full node length %d, want %d", got, nodeBytes)
-	}
-}
-
-func TestEOFIndex(t *testing.T) {
-	const base = 0x3FC90000
-	for _, tt := range []struct {
-		eof  uint32
-		used int
-		want int
-	}{
-		{base, 3, 0}, {base + 24, 3, 2}, {base + 36, 3, -1}, // beyond the chain
-		{base + 13, 3, -1}, // not a descriptor boundary
-		{0, 3, -1},         // no EOF
-		{base - 12, 3, -1},
-	} {
-		if got := eofIndex(tt.eof, base, tt.used); got != tt.want {
-			t.Errorf("eof %#x used %d: %d, want %d", tt.eof, tt.used, got, tt.want)
-		}
-	}
-}
-
 // JPEG buffer size follows the configured resolution (review C3): W·H/4,
 // whole descriptors, at least one, at most the backend maximum.
 func TestJPEGBufSize(t *testing.T) {
@@ -195,25 +150,13 @@ func TestDMAOutcome(t *testing.T) {
 		{ovfL3, false, camera.ErrOverflow},
 		{dscrEmpty | udfL3, false, camera.ErrOverflow},
 	} {
-		ended, err := dmaOutcome(tt.raw)
+		ended, err := dmaOutcome(gdma.Status(tt.raw))
 		if ended != tt.ended || err != tt.err {
 			t.Errorf("raw %#x: ended %v err %v, want %v %v", tt.raw, ended, err, tt.ended, tt.err)
 		}
 	}
-	// Each status that must end the wait, one bit at a time (verify: a
-	// dmaDone checking only bit 8 of the four fault bits survived).
-	for _, bit := range []uint{1, 3, 4, 6, 7, 8, 9} {
-		if !dmaDone(1 << bit) {
-			t.Errorf("dmaDone(bit %d) = false, want true", bit)
-		}
-	}
-	for _, raw := range []uint32{0, 1 << 0, 1 << 2, 1 << 5} { // none, IN_DONE, ERR_EOF, watermark
-		if dmaDone(raw) {
-			t.Errorf("dmaDone(%#x) = true, want false", raw)
-		}
-	}
 	for _, bit := range []uint{6, 7, 8, 9} {
-		if _, err := dmaOutcome(1 << bit); err != camera.ErrOverflow {
+		if _, err := dmaOutcome(gdma.Status(1 << bit)); err != camera.ErrOverflow {
 			t.Errorf("dmaOutcome(bit %d): %v, want camera.ErrOverflow", bit, err)
 		}
 	}

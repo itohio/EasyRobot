@@ -40,6 +40,7 @@ import (
 	"github.com/itohio/EasyRobot/x/devices/camera/frame"
 	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 	"github.com/itohio/EasyRobot/x/devices/camera/sensor/ov3660"
+	"github.com/itohio/EasyRobot/x/devices/esp32s3/gdma"
 	"github.com/itohio/EasyRobot/x/devices/esp32s3/psram"
 )
 
@@ -100,8 +101,8 @@ func (r *lineReader) poll() ([]byte, bool) {
 }
 
 type webcam struct {
+	dev     *esp32s3cam.Camera // made once in main; cam is it while it is open, else nil
 	cam     *esp32s3cam.Camera
-	mem     *psram.Device // the camera's CacheSync
 	buf     []byte
 	enc     *frame.Encoder
 	size    int
@@ -132,12 +133,11 @@ func (w *webcam) open() bool {
 		w.cam = nil
 	}
 	cfg := camera.Config{Mode: sensor.Mode{Resolution: sensor.Resolution{W: sizeW[w.size], H: sizeH[w.size]}, Format: sensor.JPEG}}
-	cam, err := esp32s3cam.Open(cfg, xiaosense.CameraPins)
-	if err != nil {
+	if err := w.dev.Open(cfg); err != nil {
 		println("webcam: error open", err.Error())
 		return false
 	}
-	cam.SetCacheSync(w.mem)
+	cam := w.dev
 	w.cam = cam
 	w.setQuality()
 	w.setMirror()
@@ -309,7 +309,15 @@ func main() {
 	if err != nil {
 		fatal("alloc", err)
 	}
-	w := &webcam{mem: mem, buf: buf, enc: frame.NewEncoder(usbWriter{}), quality: defaultQuality,
+	ch, err := gdma.Chip.Claim()
+	if err != nil {
+		fatal("gdma claim", err)
+	}
+	rx, err := ch.RX()
+	if err != nil {
+		fatal("gdma rx", err)
+	}
+	w := &webcam{dev: esp32s3cam.New(xiaosense.CameraPins, esp32s3cam.Deps{RX: rx, Mem: mem}), buf: buf, enc: frame.NewEncoder(usbWriter{}), quality: defaultQuality,
 		ctl: sensor.Controls{AutoExposure: true, AutoGain: false, Gain: minGain, AutoWB: true}, mirrorH: true}
 	println("webcam: ready")
 	var lr lineReader

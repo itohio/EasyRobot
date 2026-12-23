@@ -4,7 +4,6 @@
 #
 # - GDMA of the ESP32-S3 (owner x/devices/esp32s3/gdma): esp.DMA, esp.DMA_..., esp.IRQ_DMA_..., the controller's clock gate and reset
 #   esp.SYSTEM_PERIP_CLK_EN1_DMA_CLK_EN / esp.SYSTEM_PERIP_RST_EN1_DMA_RST and their SYSTEM setters and getters, and the base address 0x6003F000.
-#   A package that has not moved to it yet is listed in WAIVERS below with the ticket that removes it; the script says how many files it skipped.
 # A land gate, in the convention of check-clock-owner.sh. It fails (exit 1) when any Go file outside the owner's directory, tests and files of
 # every build tag included, names, outside a comment,
 #   - DMA (owner x/devices/dma): the device package's DMA registers or fields rp.DMA, rp.DMA_..., rp.IRQ_DMA_..., its peripheral reset
@@ -56,10 +55,6 @@ def code(src):
 
 root = pathlib.Path(sys.argv[1])
 min_files = int(sys.argv[2])
-# Packages that still name a controller's registers, by owner, until the ticket named in the reason moves them. Each entry is a directory.
-WAIVERS = {
-    'x/devices/esp32s3/gdma': [('x/devices/camera/esp32s3cam', 'ER-S3SPLIT-D3: the camera is handed a channel')],
-}
 owners = [
     ('x/devices/dma', 'DMA', re.compile(r'\brp\.(IRQ_)?DMA\w*|\brp\.RESETS_RESET_DMA\b|\b0[xX]5000_?0000\b')),
     ('x/devices/esp32s3/gdma', 'GDMA', re.compile(r'\besp\.(IRQ_)?DMA\w*|\besp\.SYSTEM\.\w*DMA_(CLK_EN|RST)\w*|\besp\.SYSTEM_\w*DMA_(CLK_EN|RST)\b|\b0[xX]6003_?[fF]000\b')),
@@ -70,9 +65,7 @@ bad = 0
 summary = []
 for pkg, what, pattern in owners:
     owner = root.joinpath(*pkg.split('/'))
-    waived = [root.joinpath(*w.split('/')) for w, _ in WAIVERS.get(pkg, [])]
-    files = [f for f in allfiles if owner not in f.parents and not any(w in f.parents for w in waived)]
-    skipped = len([f for f in allfiles if any(w in f.parents for w in waived)])
+    files = [f for f in allfiles if owner not in f.parents]
     if len(files) < min_files or not list(owner.glob('*.go')):  # a wrong directory would make the check vacuous
         print(f"check-dma-owner: {len(files)} Go files outside {pkg}, {len(list(owner.glob('*.go')))} in it: nothing to check", file=sys.stderr)
         sys.exit(2)
@@ -82,7 +75,7 @@ for pkg, what, pattern in owners:
             if m:
                 print(f"FAIL: {f.relative_to(root)}:{no}: names the {what} block outside {pkg}: {m.group(0)}")
                 bad = 1
-    summary.append(f"{len(files)} Go files outside {pkg} name no {what} register, reset or base address" + (f" ({skipped} waived: " + "; ".join(f"{w} until {r}" for w, r in WAIVERS[pkg]) + ")" if skipped else ""))
+    summary.append(f"{len(files)} Go files outside {pkg} name no {what} register, reset or base address")
 if not bad:
     print("check-dma-owner: ok (" + "; ".join(summary) + ")")
 sys.exit(bad)

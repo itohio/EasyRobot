@@ -21,6 +21,7 @@ import (
 	"github.com/itohio/EasyRobot/x/devices/camera/frame"
 	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 	"github.com/itohio/EasyRobot/x/devices/camera/sensor/ov3660"
+	"github.com/itohio/EasyRobot/x/devices/esp32s3/gdma"
 )
 
 var (
@@ -61,11 +62,24 @@ func main() {
 	time.Sleep(2 * time.Second) // let the host open the port
 	cfg, f, q := config()
 	println("frame: mode", mode)
-	cam, err := esp32s3cam.Open(cfg, xiaosense.CameraPins)
-	for err != nil {
+	ch, err := gdma.Chip.Claim()
+	if err != nil {
+		println("frame: gdma claim:", err.Error())
+		for {
+			time.Sleep(time.Second)
+		}
+	}
+	rx, err := ch.RX()
+	if err != nil {
+		println("frame: gdma rx:", err.Error())
+		for {
+			time.Sleep(time.Second)
+		}
+	}
+	cam := esp32s3cam.New(xiaosense.CameraPins, esp32s3cam.Deps{RX: rx})
+	for err = cam.Open(cfg); err != nil; err = cam.Open(cfg) {
 		println("frame: open:", err.Error())
 		time.Sleep(time.Second)
-		cam, err = esp32s3cam.Open(cfg, xiaosense.CameraPins)
 	}
 	id := cam.Sensor()
 	println("frame: sensor", id.Model.String())

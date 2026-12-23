@@ -24,6 +24,7 @@ import (
 	"github.com/itohio/EasyRobot/x/devices/camera/frame"
 	"github.com/itohio/EasyRobot/x/devices/camera/sensor"
 	"github.com/itohio/EasyRobot/x/devices/camera/sensor/ov3660"
+	"github.com/itohio/EasyRobot/x/devices/esp32s3/gdma"
 	"github.com/itohio/EasyRobot/x/devices/esp32s3/psram"
 )
 
@@ -49,13 +50,25 @@ func main() {
 	}
 	println("psramjpeg: psram", mem.Size(), "B; buffer", len(buf), "B at", uintptr(unsafe.Pointer(&buf[0])))
 
-	cam, err := esp32s3cam.Open(cfg, xiaosense.CameraPins)
-	for err != nil {
+	ch, err := gdma.Chip.Claim()
+	if err != nil {
+		println("psramjpeg: gdma claim:", err.Error())
+		for {
+			time.Sleep(time.Second)
+		}
+	}
+	rx, err := ch.RX()
+	if err != nil {
+		println("psramjpeg: gdma rx:", err.Error())
+		for {
+			time.Sleep(time.Second)
+		}
+	}
+	cam := esp32s3cam.New(xiaosense.CameraPins, esp32s3cam.Deps{RX: rx, Mem: mem})
+	for err = cam.Open(cfg); err != nil; err = cam.Open(cfg) {
 		println("psramjpeg: open:", err.Error())
 		time.Sleep(time.Second)
-		cam, err = esp32s3cam.Open(cfg, xiaosense.CameraPins)
 	}
-	cam.SetCacheSync(mem)
 	q, _ := strconv.Atoi(quality)
 	if s, ok := cam.Device().(*ov3660.Sensor); ok {
 		if err := s.SetQuality(uint8(q)); err != nil {
