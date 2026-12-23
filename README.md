@@ -102,6 +102,8 @@ make unitv                                                            # the K210
 - [I2S in on an RP2040 with a PCM1802](https://itohi.com/blog/i2s-in-tinygo-rp2040-pcm1802/): taking audio in over PIO I2S in TinyGo (`drivers/i2spass`, `x/devices/i2s`, `x/devices/pcm1802`).
 - [I2S out on an RP2040 with a PCM5102A](https://itohi.com/blog/i2s-out-tinygo-rp2040-pcm5102a/): sending audio out over PIO I2S in TinyGo (`drivers/i2sloop`, `x/devices/i2sloop`, `x/devices/pcm5102a`, `x/devices/esp32i2s`).
 - [How e-paper works, and how I drive it from TinyGo](https://itohi.com/blog/crowpanel-epaper-tinygo/): driving a 4.2 inch e-paper panel with four greys from TinyGo (`x/devices/epd`).
+- [DNDM: named data messaging for robots, in Go](https://itohi.com/blog/dndm-what-and-why/): why a robot's programs should ask for data by name, not by address, and how [dndm](https://github.com/itohio/dndm) adapts named data networking for Go.
+- [DNDM wire: one .proto, typed packets, small devices](https://itohi.com/blog/dndm-wire-small-devices/): how one `.proto` gives a host and a TinyGo board the same typed packets, one frame byte by byte, and what it costs on an RP2040 (`drivers/manipulator`, `dndm/edge`).
 
 ## Documentation
 
