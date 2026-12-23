@@ -68,7 +68,8 @@ func (d *Device) OnFailsafe(fn func(active bool)) { d.onFailsafe = fn }
 
 // OnFrame registers a catch-all callback for any frame type not handled internally.
 // Use this to implement device discovery, parameter config, or direct commands
-// without modifying the library.
+// without modifying the library. The frame and its Payload are only valid
+// during the callback (they alias the decoder buffer); copy them to keep them.
 func (d *Device) OnFrame(fn func(*crsf.Frame)) { d.onFrame = fn }
 
 // Start begins the background read loop that decodes incoming frames.

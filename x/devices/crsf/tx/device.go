@@ -60,7 +60,9 @@ func (d *Device) OnAttitude(fn func(*crsf.Attitude))         { d.onAttitude = fn
 func (d *Device) OnFlightMode(fn func(*crsf.FlightMode))     { d.onFlightMode = fn }
 func (d *Device) OnLinkStats(fn func(*crsf.LinkStatistics))  { d.onLinkStats = fn }
 
-// OnFrame registers a catch-all for frame types not handled internally.
+// OnFrame registers a catch-all for frame types not handled internally. The
+// frame and its Payload are only valid during the callback (they alias the
+// decoder buffer); copy them to keep them.
 func (d *Device) OnFrame(fn func(*crsf.Frame)) { d.onFrame = fn }
 
 // SendFrame writes an arbitrary frame to the receiver.

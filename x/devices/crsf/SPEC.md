@@ -124,10 +124,10 @@ graph TD
 16 channels × 11 bits = 176 bits = 22 bytes, little-endian packed.
 
 ```
-Value range: 0..1984
+Value range: 172..1811 (988..2012µs, -100%..+100%); the 11-bit field holds up to 2047
 Center (1500µs) = 992
-TICKS_TO_US(x) = (x - 992) * 5 / 8 + 1500
-US_TO_TICKS(x) = (x - 1500) * 8 / 5 + 992
+TICKS_TO_US(x) = fmap(x, 172, 1811, 988, 2012)   // ExpressLRS crsf_protocol.h, rounding
+US_TO_TICKS(x) = fmap(x, 988, 2012, 172, 1811)   // clamped to 0..2047
 ```
 
 ## Package Layout
@@ -196,21 +196,21 @@ const (
 
 ```go
 type Channels struct {
-    Ch [16]uint16  // Raw 11-bit values (0..1984)
+    Ch [16]uint16  // Raw 11-bit values (172..1811 nominal)
 }
 
 func (c *Channels) Microseconds(ch int) uint16  // Convert to µs
 func (c *Channels) SetMicroseconds(ch int, us uint16)
 
 type LinkStatistics struct {
-    UplinkRSSI1    int8   // dBm (stored as positive, negate for dBm)
-    UplinkRSSI2    int8
+    UplinkRSSI1    int16  // dBm (wire byte is dBm * -1, uint8)
+    UplinkRSSI2    int16
     UplinkQuality  uint8  // 0..100%
     UplinkSNR      int8   // dB
     ActiveAntenna  uint8
     RFProfile      uint8
     UplinkPower    uint8  // enum → dBm via lookup
-    DownlinkRSSI   int8
+    DownlinkRSSI   int16
     DownlinkQuality uint8
     DownlinkSNR    int8
 }
@@ -259,7 +259,11 @@ func (f *Frame) IsExtended() bool
 ### Decoder / Encoder (low-level, in base `crsf` package)
 
 ```go
-dec := crsf.NewDecoder(r)       // reads raw frames from io.Reader
+dec := crsf.NewDecoder(r)       // reads raw frames from io.Reader; 0 allocs per frame,
+                                // the returned Frame is valid until the next ReadFrame
+var p crsf.Parser               // chunk-tolerant, zero-alloc: n, ok := p.Feed(data); p.Frame()
+                                // counts p.Dropped() and p.BadCRC()
+n := crsf.EncodeChannelsTo(&buf, crsf.SyncByte, &ch) // caller-owned [64]byte, 0 allocs
 enc := crsf.NewEncoder(w)       // writes raw frames to io.Writer
 ```
 
