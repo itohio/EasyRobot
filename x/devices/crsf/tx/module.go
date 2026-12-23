@@ -11,9 +11,17 @@ import (
 	"github.com/itohio/EasyRobot/x/devices/crsf"
 )
 
+// EmptyReadPause is how long the reader waits after a Read that returned no
+// bytes and no error. A port honouring SetReadTimeout returns (0, nil) only
+// after the timeout, so this pause is invisible; a port that returns at once
+// would otherwise keep the reader spinning. It is real time, not the injected
+// Clock: the reader goroutine does not take part in the loop's timing.
+const EmptyReadPause = time.Millisecond
+
 // Port is the serial port to an ExpressLRS TX module: bytes in and out, and a
-// read timeout so the module's reader can notice a stop request. Read returns
-// (0, nil) when the timeout expires.
+// read timeout so the module's reader can notice a stop request. Read must
+// block for at most the timeout set by SetReadTimeout and then return (0, nil);
+// returning (0, nil) sooner costs EmptyReadPause per call.
 type Port interface {
 	io.ReadWriter
 	SetReadTimeout(d time.Duration) error
@@ -372,6 +380,9 @@ func (m *Module) read(chunks chan<- chunk, stop <-chan struct{}, errc chan<- err
 		default:
 		}
 		n, err := m.port.Read(c.b[:])
+		if n == 0 && err == nil {
+			time.Sleep(EmptyReadPause) // do not spin on a port that ignores its timeout
+		}
 		if n > 0 {
 			c.n = n
 			select {
