@@ -187,7 +187,7 @@ export function parseStatus(line) {
   return st;
 }
 
-// Settings shared with grab (tmp/badgecam/settings.json): size 0-4,
+// Settings shared with grab (the camclient settings file): size 0-4,
 // quality 1-63, exposure "auto" or µs, gain "auto" or ×, wb "auto" or
 // [r, g, b] gains (0-3.99), mirror, flip.
 export const defaultSettings = { size: 0, quality: 30, exposure: "auto", gain: 1, wb: "auto", mirror: true, flip: false };
