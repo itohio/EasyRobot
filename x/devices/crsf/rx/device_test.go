@@ -93,7 +93,8 @@ func waitFor[T any](t *testing.T, ch <-chan T, what string) T {
 	}
 }
 
-// chunkReader returns the chunks one per Read, then io.EOF.
+// chunkReader returns the chunks in order, never mixing two chunks in one
+// Read (a chunk longer than the buffer takes several Reads), then io.EOF.
 type chunkReader struct{ chunks [][]byte }
 
 func (r *chunkReader) Read(p []byte) (int, error) {
@@ -101,7 +102,9 @@ func (r *chunkReader) Read(p []byte) (int, error) {
 		return 0, io.EOF
 	}
 	n := copy(p, r.chunks[0])
-	r.chunks = r.chunks[1:]
+	if r.chunks[0] = r.chunks[0][n:]; len(r.chunks[0]) == 0 {
+		r.chunks = r.chunks[1:]
+	}
 	return n, nil
 }
 
