@@ -208,19 +208,30 @@ type Battery struct {
 }
 
 func DecodeBattery(f *Frame) (*Battery, error) {
+	b := &Battery{}
+	if err := DecodeBatteryInto(f, b); err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+
+// DecodeBatteryInto is DecodeBattery into a caller-owned value, without
+// allocating.
+func DecodeBatteryInto(f *Frame, b *Battery) error {
 	if f.Type != TypeBattery {
-		return nil, ErrTypeMismatch
+		return ErrTypeMismatch
 	}
 	if len(f.Payload) < 8 {
-		return nil, ErrFrameTooShort
+		return ErrFrameTooShort
 	}
 	p := f.Payload
-	return &Battery{
+	*b = Battery{
 		Voltage:      float32(binary.BigEndian.Uint16(p[0:2])) / 10.0,
 		Current:      float32(binary.BigEndian.Uint16(p[2:4])) / 10.0,
 		CapacityUsed: uint32(p[4])<<16 | uint32(p[5])<<8 | uint32(p[6]),
 		Remaining:    p[7],
-	}, nil
+	}
+	return nil
 }
 
 func EncodeBattery(b *Battery) *Frame {
@@ -245,21 +256,31 @@ type GPS struct {
 }
 
 func DecodeGPS(f *Frame) (*GPS, error) {
+	g := &GPS{}
+	if err := DecodeGPSInto(f, g); err != nil {
+		return nil, err
+	}
+	return g, nil
+}
+
+// DecodeGPSInto is DecodeGPS into a caller-owned value, without allocating.
+func DecodeGPSInto(f *Frame, g *GPS) error {
 	if f.Type != TypeGPS {
-		return nil, ErrTypeMismatch
+		return ErrTypeMismatch
 	}
 	if len(f.Payload) < 15 {
-		return nil, ErrFrameTooShort
+		return ErrFrameTooShort
 	}
 	p := f.Payload
-	return &GPS{
+	*g = GPS{
 		Latitude:   float64(int32(binary.BigEndian.Uint32(p[0:4]))) / 1e7,
 		Longitude:  float64(int32(binary.BigEndian.Uint32(p[4:8]))) / 1e7,
 		Speed:      float32(binary.BigEndian.Uint16(p[8:10])) / 10.0, // groundspeed: km/h / 10
 		Heading:    float32(binary.BigEndian.Uint16(p[10:12])) / 100.0,
 		Altitude:   float32(binary.BigEndian.Uint16(p[12:14])) - 1000.0,
 		Satellites: p[14],
-	}, nil
+	}
+	return nil
 }
 
 // speedToWire encodes km/h as the 0.1 km/h unit of crsf_sensor_gps_t.groundspeed,
@@ -294,19 +315,30 @@ type Attitude struct {
 }
 
 func DecodeAttitude(f *Frame) (*Attitude, error) {
+	a := &Attitude{}
+	if err := DecodeAttitudeInto(f, a); err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+// DecodeAttitudeInto is DecodeAttitude into a caller-owned value, without
+// allocating.
+func DecodeAttitudeInto(f *Frame, a *Attitude) error {
 	if f.Type != TypeAttitude {
-		return nil, ErrTypeMismatch
+		return ErrTypeMismatch
 	}
 	if len(f.Payload) < 6 {
-		return nil, ErrFrameTooShort
+		return ErrFrameTooShort
 	}
 	p := f.Payload
 	const lsb = 1e-4 // 100 µrad
-	return &Attitude{
+	*a = Attitude{
 		Pitch: float32(int16(binary.BigEndian.Uint16(p[0:2]))) * lsb,
 		Roll:  float32(int16(binary.BigEndian.Uint16(p[2:4]))) * lsb,
 		Yaw:   float32(int16(binary.BigEndian.Uint16(p[4:6]))) * lsb,
-	}, nil
+	}
+	return nil
 }
 
 func EncodeAttitude(a *Attitude) *Frame {
