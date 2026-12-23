@@ -31,7 +31,8 @@ var quality = "10"
 
 func main() {
 	time.Sleep(2 * time.Second) // let the host open the port
-	r, regs, err := psram.Init()
+	mem := psram.New()
+	regs, err := mem.Init()
 	if err != nil {
 		for {
 			println("psramjpeg: psram:", err.Error(), "vendor", regs.VendorID())
@@ -39,15 +40,14 @@ func main() {
 		}
 	}
 	cfg := camera.Config{Mode: sensor.Mode{Resolution: sensor.Resolution{W: 2048, H: 1536}, Format: sensor.JPEG}}
-	arena := psram.NewArena(r)
-	buf, err := arena.Alloc(esp32s3cam.JPEGBufSize(cfg)) // 790 KB for 2048×1536
+	buf, err := mem.Alloc(esp32s3cam.JPEGBufSize(cfg)) // 790 KB for 2048×1536
 	if err != nil {
 		for {
 			println("psramjpeg: alloc:", err.Error())
 			time.Sleep(time.Second)
 		}
 	}
-	println("psramjpeg: psram", r.Size(), "B; buffer", len(buf), "B at", uintptr(unsafe.Pointer(&buf[0])))
+	println("psramjpeg: psram", mem.Size(), "B; buffer", len(buf), "B at", uintptr(unsafe.Pointer(&buf[0])))
 
 	cam, err := esp32s3cam.Open(cfg, xiaosense.CameraPins)
 	for err != nil {
@@ -55,7 +55,7 @@ func main() {
 		time.Sleep(time.Second)
 		cam, err = esp32s3cam.Open(cfg, xiaosense.CameraPins)
 	}
-	cam.SetCacheSync(psram.Cache{})
+	cam.SetCacheSync(mem)
 	q, _ := strconv.Atoi(quality)
 	if s, ok := cam.Device().(*ov3660.Sensor); ok {
 		if err := s.SetQuality(uint8(q)); err != nil {

@@ -5,13 +5,15 @@ Status: board-tested on a XIAO ESP32-S3 Sense (ESP32-S3R8): vendor 0x0D, 8 MB, a
 ## Use
 
 ```go
-r, regs, err := psram.Init()       // once, early; maps 8 MB at 0x3D800000
-a := psram.NewArena(r)             // fixed region, outside the Go heap
-buf, _ := a.Alloc(300_000)         // 32-byte aligned, capacity rounded to cache lines
-psram.WritebackInvalidate(buf)     // before a DMA engine writes buf
+mem := psram.New()                 // one Device per program, created by main; touches nothing
+regs, err := mem.Init()            // once, early; maps 8 MB at 0x3D800000 (a second Init: ErrInvalidState)
+buf, _ := mem.Alloc(300_000)       // 32-byte aligned, capacity rounded to cache lines, outside the Go heap
+mem.WritebackInvalidate(buf)       // before a DMA engine writes buf
 // … DMA …
-psram.Invalidate(buf)              // after it, before the CPU reads buf
+mem.Invalidate(buf)                // after it, before the CPU reads buf
 ```
+
+`*psram.Device` is its own `esp32s3cam.CacheSync`: `cam.SetCacheSync(mem)`. `mem.Region()`, `Size()`, `Used()` and `Reset()` are there too; `NewArena(mem.Region())` makes a second arena over a region.
 
 ## ROM functions
 

@@ -232,7 +232,7 @@ func dmaRun(ext CacheSync, d *[maxNodes]dmaDesc, buf []byte, n int, arm func(use
 }
 
 // CacheSync is the D-cache maintenance Capture needs for buffers in PSRAM:
-// the GDMA writes PSRAM behind the cache. x/devices/esp32s3/psram.Cache
+// the GDMA writes PSRAM behind the cache. x/devices/esp32s3/psram.Device
 // implements it. Both methods take cache-line (32 B) aligned slices and
 // fail for memory they do not manage. It is an interface, called once per
 // frame, so that PSRAM stays optional and this package does not import the

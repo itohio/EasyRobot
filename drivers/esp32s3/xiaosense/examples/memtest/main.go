@@ -26,7 +26,8 @@ func hex(v uint32) string {
 
 func main() {
 	time.Sleep(2 * time.Second)
-	r, m, err := psram.Init()
+	mem := psram.New()
+	m, err := mem.Init()
 	println("psram: MR0", hex(uint32(m.MR0)), "MR1", hex(uint32(m.MR1)), "MR2", hex(uint32(m.MR2)),
 		"MR3", hex(uint32(m.MR3)), "MR4", hex(uint32(m.MR4)), "MR8", hex(uint32(m.MR8)))
 	println("psram: vendor", hex(uint32(m.VendorID())), "size", m.Size(), "good die", m.GoodDie(),
@@ -38,6 +39,7 @@ func main() {
 			time.Sleep(time.Second)
 		}
 	}
+	r := mem.Region()
 	println("psram: mapped", r.Size(), "bytes at", hex(uint32(r.Base())))
 	words := unsafe.Slice((*uint32)(unsafe.Pointer(r.Base())), r.Size()/4)
 
@@ -48,7 +50,7 @@ func main() {
 	}
 	// Write back and drop the cached lines so the reads below come from the
 	// PSRAM, not from the D-cache (otherwise the cache serves most of them).
-	if err := psram.WritebackInvalidate(r.Bytes()); err != nil {
+	if err := mem.WritebackInvalidate(r.Bytes()); err != nil {
 		println("psram: writeback/invalidate:", err.Error())
 	}
 	bad := 0
@@ -71,7 +73,7 @@ func main() {
 			words[i] = uint32(i)*0x9E3779B9 ^ seed
 		}
 		tw := time.Since(t0)
-		if err := psram.WritebackInvalidate(r.Bytes()); err != nil {
+		if err := mem.WritebackInvalidate(r.Bytes()); err != nil {
 			println("psram: writeback/invalidate:", err.Error())
 		}
 		errs, first := 0, -1
@@ -88,15 +90,14 @@ func main() {
 	}
 
 	// 3. Arena + cache maintenance calls.
-	a := psram.NewArena(r)
-	b, err := a.Alloc(300_000)
+	b, err := mem.Alloc(300_000)
 	if err != nil {
 		println("psram: alloc:", err.Error())
 	} else {
 		for i := range b {
 			b[i] = byte(i)
 		}
-		e1 := psram.WritebackInvalidate(b)
+		e1 := mem.WritebackInvalidate(b)
 		ok := true
 		for i := range b {
 			if b[i] != byte(i) {

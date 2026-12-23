@@ -95,35 +95,36 @@ const (
 	clkDiv    = 2 // MSPI core 80 MHz / 2 = 40 MHz PSRAM clock (no tuning needed)
 )
 
-var (
-	region Region
-	regs   ModeRegs
-	rxBuf  [4]uint32 // ROM writes whole words
-	txBuf  [4]uint32
-)
-
-func regRead(addr uint32, bits int32) uint16 {
-	rxBuf[0] = 0
-	romOpiExecCmd(spi1, romModeOPIDTR, cmdRegRead, cmdBits, addr, addrBits, rdDummyBits,
-		nil, 0, (*byte)(unsafe.Pointer(&rxBuf[0])), bits, csMaskCS1, false)
-	return uint16(rxBuf[0])
+// octal is the chip's PSRAM controller: it implements hardware. The two word
+// buffers are the ROM's mode-register mailboxes (the ROM writes whole words);
+// they are fields, so a Device's scratch lives with the Device.
+type octal struct {
+	rx, tx [4]uint32
 }
 
-func regWrite(addr uint32, v uint16) {
-	txBuf[0] = uint32(v)
+// New returns the PSRAM Device of this chip. It touches nothing: Init does.
+func New() *Device { return newDevice(new(octal)) }
+
+func (o *octal) regRead(addr uint32, bits int32) uint16 {
+	o.rx[0] = 0
+	romOpiExecCmd(spi1, romModeOPIDTR, cmdRegRead, cmdBits, addr, addrBits, rdDummyBits,
+		nil, 0, (*byte)(unsafe.Pointer(&o.rx[0])), bits, csMaskCS1, false)
+	return uint16(o.rx[0])
+}
+
+func (o *octal) regWrite(addr uint32, v uint16) {
+	o.tx[0] = uint32(v)
 	romOpiExecCmd(spi1, romModeOPIDTR, cmdRegWrite, cmdBits, addr, addrBits, 0,
-		(*byte)(unsafe.Pointer(&txBuf[0])), regWriteBits, nil, 0, csMaskCS1, false)
+		(*byte)(unsafe.Pointer(&o.tx[0])), regWriteBits, nil, 0, csMaskCS1, false)
 }
 
 func reg32(addr uintptr) *volatile.Register32 { return (*volatile.Register32)(unsafe.Pointer(addr)) }
 
-// Init brings up the octal PSRAM and maps it. It runs once, early, with
-// interrupts off; it must not be called while anything uses the D-cache for
-// PSRAM. Returns the mapped region and the mode registers read back.
-func Init() (Region, ModeRegs, error) {
-	if region.size != 0 {
-		return region, regs, nil
-	}
+// bringUp brings up the octal PSRAM and maps it (Device.Init). It runs once,
+// early, with interrupts off; it must not be called while anything uses the
+// D-cache for PSRAM. Returns the mode registers read back and the mapped
+// region.
+func (o *octal) bringUp() (ModeRegs, Region, error) {
 	// Interrupts stay off for all of Init and are restored on each return
 	// (no defer: it would add setjmp landing pads, some inside the D-cache
 	// suspended window, where a panic message could not be read from DROM).
@@ -163,24 +164,24 @@ func Init() (Region, ModeRegs, error) {
 	romSetDTRSwap(spi1, false, false)
 
 	// 6. Mode registers: MR0 = fixed latency, read latency 2, drive 0.
-	mr01 := regRead(mrAddr01, regBits16)
-	regWrite(mrAddr01, mr01&mr1Mask|uint16(mr0Value(uint8(mr01))))
-	mr01 = regRead(mrAddr01, regBits16)
-	mr23 := regRead(mrAddr23, regBits16)
-	mr4 := regRead(mrAddr4, regBits8)
-	mr8 := regRead(mrAddr8, regBits8)
-	regs = ModeRegs{MR0: uint8(mr01), MR1: uint8(mr01 >> 8), MR2: uint8(mr23), MR3: uint8(mr23 >> 8),
+	mr01 := o.regRead(mrAddr01, regBits16)
+	o.regWrite(mrAddr01, mr01&mr1Mask|uint16(mr0Value(uint8(mr01))))
+	mr01 = o.regRead(mrAddr01, regBits16)
+	mr23 := o.regRead(mrAddr23, regBits16)
+	mr4 := o.regRead(mrAddr4, regBits8)
+	mr8 := o.regRead(mrAddr8, regBits8)
+	regs := ModeRegs{MR0: uint8(mr01), MR1: uint8(mr01 >> 8), MR2: uint8(mr23), MR3: uint8(mr23 >> 8),
 		MR4: uint8(mr4), MR8: uint8(mr8)}
 	esp.SPI1.CLOCK.Set(spi1Clock)
 	if !knownVendor(regs.VendorID()) {
 		interrupt.Restore(state)
-		return Region{}, regs, ErrNotFound
+		return regs, Region{}, ErrNotFound
 	}
 	size := regs.Size()
 	m, ok := layout(size)
 	if !ok {
 		interrupt.Restore(state)
-		return Region{}, regs, ErrUnsupported
+		return regs, Region{}, ErrUnsupported
 	}
 
 	// 7. SPI0 cache-access phases for octal DTR PSRAM. The D-cache is
@@ -217,13 +218,13 @@ func Init() (Region, ModeRegs, error) {
 	romResumeDCache(autoload)
 	romInvalidate(uint32(m.vaddr), uint32(m.entries)*PageSize)
 
-	region = Region{base: unsafe.Pointer(m.vaddr), size: size} // fixed bus address, outside the Go heap
+	r := Region{base: unsafe.Pointer(m.vaddr), size: size} // fixed bus address, outside the Go heap
 	interrupt.Restore(state)
-	return region, regs, nil
+	return regs, r, nil
 }
 
 // The cache operations act on len(b) rounded up to whole cache lines
-// (Region.syncRange), in windows of at most syncChunk bytes with interrupts
+// (Region.syncRange, checked by the Device), in windows of at most syncChunk bytes with interrupts
 // masked: the ROM sync uses one shared EXTMEM register set, so an interrupt
 // handler doing a cache operation in between would retarget it (ESP-IDF's
 // esp_cache_msync is a critical section too); the windows bound how long
@@ -248,39 +249,15 @@ func writeBackInvalidateChunk(p, n uint32) {
 	interrupt.Restore(state)
 }
 
-// Writeback writes dirty cache lines of b to PSRAM. Call before a DMA
-// engine reads b.
-func Writeback(b []byte) error {
-	p, n, err := region.syncRange(b)
-	if err == nil {
+// maintain runs one cache operation over [p, p+n), which the Device has
+// already checked against its region and rounded to whole cache lines.
+func (*octal) maintain(op syncOp, p, n uint32) {
+	switch op {
+	case opWriteback:
 		eachChunk(p, n, writeBackChunk)
-	}
-	return err
-}
-
-// Invalidate drops cached lines of b, without writing them back, so the CPU
-// re-reads PSRAM. Call after a DMA engine wrote b, before reading it.
-func Invalidate(b []byte) error {
-	p, n, err := region.syncRange(b)
-	if err == nil {
+	case opInvalidate:
 		eachChunk(p, n, invalidateChunk)
-	}
-	return err
-}
-
-// WritebackInvalidate does both; call before handing b to a DMA engine that
-// writes it, so no dirty line is evicted over the DMA's data later.
-func WritebackInvalidate(b []byte) error {
-	p, n, err := region.syncRange(b)
-	if err == nil {
+	case opWritebackInvalidate:
 		eachChunk(p, n, writeBackInvalidateChunk)
 	}
-	return err
 }
-
-// Cache adapts Writeback/Invalidate to camera.CacheSync (and any other DMA
-// user that takes the two methods), so drivers need not import this package.
-type Cache struct{}
-
-func (Cache) WritebackInvalidate(b []byte) error { return WritebackInvalidate(b) }
-func (Cache) Invalidate(b []byte) error          { return Invalidate(b) }
