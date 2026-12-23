@@ -241,6 +241,9 @@ func inDMARAM(b []byte) bool {
 //     ErrBufSize; a JPEG frame cut short (data arrived, but without its
 //     FF D8 or FF D9 marker) gives ErrIncomplete.
 //
+// Capture blocks: it waits for VSYNC with tight polling and then for the frame end, yielding to other goroutines between polls of the DMA
+// status (runtime.Gosched), for about two frame periods, or up to the timeout when no frame comes. The VSYNC waits do not yield.
+//
 // buf must be 4-byte aligned in DMA-capable internal SRAM, or 32-byte
 // aligned in memory the SetCacheSync implementation manages (PSRAM);
 // otherwise ErrBufAlign. Nothing received in time (2 s; more after a long

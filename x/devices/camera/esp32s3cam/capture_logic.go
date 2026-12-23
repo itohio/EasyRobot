@@ -156,6 +156,7 @@ func waitDMA(poll func() uint32, yield func(), expired func() bool) uint32 {
 		if raw = poll(); dmaDone(raw) {
 			break
 		}
+		yield()
 	}
 	return raw
 }
