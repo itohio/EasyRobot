@@ -6,23 +6,36 @@ import (
 	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
+// Tensor is an alias of types.Tensor.
 type Tensor = types.Tensor
+
+// DataType is an alias of types.DataType.
 type DataType = types.DataType
 
 const (
+	// DT_UNKNOWN is the zero DataType, meaning no known element type.
 	DT_UNKNOWN DataType = types.DT_UNKNOWN
-	DTINT48    DataType = types.INT48
-	DTINT8     DataType = types.INT8
-	DTINT16    DataType = types.INT16
-	DTFP16     DataType = types.FP16
-	DTFP32     DataType = types.FP32
-	DTFP64     DataType = types.FP64
+	// DTINT48 is types.INT48: 4-bit integers stored unpacked in 8-bit elements.
+	DTINT48 DataType = types.INT48
+	// DTINT8 is types.INT8: 8-bit signed integers.
+	DTINT8 DataType = types.INT8
+	// DTINT16 is types.INT16: 16-bit signed integers.
+	DTINT16 DataType = types.INT16
+	// DTFP16 is types.FP16: 16-bit floating point. It has no Go slice type, so New panics for it.
+	DTFP16 DataType = types.FP16
+	// DTFP32 is types.FP32: 32-bit floating point.
+	DTFP32 DataType = types.FP32
+	// DTFP64 is types.FP64: 64-bit floating point.
+	DTFP64 DataType = types.FP64
 )
 
+// NewShape returns dimensions as a shape without copying; see shape.NewShape.
 func NewShape(dimensions ...int) shape.Shape {
 	return shape.NewShape(dimensions...)
 }
 
+// New returns a contiguous tensor of dtype and shape. Its elements are not guaranteed to be zero (the backing slice
+// comes from a buffer pool, except for FP64). It panics if dtype has no backing slice type.
 func New(dtype types.DataType, shape shape.Shape) eager.Tensor {
 	return eager.New(dtype, shape)
 }
@@ -42,6 +55,8 @@ func EmptyLike(t types.Tensor) eager.Tensor {
 	return eager.EmptyLike(t)
 }
 
+// FromArray wraps data[:shape.Size()] as a tensor without copying, so the tensor aliases data. It panics if data is
+// shorter than the shape size.
 func FromArray[T types.DataElementType](shape shape.Shape, data []T) eager.Tensor {
 	return eager.FromArray(shape, data)
 }
