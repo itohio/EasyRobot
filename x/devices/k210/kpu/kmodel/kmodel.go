@@ -40,6 +40,7 @@ const (
 	K210Upload          LayerType = 10243
 )
 
+// String returns the name of the types listed above that have one, else "LayerType(n)" with the numeric value.
 func (t LayerType) String() string {
 	switch t {
 	case GlobalAveragePool2D:
@@ -81,8 +82,11 @@ const (
 )
 
 var (
-	ErrFormat      = errors.New("kmodel: malformed file")
-	ErrVersion     = errors.New("kmodel: not a kmodel v3 for the K210 (version 3, arch 0)")
+	// ErrFormat reports a malformed or inconsistent model: a truncated header, or table, field or size that is out of range.
+	ErrFormat = errors.New("kmodel: malformed file")
+	// ErrVersion is returned by Parse for a file that is not kmodel version 3 for arch 0 (the K210).
+	ErrVersion = errors.New("kmodel: not a kmodel v3 for the K210 (version 3, arch 0)")
+	// ErrUnsupported reports a layer type or configuration the package cannot run, such as an input over MaxInputRows rows.
 	ErrUnsupported = errors.New("kmodel: layer type not supported")
 )
 
