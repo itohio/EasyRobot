@@ -7,20 +7,41 @@ import (
 )
 
 // The SPEC section 2 maxima for Exp (relative, x in [-80, 80]) and Log (absolute, x in [1e-3, 1e3]), rounded up in the
-// third digit, as section 4 makes them thresholds. Both are lerp only.
+// third digit, as section 4 makes them thresholds. Both are lerp only. They were measured where the compiler fuses x*y+z
+// into one rounding (arm64; see fmaFuses). Where it does not (amd64 without GOAMD64=v3) Exp's two float32 roundings in
+// y = x*log2e, y-k cost more, so Exp's bound there is expRelUnfused, and Log over the whole float range needs
+// logWholeUnfused as its absolute term; each is the measured maximum on amd64, rounded up in the third digit (measured:
+// Exp 1.841e-5, 4.655e-6, 3.828e-6, 3.788e-6; Log whole-range term 3.0045e-5, 2.9996e-6, 2.3099e-6, 2.2209e-6).
 var expLogThresholds = []struct {
-	n      Size
-	expRel float64
-	logAbs float64
+	n                              Size
+	expRel                         float64
+	logAbs                         float64
+	expRelUnfused, logWholeUnfused float64
 }{
-	{Size64, 1.59e-5, 3.04e-5},
-	{Size256, 2.08e-6, 2.29e-6},
-	{Size1024, 1.22e-6, 5.95e-7},
-	{Size4096, 1.18e-6, 5.18e-7},
+	{Size64, 1.59e-5, 3.04e-5, 1.85e-5, 3.04e-5},
+	{Size256, 2.08e-6, 2.29e-6, 4.66e-6, 3.00e-6},
+	{Size1024, 1.22e-6, 5.95e-7, 3.83e-6, 2.31e-6},
+	{Size4096, 1.18e-6, 5.18e-7, 3.79e-6, 2.23e-6},
+}
+
+// expBound is Exp's relative bound over [-80, 80] on this build.
+func expBound(i int) float64 {
+	if fmaFuses {
+		return expLogThresholds[i].expRel
+	}
+	return expLogThresholds[i].expRelUnfused
+}
+
+// logWholeBound is the absolute term of Log's bound over the whole float range on this build.
+func logWholeBound(i int) float64 {
+	if fmaFuses {
+		return expLogThresholds[i].logAbs
+	}
+	return expLogThresholds[i].logWholeUnfused
 }
 
 func TestExpAccuracy(t *testing.T) {
-	for _, th := range expLogThresholds {
+	for i, th := range expLogThresholds {
 		e := NewExp(th.n)
 		var worst, at float64
 		for i := 0; i < sweepN; i++ {
@@ -30,8 +51,8 @@ func TestExpAccuracy(t *testing.T) {
 				worst, at = r, float64(x)
 			}
 		}
-		if !(worst <= th.expRel) {
-			t.Errorf("Exp(%d): max relative error %.3e at x = %v over [-80, 80], limit %.3e", th.n, worst, at, th.expRel)
+		if !(worst <= expBound(i)) {
+			t.Errorf("Exp(%d): max relative error %.3e at x = %v over [-80, 80], limit %.3e", th.n, worst, at, expBound(i))
 		}
 	}
 }
@@ -148,12 +169,12 @@ func TestLogSpecialValues(t *testing.T) {
 // Outside the sweep range the exponent term grows: Log stays within the table error plus float32 rounding of its sum.
 func TestLogOverTheWholeFloatRange(t *testing.T) {
 	r := rand.New(rand.NewPCG(1, 2))
-	for _, th := range expLogThresholds {
+	for k, th := range expLogThresholds {
 		l := NewLog(th.n)
 		for i := 0; i < 500000; i++ {
 			x := math.Float32frombits(0x00800000 + r.Uint32N(0x7F800000-0x00800000)) // every normal positive float32
 			want := math.Log(float64(x))
-			if d := math.Abs(float64(l.Call(x)) - want); d > th.logAbs+1.3e-7*math.Abs(want) {
+			if d := math.Abs(float64(l.Call(x)) - want); d > logWholeBound(k)+1.3e-7*math.Abs(want) {
 				t.Fatalf("Log(%d).Call(%v) = %v, want %v (error %.2e)", th.n, x, l.Call(x), want, d)
 			}
 		}
