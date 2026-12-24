@@ -11,6 +11,9 @@ Freesound under CC0 1.0 (public domain dedication); no attribution is required, 
 The cut (time ranges, processing) is in x/math/dsp/noise/bankgen/BANK.md; the generator is x/math/dsp/noise/bankgen/make_bank.py and the sources
 (file names, SHA-256) are in x/math/dsp/noise/bankgen/SOURCES.md.
 
+The full list, with each file's upstream, licence and copyright, is THIRD_PARTY_NOTICES.md. Note: ov2640.c, ov2640_regs.h and ov3660.c in esp32-camera are
+OpenMV's (MIT, Copyright (c) 2013/2014 Ibrahim Abdelkader), not Espressif's Apache-2.0 files; the paragraph below names them under esp32-camera as it was written.
+
 Code derived from Apache-2.0 sources. The full licence text is LICENSES/Apache-2.0.txt (the Apache Software Foundation's text, unmodified); each derived file
 says in its header which source it follows. EasyRobot's own code is under the repository's LICENSE; the files below keep the notices of the work they come from.
 
