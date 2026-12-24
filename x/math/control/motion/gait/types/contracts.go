@@ -11,8 +11,11 @@ import (
 type TerrainMode uint8
 
 const (
+	// TerrainModeNone means no terrain feedback; the support planner leaves the touchdown target height unchanged.
 	TerrainModeNone TerrainMode = iota
+	// TerrainModeHeights means the TerrainProvider supplies footprint heights; the support planner sets the touchdown height to the sampled height plus the profile's touchdown clearance.
 	TerrainModeHeights
+	// TerrainModeContactOnly means only contact feedback is available; the support planner uses the observed contact height, plus touchdown clearance, when the request carries one.
 	TerrainModeContactOnly
 )
 
@@ -20,11 +23,16 @@ const (
 type PlannerFeature string
 
 const (
-	FeaturePresetSwitching  PlannerFeature = "preset_switching"
+	// FeaturePresetSwitching is the feature key "preset_switching"; no planner in this repo reports it.
+	FeaturePresetSwitching PlannerFeature = "preset_switching"
+	// FeatureOrientationBlend is the feature key "orientation_blend"; the support path planner reports it.
 	FeatureOrientationBlend PlannerFeature = "orientation_blend"
-	FeatureTerrainAware     PlannerFeature = "terrain_aware"
+	// FeatureTerrainAware is the feature key "terrain_aware"; the support path planner reports it as true only when a terrain provider is configured.
+	FeatureTerrainAware PlannerFeature = "terrain_aware"
+	// FeatureVariableTimestep is the feature key "variable_timestep"; the rigid-body and support path planners report it.
 	FeatureVariableTimestep PlannerFeature = "variable_timestep"
-	FeaturePreview          PlannerFeature = "preview"
+	// FeaturePreview is the feature key "preview"; no planner in this repo reports it.
+	FeaturePreview PlannerFeature = "preview"
 )
 
 // FeatureSet captures the capabilities exposed by a planner implementation.
@@ -34,10 +42,15 @@ type FeatureSet map[PlannerFeature]bool
 type PhaseMode uint8
 
 const (
+	// PhaseUnknown is the zero value, meaning no phase set; the support planner rejects it as "phase mode required".
 	PhaseUnknown PhaseMode = iota
+	// PhaseLift is the first part of the swing, where the foot leaves the ground.
 	PhaseLift
+	// PhaseSwing is the middle part of the swing between lift and touchdown.
 	PhaseSwing
+	// PhaseTouchdown is the last part of the swing, where the foot lands; the support planner resolves the landing target (and terrain height) in this phase.
 	PhaseTouchdown
+	// PhaseSupport is the stance phase, with the foot on the ground.
 	PhaseSupport
 )
 
@@ -201,8 +214,14 @@ type GaitInstance struct {
 type TransitionPolicy uint8
 
 const (
+	// TransitionImmediate asks GaitScheduler.SetTarget to switch gait at once. Nothing in this repository reads
+	// TransitionPolicy, so the behaviour is whatever a GaitScheduler implementation chooses.
 	TransitionImmediate TransitionPolicy = iota
+	// TransitionCompleteCycle asks to switch after the current gait cycle completes; no implementation in this
+	// repository interprets it.
 	TransitionCompleteCycle
+	// TransitionAtNextSupport asks to switch at the next support phase; no implementation in this repository
+	// interprets it.
 	TransitionAtNextSupport
 )
 
