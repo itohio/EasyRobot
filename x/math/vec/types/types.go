@@ -34,9 +34,9 @@ type Accessors interface {
 	// View returns a `vec.Vector` view/copy of the receiver.
 	View() Vector
 	Len() int
-	// CopyFrom copies from v1 into this vector starting at index start.
+	// CopyFrom copies v1[start:] into this vector, writing from index 0.
 	CopyFrom(start int, v1 Vector) Vector
-	// CopyTo copies this vector into v1 starting at index start.
+	// CopyTo copies this vector's [start:] into v1, writing from index 0.
 	CopyTo(start int, v1 Vector) Vector
 }
 
@@ -92,7 +92,7 @@ type Geometry interface {
 //
 // Implementations:
 //   - vec.Vector: Generic, heap-allocated, dynamic shape vector for use cases where size is not known at compile time.
-//   - Fixed vector types (e.g., vec.Vector3D, mat.Quaternion): Stack-allocated, optimized for their specific, static sizes.
+//   - Fixed vector types (e.g., vec.Vector3D, vec.Quaternion): Stack-allocated, optimized for their specific, static sizes.
 //
 // Implementation Notes and Best Practices:
 // - Both vec.Vector and fixed-sized vectors like Vector3D implement this interface. However, their semantics differ:
