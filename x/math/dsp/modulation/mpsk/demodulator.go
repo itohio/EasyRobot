@@ -182,191 +182,8 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 
 	iAccum, qAccum = d.normalizeAmplitude(iAccum, qAccum)
 
-	// During preamble, use expected phase to compute error and update PLL
-	if d.cfg.PreambleLength > 0 && d.preambleCount < d.cfg.PreambleLength {
-		// Use optimized preamble pattern for fast PLL lock (same as modulator)
-		expected := d.preamblePattern(d.preambleCount)
-		expectedPhase := d.table.phases[expected]
-
-		// Use raw phase error for first few symbols to help PLL converge quickly
-		// Then switch to PLL-corrected phase error for better accuracy
-		var phase float32
-		var phaseError float32
-
-		// Strategy: Use raw phase for initial convergence, then switch to corrected phase
-		// This balances fast convergence with noise rejection
-		// Strategy: Use raw phase for initial convergence (first 16 symbols),
-		// then switch to PLL-corrected phase for refinement
-		// More symbols with raw phase helps ensure PLL converges to correct phase
-		if d.preambleCount < 8 {
-			// First 8 symbols: use raw phase to initialize PLL quickly
-			// This helps the PLL converge even in the presence of noise
-			rawPhase := math32.Atan2(qAccum, iAccum)
-			phaseError = wrapPi(rawPhase - expectedPhase)
-			// Update PLL - always update during initial convergence
-			// Use full update to get good initial lock
-			d.pllLoop.Update(phaseError)
-			// Apply correction
-			iRot, qRot := d.pllLoop.Rotate(iAccum, qAccum)
-			phase = math32.Atan2(qRot, iRot)
-			// Recompute phase error after rotation for tracking
-			phaseError = wrapPi(phase - expectedPhase)
-			// Track phase errors for lock validation
-			d.phaseErrorSum += math32.Abs(phaseError)
-			d.phaseErrorCount++
-		} else {
-			// Later symbols: use PLL-corrected phase for better accuracy
-			// This refines the PLL estimate as it converges
-			iRot, qRot := d.pllLoop.Rotate(iAccum, qAccum)
-			// Apply AGC during later preamble to avoid sudden gain changes at payload transition
-			// Start applying AGC earlier (at 50% of preamble) to ensure convergence
-			if d.pllLocked || d.preambleCount >= d.cfg.PreambleLength/2 {
-				// Apply AGC if locked or past halfway point of preamble
-				iNorm, qNorm := d.applyAGC(iRot, qRot)
-				phase = math32.Atan2(qNorm, iNorm)
-			} else {
-				// Update AGC but don't apply yet during early preamble
-				phase = math32.Atan2(qRot, iRot)
-				mag := math32.Hypot(iRot, qRot)
-				if mag > 0 {
-					d.agc.Process(mag)
-				}
-			}
-			phaseError = wrapPi(phase - expectedPhase)
-			// Always update PLL during preamble refinement
-			// Use full update for reasonable errors, reduced for large errors
-			maxPhaseError := twoPi / float32(d.cfg.constellationSize()) * 0.6
-			if math32.Abs(phaseError) < maxPhaseError {
-				d.pllLoop.Update(phaseError)
-			} else {
-				// Large error - likely noise, use reduced update to prevent pulling
-				d.pllLoop.Update(phaseError * 0.3)
-			}
-			// Re-apply with updated PLL for symbol detection
-			iRot, qRot = d.pllLoop.Rotate(iAccum, qAccum)
-			// Only apply AGC when PLL is locked (consistent with earlier logic)
-			if d.pllLocked {
-				iNorm, qNorm := d.applyAGC(iRot, qRot)
-				phase = math32.Atan2(qNorm, iNorm)
-			} else {
-				phase = math32.Atan2(qRot, iRot)
-				// Update AGC with magnitude for convergence, but don't apply
-				mag := math32.Hypot(iRot, qRot)
-				if mag > 0 {
-					d.agc.Process(mag)
-				}
-			}
-		}
-
-		symbol := d.quantizePhase(phase)
-
-		// Recompute phase error for matching check
-		phaseError = wrapPi(phase - expectedPhase)
-
-		// Check if symbol matches expected (with tolerance for noise)
-		// At 25dB SNR, be more lenient about matching, especially near end of preamble
-		symbolMatch := (symbol == expected)
-		if !symbolMatch {
-			// Allow small phase errors (more lenient for noise)
-			phaseDiff := math32.Abs(phaseError)
-			step := twoPi / float32(d.cfg.constellationSize())
-
-			// More lenient matching near end of preamble (last 4 symbols)
-			// This helps ensure we complete preamble even with some symbol errors
-			leniencyFactor := float32(1.0)
-			if d.cfg.PreambleLength > 0 && d.preambleCount >= d.cfg.PreambleLength-4 {
-				leniencyFactor = 1.5 // More lenient near end
-			}
-
-			// Allow up to a full symbol step in phase error (very lenient for noise)
-			if phaseDiff < step*leniencyFactor {
-				symbolMatch = true
-			}
-			// Also check if we're close to the expected symbol (adjacent symbols)
-			size := d.cfg.constellationSize()
-			expectedNext := (expected + 1) % size
-			expectedPrev := (expected - 1 + size) % size
-			if symbol == expectedNext || symbol == expectedPrev {
-				// If we're on an adjacent symbol and phase error is reasonable, accept it
-				if phaseDiff < step*leniencyFactor*1.2 {
-					symbolMatch = true
-				}
-			}
-		}
-
-		// Track phase errors for lock validation (only recent errors)
-		// Don't reset too frequently - we need enough samples for lock detection
-		// Only reset if we have too many samples (to keep window manageable)
-		if d.phaseErrorCount >= 20 {
-			// Reset if we have too many samples, but keep recent ones
-			// Keep last 12 samples worth of data
-			keepCount := 12
-			if d.phaseErrorCount > keepCount {
-				// Approximate: keep average of recent samples
-				avg := d.phaseErrorSum / float32(d.phaseErrorCount)
-				d.phaseErrorSum = avg * float32(keepCount)
-				d.phaseErrorCount = keepCount
-			}
-		}
-		d.phaseErrorSum += math32.Abs(phaseError)
-		d.phaseErrorCount++
-
-		if symbolMatch {
-			if d.preambleCount == 0 && d.preambleStartIdx == 0 {
-				d.preambleStartIdx = d.totalSamplesProcessed
-			}
-			d.preambleCount++
-			d.preambleErrors = 0
-			// Consider PLL locked after we've seen enough correct preamble symbols
-			// Use recent phase error average to validate convergence
-			// More lenient thresholds for better performance at 25dB SNR
-			if d.preambleCount >= 12 {
-				// Check average phase error over recent symbols
-				// Reduced requirements for faster lock at moderate SNR
-				if d.phaseErrorCount >= 8 {
-					avgPhaseError := d.phaseErrorSum / float32(d.phaseErrorCount)
-					// More lenient error bounds for 25dB SNR operation
-					maxAllowedError := twoPi / float32(d.cfg.constellationSize()) * 0.5
-					// Require both average and current error to be reasonable
-					// This ensures PLL has converged without being too strict
-					if avgPhaseError < maxAllowedError && math32.Abs(phaseError) < maxAllowedError*2.0 {
-						if !d.pllLocked {
-							d.pllLocked = true
-							d.setTrackingBandwidth()
-							if d.lockAcquiredIdx == 0 {
-								d.lockAcquiredIdx = d.totalSamplesProcessed
-								d.lockCount++
-							}
-						}
-					}
-				} else if d.preambleCount >= d.cfg.PreambleLength-2 {
-					// Near end of preamble: be more lenient but still require reasonable lock
-					maxAllowedError := twoPi / float32(d.cfg.constellationSize()) * 0.7
-					if math32.Abs(phaseError) < maxAllowedError {
-						if !d.pllLocked {
-							d.pllLocked = true
-							d.setTrackingBandwidth()
-						}
-					}
-				}
-			}
-		} else {
-			d.preambleErrors++
-			// Allow more errors before resetting (more robust with noise)
-			// Increase tolerance as we get more preamble symbols (PLL is locking)
-			maxErrors := 4
-			if d.preambleCount > 4 {
-				maxErrors = 6 // More lenient once we've seen some correct symbols
-			}
-			if d.preambleCount > d.cfg.PreambleLength/2 {
-				maxErrors = 8 // Even more lenient once PLL is partially locked
-			}
-			if d.preambleErrors > maxErrors {
-				d.preambleCount = 0
-				d.preambleErrors = 0
-				d.unlockPLL()
-			}
-		}
+	if d.inPreamble() {
+		d.trackPreamble(iAccum, qAccum)
 		return -1
 	}
 
@@ -580,6 +397,199 @@ func (d *Demodulator) updateLoop(phaseError, limit float32) {
 		d.pllLoop.Update(phaseError)
 	} else {
 		d.pllLoop.Update(phaseError * largeErrorLoopGain)
+	}
+}
+
+// inPreamble reports whether the window is a preamble symbol: the preamble is not complete yet.
+func (d *Demodulator) inPreamble() bool {
+	return d.cfg.PreambleLength > 0 && d.preambleCount < d.cfg.PreambleLength
+}
+
+// trackPreamble follows the preamble: it compares the AGC-normalized sample with the symbol the preamble has at this position, steers the PLL with the
+// phase error, counts the symbol as right or wrong, and locks the PLL once enough right ones have come with small enough errors.
+func (d *Demodulator) trackPreamble(iAccum, qAccum float32) {
+	// Use optimized preamble pattern for fast PLL lock (same as modulator)
+	expected := d.preamblePattern(d.preambleCount)
+	expectedPhase := d.table.phases[expected]
+
+	// Use raw phase error for first few symbols to help PLL converge quickly
+	// Then switch to PLL-corrected phase error for better accuracy
+	var phase float32
+	var phaseError float32
+
+	// Strategy: Use raw phase for initial convergence, then switch to corrected phase
+	// This balances fast convergence with noise rejection
+	// Strategy: Use raw phase for initial convergence (first 16 symbols),
+	// then switch to PLL-corrected phase for refinement
+	// More symbols with raw phase helps ensure PLL converges to correct phase
+	if d.preambleCount < 8 {
+		// First 8 symbols: use raw phase to initialize PLL quickly
+		// This helps the PLL converge even in the presence of noise
+		rawPhase := math32.Atan2(qAccum, iAccum)
+		phaseError = wrapPi(rawPhase - expectedPhase)
+		// Update PLL - always update during initial convergence
+		// Use full update to get good initial lock
+		d.pllLoop.Update(phaseError)
+		// Apply correction
+		iRot, qRot := d.pllLoop.Rotate(iAccum, qAccum)
+		phase = math32.Atan2(qRot, iRot)
+		// Recompute phase error after rotation for tracking
+		phaseError = wrapPi(phase - expectedPhase)
+		// Track phase errors for lock validation
+		d.phaseErrorSum += math32.Abs(phaseError)
+		d.phaseErrorCount++
+	} else {
+		// Later symbols: use PLL-corrected phase for better accuracy
+		// This refines the PLL estimate as it converges
+		iRot, qRot := d.pllLoop.Rotate(iAccum, qAccum)
+		// Apply AGC during later preamble to avoid sudden gain changes at payload transition
+		// Start applying AGC earlier (at 50% of preamble) to ensure convergence
+		if d.pllLocked || d.preambleCount >= d.cfg.PreambleLength/2 {
+			// Apply AGC if locked or past halfway point of preamble
+			iNorm, qNorm := d.applyAGC(iRot, qRot)
+			phase = math32.Atan2(qNorm, iNorm)
+		} else {
+			// Update AGC but don't apply yet during early preamble
+			phase = math32.Atan2(qRot, iRot)
+			mag := math32.Hypot(iRot, qRot)
+			if mag > 0 {
+				d.agc.Process(mag)
+			}
+		}
+		phaseError = wrapPi(phase - expectedPhase)
+		// Always update PLL during preamble refinement
+		// Use full update for reasonable errors, reduced for large errors
+		maxPhaseError := twoPi / float32(d.cfg.constellationSize()) * 0.6
+		if math32.Abs(phaseError) < maxPhaseError {
+			d.pllLoop.Update(phaseError)
+		} else {
+			// Large error - likely noise, use reduced update to prevent pulling
+			d.pllLoop.Update(phaseError * 0.3)
+		}
+		// Re-apply with updated PLL for symbol detection
+		iRot, qRot = d.pllLoop.Rotate(iAccum, qAccum)
+		// Only apply AGC when PLL is locked (consistent with earlier logic)
+		if d.pllLocked {
+			iNorm, qNorm := d.applyAGC(iRot, qRot)
+			phase = math32.Atan2(qNorm, iNorm)
+		} else {
+			phase = math32.Atan2(qRot, iRot)
+			// Update AGC with magnitude for convergence, but don't apply
+			mag := math32.Hypot(iRot, qRot)
+			if mag > 0 {
+				d.agc.Process(mag)
+			}
+		}
+	}
+
+	symbol := d.quantizePhase(phase)
+
+	// Recompute phase error for matching check
+	phaseError = wrapPi(phase - expectedPhase)
+
+	// Check if symbol matches expected (with tolerance for noise)
+	// At 25dB SNR, be more lenient about matching, especially near end of preamble
+	symbolMatch := (symbol == expected)
+	if !symbolMatch {
+		// Allow small phase errors (more lenient for noise)
+		phaseDiff := math32.Abs(phaseError)
+		step := twoPi / float32(d.cfg.constellationSize())
+
+		// More lenient matching near end of preamble (last 4 symbols)
+		// This helps ensure we complete preamble even with some symbol errors
+		leniencyFactor := float32(1.0)
+		if d.cfg.PreambleLength > 0 && d.preambleCount >= d.cfg.PreambleLength-4 {
+			leniencyFactor = 1.5 // More lenient near end
+		}
+
+		// Allow up to a full symbol step in phase error (very lenient for noise)
+		if phaseDiff < step*leniencyFactor {
+			symbolMatch = true
+		}
+		// Also check if we're close to the expected symbol (adjacent symbols)
+		size := d.cfg.constellationSize()
+		expectedNext := (expected + 1) % size
+		expectedPrev := (expected - 1 + size) % size
+		if symbol == expectedNext || symbol == expectedPrev {
+			// If we're on an adjacent symbol and phase error is reasonable, accept it
+			if phaseDiff < step*leniencyFactor*1.2 {
+				symbolMatch = true
+			}
+		}
+	}
+
+	// Track phase errors for lock validation (only recent errors)
+	// Don't reset too frequently - we need enough samples for lock detection
+	// Only reset if we have too many samples (to keep window manageable)
+	if d.phaseErrorCount >= 20 {
+		// Reset if we have too many samples, but keep recent ones
+		// Keep last 12 samples worth of data
+		keepCount := 12
+		if d.phaseErrorCount > keepCount {
+			// Approximate: keep average of recent samples
+			avg := d.phaseErrorSum / float32(d.phaseErrorCount)
+			d.phaseErrorSum = avg * float32(keepCount)
+			d.phaseErrorCount = keepCount
+		}
+	}
+	d.phaseErrorSum += math32.Abs(phaseError)
+	d.phaseErrorCount++
+
+	if symbolMatch {
+		if d.preambleCount == 0 && d.preambleStartIdx == 0 {
+			d.preambleStartIdx = d.totalSamplesProcessed
+		}
+		d.preambleCount++
+		d.preambleErrors = 0
+		// Consider PLL locked after we've seen enough correct preamble symbols
+		// Use recent phase error average to validate convergence
+		// More lenient thresholds for better performance at 25dB SNR
+		if d.preambleCount >= 12 {
+			// Check average phase error over recent symbols
+			// Reduced requirements for faster lock at moderate SNR
+			if d.phaseErrorCount >= 8 {
+				avgPhaseError := d.phaseErrorSum / float32(d.phaseErrorCount)
+				// More lenient error bounds for 25dB SNR operation
+				maxAllowedError := twoPi / float32(d.cfg.constellationSize()) * 0.5
+				// Require both average and current error to be reasonable
+				// This ensures PLL has converged without being too strict
+				if avgPhaseError < maxAllowedError && math32.Abs(phaseError) < maxAllowedError*2.0 {
+					if !d.pllLocked {
+						d.pllLocked = true
+						d.setTrackingBandwidth()
+						if d.lockAcquiredIdx == 0 {
+							d.lockAcquiredIdx = d.totalSamplesProcessed
+							d.lockCount++
+						}
+					}
+				}
+			} else if d.preambleCount >= d.cfg.PreambleLength-2 {
+				// Near end of preamble: be more lenient but still require reasonable lock
+				maxAllowedError := twoPi / float32(d.cfg.constellationSize()) * 0.7
+				if math32.Abs(phaseError) < maxAllowedError {
+					if !d.pllLocked {
+						d.pllLocked = true
+						d.setTrackingBandwidth()
+					}
+				}
+			}
+		}
+	} else {
+		d.preambleErrors++
+		// Allow more errors before resetting (more robust with noise)
+		// Increase tolerance as we get more preamble symbols (PLL is locking)
+		maxErrors := 4
+		if d.preambleCount > 4 {
+			maxErrors = 6 // More lenient once we've seen some correct symbols
+		}
+		if d.preambleCount > d.cfg.PreambleLength/2 {
+			maxErrors = 8 // Even more lenient once PLL is partially locked
+		}
+		if d.preambleErrors > maxErrors {
+			d.preambleCount = 0
+			d.preambleErrors = 0
+			d.unlockPLL()
+		}
 	}
 }
 
