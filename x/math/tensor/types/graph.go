@@ -93,10 +93,13 @@ type BackendCapabilities struct {
 	RecommendedMode ExecutionMode
 }
 
+// ExecutionMode selects how a backend runs operations: immediately (EagerMode) or by recording a graph (GraphMode).
 type ExecutionMode int
 
 const (
+	// EagerMode runs each operation immediately.
 	EagerMode ExecutionMode = iota
+	// GraphMode records operations into a computation graph for later execution.
 	GraphMode
 )
 
