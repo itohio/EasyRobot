@@ -56,6 +56,7 @@ const (
 	LeftJustified
 )
 
+// String returns "I2S" or "left-justified", and "format?" for an unknown Format.
 func (f Format) String() string {
 	switch f {
 	case Philips:
