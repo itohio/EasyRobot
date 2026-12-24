@@ -72,17 +72,6 @@ func (g *StoredGraph) SetTypeRegistry(types map[string]proto.Message) {
 	}
 }
 
-func (g *StoredGraph) clonePrototype(typeName string) (proto.Message, bool) {
-	if g.typeRegistry == nil {
-		return nil, false
-	}
-	prototype, ok := g.typeRegistry[typeName]
-	if !ok || prototype == nil {
-		return nil, false
-	}
-	return proto.Clone(prototype), true
-}
-
 // GraphStorage provides access to a graph stored in mmap-backed storage.
 type GraphStorage struct {
 	nodeStorage types.MappedStorage
