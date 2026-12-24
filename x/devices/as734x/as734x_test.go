@@ -274,10 +274,9 @@ func TestIntegrationTime(t *testing.T) {
 	}
 }
 
-// DEFECT: the product (ATIME+1)*(ASTEP+1)*2780 is computed in 32 bits and wraps once it passes 4.29e9,
-// that is for steps*delta over about 1.5 million (for example ATIME 255 with ASTEP above 6000).
+// The product (ATIME+1)*(ASTEP+1)*2780 passes 4.29e9 for steps*delta over about 1.5 million (for
+// example ATIME 255 with ASTEP above 6000): it must not wrap in 32 bits.
 func TestIntegrationTimeDoesNotWrap(t *testing.T) {
-	t.Skip("known defect: integrationTimeUs overflows uint32")
 	for _, c := range []struct {
 		atime uint8
 		astep uint16
