@@ -349,6 +349,51 @@ func decodeDistanceMm(low, high byte) float64 {
 	return float64(raw) * distanceUnitMm
 }
 
+// sliceStepDeg returns the angle between the points of a slice that runs from the start to the end angle, through 360 degrees if the end is below the
+// start; the points are spread evenly from the start, so the last is a step short of the end.
+func sliceStepDeg(startAngleDeg, endAngleDeg float64) float64 {
+	angleSpan := endAngleDeg - startAngleDeg
+	if angleSpan < 0 {
+		angleSpan += 360.0
+	}
+	return angleSpan / float64(measurementsPerSlice)
+}
+
+// pointAngleDeg returns the angle of point i of a slice, wrapped into [0, 360).
+func pointAngleDeg(startAngleDeg, stepDeg float64, i int) float64 {
+	angle := startAngleDeg + stepDeg*float64(i)
+	angle = math.Mod(angle, 360.0)
+	if angle < 0 {
+		angle += 360.0
+	}
+	return angle
+}
+
+// writeSlice stores the slice's 16 points, distance and angle, in the rotation being assembled. If the rotation is full it is thrown away, the points
+// of the slice already stored with it, and false is returned.
+func (d *Device) writeSlice(data []byte, startAngleDeg, stepDeg float64) bool {
+	distRow := d.mat2xN[0][:]
+	angRow := d.mat2xN[1][:]
+	for i := 0; i < measurementsPerSlice; i++ {
+		if d.writeIdx >= d.maxSamples {
+			slog.Warn("XWPFTB write index overflow",
+				"write_idx", d.writeIdx,
+				"max_samples", d.maxSamples,
+				"points_in_slice", measurementsPerSlice,
+				"slices_in_rotate", d.slicesInRotate,
+			)
+			d.slicesInRotate = 0
+			d.writeIdx = 0
+			return false
+		}
+		offset := pointsOffset + i*bytesPerPoint
+		distRow[d.writeIdx] = float32(decodeDistanceMm(data[offset], data[offset+1]))
+		angRow[d.writeIdx] = float32(pointAngleDeg(startAngleDeg, stepDeg, i))
+		d.writeIdx++
+	}
+	return true
+}
+
 func (d *Device) consumeMeasurement(data []byte) {
 	if len(data) < measurementDataLen {
 		slog.Warn("XWPFTB measurement data too short",
@@ -368,67 +413,13 @@ func (d *Device) consumeMeasurement(data []byte) {
 		"end_angle_deg", endAngleDeg,
 	)
 
-	distRow := d.mat2xN[0][:]
-	angRow := d.mat2xN[1][:]
-
-	pointsAdded := 0
-	angleSpan := endAngleDeg - startAngleDeg
-	if angleSpan < 0 {
-		angleSpan += 360.0
-	}
-	stepDeg := angleSpan / float64(measurementsPerSlice)
-
-	for i := 0; i < measurementsPerSlice; i++ {
-		if d.writeIdx >= d.maxSamples {
-			slog.Warn("XWPFTB write index overflow",
-				"write_idx", d.writeIdx,
-				"max_samples", d.maxSamples,
-				"points_in_slice", measurementsPerSlice,
-				"slices_in_rotate", d.slicesInRotate,
-			)
-			d.slicesInRotate = 0
-			d.writeIdx = 0
-			return
-		}
-
-		// Measurement data starts at byte 6 in our data array
-		// In README's data array (starting from TYPE byte), measurements start at byte 8
-		// Each measurement: distance_L, distance_H, intensity
-		// README formula: distance = (((data[9+offset] & 0x3F) << 8) | data[8+offset]) * 0.1
-		// where offset = i*3 for measurement i
-		// In our data array: data[6+i*3] = distance_L, data[7+i*3] = distance_H, data[8+i*3] = intensity
-		// This corresponds to README's data[8+i*3] and data[9+i*3]
-		offset := pointsOffset + i*bytesPerPoint
-		if offset+bytesPerPoint > len(data) {
-			slog.Warn("XWPFTB measurement point out of bounds",
-				"point_index", i,
-				"offset", offset,
-				"data_len", len(data),
-			)
-			break
-		}
-
-		// Distance calculation matching README formula:
-		// README: (((data[9+offset] & 0x3F) << 8) | data[8+offset])
-		// Our data: data[6+i*3] = distance_L (README's data[8+i*3])
-		//           data[7+i*3] = distance_H (README's data[9+i*3])
-		distMm := decodeDistanceMm(data[offset], data[offset+1])
-
-		// Calculate angle for this point
-		angle := startAngleDeg + stepDeg*float64(i)
-		angle = math.Mod(angle, 360.0)
-		if angle < 0 {
-			angle += 360.0
-		}
-
-		distRow[d.writeIdx] = float32(distMm)
-		angRow[d.writeIdx] = float32(angle)
-		d.writeIdx++
-		pointsAdded++
+	stepDeg := sliceStepDeg(startAngleDeg, endAngleDeg)
+	if !d.writeSlice(data, startAngleDeg, stepDeg) {
+		return
 	}
 
 	slog.Debug("XWPFTB measurement processed",
-		"points_added", pointsAdded,
+		"points_added", measurementsPerSlice,
 		"total_points", measurementsPerSlice,
 		"write_idx", d.writeIdx,
 		"start_angle_deg", startAngleDeg,
