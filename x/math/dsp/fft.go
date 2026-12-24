@@ -81,25 +81,21 @@ func (f *FFT) ensureTemp(size int) types.Tensor {
 	return f.temp
 }
 
-func (f *FFT) ensureLUT(size int) (any, int) {
+// lutF32 returns the F32 twiddle LUT of a transform of the given size and its factor count; 0 factors when the FFT was
+// built without a LUT.
+func (f *FFT) lutF32(size int) ([]float32, int) {
 	if !f.withLUT {
 		return nil, 0
 	}
-	switch f.dtype {
-	case types.DT_UNKNOWN:
-		panic("FFT: tensor data type not initialized")
-	case types.FP32:
-		if lut, n := lutFor(&f.lut, types.FP32, size, fp32.ComputeFFTLUT, fp32.FillFFTLUT); n > 0 {
-			return lut, n
-		}
-	case types.C64:
-		if lut, n := lutFor(&f.lut, types.C64, size, c64.ComputeFFTLUT, c64.FillFFTLUT); n > 0 {
-			return lut, n
-		}
-	default:
-		panic("FFT: unsupported tensor data type")
+	return lutFor(&f.lut, types.FP32, size, fp32.ComputeFFTLUT, fp32.FillFFTLUT)
+}
+
+// lutC64 is lutF32 for C64.
+func (f *FFT) lutC64(size int) ([]complex64, int) {
+	if !f.withLUT {
+		return nil, 0
 	}
-	return nil, 0
+	return lutFor(&f.lut, types.C64, size, c64.ComputeFFTLUT, c64.FillFFTLUT)
 }
 
 // NewFFT creates an FFT processor for tensors of the specified shape.
@@ -209,8 +205,8 @@ func (f *FFT) forwardF32(dst, src types.Tensor) {
 		}
 
 		// Perform FFT
-		if lut, totalFactors := f.ensureLUT(size); totalFactors > 0 {
-			fp32.FFTWithLUT(tempBuf, lut.([]float32), totalFactors)
+		if lut, totalFactors := f.lutF32(size); totalFactors > 0 {
+			fp32.FFTWithLUT(tempBuf, lut, totalFactors)
 		} else {
 			fp32.FFT(tempBuf)
 		}
@@ -263,8 +259,8 @@ func (f *FFT) backwardF32(dst, src types.Tensor) {
 		}
 
 		// Perform inverse FFT
-		if lut, totalFactors := f.ensureLUT(size); totalFactors > 0 {
-			fp32.IFFTWithLUT(tempBuf, lut.([]float32), totalFactors)
+		if lut, totalFactors := f.lutF32(size); totalFactors > 0 {
+			fp32.IFFTWithLUT(tempBuf, lut, totalFactors)
 		} else {
 			fp32.IFFT(tempBuf)
 		}
@@ -316,8 +312,8 @@ func (f *FFT) forwardC64(dst, src types.Tensor) {
 		}
 
 		// Perform FFT
-		if lut, totalFactors := f.ensureLUT(size); totalFactors > 0 {
-			c64.FFTWithLUT(tempBuf, lut.([]complex64), totalFactors)
+		if lut, totalFactors := f.lutC64(size); totalFactors > 0 {
+			c64.FFTWithLUT(tempBuf, lut, totalFactors)
 		} else {
 			c64.FFT(tempBuf)
 		}
@@ -340,9 +336,8 @@ func (f *FFT) forwardC64(dst, src types.Tensor) {
 		if cols > maxDim {
 			maxDim = cols
 		}
-		if lut, totalFactors := f.ensureLUT(maxDim); totalFactors > 0 {
-			lutC := lut.([]complex64)
-			fft2dc = NewFFT2DC(rows, cols, lutC[:totalFactors])
+		if lut, totalFactors := f.lutC64(maxDim); totalFactors > 0 {
+			fft2dc = NewFFT2DC(rows, cols, lut[:totalFactors])
 		} else {
 			fft2dc = NewFFT2DC(rows, cols)
 		}
@@ -383,8 +378,8 @@ func (f *FFT) backwardC64(dst, src types.Tensor) {
 		}
 
 		// Perform inverse FFT
-		if lut, totalFactors := f.ensureLUT(size); totalFactors > 0 {
-			c64.IFFTWithLUT(tempBuf, lut.([]complex64), totalFactors)
+		if lut, totalFactors := f.lutC64(size); totalFactors > 0 {
+			c64.IFFTWithLUT(tempBuf, lut, totalFactors)
 		} else {
 			c64.IFFT(tempBuf)
 		}
@@ -407,9 +402,8 @@ func (f *FFT) backwardC64(dst, src types.Tensor) {
 			maxDim = cols
 		}
 		var fft2dc FFT2DC
-		if lut, totalFactors := f.ensureLUT(maxDim); totalFactors > 0 {
-			lutC := lut.([]complex64)
-			fft2dc = NewFFT2DC(rows, cols, lutC[:totalFactors])
+		if lut, totalFactors := f.lutC64(maxDim); totalFactors > 0 {
+			fft2dc = NewFFT2DC(rows, cols, lut[:totalFactors])
 		} else {
 			fft2dc = NewFFT2DC(rows, cols)
 		}
