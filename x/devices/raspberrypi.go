@@ -34,8 +34,8 @@ func (rpi *RaspberryPi) SPIDevice(bus, cs int) string {
 	return fmt.Sprintf("/dev/spidev%d.%d", bus, cs)
 }
 
-// SerialDevice returns common serial device paths.
-// Returns the primary serial device, checking symlinks first.
+// SerialDevice returns the first of the common serial device paths that exists,
+// with a symlink resolved.
 // Common paths:
 //   - /dev/serial0 - Symlink to primary UART (recommended)
 //   - /dev/ttyAMA0 - Primary UART (GPIO 14/15)
