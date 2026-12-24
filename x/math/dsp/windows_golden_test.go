@@ -142,3 +142,15 @@ func BenchmarkApplyWindow(b *testing.B) {
 		})
 	}
 }
+
+// Every WindowType up to Tukey has a window in the table (a constant added without one would be a nil call).
+func TestWindowTableHasAnEntryForEveryType(t *testing.T) {
+	if len(windowFuncs) != int(Tukey)+1 {
+		t.Fatalf("%d table entries for %d window types", len(windowFuncs), int(Tukey)+1)
+	}
+	for typ, f := range windowFuncs {
+		if f == nil {
+			t.Errorf("window type %d has no table entry", typ)
+		}
+	}
+}
