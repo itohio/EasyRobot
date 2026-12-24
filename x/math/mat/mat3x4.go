@@ -202,10 +202,10 @@ func (m Matrix3x4) Transpose(m1 matTypes.Matrix) matTypes.Matrix {
 		panic("mat: Matrix3x4.Transpose: operand must be Matrix3x4 or *Matrix3x4")
 	}
 	var res Matrix4x3
-	for i := 0; i < 3; i++ {
-		for j := 0; j < 4; j++ {
-			res[j][i] = src[i][j]
-		}
+	for j := 0; j < 4; j++ {
+		res[j][0] = src[0][j]
+		res[j][1] = src[1][j]
+		res[j][2] = src[2][j]
 	}
 	return res
 }
@@ -221,10 +221,10 @@ func (m Matrix3x4) Add(m1 matTypes.Matrix) matTypes.Matrix {
 		panic("mat: Matrix3x4.Add: operand must be Matrix3x4 or *Matrix3x4")
 	}
 	res := m
-	for i := 0; i < 3; i++ {
-		for j := 0; j < 4; j++ {
-			res[i][j] += other[i][j]
-		}
+	for j := 0; j < 4; j++ {
+		res[0][j] += other[0][j]
+		res[1][j] += other[1][j]
+		res[2][j] += other[2][j]
 	}
 	return res
 }
@@ -240,10 +240,10 @@ func (m Matrix3x4) Sub(m1 matTypes.Matrix) matTypes.Matrix {
 		panic("mat: Matrix3x4.Sub: operand must be Matrix3x4 or *Matrix3x4")
 	}
 	res := m
-	for i := 0; i < 3; i++ {
-		for j := 0; j < 4; j++ {
-			res[i][j] -= other[i][j]
-		}
+	for j := 0; j < 4; j++ {
+		res[0][j] -= other[0][j]
+		res[1][j] -= other[1][j]
+		res[2][j] -= other[2][j]
 	}
 	return res
 }
