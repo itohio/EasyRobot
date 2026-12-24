@@ -148,59 +148,9 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 
 	d.trackCarrier(toneIdx, phase)
 
-	if d.cfg.PreambleLength > 0 && d.preambleCount < d.cfg.PreambleLength {
-		expected := 0
-		if d.preambleCount&1 == 1 {
-			expected = d.cfg.toneCount() - 1
-		}
-
-		// For high M-FSK, allow detection within a small range of expected tone
-		// due to frequency resolution limitations with noise
-		toneMatch := (toneIdx == expected)
-		if !toneMatch && d.cfg.BitsPerSymbol >= 8 {
-			// Allow ±2 tones for 8-FSK due to noise and frequency resolution
-			toneDiff := toneIdx - expected
-			if toneDiff < 0 {
-				toneDiff = -toneDiff
-			}
-			if toneDiff <= 2 || (expected == 0 && toneIdx < 3) ||
-				(expected == d.cfg.toneCount()-1 && toneIdx >= d.cfg.toneCount()-3) {
-				toneMatch = true
-			}
-		}
-
-		if toneMatch {
-			// Track preamble start on first preamble symbol
-			if d.preambleCount == 0 && d.preambleStartIdx == 0 {
-				d.preambleStartIdx = d.totalSamplesProcessed
-			}
-			d.preambleCount++
-			d.preambleErrors = 0
-			// Check if preamble is complete
-			if d.preambleCount >= d.cfg.PreambleLength {
-				// Track packet start (after preamble)
-				if d.packetStartIdx == 0 {
-					d.packetStartIdx = d.totalSamplesProcessed + d.cfg.SamplesPerSymbol
-				}
-				// Track lock acquisition
-				if d.lockAcquiredIdx == 0 {
-					d.lockAcquiredIdx = d.totalSamplesProcessed
-					d.lockCount++
-				}
-			}
-		} else {
-			// Allow some preamble errors before resetting (more robust with noise)
-			// For high M-FSK, allow more errors due to increased noise sensitivity
-			maxErrors := 2
-			if d.cfg.BitsPerSymbol >= 8 {
-				maxErrors = 6 // More lenient for 8-FSK
-			}
-			d.preambleErrors++
-			if d.preambleErrors > maxErrors {
-				d.preambleCount = 0
-				d.preambleErrors = 0
-			}
-		}
+	if d.inPreamble() {
+		d.trackPreamble(toneIdx)
+		// Don't write preamble bytes
 		return -1
 	}
 
@@ -353,6 +303,75 @@ func (d *Demodulator) trackCarrier(toneIdx int, phase float32) {
 		return
 	}
 	d.pllLoop.Update(wrapPi(phase))
+}
+
+// The preamble's tolerance of noise. The tones of a dense constellation are close, and noise moves a detection to a neighbour.
+const (
+	// preambleToneTolerance is how far from the expected tone a preamble tone may be, in tones, from 8 bits per symbol on.
+	preambleToneTolerance = 2
+	// maxPreambleErrors is the number of mismatching preamble symbols in a row forgiven before the preamble starts over.
+	maxPreambleErrors = 2
+	// maxPreambleErrorsDense is the number forgiven from 8 bits per symbol on.
+	maxPreambleErrorsDense = 6
+	// denseBitsPerSymbol is the bits per symbol from which the constellation counts as dense.
+	denseBitsPerSymbol = 8
+)
+
+// trackPreamble counts the detected tone as a preamble symbol if it matches the expected one, or as an error if it does not.
+func (d *Demodulator) trackPreamble(toneIdx int) {
+	if d.matchesPreamble(toneIdx) {
+		d.countPreambleSymbol()
+	} else {
+		d.countPreambleError()
+	}
+}
+
+// matchesPreamble reports whether the tone is the one the preamble should have now; with a dense constellation a tone next to it passes.
+func (d *Demodulator) matchesPreamble(toneIdx int) bool {
+	toneDiff := toneIdx - d.expectedPreambleTone()
+	if toneDiff < 0 {
+		toneDiff = -toneDiff
+	}
+	if d.cfg.BitsPerSymbol >= denseBitsPerSymbol {
+		return toneDiff <= preambleToneTolerance
+	}
+	return toneDiff == 0
+}
+
+// countPreambleSymbol counts a matching preamble symbol; the last one acquires the lock.
+func (d *Demodulator) countPreambleSymbol() {
+	if d.preambleCount == 0 && d.preambleStartIdx == 0 {
+		d.preambleStartIdx = d.totalSamplesProcessed
+	}
+	d.preambleCount++
+	d.preambleErrors = 0
+	if d.preambleCount >= d.cfg.PreambleLength {
+		d.acquireLock()
+	}
+}
+
+// acquireLock notes where the packet starts (after the preamble) and where the lock was acquired, the first time.
+func (d *Demodulator) acquireLock() {
+	if d.packetStartIdx == 0 {
+		d.packetStartIdx = d.totalSamplesProcessed + d.cfg.SamplesPerSymbol
+	}
+	if d.lockAcquiredIdx == 0 {
+		d.lockAcquiredIdx = d.totalSamplesProcessed
+		d.lockCount++
+	}
+}
+
+// countPreambleError counts a mismatching preamble symbol; too many in a row start the preamble over. Noise is forgiven a few.
+func (d *Demodulator) countPreambleError() {
+	maxErrors := maxPreambleErrors
+	if d.cfg.BitsPerSymbol >= denseBitsPerSymbol {
+		maxErrors = maxPreambleErrorsDense
+	}
+	d.preambleErrors++
+	if d.preambleErrors > maxErrors {
+		d.preambleCount = 0
+		d.preambleErrors = 0
+	}
 }
 
 func (d *Demodulator) detectTone(samples []float32) (idx int, phase float32, magnitude float32, secondBestMag float32) {
