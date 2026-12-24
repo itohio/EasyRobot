@@ -23,11 +23,15 @@ var _ matTypes.Matrix = Matrix3x3{}
 //
 //go:noinline
 func unsupportedMatrix(op string, arg matTypes.Matrix) string {
-	typ := "<nil>"
-	if arg != nil {
-		typ = reflect.TypeOf(arg).String()
+	return fmt.Sprintf("%s: unsupported matrix type %s", op, typeName(arg))
+}
+
+// typeName is the type of arg as %T formats it, "<nil>" for nil, and without making arg escape.
+func typeName(arg matTypes.Matrix) string {
+	if arg == nil {
+		return "<nil>"
 	}
-	return fmt.Sprintf("%s: unsupported matrix type %s", op, typ)
+	return reflect.TypeOf(arg).String()
 }
 
 // asMatrix3x3 is arg as a Matrix3x3: the value or the pointer; op names the method for the panic that refuses another

@@ -174,11 +174,11 @@ func putRow(row []float32, i int, at func(i, j int) float32) {
 }
 
 func sizeMismatch(dst matTypes.Matrix, n int) error {
-	return errKind(ErrSizeMismatch, fmt.Sprintf("inverse: destination %T does not hold a %dx%d matrix", dst, n, n))
+	return errKind(ErrSizeMismatch, fmt.Sprintf("inverse: destination %s does not hold a %dx%d matrix", typeName(dst), n, n))
 }
 
 func unsupportedDst(dst matTypes.Matrix) error {
-	return errKind(ErrUnsupportedDst, fmt.Sprintf("inverse: unsupported destination type %T", dst))
+	return errKind(ErrUnsupportedDst, fmt.Sprintf("inverse: unsupported destination type %s", typeName(dst)))
 }
 
 // Inverse calculates the inverse of a Matrix2x2 using direct formula.

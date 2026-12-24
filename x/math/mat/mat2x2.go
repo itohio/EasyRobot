@@ -13,15 +13,18 @@ type Matrix2x2 [2][2]float32
 
 var _ matTypes.Matrix = Matrix2x2{}
 
+// asMatrix2x2 is arg as a Matrix2x2: the value or the pointer; op names the method for the panic that refuses another
+// type. It is not inlined, so as not to weigh on the methods that call it, and it does not let arg escape.
+//
+//go:noinline
 func asMatrix2x2(arg matTypes.Matrix, op string) Matrix2x2 {
 	switch v := arg.(type) {
 	case Matrix2x2:
 		return v
 	case *Matrix2x2:
 		return *v
-	default:
-		panic(fmt.Sprintf("Matrix2x2.%s: unsupported matrix type %T", op, arg))
 	}
+	panic(unsupportedMatrix("Matrix2x2."+op, arg))
 }
 
 func (m Matrix2x2) Release() {
