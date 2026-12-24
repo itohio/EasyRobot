@@ -6,6 +6,7 @@ import "machine"
 
 // Use machine Pin directly
 
+// PinChange is machine.PinChange: the edge selection passed to SetInterrupt.
 type PinChange = machine.PinChange
 
 // Pin change interrupt constants for SetInterrupt.
