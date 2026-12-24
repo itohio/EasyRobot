@@ -235,8 +235,8 @@ func TestInverseDstOfTheWrongSizeIsAnError(t *testing.T) {
 		for _, d := range wrong(c.n) {
 			t.Run(fmt.Sprintf("Matrix %dx%d into %s", c.n, c.n, d.name), func(t *testing.T) {
 				dst := d.dst()
-				if err := call(func() error { return m.Inverse(dst) }); err == nil || err.Error()[:5] == "panic" {
-					t.Errorf("got %v, want an error", err)
+				if err := call(func() error { return m.Inverse(dst) }); !errors.Is(err, ErrSizeMismatch) {
+					t.Errorf("got %v, want ErrSizeMismatch", err)
 				}
 			})
 		}
@@ -263,8 +263,8 @@ func TestInverseDstOfTheWrongSizeIsAnError(t *testing.T) {
 						return m.Inverse(dst)
 					}
 				})
-				if err == nil || err.Error()[:5] == "panic" {
-					t.Errorf("got %v, want an error", err)
+				if !errors.Is(err, ErrSizeMismatch) {
+					t.Errorf("got %v, want ErrSizeMismatch", err)
 				}
 			})
 		}
@@ -286,12 +286,19 @@ func TestInverseUnsupportedDstIsAnError(t *testing.T) {
 		"nil *Matrix4x4":    (*Matrix4x4)(nil),
 		"nil slice (empty)": Matrix(nil),
 	}
+	// An empty slice cannot hold the inverse of anything: a size mismatch; the rest are not matrices to write to.
+	wantFor := func(name string) error {
+		if name == "nil slice (empty)" {
+			return ErrSizeMismatch
+		}
+		return ErrUnsupportedDst
+	}
 	for _, c := range inverseCases() {
 		m := toMatrix(c.good)
 		for name, dst := range dsts {
 			t.Run(fmt.Sprintf("Matrix %dx%d into %s", c.n, c.n, name), func(t *testing.T) {
-				if err := call(func() error { return m.Inverse(dst) }); err == nil || err.Error()[:5] == "panic" {
-					t.Errorf("got %v, want an error", err)
+				if err := call(func() error { return m.Inverse(dst) }); !errors.Is(err, wantFor(name)) {
+					t.Errorf("got %v, want %v", err, wantFor(name))
 				}
 			})
 		}
@@ -306,8 +313,8 @@ func TestInverseUnsupportedDstIsAnError(t *testing.T) {
 	for tn, inv := range fixed {
 		for name, dst := range dsts {
 			t.Run(fmt.Sprintf("%s into %s", tn, name), func(t *testing.T) {
-				if err := call(func() error { return inv(dst) }); err == nil || err.Error()[:5] == "panic" {
-					t.Errorf("got %v, want an error", err)
+				if err := call(func() error { return inv(dst) }); !errors.Is(err, wantFor(name)) {
+					t.Errorf("got %v, want %v", err, wantFor(name))
 				}
 			})
 		}

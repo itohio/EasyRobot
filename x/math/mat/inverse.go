@@ -31,6 +31,9 @@ var (
 	ErrNotDecomposed = errors.New("matrix is not decomposed")
 	// ErrDecompositionFailed is returned when the factorization routine behind QRDecompose, QR or SVD reports failure
 	ErrDecompositionFailed = errors.New("matrix decomposition failed")
+	// ErrUnsupportedDst is returned by Inverse for a destination it cannot write the result into: nil, a value of a
+	// fixed-size type (a copy), a nil pointer, or a type of another package
+	ErrUnsupportedDst = errors.New("destination matrix type is not supported")
 )
 
 // kindError is an error that reads as msg and matches kind with errors.Is, so a failure can keep the text it has
@@ -47,8 +50,9 @@ func (e *kindError) Unwrap() error { return e.kind }
 func errKind(kind error, msg string) error { return &kindError{msg: msg, kind: kind} }
 
 // Inverse calculates the inverse of a square matrix using LU decomposition.
-// Returns error if matrix is not square or singular.
-// Destination matrix must be properly sized (same as source).
+// Returns an error if the matrix is not square or singular.
+// dst receives the result: a Matrix of the same size, or a pointer to a Matrix2x2, Matrix3x3 or Matrix4x4 of the
+// same size. A dst of another size is ErrSizeMismatch, one of another kind ErrUnsupportedDst.
 func (m Matrix) Inverse(dst matTypes.Matrix) error {
 	rows := len(m)
 	if rows == 0 {
@@ -59,42 +63,122 @@ func (m Matrix) Inverse(dst matTypes.Matrix) error {
 		return ErrNotSquare
 	}
 
-	var dstMat Matrix
-	switch out := dst.(type) {
-	case *Matrix2x2:
-		dstMat = out.View().(Matrix)
-	case *Matrix3x3:
-		dstMat = out.View().(Matrix)
-	case *Matrix4x4:
-		dstMat = out.View().(Matrix)
-	case *Matrix4x3:
-		dstMat = out.View().(Matrix)
-	case *Matrix3x4:
-		dstMat = out.View().(Matrix)
-	case Matrix:
-		dstMat = out
-	default:
-		panic(fmt.Sprintf("Matrix2x2.Inverse: unsupported destination type %T", dst))
+	if out, ok := dst.(Matrix); ok {
+		if len(out) != rows || len(out[0]) != cols {
+			return sizeMismatch(dst, rows)
+		}
+		return m.invertInto(out.Flat(), len(out[0]))
+	}
+	if rows > maxFixedSize {
+		return putSquare(dst, rows, nil) // no fixed-size type holds it: an error, whatever dst is
 	}
 
+	var inv [maxFixedSize * maxFixedSize]float32
+	if err := m.invertInto(inv[:rows*rows], rows); err != nil {
+		return err
+	}
+	return putSquare(dst, rows, func(i, j int) float32 { return inv[i*rows+j] })
+}
+
+// invertInto writes the inverse of the square matrix m, by LU decomposition, into inv (row-major, ldInv per row).
+func (m Matrix) invertInto(inv []float32, ldInv int) error {
+	rows := len(m)
 	mFlat := m.Flat()
-	dstFlat := dstMat.Flat()
 	ldA := len(m[0])
-	ldInv := len(dstMat[0])
 
 	work := make([]float32, len(mFlat))
 	copy(work, mFlat)
 	ipiv := make([]int, rows)
-	if err := fp32.Getrf_IP(work, ipiv, ldA, rows, cols); err != nil {
+	if err := fp32.Getrf_IP(work, ipiv, ldA, rows, rows); err != nil {
 		return ErrSingular
 	}
 
 	// Use Getri to compute inverse from LU decomposition
-	if err := fp32.Getri(dstFlat, work, ldA, ldInv, rows, ipiv); err != nil {
+	if err := fp32.Getri(inv, work, ldA, ldInv, rows, ipiv); err != nil {
 		return ErrSingular
 	}
 
 	return nil
+}
+
+// maxFixedSize is the order of the largest fixed-size square matrix type, Matrix4x4.
+const maxFixedSize = 4
+
+// putSquare writes the n x n matrix at(i, j) into dst, which is a Matrix or a pointer to a Matrix2x2,
+// Matrix3x3 or Matrix4x4 of that size: nothing is written to a dst that does not fit. A dst of another size, the
+// rectangular types included, is ErrSizeMismatch; any other dst is ErrUnsupportedDst.
+func putSquare(dst matTypes.Matrix, n int, at func(i, j int) float32) error {
+	switch out := dst.(type) {
+	case Matrix:
+		if len(out) != n {
+			return sizeMismatch(dst, n)
+		}
+		for i := range out {
+			if len(out[i]) != n {
+				return sizeMismatch(dst, n)
+			}
+		}
+		for i := range out {
+			putRow(out[i], i, at)
+		}
+	case *Matrix2x2:
+		if out == nil {
+			return unsupportedDst(dst)
+		}
+		if n != 2 {
+			return sizeMismatch(dst, n)
+		}
+		for i := range out {
+			putRow(out[i][:], i, at)
+		}
+	case *Matrix3x3:
+		if out == nil {
+			return unsupportedDst(dst)
+		}
+		if n != 3 {
+			return sizeMismatch(dst, n)
+		}
+		for i := range out {
+			putRow(out[i][:], i, at)
+		}
+	case *Matrix4x4:
+		if out == nil {
+			return unsupportedDst(dst)
+		}
+		if n != 4 {
+			return sizeMismatch(dst, n)
+		}
+		for i := range out {
+			putRow(out[i][:], i, at)
+		}
+	case *Matrix3x4:
+		if out == nil {
+			return unsupportedDst(dst)
+		}
+		return sizeMismatch(dst, n)
+	case *Matrix4x3:
+		if out == nil {
+			return unsupportedDst(dst)
+		}
+		return sizeMismatch(dst, n)
+	default:
+		return unsupportedDst(dst)
+	}
+	return nil
+}
+
+func putRow(row []float32, i int, at func(i, j int) float32) {
+	for j := range row {
+		row[j] = at(i, j)
+	}
+}
+
+func sizeMismatch(dst matTypes.Matrix, n int) error {
+	return errKind(ErrSizeMismatch, fmt.Sprintf("inverse: destination %T does not hold a %dx%d matrix", dst, n, n))
+}
+
+func unsupportedDst(dst matTypes.Matrix) error {
+	return errKind(ErrUnsupportedDst, fmt.Sprintf("inverse: unsupported destination type %T", dst))
 }
 
 // Inverse calculates the inverse of a Matrix2x2 using direct formula.
@@ -109,16 +193,11 @@ func (m Matrix2x2) Inverse(dst matTypes.Matrix) error {
 		{-m[1][0] / det, m[0][0] / det},
 	}
 
-	switch out := dst.(type) {
-	case *Matrix2x2:
+	if out, ok := dst.(*Matrix2x2); ok && out != nil {
 		*out = inv
-	case Matrix2x2:
-		panic("Matrix2x2.Inverse: destination must be *Matrix2x2")
-	default:
-		panic(fmt.Sprintf("Matrix2x2.Inverse: unsupported destination type %T", dst))
+		return nil
 	}
-
-	return nil
+	return putSquare(dst, 2, func(i, j int) float32 { return inv[i][j] })
 }
 
 // Inverse calculates the inverse of a Matrix3x3 using direct formula.
@@ -136,26 +215,17 @@ func (m Matrix3x3) Inverse(dst matTypes.Matrix) error {
 		{(m[1][0]*m[2][1] - m[1][1]*m[2][0]) * invDet, (m[0][1]*m[2][0] - m[0][0]*m[2][1]) * invDet, (m[0][0]*m[1][1] - m[0][1]*m[1][0]) * invDet},
 	}
 
-	switch out := dst.(type) {
-	case *Matrix3x3:
+	if out, ok := dst.(*Matrix3x3); ok && out != nil {
 		*out = inv
-	case Matrix:
-		out.CopyFrom(inv.View())
-	case Matrix3x3:
-		panic("Matrix3x3.Inverse: destination must be *Matrix3x3")
-	default:
-		panic(fmt.Sprintf("Matrix3x3.Inverse: unsupported destination type %T", dst))
+		return nil
 	}
-
-	return nil
+	return putSquare(dst, 3, func(i, j int) float32 { return inv[i][j] })
 }
 
 // Inverse calculates the inverse of a Matrix4x4 by Gauss-Jordan elimination
 // with partial (row) pivoting, so matrices with a zero leading element such
 // as 90° poses invert correctly.
 func (m Matrix4x4) Inverse(dst matTypes.Matrix) error {
-	out := dst.(*Matrix4x4)
-
 	a := m
 	inv := Matrix4x4{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}
 	for col := 0; col < 4; col++ {
@@ -193,6 +263,9 @@ func (m Matrix4x4) Inverse(dst matTypes.Matrix) error {
 			}
 		}
 	}
-	*out = inv
-	return nil
+	if out, ok := dst.(*Matrix4x4); ok && out != nil {
+		*out = inv
+		return nil
+	}
+	return putSquare(dst, 4, func(i, j int) float32 { return inv[i][j] })
 }
