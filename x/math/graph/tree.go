@@ -394,7 +394,7 @@ func (t *GenericTree[N, E]) getHeightRecursive(nodeIdx int) int {
 }
 
 // FindNodeByData finds first node with matching data and returns its index
-// It uses Node.Equal() and Node.Compare() methods for comparison
+// It compares the data with == (through Node.Equal on a data wrapper); Node.Compare() is not used.
 func (t *GenericTree[N, E]) FindNodeByData(data N) int {
 	return t.findNodeRecursive(t.rootIdx, data)
 }
@@ -412,7 +412,8 @@ func (t *GenericTree[N, E]) findNodeRecursive(nodeIdx int, data N) int {
 	// Create a temporary node with the target data for comparison
 	dataNode := &dataNodeWrapper[N, E]{data: data}
 
-	if node.Equal(dataNode) {
+	// Compare data values (call Equal on dataNode: TreeGraphNode.Equal only matches another TreeGraphNode)
+	if dataNode.Equal(node) {
 		return nodeIdx
 	}
 
