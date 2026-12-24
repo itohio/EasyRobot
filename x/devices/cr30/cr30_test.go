@@ -288,18 +288,25 @@ func TestChecksumRules(t *testing.T) {
 	}
 }
 
-// DEFECT (not fixed, see the ticket report): VerifyChecksum recalculates with CalculateChecksum,
-// which stores the result, so checking a frame overwrites its checksum byte and the frame is valid
-// afterwards.
+// Checking a frame must not change it: VerifyChecksum used to recalculate with CalculateChecksum,
+// which stores the result, so a bad frame was valid the second time it was checked.
 func TestVerifyChecksumDoesNotModifyThePacket(t *testing.T) {
-	t.Skip("known defect: VerifyChecksum overwrites the packet's checksum byte")
 	raw := frame(0xBB, 0x01, 0x10, 0, nil)
 	raw[59]++
 	p, _ := PacketFromBytes(raw)
 	before := p.Checksum()
-	p.VerifyChecksum()
-	if p.Checksum() != before {
-		t.Errorf("checksum byte %02X became %02X by checking it", before, p.Checksum())
+	for i := 0; i < 2; i++ {
+		if p.VerifyChecksum() {
+			t.Errorf("check %d: a frame with a wrong checksum verified", i+1)
+		}
+		if p.Checksum() != before {
+			t.Errorf("checksum byte %02X became %02X by checking it", before, p.Checksum())
+		}
+	}
+	good := frame(0xBB, 0x01, 0x10, 0, nil)
+	g, _ := PacketFromBytes(good)
+	if !g.VerifyChecksum() || g.Checksum() != good[59] {
+		t.Errorf("a good frame: verified %v, checksum byte %02X, want true and %02X", g.VerifyChecksum(), g.Checksum(), good[59])
 	}
 }
 
@@ -338,10 +345,10 @@ func TestParserAcceptsOnlyWellFormedPackets(t *testing.T) {
 	}
 }
 
-// DEFECT (not fixed, see the ticket report): nothing on the receive path checks the checksum, and
-// ErrInvalidChecksum is defined and never returned.
+// DEFECT (not fixed): nothing on the receive path checks the checksum, and ErrInvalidChecksum is
+// defined and never returned.
 func TestParserRejectsABadChecksum(t *testing.T) {
-	t.Skip("known defect: a received frame's checksum is never verified (ErrInvalidChecksum is unused)")
+	t.Skip("known defect, not fixed on purpose: enforcing the checksum on the receive path could reject real CR30 replies; it needs a captured CR30 frame or the owner's decision")
 	f := frame(0xBB, 0x01, 0x10, 0, nil)
 	f[59] ^= 0xFF
 	if _, err := NewPacketParser().ParsePacket(f); !errors.Is(err, ErrInvalidChecksum) {
