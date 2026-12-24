@@ -22,7 +22,7 @@ evidence: "go test -count=1 ./x/... (2026-11-09): x/math/mat 145/145 pass, of wh
 
 ## Completeness review
 
-- Complete: **no** — `Matrix2x2.Quaternion` and `Matrix3x3.Quaternion` panic "unsupported operation" (`mat2x2.go:296`, `mat3x3.go:334`); `Matrix4x4.Quaternion` (`mat4x4.go:395`) delegates to the 3×3 one [INFERENCE: panics too].
+- Complete: **no** — `Matrix2x2.Quaternion` panics "unsupported operation" (`mat2x2.go:296`). `Matrix3x3.Quaternion` inverts `Orientation` (ER-SOLID-A12); `Matrix4x4`, `Matrix3x4` and `Matrix4x3` return the quaternion of their upper-left 3×3 block.
 - Tested: 145 pass; **59 vacuous** (zero subtests): all 24 Matrix3x4 and 24 Matrix4x3 tests (`mat3x4_test.go`, `mat4x3_test.go`, incl. `_Mul`, `_MulVec`, `_Orientation`, `_Quaternion`, `_Transpose`), and 11 in `mat_full_test.go`: `TestMatrix_Rotation2D/X/Y/Z`, `_Orientation`, `_SetRow`, `_SetCol`, `_SetDiagonal`, `_Det`, `_LU`, `_Quaternion`. 86 tests check values (Mat2x2/3x3/4x4 suites, `TestMatrix_Mul/Add/Transpose/…`).
 - Correct: **no** (probe, q = 90° about Z):
   - `Matrix3x3.Orientation(q)` → `[[0 −1 0][1 0 0][0 0 1]]` ✔; `Matrix4x3.Orientation` ✔ (delegates).
