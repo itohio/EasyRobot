@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// Tx refuses an address wider than 7 bits before it touches the descriptor: the bus here has none, so any
-// syscall or file access would panic. Without the check 0x150 was cut to 0x50 and talked to that device.
+// Tx refuses an address wider than 7 bits before it touches the descriptor: the bus here has none, so the
+// ioctl would fail with a bad file descriptor instead. Without the check 0x150 was cut to 0x50 and talked to that device.
 func TestLinuxI2CTxRejectsWideAddress(t *testing.T) {
 	for _, addr := range []uint16{0x80, 0x150, 0xFFFF} {
 		b := &LinuxI2C{}
