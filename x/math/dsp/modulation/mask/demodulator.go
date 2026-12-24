@@ -296,11 +296,7 @@ func (d *Demodulator) recordRawSignal(energy float32) {
 // RMS envelope for baseband.
 func (d *Demodulator) detectAmplitude(samples []float32) float32 {
 	if d.cfg.CarrierHz > 0 {
-		amplitude := d.coherentDetection(samples)
-		if amplitude < 0 {
-			amplitude = -amplitude
-		}
-		return amplitude
+		return d.coherentDetection(samples)
 	}
 	return envelopeDetection(samples)
 }
