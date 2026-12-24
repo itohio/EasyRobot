@@ -4,6 +4,7 @@ import (
 	"github.com/itohio/EasyRobot/x/math/vec"
 )
 
+// PID is a per-channel PID controller over vectors with output clamping. Input and Target are set by the caller before Update; Output is written by Update. The derivative acts on the input change, not on the error.
 type PID struct {
 	P, I, D                          vec.Vector
 	min, max                         vec.Vector
@@ -11,6 +12,7 @@ type PID struct {
 	iTerm                            vec.Vector
 }
 
+// New returns a PID using p, i, d as the gains and min, max as the per-channel limits for both the integral term and the output. The vectors are retained, not copied. All five must have the same length, otherwise New panics with -1; Input, Output and Target start zeroed.
 func New(p, i, d, min, max vec.Vector) PID {
 	N := len(p)
 	if N != len(i) || N != len(d) || N != len(min) || N != len(max) {
@@ -30,12 +32,14 @@ func New(p, i, d, min, max vec.Vector) PID {
 	}
 }
 
+// Reset sets the stored previous input to the current Input and zeroes the integral term; Output is left unchanged. It returns p.
 func (p *PID) Reset() *PID {
 	copy(p.lastInput, p.Input)
 	p.iTerm.FillC(0)
 	return p
 }
 
+// Update advances the controller by samplePeriod (seconds, must be non-zero): the integral accumulates I*(Target-Input)*samplePeriod, then Output = P*(Target-Input) + integral - D*(Input-previous Input)/samplePeriod, with the integral and Output clamped to min and max. It stores Input as the previous input and returns p.
 func (p *PID) Update(samplePeriod float32) *PID {
 
 	E := p.Target.Clone().Sub(p.Input)

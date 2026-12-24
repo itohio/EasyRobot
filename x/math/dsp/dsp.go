@@ -5,6 +5,7 @@ package dsp
 
 import "github.com/itohio/EasyRobot/x/types"
 
+// Sample is the constraint for the element types of DSP signals: the signed and unsigned integer types, float32, float64 and complex64.
 type Sample interface {
 	types.Number | types.Unsigned
 }

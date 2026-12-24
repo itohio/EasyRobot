@@ -58,22 +58,31 @@ import "unsafe"
 type Error uint8
 
 const (
-	ErrNotFound    Error = iota + 1 // vendor id is neither APMemory (0x0D) nor UniIC (0x1A)
-	ErrUnsupported                  // unknown density code
-	ErrBounds                       // offset/size outside the region
-	ErrAlign                        // address or size not cache-line aligned
-	ErrNoInit                       // Init has not succeeded
-	ErrFull                         // arena exhausted
+	// ErrNotFound reports that the chip's vendor id is not a known PSRAM vendor.
+	ErrNotFound Error = iota + 1 // vendor id is neither APMemory (0x0D) nor UniIC (0x1A)
+	// ErrUnsupported reports a density code Size does not know.
+	ErrUnsupported // unknown density code
+	// ErrBounds reports an offset or range outside the Region.
+	ErrBounds // offset/size outside the region
+	// ErrAlign reports a start or size that does not respect the cache-line alignment the cache operations need.
+	ErrAlign // address or size not cache-line aligned
+	// ErrNoInit reports use of a zero Region, i.e. before Init succeeded.
+	ErrNoInit // Init has not succeeded
+	// ErrFull reports that an Arena allocation does not fit in the remaining space, or asks for n <= 0 bytes.
+	ErrFull // arena exhausted
 )
 
 var errText = [...]string{"", "psram: chip not found (vendor id)", "psram: unsupported density",
 	"psram: out of bounds", "psram: not cache-line aligned", "psram: not initialised", "psram: arena full"}
 
+// Error returns the message for e. It panics for a value above ErrFull; the zero Error gives "".
 func (e Error) Error() string { return errText[e] }
 
 const (
-	CacheLine = 32      // D-cache line size configured by TinyGo's startup (esp32s3.S)
-	PageSize  = 0x10000 // MMU page, 64 KB
+	// CacheLine is the D-cache line size in bytes.
+	CacheLine = 32 // D-cache line size configured by TinyGo's startup (esp32s3.S)
+	// PageSize is the MMU page size in bytes.
+	PageSize = 0x10000 // MMU page, 64 KB
 
 	// MMU: 512 entries of 64 KB, indexed by linear address
 	// ((vaddr & 0x1FFFFFF) >> 16, ESP-IDF mmu_ll_get_entry_id), so the DRAM0
@@ -96,13 +105,26 @@ type ModeRegs struct {
 	MR0, MR1, MR2, MR3, MR4, MR8 uint8
 }
 
-func (m ModeRegs) VendorID() uint8      { return m.MR1 & 0x1F }
-func (m ModeRegs) Density() uint8       { return m.MR2 & 0x07 }
-func (m ModeRegs) GoodDie() bool        { return m.MR2&0x80 != 0 }
-func (m ModeRegs) FixedLatency() bool   { return m.MR0&0x20 != 0 }
-func (m ModeRegs) ReadLatency() uint8   { return (m.MR0 >> 2) & 0x07 }
+// VendorID returns the vendor id, MR1 bits 4:0.
+func (m ModeRegs) VendorID() uint8 { return m.MR1 & 0x1F }
+
+// Density returns the raw density code, MR2 bits 2:0; Size maps it to bytes.
+func (m ModeRegs) Density() uint8 { return m.MR2 & 0x07 }
+
+// GoodDie reports MR2 bit 7.
+func (m ModeRegs) GoodDie() bool { return m.MR2&0x80 != 0 }
+
+// FixedLatency reports MR0 bit 5.
+func (m ModeRegs) FixedLatency() bool { return m.MR0&0x20 != 0 }
+
+// ReadLatency returns the raw read-latency code, MR0 bits 4:2 (not a cycle count).
+func (m ModeRegs) ReadLatency() uint8 { return (m.MR0 >> 2) & 0x07 }
+
+// DriveStrength returns the raw drive-strength code, MR0 bits 1:0.
 func (m ModeRegs) DriveStrength() uint8 { return m.MR0 & 0x03 }
-func (m ModeRegs) VCC3V() bool          { return m.MR3&0x40 != 0 }
+
+// VCC3V reports MR3 bit 6.
+func (m ModeRegs) VCC3V() bool { return m.MR3&0x40 != 0 }
 
 // BurstLength is the MR8 wrap burst length in bytes (bl, bits 1:0).
 func (m ModeRegs) BurstLength() int { return [4]int{16, 32, 64, 1024}[m.MR8&0x03] }
@@ -207,6 +229,7 @@ type Region struct {
 	size uint32
 }
 
+// Base returns the address of the region's first byte (0 for the zero Region).
 func (r Region) Base() uintptr { return uintptr(r.base) }
 
 // Bytes returns the whole region as a byte slice. It is not GC-managed
@@ -240,6 +263,8 @@ func (r Region) syncRange(b []byte) (uint32, uint32, error) {
 	}
 	return uint32(p), uint32(n), nil
 }
+
+// Size returns the region size in bytes (0 for the zero Region).
 func (r Region) Size() uint32 { return r.size }
 
 // contains reports whether [addr, addr+n) lies inside the region.
@@ -255,6 +280,7 @@ type Arena struct {
 	next uint32 // offset of the next free byte
 }
 
+// NewArena returns an empty Arena over r; allocating from a zero Region fails with ErrNoInit.
 func NewArena(r Region) Arena { return Arena{r: r} }
 
 // reserve returns the region offset of n bytes rounded up to cache lines.

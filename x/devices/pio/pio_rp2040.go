@@ -154,6 +154,8 @@ func (c Claim) Start(mask uint8) error {
 
 // TXFIFO is the address of the state machine's transmit FIFO and RXFIFO that of its receive FIFO: the DMA's write and read addresses.
 func TXFIFO(sm SM) uint32 { return uint32(uintptr(unsafe.Pointer(&rp.PIO0.TXF0)) + uintptr(sm)*4) }
+
+// RXFIFO returns the address of state machine sm's receive FIFO (see TXFIFO).
 func RXFIFO(sm SM) uint32 { return uint32(uintptr(unsafe.Pointer(&rp.PIO0.RXF0)) + uintptr(sm)*4) }
 
 // The audio core's reads, concrete and inlined into its RAM functions (they take the state machine as a constant there). They name no

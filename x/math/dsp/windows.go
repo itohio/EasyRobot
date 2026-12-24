@@ -12,19 +12,33 @@ import (
 type WindowType int
 
 const (
+	// Rectangular is the all-ones window; unlike the others it sets every sample to 1 instead of multiplying, so applying it to a signal overwrites the signal.
 	Rectangular WindowType = iota
+	// Sine multiplies sample i by sin(pi*i/(N-1)).
 	Sine
+	// Lanczos multiplies sample i by the sinc of (2i/(N-1) - 1).
 	Lanczos
+	// Triangular multiplies by a triangle that is 1 at the centre and 0 at both ends.
 	Triangular
+	// Hann multiplies sample i by 0.5*(1 - cos(2*pi*i/(N-1))).
 	Hann
+	// BartlettHann multiplies by the Bartlett-Hann window: 0.62 - 0.48*|i/(N-1) - 0.5| - 0.38*cos(2*pi*i/(N-1)).
 	BartlettHann
+	// Hamming multiplies sample i by 0.54 - 0.46*cos(2*pi*i/(N-1)).
 	Hamming
+	// Blackman multiplies by the three-term Blackman window with coefficients 0.42, 0.5 and 0.08.
 	Blackman
+	// BlackmanHarris multiplies by the four-term Blackman-Harris window (0.35875, 0.48829, 0.14128, 0.01168).
 	BlackmanHarris
+	// Nuttall multiplies by the four-term Nuttall window (0.355768, 0.487396, 0.144232, 0.012604).
 	Nuttall
+	// BlackmanNuttall multiplies by the four-term Blackman-Nuttall window (0.3635819, 0.4891775, 0.1365995, 0.0106411).
 	BlackmanNuttall
+	// FlatTop multiplies by the five-term flat-top window (0.21557895, 0.41663158, 0.277263158, 0.083578947, 0.006947368).
 	FlatTop
+	// Gaussian multiplies by a Gaussian centred on the window; WindowParams.Param is sigma relative to half the window length, and a value <= 0 selects 0.5.
 	Gaussian
+	// Tukey multiplies by a tapered-cosine window; WindowParams.Param is alpha, the tapered fraction of the length: <= 0 leaves the data unchanged (rectangular taper), >= 1 gives Hann.
 	Tukey
 )
 

@@ -13,8 +13,10 @@ import (
 )
 
 var (
+	// ErrPinNotSupported is returned by Channel for a pin with no TCC mapping, or one the TCC refuses.
 	ErrPinNotSupported = errors.New("pin does not support PWM")
-	ErrInvalidChannel  = errors.New("invalid PWM channel")
+	// ErrInvalidChannel is returned by Channel for a pin that is not a devices.TinyGoPin.
+	ErrInvalidChannel = errors.New("invalid PWM channel")
 )
 
 // PinTCCMapping names the TCC peripheral that drives a pin. The compare channel is not stored: it is fixed by the pin
