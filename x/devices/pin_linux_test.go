@@ -55,8 +55,8 @@ func TestLinuxPinGetFailureIsVisibleInErr(t *testing.T) {
 	if !errors.Is(err, os.ErrClosed) {
 		t.Fatalf("Err() = %v, want an error wrapping os.ErrClosed", err)
 	}
-	if !strings.Contains(err.Error(), "7") {
-		t.Errorf("Err() = %q, want the pin number 7 in it", err)
+	if !strings.HasPrefix(err.Error(), "GPIO 7 ") {
+		t.Errorf("Err() = %q, want it to start with the pin number: \"GPIO 7 \"", err)
 	}
 }
 

@@ -145,7 +145,8 @@ func TestLinuxPWMChannelExportsWaitsAndSetsPeriodDutyAndEnable(t *testing.T) {
 func TestLinuxPWMConfigureRewritesThePeriodOfOpenChannels(t *testing.T) {
 	f := newFakeSysfs(t, 0)
 	f.dev.Configure(50)
-	if _, err := f.dev.Channel(&LinuxPin{pinNum: 19}); err != nil {
+	pwm, err := f.dev.Channel(&LinuxPin{pinNum: 19})
+	if err != nil {
 		t.Fatal(err)
 	}
 	if got := f.read("pwmchip0", "export"); got != "1" {
@@ -156,6 +157,13 @@ func TestLinuxPWMConfigureRewritesThePeriodOfOpenChannels(t *testing.T) {
 	}
 	if got := f.read("pwmchip0", "pwm1", "period"); got != "10000000" {
 		t.Errorf("period = %q, want 10000000 ns for 100 Hz", got)
+	}
+	// The duty cycle is a share of the new period.
+	if err := pwm.Set(0.5); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.read("pwmchip0", "pwm1", "duty_cycle"); got != "5000000" {
+		t.Errorf("duty_cycle = %q, want 5000000 (half of 10 ms)", got)
 	}
 }
 
