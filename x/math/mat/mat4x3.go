@@ -285,15 +285,17 @@ func (m Matrix4x3) DivC(c float32) matTypes.Matrix {
 // Mul returns the Matrix4x3 a*b, for a Matrix4x3 a and a Matrix3x3 b (4x3 times 3x3), as Matrix3x4.Mul takes a
 // Matrix3x4 and a Matrix4x4. The receiver is not used.
 func (m Matrix4x3) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
-	return mul4x3(a, b)
+	var res Matrix4x3
+	mul4x3(&res, a, b)
+	return res
 }
 
-// mul4x3 is Matrix4x3.Mul with the result a Matrix4x3, kept apart from the method so that the method is
-// small enough to be inlined into its caller: the caller then boxes the result in the interface itself, and the box
-// stays on its stack when the result does not outlive it.
+// mul4x3 writes Matrix4x3.Mul to dst. It is kept apart from the method so that the method is small enough to be
+// inlined into its caller: the caller then boxes the result itself, on its stack when the result does not outlive it,
+// and the kernel computes into the caller's result, so that the product is not copied on the way.
 //
 //go:noinline
-func mul4x3(a, b matTypes.Matrix) Matrix4x3 {
+func mul4x3(dst *Matrix4x3, a, b matTypes.Matrix) {
 	left, ok := a.(Matrix4x3)
 	if !ok {
 		left = asMatrix4x3(a, "Matrix4x3.Mul.left")
@@ -302,37 +304,52 @@ func mul4x3(a, b matTypes.Matrix) Matrix4x3 {
 	if !ok {
 		right = asMatrix3x3(b, "Matrix4x3.Mul.right")
 	}
-	var res Matrix4x3
-	for i := 0; i < 4; i++ {
-		for j := 0; j < 3; j++ {
-			res[i][j] = left[i][0]*right[0][j] + left[i][1]*right[1][j] + left[i][2]*right[2][j]
-		}
-	}
-	return res
+	dst[0][0] = left[0][0]*right[0][0] + left[0][1]*right[1][0] + left[0][2]*right[2][0]
+	dst[0][1] = left[0][0]*right[0][1] + left[0][1]*right[1][1] + left[0][2]*right[2][1]
+	dst[0][2] = left[0][0]*right[0][2] + left[0][1]*right[1][2] + left[0][2]*right[2][2]
+
+	dst[1][0] = left[1][0]*right[0][0] + left[1][1]*right[1][0] + left[1][2]*right[2][0]
+	dst[1][1] = left[1][0]*right[0][1] + left[1][1]*right[1][1] + left[1][2]*right[2][1]
+	dst[1][2] = left[1][0]*right[0][2] + left[1][1]*right[1][2] + left[1][2]*right[2][2]
+
+	dst[2][0] = left[2][0]*right[0][0] + left[2][1]*right[1][0] + left[2][2]*right[2][0]
+	dst[2][1] = left[2][0]*right[0][1] + left[2][1]*right[1][1] + left[2][2]*right[2][1]
+	dst[2][2] = left[2][0]*right[0][2] + left[2][1]*right[1][2] + left[2][2]*right[2][2]
+
+	dst[3][0] = left[3][0]*right[0][0] + left[3][1]*right[1][0] + left[3][2]*right[2][0]
+	dst[3][1] = left[3][0]*right[0][1] + left[3][1]*right[1][1] + left[3][2]*right[2][1]
+	dst[3][2] = left[3][0]*right[0][2] + left[3][1]*right[1][2] + left[3][2]*right[2][2]
 }
 
 func (m Matrix4x3) MulDiag(a matTypes.Matrix, b vecTypes.Vector) matTypes.Matrix {
-	return mulDiag4x3(a, b)
+	var res Matrix4x3
+	mulDiag4x3(&res, a, b)
+	return res
 }
 
-// mulDiag4x3 is Matrix4x3.MulDiag with the result a Matrix4x3, kept apart from the method so that the method is
-// small enough to be inlined into its caller: the caller then boxes the result in the interface itself, and the box
-// stays on its stack when the result does not outlive it.
+// mulDiag4x3 writes Matrix4x3.MulDiag to dst. It is kept apart from the method so that the method is small enough to be
+// inlined into its caller: the caller then boxes the result itself, on its stack when the result does not outlive it,
+// and the kernel computes into the caller's result, so that the product is not copied on the way.
 //
 //go:noinline
-func mulDiag4x3(a matTypes.Matrix, b vecTypes.Vector) Matrix4x3 {
+func mulDiag4x3(dst *Matrix4x3, a matTypes.Matrix, b vecTypes.Vector) {
 	src, ok := a.(Matrix4x3)
 	if !ok {
 		src = asMatrix4x3(a, "Matrix4x3.MulDiag")
 	}
 	diag := b.(vec.Vector3D)
-	var res Matrix4x3
-	for i := 0; i < 4; i++ {
-		res[i][0] = src[i][0] * diag[0]
-		res[i][1] = src[i][1] * diag[1]
-		res[i][2] = src[i][2] * diag[2]
-	}
-	return res
+	dst[0][0] = src[0][0] * diag[0]
+	dst[0][1] = src[0][1] * diag[1]
+	dst[0][2] = src[0][2] * diag[2]
+	dst[1][0] = src[1][0] * diag[0]
+	dst[1][1] = src[1][1] * diag[1]
+	dst[1][2] = src[1][2] * diag[2]
+	dst[2][0] = src[2][0] * diag[0]
+	dst[2][1] = src[2][1] * diag[1]
+	dst[2][2] = src[2][2] * diag[2]
+	dst[3][0] = src[3][0] * diag[0]
+	dst[3][1] = src[3][1] * diag[1]
+	dst[3][2] = src[3][2] * diag[2]
 }
 
 func (m Matrix4x3) MulVec(v vecTypes.Vector, _ vecTypes.Vector) vecTypes.Vector {

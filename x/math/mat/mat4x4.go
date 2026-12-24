@@ -302,15 +302,17 @@ func (m Matrix4x4) DivC(c float32) matTypes.Matrix {
 }
 
 func (m Matrix4x4) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
-	return mul4x4(a, b)
+	var res Matrix4x4
+	mul4x4(&res, a, b)
+	return res
 }
 
-// mul4x4 is Matrix4x4.Mul with the result a Matrix4x4, kept apart from the method so that the method is
-// small enough to be inlined into its caller: the caller then boxes the result in the interface itself, and the box
-// stays on its stack when the result does not outlive it.
+// mul4x4 writes Matrix4x4.Mul to dst. It is kept apart from the method so that the method is small enough to be
+// inlined into its caller: the caller then boxes the result itself, on its stack when the result does not outlive it,
+// and the kernel computes into the caller's result, so that the product is not copied on the way.
 //
 //go:noinline
-func mul4x4(a, b matTypes.Matrix) Matrix4x4 {
+func mul4x4(dst *Matrix4x4, a, b matTypes.Matrix) {
 	left, ok := a.(Matrix4x4)
 	if !ok {
 		left = asMatrix4x4(a, "Matrix4x4.Mul.left")
@@ -319,52 +321,60 @@ func mul4x4(a, b matTypes.Matrix) Matrix4x4 {
 	if !ok {
 		right = asMatrix4x4(b, "Matrix4x4.Mul.right")
 	}
-	var res Matrix4x4
-	res[0][0] = left[0][0]*right[0][0] + left[0][1]*right[1][0] + left[0][2]*right[2][0] + left[0][3]*right[3][0]
-	res[0][1] = left[0][0]*right[0][1] + left[0][1]*right[1][1] + left[0][2]*right[2][1] + left[0][3]*right[3][1]
-	res[0][2] = left[0][0]*right[0][2] + left[0][1]*right[1][2] + left[0][2]*right[2][2] + left[0][3]*right[3][2]
-	res[0][3] = left[0][0]*right[0][3] + left[0][1]*right[1][3] + left[0][2]*right[2][3] + left[0][3]*right[3][3]
+	dst[0][0] = left[0][0]*right[0][0] + left[0][1]*right[1][0] + left[0][2]*right[2][0] + left[0][3]*right[3][0]
+	dst[0][1] = left[0][0]*right[0][1] + left[0][1]*right[1][1] + left[0][2]*right[2][1] + left[0][3]*right[3][1]
+	dst[0][2] = left[0][0]*right[0][2] + left[0][1]*right[1][2] + left[0][2]*right[2][2] + left[0][3]*right[3][2]
+	dst[0][3] = left[0][0]*right[0][3] + left[0][1]*right[1][3] + left[0][2]*right[2][3] + left[0][3]*right[3][3]
 
-	res[1][0] = left[1][0]*right[0][0] + left[1][1]*right[1][0] + left[1][2]*right[2][0] + left[1][3]*right[3][0]
-	res[1][1] = left[1][0]*right[0][1] + left[1][1]*right[1][1] + left[1][2]*right[2][1] + left[1][3]*right[3][1]
-	res[1][2] = left[1][0]*right[0][2] + left[1][1]*right[1][2] + left[1][2]*right[2][2] + left[1][3]*right[3][2]
-	res[1][3] = left[1][0]*right[0][3] + left[1][1]*right[1][3] + left[1][2]*right[2][3] + left[1][3]*right[3][3]
+	dst[1][0] = left[1][0]*right[0][0] + left[1][1]*right[1][0] + left[1][2]*right[2][0] + left[1][3]*right[3][0]
+	dst[1][1] = left[1][0]*right[0][1] + left[1][1]*right[1][1] + left[1][2]*right[2][1] + left[1][3]*right[3][1]
+	dst[1][2] = left[1][0]*right[0][2] + left[1][1]*right[1][2] + left[1][2]*right[2][2] + left[1][3]*right[3][2]
+	dst[1][3] = left[1][0]*right[0][3] + left[1][1]*right[1][3] + left[1][2]*right[2][3] + left[1][3]*right[3][3]
 
-	res[2][0] = left[2][0]*right[0][0] + left[2][1]*right[1][0] + left[2][2]*right[2][0] + left[2][3]*right[3][0]
-	res[2][1] = left[2][0]*right[0][1] + left[2][1]*right[1][1] + left[2][2]*right[2][1] + left[2][3]*right[3][1]
-	res[2][2] = left[2][0]*right[0][2] + left[2][1]*right[1][2] + left[2][2]*right[2][2] + left[2][3]*right[3][2]
-	res[2][3] = left[2][0]*right[0][3] + left[2][1]*right[1][3] + left[2][2]*right[2][3] + left[2][3]*right[3][3]
+	dst[2][0] = left[2][0]*right[0][0] + left[2][1]*right[1][0] + left[2][2]*right[2][0] + left[2][3]*right[3][0]
+	dst[2][1] = left[2][0]*right[0][1] + left[2][1]*right[1][1] + left[2][2]*right[2][1] + left[2][3]*right[3][1]
+	dst[2][2] = left[2][0]*right[0][2] + left[2][1]*right[1][2] + left[2][2]*right[2][2] + left[2][3]*right[3][2]
+	dst[2][3] = left[2][0]*right[0][3] + left[2][1]*right[1][3] + left[2][2]*right[2][3] + left[2][3]*right[3][3]
 
-	res[3][0] = left[3][0]*right[0][0] + left[3][1]*right[1][0] + left[3][2]*right[2][0] + left[3][3]*right[3][0]
-	res[3][1] = left[3][0]*right[0][1] + left[3][1]*right[1][1] + left[3][2]*right[2][1] + left[3][3]*right[3][1]
-	res[3][2] = left[3][0]*right[0][2] + left[3][1]*right[1][2] + left[3][2]*right[2][2] + left[3][3]*right[3][2]
-	res[3][3] = left[3][0]*right[0][3] + left[3][1]*right[1][3] + left[3][2]*right[2][3] + left[3][3]*right[3][3]
-	return res
+	dst[3][0] = left[3][0]*right[0][0] + left[3][1]*right[1][0] + left[3][2]*right[2][0] + left[3][3]*right[3][0]
+	dst[3][1] = left[3][0]*right[0][1] + left[3][1]*right[1][1] + left[3][2]*right[2][1] + left[3][3]*right[3][1]
+	dst[3][2] = left[3][0]*right[0][2] + left[3][1]*right[1][2] + left[3][2]*right[2][2] + left[3][3]*right[3][2]
+	dst[3][3] = left[3][0]*right[0][3] + left[3][1]*right[1][3] + left[3][2]*right[2][3] + left[3][3]*right[3][3]
 }
 
 func (m Matrix4x4) MulDiag(a matTypes.Matrix, b vecTypes.Vector) matTypes.Matrix {
-	return mulDiag4x4(a, b)
+	var res Matrix4x4
+	mulDiag4x4(&res, a, b)
+	return res
 }
 
-// mulDiag4x4 is Matrix4x4.MulDiag with the result a Matrix4x4, kept apart from the method so that the method is
-// small enough to be inlined into its caller: the caller then boxes the result in the interface itself, and the box
-// stays on its stack when the result does not outlive it.
+// mulDiag4x4 writes Matrix4x4.MulDiag to dst. It is kept apart from the method so that the method is small enough to be
+// inlined into its caller: the caller then boxes the result itself, on its stack when the result does not outlive it,
+// and the kernel computes into the caller's result, so that the product is not copied on the way.
 //
 //go:noinline
-func mulDiag4x4(a matTypes.Matrix, b vecTypes.Vector) Matrix4x4 {
+func mulDiag4x4(dst *Matrix4x4, a matTypes.Matrix, b vecTypes.Vector) {
 	src, ok := a.(Matrix4x4)
 	if !ok {
 		src = asMatrix4x4(a, "Matrix4x4.MulDiag")
 	}
 	diag := b.(vec.Vector4D)
-	var res Matrix4x4
-	for i := 0; i < 4; i++ {
-		res[i][0] = src[i][0] * diag[0]
-		res[i][1] = src[i][1] * diag[1]
-		res[i][2] = src[i][2] * diag[2]
-		res[i][3] = src[i][3] * diag[3]
-	}
-	return res
+	dst[0][0] = src[0][0] * diag[0]
+	dst[0][1] = src[0][1] * diag[1]
+	dst[0][2] = src[0][2] * diag[2]
+	dst[0][3] = src[0][3] * diag[3]
+	dst[1][0] = src[1][0] * diag[0]
+	dst[1][1] = src[1][1] * diag[1]
+	dst[1][2] = src[1][2] * diag[2]
+	dst[1][3] = src[1][3] * diag[3]
+	dst[2][0] = src[2][0] * diag[0]
+	dst[2][1] = src[2][1] * diag[1]
+	dst[2][2] = src[2][2] * diag[2]
+	dst[2][3] = src[2][3] * diag[3]
+	dst[3][0] = src[3][0] * diag[0]
+	dst[3][1] = src[3][1] * diag[1]
+	dst[3][2] = src[3][2] * diag[2]
+	dst[3][3] = src[3][3] * diag[3]
 }
 
 func (m Matrix4x4) MulVec(v vecTypes.Vector, _ vecTypes.Vector) vecTypes.Vector {
