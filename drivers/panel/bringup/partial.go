@@ -28,7 +28,7 @@ var duTables = [5][42]byte{
 	{0x01, 0x14, 0x00, 0x00, 0x00, 0x01},
 }
 
-// PartialTop updates the top 40 rows with the vendor's partial update on a
+// PartialTopD updates the top 40 rows with the vendor's partial update on a
 // controller that has just been reset: it waits up to 1 s for BUSY high,
 // sends the setup (VCOM interval D7), the top-40-rows window, 2000 white bytes
 // on 0x13 and the five DU tables, starts the auto sequence and waits up to
