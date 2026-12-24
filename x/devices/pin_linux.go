@@ -28,6 +28,10 @@ type LinuxPin struct {
 	pinNum int
 	value  *os.File
 
+	// Last I/O error of Get, Set, High and Low since Err was last called.
+	errMu sync.Mutex
+	err   error
+
 	// Interrupt handling
 	mu       sync.Mutex
 	callback func(Pin)
@@ -55,33 +59,55 @@ func NewPin(pinNum int) (*LinuxPin, error) {
 	}, nil
 }
 
-// Get returns the current pin state.
+// Get returns the current pin state. It returns false when the value cannot be read; Err tells that apart from a low pin.
 func (p *LinuxPin) Get() bool {
 	buf := make([]byte, 1)
-	_, err := p.value.ReadAt(buf, 0)
-	if err != nil {
+	if _, err := p.value.ReadAt(buf, 0); err != nil {
+		p.fail("read", err)
 		return false
 	}
 	return buf[0] == '1'
 }
 
-// Set sets the pin state.
+// Set sets the pin state. A failed write is reported by Err.
 func (p *LinuxPin) Set(value bool) {
-	var b byte = '0'
 	if value {
-		b = '1'
+		p.High()
+	} else {
+		p.Low()
 	}
-	p.value.WriteAt([]byte{b}, 0)
 }
 
-// High sets the pin to high.
+// High sets the pin to high. A failed write is reported by Err.
 func (p *LinuxPin) High() {
-	p.value.WriteAt([]byte{'1'}, 0)
+	p.write('1')
 }
 
-// Low sets the pin to low.
+// Low sets the pin to low. A failed write is reported by Err.
 func (p *LinuxPin) Low() {
-	p.value.WriteAt([]byte{'0'}, 0)
+	p.write('0')
+}
+
+func (p *LinuxPin) write(b byte) {
+	if _, err := p.value.WriteAt([]byte{b}, 0); err != nil {
+		p.fail("write", err)
+	}
+}
+
+func (p *LinuxPin) fail(op string, err error) {
+	p.errMu.Lock()
+	p.err = fmt.Errorf("GPIO %d %s: %w", p.pinNum, op, err)
+	p.errMu.Unlock()
+}
+
+// Err returns the most recent I/O error of Get, Set, High or Low since Err was last called, and clears it. It is nil
+// when all of them succeeded, so a program that drives the pin without checking each call looks at Err now and then.
+func (p *LinuxPin) Err() error {
+	p.errMu.Lock()
+	err := p.err
+	p.err = nil
+	p.errMu.Unlock()
+	return err
 }
 
 // SetInterrupt sets up an interrupt on the pin for the selected change type.
