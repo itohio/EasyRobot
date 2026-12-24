@@ -35,6 +35,10 @@ const (
 	regFdStatusAS7343 = 0xE3
 	regCfg0AS7343     = 0xBF
 	regBankMask       = 0x10
+	// regFlickerEnableAS7343 is FDEN, bit 6 of ENABLE (0x80): flicker detection on. Bit 5 is reserved.
+	// AS7343 datasheet DS001046 v6-00, section 10.2.1, Figure 21; Adafruit_AS7343
+	// enableFlickerDetection; SparkFun AS7343 library (qwiic_as7343.py kShiftEnableFden = 6).
+	regFlickerEnableAS7343 = 0x40
 )
 
 // SMUX commands
@@ -53,4 +57,3 @@ const (
 const (
 	bank0Limit byte = 0x80
 )
-

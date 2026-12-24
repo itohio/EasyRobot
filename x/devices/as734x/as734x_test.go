@@ -669,7 +669,7 @@ func TestConfigureAS7343WritesInOrder(t *testing.T) {
 		"W D5 02",            // ASTEP high
 		"W C6 05",            // CFG1 AGAIN
 		"R D6 x1", "W D6 7F", // CFG20: auto-SMUX = 3 (18 channels) in bits 6:5
-		"R 80 x1", "W 80 43", // flicker detection off: FDEN cleared
+		"R 80 x1", "W 80 23", // flicker detection off: FDEN (bit 6) cleared, the reserved bit 5 as it was
 	})
 	_ = f
 }
