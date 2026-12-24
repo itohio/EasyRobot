@@ -198,82 +198,9 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 		return -1
 	}
 
-	iAcc, qAcc := d.integrateSymbol(samples)
-	iAccRaw, qAccRaw := iAcc, qAcc // Save original values for debugging
-
-	// Update AGC with magnitude for convergence (always train AGC)
-	mag := math32.Hypot(iAcc, qAcc)
-	magRaw := mag // Save original magnitude
-	if mag > 0 {
-		// Always update AGC gain for convergence (but don't apply if signal is perfect)
-		d.agc.Process(mag)
-	}
-
-	// Get AGC gain before applying
-	agcGainBefore := float32(1.0)
-	if mag > 0 && d.pllLocked {
-		normalizedMagTest := d.agc.Process(mag)
-		agcGainBefore = normalizedMagTest / mag
-	}
-
-	// Apply AGC normalization BEFORE PLL (per TUNING.md)
-	// CRITICAL BUG FIX: For noise-free signals (infinite SNR), AGC normalization causes quantization errors
-	//
-	// ROOT CAUSE IDENTIFIED:
-	// - Symbol 10 has magnitude 0.447214 (I=Q=0.316228)
-	// - AGC tries to normalize to target 1.0, applying gain ~2.17
-	// - Result: 0.316228 * 2.17 = 0.687, which gets mis-quantized to symbol 15 (0.948683)
-	//
-	// The problem: AGC normalizes ALL symbols toward target (1.0), but constellation has
-	// varying magnitudes. This over-normalizes smaller symbols, causing quantization errors.
-	//
-	// Solution: For perfect signals where constellation amplitude is already correct,
-	// we should NOT apply AGC normalization. AGC is meant for channel gain compensation,
-	// not for normalizing a perfectly-formed constellation.
-	//
-	// Detection: When energy is very low relative to threshold, it means we have a small
-	// symbol in a perfect signal. For perfect signals, small symbols still have clean
-	// amplitudes - we should not normalize them. Only normalize when there's actual
-	// channel variation that needs compensation.
-	agcApplied := false
-	if d.pllLocked && mag > 0 {
-		// For perfect signals (infinite SNR), per-symbol energy varies but amplitudes are correct
-		// The key insight: if the magnitude matches expected constellation points closely,
-		// we have a perfect signal and shouldn't normalize
-		//
-		// Check if magnitude is close to an expected constellation magnitude
-		// Expected magnitudes for 16-QAM: 0.447 (inner), 1.0 (middle), 1.34 (outer)
-		expectedMags := []float32{0.447214, 1.0, 1.341641} // Typical constellation magnitudes
-		isCloseToExpected := false
-		for _, expectedMag := range expectedMags {
-			if math32.Abs(mag-expectedMag) < 0.1 {
-				isCloseToExpected = true
-				break
-			}
-		}
-
-		// If magnitude matches expected constellation point, it's a perfect signal - don't normalize
-		// For noisy signals, magnitude won't match exactly, so AGC normalization will be applied
-		// This gives us the best of both worlds:
-		// - Perfect signals: preserve correct amplitudes (no over-normalization)
-		// - Noisy signals: apply AGC for channel compensation
-		if isCloseToExpected {
-			// Perfect signal with correct amplitude - skip normalization to avoid quantization errors
-		} else {
-			// Magnitude doesn't match expected (noisy signal or channel variation)
-			// Apply AGC normalization for channel compensation
-			iAcc, qAcc = d.applyAGC(iAcc, qAcc)
-			agcApplied = true
-		}
-	}
-
-	if d.debugLogging && (d.symbolIndex >= 48 && d.symbolIndex <= 54 || d.symbolIndex == 19) {
-		magAfterAGC := math32.Hypot(iAcc, qAcc)
-		log.Printf("[SYMBOL %d] INTEGRATION: iAcc=%.6f qAcc=%.6f, mag=%.6f",
-			d.symbolIndex, iAccRaw, qAccRaw, magRaw)
-		log.Printf("[SYMBOL %d] AGC: gain=%.6f, applied=%v, after: iAcc=%.6f qAcc=%.6f, mag=%.6f",
-			d.symbolIndex, agcGainBefore, agcApplied, iAcc, qAcc, magAfterAGC)
-	}
+	iRaw, qRaw := d.integrateSymbol(samples)
+	mag := math32.Hypot(iRaw, qRaw)
+	iAcc, qAcc := d.normalizeAmplitude(iRaw, qRaw, mag)
 
 	// Apply PLL correction to (normalized if locked, raw if not) samples
 	iRot, qRot := d.pllLoop.Rotate(iAcc, qAcc)
@@ -412,7 +339,7 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 			d.symbolIndex, phaseError, rotationErrorMag, agcGain, d.pllLocked)
 
 		// Special logging for position 51 or around symbol 10
-		if d.symbolIndex >= 48 && d.symbolIndex <= 54 {
+		if d.inDebugRegion() {
 			log.Printf("[SYMBOL %d] *** POSITION 51 REGION ***: iRot=%.6f qRot=%.6f, energy=%.6f",
 				d.symbolIndex, iRot, qRot, energy)
 		}
@@ -521,6 +448,65 @@ func (d *Demodulator) startTransmission(energy, base float32) {
 			d.symbolIndex, energy, base)
 	}
 	d.silenceCount = 0
+}
+
+// The magnitudes of 16-QAM points (inner, middle, outer) at the scale the demodulator's AGC works at: an integrated magnitude within
+// perfectMagnitudeTolerance of one of them is a clean symbol, whose amplitude the AGC must not touch.
+var perfectMagnitudes = [...]float32{0.447214, 1.0, 1.341641}
+
+const perfectMagnitudeTolerance = 0.1
+
+// Debug logging of the AGC is limited to a few symbols: the region around symbol 51 (where a quantization error was chased) and symbol 19.
+const (
+	debugRegionFirst = 48
+	debugRegionLast  = 54
+	debugSymbol      = 19
+)
+
+// normalizeAmplitude trains the AGC on the integrated magnitude and, once the PLL is locked, scales the sample to its level before the PLL sees it, unless
+// the magnitude is that of a clean constellation point: a clean signal is already at the right amplitude and the AGC would only mis-scale its small
+// points. mag is the magnitude of (iRaw, qRaw).
+func (d *Demodulator) normalizeAmplitude(iRaw, qRaw, mag float32) (float32, float32) {
+	if mag > 0 {
+		d.agc.Process(mag)
+	}
+	gainBefore := d.lockedAGCGain(mag)
+	i, q := iRaw, qRaw
+	applied := false
+	if d.pllLocked && mag > 0 && !nearPerfectMagnitude(mag) {
+		i, q = d.applyAGC(i, q)
+		applied = true
+	}
+	if d.debugLogging && (d.inDebugRegion() || d.symbolIndex == debugSymbol) {
+		log.Printf("[SYMBOL %d] INTEGRATION: iAcc=%.6f qAcc=%.6f, mag=%.6f", d.symbolIndex, iRaw, qRaw, mag)
+		log.Printf("[SYMBOL %d] AGC: gain=%.6f, applied=%v, after: iAcc=%.6f qAcc=%.6f, mag=%.6f",
+			d.symbolIndex, gainBefore, applied, i, q, math32.Hypot(i, q))
+	}
+	return i, q
+}
+
+// lockedAGCGain returns the gain the AGC applies to the magnitude mag once the PLL is locked, and 1 before. Reading it runs the AGC on mag once more,
+// which moves it: the AGC is trained twice per locked window.
+func (d *Demodulator) lockedAGCGain(mag float32) float32 {
+	if mag > 0 && d.pllLocked {
+		return d.agc.Process(mag) / mag
+	}
+	return 1
+}
+
+// nearPerfectMagnitude reports whether mag is within perfectMagnitudeTolerance of a constellation magnitude.
+func nearPerfectMagnitude(mag float32) bool {
+	for _, perfect := range perfectMagnitudes {
+		if math32.Abs(mag-perfect) < perfectMagnitudeTolerance {
+			return true
+		}
+	}
+	return false
+}
+
+// inDebugRegion reports whether the symbol being decoded is in the debug region around symbol 51.
+func (d *Demodulator) inDebugRegion() bool {
+	return d.symbolIndex >= debugRegionFirst && d.symbolIndex <= debugRegionLast
 }
 
 func (d *Demodulator) integrateSymbol(samples []float32) (float32, float32) {
