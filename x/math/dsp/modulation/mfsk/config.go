@@ -98,10 +98,6 @@ func (c Config) MFskOrder() int {
 	return c.toneCount()
 }
 
-func (c Config) maxToneHz() float32 {
-	return c.CarrierHz + c.ToneSpacingHz*float32(c.toneCount()-1)
-}
-
 // SymbolRate returns the nominal symbol rate in Hz.
 func (c Config) SymbolRate() float32 {
 	return c.SampleRate / float32(c.SamplesPerSymbol)
