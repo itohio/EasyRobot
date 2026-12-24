@@ -15,15 +15,6 @@ type Matrix [][]float32
 
 var _ matTypes.Matrix = Matrix(nil)
 
-func cloneFlat(flat []float32) []float32 {
-	if flat == nil {
-		return nil
-	}
-	dup := make([]float32, len(flat))
-	copy(dup, flat)
-	return dup
-}
-
 // New creates a new matrix. Matrix is backed by a flat array. If backing is provided, it must be of length rows*cols, otherwise new backing array is created.
 // Matrix layout is row-major.
 func New(rows, cols int, backing ...float32) Matrix {
