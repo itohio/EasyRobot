@@ -39,6 +39,8 @@ const PeriphLCDCAM Peripheral = 5
 type Mem uint8
 
 const (
+	// MemInternal is DMA-capable internal SRAM: RX.Start sets descriptor and data bursts on.
 	MemInternal Mem = iota // DMA-capable internal SRAM: descriptor and data bursts on
-	MemExternal            // PSRAM behind the cache: no bursts, external-memory block size 16 B (esp32-camera's psram_mode)
+	// MemExternal is PSRAM behind the cache: RX.Start clears the bursts and the external-memory block-size field.
+	MemExternal // PSRAM behind the cache: no bursts, external-memory block size 16 B (esp32-camera's psram_mode)
 )
