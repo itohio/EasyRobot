@@ -7,7 +7,7 @@ import (
 	"github.com/itohio/EasyRobot/x/chain"
 )
 
-// BiphaseLEncoder implements Biphase-L (Biphase Level) encoding.
+// Encoder implements Biphase-L (Biphase Level) encoding.
 // It implements the chain.Processor[byte, byte] interface for composability.
 // Biphase-L: similar to Manchester but with different transition rules.
 // '0' = transition at start and middle, '1' = transition only at start.
