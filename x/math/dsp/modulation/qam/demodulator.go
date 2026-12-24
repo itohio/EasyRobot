@@ -200,84 +200,8 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 
 	iRaw, qRaw := d.integrateSymbol(samples)
 	mag := math32.Hypot(iRaw, qRaw)
-	iAcc, qAcc := d.normalizeAmplitude(iRaw, qRaw, mag)
-
-	// Apply PLL correction to (normalized if locked, raw if not) samples
-	iRot, qRot := d.pllLoop.Rotate(iAcc, qAcc)
-
-	// Compute phase for lock detection and quantization
-	phase := math32.Atan2(qRot, iRot)
-
-	// Quantize to get symbol for lock detection
-	symbol := d.quantizeSymbol(iRot, qRot)
-	ideal := d.table.points[symbol]
-
-	// Calculate phase error for lock detection
-	idealPhase := math32.Atan2(ideal.q, ideal.i)
-	phaseError := wrapPi(phase - idealPhase)
-
-	if !d.pllLocked {
-		d.lockIfConverged(phaseError, energy, symbol)
-	}
-	d.logLockChange()
-
-	noiseMag := math32.Hypot(iRot-ideal.i, qRot-ideal.q)
-	d.recordSNR(ideal, noiseMag)
-	d.recordReceivedMagnitude(iRot, qRot)
-
-	phaseErrorAbs := math32.Abs(phaseError)
-	d.recordPhaseError(phaseErrorAbs)
-	d.recordConstellationError(noiseMag)
-
-	// Calculate rotation error (magnitude error in I/Q space)
-	rotationErrorI := iRot - ideal.i
-	rotationErrorQ := qRot - ideal.q
-	rotationErrorMag := math32.Hypot(rotationErrorI, rotationErrorQ)
-
-	// Always update PLL - the loop bandwidth naturally filters noise
-	// Use adaptive update: full for small errors, reduced for large errors
-	maxPhaseError := d.cfg.SymbolSeparationMetric() * 0.7
-
-	if d.debugLogging {
-		agcGain := float32(1.0)
-		if mag > 0 && d.pllLocked {
-			// Estimate AGC gain (approximate)
-			normalizedMag := d.agc.Process(mag)
-			agcGain = normalizedMag / mag
-		}
-		log.Printf("[SYMBOL %d] Decoded: symbol=%d (0x%x), I=%.6f Q=%.6f, ideal I=%.6f Q=%.6f",
-			d.symbolIndex, symbol, symbol, iRot, qRot, ideal.i, ideal.q)
-		log.Printf("[SYMBOL %d] Errors: phase=%.6f rad, rotation=%.6f, AGC_gain=%.6f, locked=%v",
-			d.symbolIndex, phaseError, rotationErrorMag, agcGain, d.pllLocked)
-
-		// Special logging for position 51 or around symbol 10
-		if d.inDebugRegion() {
-			log.Printf("[SYMBOL %d] *** POSITION 51 REGION ***: iRot=%.6f qRot=%.6f, energy=%.6f",
-				d.symbolIndex, iRot, qRot, energy)
-		}
-	}
-
-	if phaseErrorAbs < maxPhaseError {
-		// Normal update - PLL should track small phase errors
-		d.pllLoop.Update(phaseError)
-	} else {
-		// Large error - likely noise spike, use reduced update
-		d.pllLoop.Update(phaseError * 0.3)
-		if d.debugLogging {
-			log.Printf("[SYMBOL %d] Large phase error: using reduced PLL update (%.6f * 0.3)",
-				d.symbolIndex, phaseError)
-		}
-	}
-
-	d.symbolIndex++
-	
-	// Track transmission end: update whenever we successfully decode a symbol
-	// This marks the last sample where transmission was successfully detected
-	if d.active {
-		d.transmissionEndIdx = d.totalSamplesProcessed
-	}
-	
-	return symbol
+	i, q := d.normalizeAmplitude(iRaw, qRaw, mag)
+	return d.decodePayload(i, q, energy, mag)
 }
 
 // coarseEnergyScale scales the energy threshold into the level below which an idle, unlocked receiver does not look at the window at all.
@@ -522,6 +446,76 @@ func extend(first bool, v, lo, hi float32) (float32, float32) {
 		hi = v
 	}
 	return lo, hi
+}
+
+// Phase tracking: a phase error under the limit moves the PLL in full, a larger one (a noise spike, more likely than real drift) at a reduced gain.
+const (
+	// loopErrorStep scales the separation of the constellation points into the phase error limit of the loop update.
+	loopErrorStep = 0.7
+	// largeErrorLoopGain scales a phase error over the limit before it reaches the loop.
+	largeErrorLoopGain = 0.3
+)
+
+// decodePayload decides the symbol of a window with signal from the AGC-normalized sample (i, q), whose integrated magnitude was mag and whose window
+// had the given energy: it rotates the sample by the PLL phase, picks the nearest constellation point, locks the PLL if it is not locked and the error
+// allows, records how far the sample is from the point, and lets the phase error steer the PLL.
+func (d *Demodulator) decodePayload(i, q, energy, mag float32) int {
+	iRot, qRot := d.pllLoop.Rotate(i, q)
+	phase := math32.Atan2(qRot, iRot)
+	symbol := d.quantizeSymbol(iRot, qRot)
+	ideal := d.table.points[symbol]
+	phaseError := wrapPi(phase - math32.Atan2(ideal.q, ideal.i))
+
+	if !d.pllLocked {
+		d.lockIfConverged(phaseError, energy, symbol)
+	}
+	d.logLockChange()
+
+	noiseMag := math32.Hypot(iRot-ideal.i, qRot-ideal.q)
+	d.recordSNR(ideal, noiseMag)
+	d.recordReceivedMagnitude(iRot, qRot)
+	d.recordPhaseError(math32.Abs(phaseError))
+	d.recordConstellationError(noiseMag)
+
+	d.logDecoded(symbol, iRot, qRot, ideal, phaseError, noiseMag, mag, energy)
+	d.updateLoop(phaseError, d.cfg.SymbolSeparationMetric()*loopErrorStep)
+
+	d.symbolIndex++
+	// The end of the transmission is the last window decoded while it was active.
+	if d.active {
+		d.transmissionEndIdx = d.totalSamplesProcessed
+	}
+	return symbol
+}
+
+// updateLoop feeds a phase error to the PLL: in full if its magnitude is under limit, at largeErrorLoopGain of it otherwise.
+func (d *Demodulator) updateLoop(phaseError, limit float32) {
+	if math32.Abs(phaseError) < limit {
+		d.pllLoop.Update(phaseError)
+	} else {
+		d.pllLoop.Update(phaseError * largeErrorLoopGain)
+		if d.debugLogging {
+			log.Printf("[SYMBOL %d] Large phase error: using reduced PLL update (%.6f * %.1f)",
+				d.symbolIndex, phaseError, float32(largeErrorLoopGain))
+		}
+	}
+}
+
+// logDecoded logs the decision and its errors if debug logging is on. noiseMag is the distance of the sample from the point, mag the integrated
+// magnitude before the AGC. Reading the AGC gain for the log runs the AGC on mag, which moves it: debug logging has always changed the decoding.
+func (d *Demodulator) logDecoded(symbol int, iRot, qRot float32, ideal iqPoint, phaseError, noiseMag, mag, energy float32) {
+	if !d.debugLogging {
+		return
+	}
+	agcGain := d.lockedAGCGain(mag)
+	log.Printf("[SYMBOL %d] Decoded: symbol=%d (0x%x), I=%.6f Q=%.6f, ideal I=%.6f Q=%.6f",
+		d.symbolIndex, symbol, symbol, iRot, qRot, ideal.i, ideal.q)
+	log.Printf("[SYMBOL %d] Errors: phase=%.6f rad, rotation=%.6f, AGC_gain=%.6f, locked=%v",
+		d.symbolIndex, phaseError, noiseMag, agcGain, d.pllLocked)
+	if d.inDebugRegion() {
+		log.Printf("[SYMBOL %d] *** POSITION 51 REGION ***: iRot=%.6f qRot=%.6f, energy=%.6f",
+			d.symbolIndex, iRot, qRot, energy)
+	}
 }
 
 func (d *Demodulator) integrateSymbol(samples []float32) (float32, float32) {
