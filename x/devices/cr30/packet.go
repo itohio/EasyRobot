@@ -143,8 +143,8 @@ func (p *Packet) Checksum() byte {
 	return p.data[checksumOffset]
 }
 
-// CalculateChecksum calculates and sets the checksum.
-func (p *Packet) CalculateChecksum() byte {
+// checksumOf returns the checksum of the packet's header and payload, the bytes before the marker.
+func (p *Packet) checksumOf() byte {
 	sum := 0
 	for i := 0; i < markerOffset; i++ {
 		sum += int(p.data[i])
@@ -157,15 +157,19 @@ func (p *Packet) CalculateChecksum() byte {
 	if sum < 0 {
 		sum += 256
 	}
-	p.data[checksumOffset] = byte(sum)
+	return byte(sum)
+}
+
+// CalculateChecksum calculates and sets the checksum.
+func (p *Packet) CalculateChecksum() byte {
+	p.data[checksumOffset] = p.checksumOf()
 	return p.data[checksumOffset]
 }
 
 // VerifyChecksum verifies the packet checksum.
 func (p *Packet) VerifyChecksum() bool {
-	original := p.Checksum()
-	calculated := p.CalculateChecksum()
-	return original == calculated
+	// Compare only: checking a frame must not overwrite its checksum byte.
+	return p.Checksum() == p.checksumOf()
 }
 
 // IsValid checks if the packet has valid structure.
