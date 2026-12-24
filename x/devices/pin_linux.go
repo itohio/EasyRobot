@@ -28,7 +28,7 @@ type LinuxPin struct {
 	pinNum int
 	value  *os.File
 
-	// Last I/O error of Get, Set, High, Low and the interrupt loop's read since Err was last called.
+	// Last I/O error of Get, Set, High, Low and the interrupt loop since Err was last called.
 	errMu sync.Mutex
 	err   error
 
@@ -100,8 +100,9 @@ func (p *LinuxPin) fail(op string, err error) {
 	p.errMu.Unlock()
 }
 
-// Err returns the most recent I/O error of Get, Set, High, Low or the read that clears an interrupt's edge event since Err
-// was last called, and clears it. It is nil when all of them succeeded, so a program that drives the pin without checking each call looks at Err now and then.
+// Err returns the most recent I/O error of Get, Set, High, Low, the read that clears an interrupt's edge event, or the
+// interrupt loop's epoll_create, epoll_ctl and epoll_wait (after which the loop has ended and the callback is no longer
+// called) since Err was last called, and clears it. It is nil when all of them succeeded, so a program that drives the pin without checking each call looks at Err now and then.
 func (p *LinuxPin) Err() error {
 	p.errMu.Lock()
 	err := p.err
@@ -172,6 +173,7 @@ func (p *LinuxPin) interruptLoop() {
 	// Create epoll instance
 	epfd, err := epollCreate1(0)
 	if err != nil {
+		p.fail("epoll_create", err)
 		return
 	}
 	defer syscall.Close(epfd)
@@ -188,6 +190,7 @@ func (p *LinuxPin) interruptLoop() {
 		Fd:     int32(fd),
 	}
 	if err := syscall.EpollCtl(epfd, syscall.EPOLL_CTL_ADD, fd, &event); err != nil {
+		p.fail("epoll_ctl", err)
 		return
 	}
 
@@ -203,9 +206,10 @@ func (p *LinuxPin) interruptLoop() {
 			// Wait for event with 100ms timeout
 			n, err := epollWait(epfd, epollEvents, 100)
 			if err != nil {
-				if err == syscall.EINTR {
+				if err == syscall.EINTR { // a signal interrupted the wait: nothing failed, wait again
 					continue
 				}
+				p.fail("epoll_wait", err)
 				return
 			}
 
