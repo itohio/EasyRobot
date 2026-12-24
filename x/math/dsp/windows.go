@@ -82,42 +82,34 @@ func CreateWindowMatrix(rows, cols int, params WindowParams, dst matTypes.Matrix
 	return matrix
 }
 
-// applyWindow applies the window function to the data slice in-place
+// windowFuncs is applyWindow's table, indexed by WindowType: a new window is one more entry here and
+// one more constant, with no switch to edit. Param is Gaussian's sigma and Tukey's alpha, and the
+// others ignore it.
+var windowFuncs = [...]func(data []float32, param float32){
+	Rectangular:     func(data []float32, _ float32) { rectangular(data) },
+	Sine:            func(data []float32, _ float32) { sine(data) },
+	Lanczos:         func(data []float32, _ float32) { lanczos(data) },
+	Triangular:      func(data []float32, _ float32) { triangular(data) },
+	Hann:            func(data []float32, _ float32) { hann(data) },
+	BartlettHann:    func(data []float32, _ float32) { bartlettHann(data) },
+	Hamming:         func(data []float32, _ float32) { hamming(data) },
+	Blackman:        func(data []float32, _ float32) { blackman(data) },
+	BlackmanHarris:  func(data []float32, _ float32) { blackmanHarris(data) },
+	Nuttall:         func(data []float32, _ float32) { nuttall(data) },
+	BlackmanNuttall: func(data []float32, _ float32) { blackmanNuttall(data) },
+	FlatTop:         func(data []float32, _ float32) { flatTop(data) },
+	Gaussian:        gaussian,
+	Tukey:           tukey,
+}
+
+// applyWindow applies the window function to the data slice in-place. A type that is not in
+// windowFuncs leaves the data as it is.
 func applyWindow(data []float32, params WindowParams) {
-	n := len(data)
-	if n == 0 {
+	if len(data) == 0 {
 		return
 	}
-
-	switch params.Type {
-	case Rectangular:
-		rectangular(data)
-	case Sine:
-		sine(data)
-	case Lanczos:
-		lanczos(data)
-	case Triangular:
-		triangular(data)
-	case Hann:
-		hann(data)
-	case BartlettHann:
-		bartlettHann(data)
-	case Hamming:
-		hamming(data)
-	case Blackman:
-		blackman(data)
-	case BlackmanHarris:
-		blackmanHarris(data)
-	case Nuttall:
-		nuttall(data)
-	case BlackmanNuttall:
-		blackmanNuttall(data)
-	case FlatTop:
-		flatTop(data)
-	case Gaussian:
-		gaussian(data, params.Param)
-	case Tukey:
-		tukey(data, params.Param)
+	if t := int(params.Type); t >= 0 && t < len(windowFuncs) {
+		windowFuncs[t](data, params.Param)
 	}
 }
 

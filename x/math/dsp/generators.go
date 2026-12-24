@@ -27,6 +27,32 @@ type Correlator interface {
 	Correlate(dst, samples []float32) int
 }
 
+// A generator that stops implementing what it provides today fails to compile here, not in a caller.
+var (
+	_ Generator = (*SquareGenerator)(nil)
+	_ Generator = (*TriangleGenerator)(nil)
+	_ Generator = (*NoiseWhiteGenerator)(nil)
+	_ Generator = (*NoisePinkGenerator)(nil)
+	_ Generator = (*NoiseBrownGenerator)(nil)
+	_ Generator = (*ConstantGenerator)(nil)
+	_ Generator = (*RampGenerator)(nil)
+	_ Generator = (*GaussianGenerator)(nil)
+	_ Generator = (*ChirpGenerator)(nil)
+	_ Generator = (*LogarithmicChirpGenerator)(nil)
+	_ Generator = (*PinkChirpGenerator)(nil)
+	_ Generator = (*PinkLogarithmicChirpGenerator)(nil)
+	_ Generator = (*SineGenerator)(nil)
+	_ Generator = (*CosineGenerator)(nil)
+	_ Generator = (*SincGenerator)(nil)
+	_ Generator = (*RaisedCosineGenerator)(nil)
+
+	_ Correlator = (*ChirpGenerator)(nil)
+	_ Correlator = (*LogarithmicChirpGenerator)(nil)
+	_ Correlator = (*SineGenerator)(nil)
+	_ Correlator = (*CosineGenerator)(nil)
+	_ Correlator = (*RaisedCosineGenerator)(nil)
+)
+
 // SquareGenerator generates a square wave signal
 type SquareGenerator struct {
 	sampleRate float32
