@@ -97,7 +97,12 @@ func ptr(d []float32) unsafe.Pointer {
 }
 
 // run calls the method and describes the outcome.
-func run(t, other types.Tensor, dst types.Tensor, ta, tb bool) (line string) {
+func run(t, other types.Tensor, dst types.Tensor, ta, tb bool) string {
+	return runWith(Tensor.MatMulTransposed, t, other, dst, ta, tb)
+}
+
+// runWith does the same with any function that multiplies, as the method does.
+func runWith(matMul func(Tensor, types.Tensor, types.Tensor, bool, bool) types.Tensor, t, other types.Tensor, dst types.Tensor, ta, tb bool) (line string) {
 	defer func() {
 		if r := recover(); r != nil {
 			line = fmt.Sprintf("panic: %v", r)
@@ -109,7 +114,7 @@ func run(t, other types.Tensor, dst types.Tensor, ta, tb bool) (line string) {
 	}
 	before := bits(f32(a)) + "/" + bits(f32(other))
 	dstBefore := ptr(f32(dst))
-	res := a.MatMulTransposed(dst, other, ta, tb)
+	res := matMul(a, dst, other, ta, tb)
 	after := bits(f32(a)) + "/" + bits(f32(other))
 	if res == nil {
 		return fmt.Sprintf("ret=nil inputs-unchanged=%v", before == after)
