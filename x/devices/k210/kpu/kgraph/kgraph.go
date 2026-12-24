@@ -234,6 +234,103 @@ func layout(counts [numTables]int) (spans [numTables]tableSpan, end int) {
 	return spans, end
 }
 
+// encodeLayer writes the record of layer i of the graph at offset at, and
+// the blocks it points at behind what w holds. The parameters of a layer that
+// onKPU holds are left out.
+func encodeLayer(w *writer, at, i int, l *qnet.Layer, onKPU bool) error {
+	le := binary.LittleEndian
+	if !supported(l.Kind) {
+		return fmt.Errorf("%w: layer %d (%v)", ErrUnsupported, i, l.Kind)
+	}
+	for _, v := range [...]int{l.In.H, l.In.W, l.In.C, l.Out.H, l.Out.W, l.Out.C} {
+		if v < 0 || int64(v) > math.MaxUint32 {
+			return fmt.Errorf("%w: layer %d shape", ErrFormat, i)
+		}
+	}
+	for _, v := range [...]int{l.KH, l.KW, l.StrideH, l.StrideW, l.Axis, len(l.From)} {
+		if v < 0 || v > math.MaxUint8 {
+			return fmt.Errorf("%w: layer %d geometry", ErrFormat, i)
+		}
+	}
+	r := make([]byte, layerSize)
+	r[recKind], r[recPadding], r[recRound] = byte(l.Kind), byte(l.Padding), byte(l.Round)
+	if l.TiesUp {
+		r[recFlags] |= flagTiesUp
+	}
+	for k, v := range [...]int{l.In.H, l.In.W, l.In.C, l.Out.H, l.Out.W, l.Out.C} {
+		le.PutUint32(r[recIn+4*k:], uint32(v))
+	}
+	le.PutUint32(r[recInScale:], math.Float32bits(l.InQ.Scale))
+	le.PutUint32(r[recOutScale:], math.Float32bits(l.OutQ.Scale))
+	r[recInZP], r[recOutZP], r[recActMin], r[recActMax] = byte(l.InQ.ZP), byte(l.OutQ.ZP), byte(l.ActMin), byte(l.ActMax)
+	r[recKH], r[recKW], r[recStrideH], r[recStrideW] = byte(l.KH), byte(l.KW), byte(l.StrideH), byte(l.StrideW)
+	r[recWZP], r[recPadValue], r[recAxis], r[recFromCount] = byte(l.WZP), byte(l.PadValue), byte(l.Axis), byte(len(l.From))
+	for k, v := range l.Pads {
+		if v < 0 || v > math.MaxUint16 {
+			return fmt.Errorf("%w: layer %d pads", ErrFormat, i)
+		}
+		le.PutUint16(r[recPads+2*k:], uint16(v))
+	}
+	if len(l.From) > 0 {
+		b := make([]byte, 4*len(l.From))
+		for k, v := range l.From {
+			le.PutUint32(b[4*k:], uint32(int32(v)))
+		}
+		le.PutUint32(r[recFrom:], w.add(b, tableAlign))
+	}
+	if !onKPU {
+		if len(l.Weights) > 0 {
+			b := make([]byte, len(l.Weights))
+			for k, v := range l.Weights {
+				b[k] = byte(v)
+			}
+			le.PutUint32(r[recWeights:], w.add(b, tableAlign))
+			le.PutUint32(r[recWeightsLen:], uint32(len(b)))
+		}
+		if len(l.Bias) > 0 {
+			b := make([]byte, 4*len(l.Bias))
+			for k, v := range l.Bias {
+				le.PutUint32(b[4*k:], uint32(v))
+			}
+			le.PutUint32(r[recBias:], w.add(b, tableAlign))
+			le.PutUint32(r[recBiasLen:], uint32(len(l.Bias)))
+		}
+		if len(l.Requant) > 0 {
+			b := make([]byte, 8*len(l.Requant))
+			for k, v := range l.Requant {
+				le.PutUint32(b[8*k:], uint32(v.Mult))
+				le.PutUint32(b[8*k+4:], uint32(v.Shift))
+			}
+			le.PutUint32(r[recRequant:], w.add(b, tableAlign))
+			le.PutUint32(r[recRequantLen:], uint32(len(l.Requant)))
+		}
+	}
+	switch {
+	case l.Kind == qnet.Logistic:
+		t := l.LogisticParams.Table
+		b := make([]byte, len(t))
+		for k, v := range t {
+			b[k] = byte(v)
+		}
+		le.PutUint32(r[recTable:], w.add(b, tableAlign))
+	case l.Kind == qnet.Concat && l.Rescale != nil:
+		offs := make([]byte, 4*len(l.Rescale))
+		for k, m := range l.Rescale {
+			if m == nil {
+				continue
+			}
+			b := make([]byte, len(m))
+			for j, v := range m {
+				b[j] = byte(v)
+			}
+			le.PutUint32(offs[4*k:], w.add(b, tableAlign))
+		}
+		le.PutUint32(r[recTable:], w.add(offs, tableAlign))
+	}
+	copy(w.buf[at:], r)
+	return nil
+}
+
 // Encode writes g, compiled into segs, as one file. g must be valid with
 // its parameters bound; segs are ordered, disjoint runs of its layers. The
 // layers inside segments are written without parameters.
@@ -253,96 +350,9 @@ func Encode(g *qnet.Graph, segs []Segment, extras ...Extra) ([]byte, error) {
 	le := binary.LittleEndian
 
 	for i := range g.Layers {
-		l := &g.Layers[i]
-		if !supported(l.Kind) {
-			return nil, fmt.Errorf("%w: layer %d (%v)", ErrUnsupported, i, l.Kind)
+		if err := encodeLayer(&w, spans[tabLayers].off+layerSize*i, i, &g.Layers[i], onKPU[i]); err != nil {
+			return nil, err
 		}
-		for _, v := range [...]int{l.In.H, l.In.W, l.In.C, l.Out.H, l.Out.W, l.Out.C} {
-			if v < 0 || int64(v) > math.MaxUint32 {
-				return nil, fmt.Errorf("%w: layer %d shape", ErrFormat, i)
-			}
-		}
-		for _, v := range [...]int{l.KH, l.KW, l.StrideH, l.StrideW, l.Axis, len(l.From)} {
-			if v < 0 || v > math.MaxUint8 {
-				return nil, fmt.Errorf("%w: layer %d geometry", ErrFormat, i)
-			}
-		}
-		r := make([]byte, layerSize)
-		r[recKind], r[recPadding], r[recRound] = byte(l.Kind), byte(l.Padding), byte(l.Round)
-		if l.TiesUp {
-			r[recFlags] |= flagTiesUp
-		}
-		for k, v := range [...]int{l.In.H, l.In.W, l.In.C, l.Out.H, l.Out.W, l.Out.C} {
-			le.PutUint32(r[recIn+4*k:], uint32(v))
-		}
-		le.PutUint32(r[recInScale:], math.Float32bits(l.InQ.Scale))
-		le.PutUint32(r[recOutScale:], math.Float32bits(l.OutQ.Scale))
-		r[recInZP], r[recOutZP], r[recActMin], r[recActMax] = byte(l.InQ.ZP), byte(l.OutQ.ZP), byte(l.ActMin), byte(l.ActMax)
-		r[recKH], r[recKW], r[recStrideH], r[recStrideW] = byte(l.KH), byte(l.KW), byte(l.StrideH), byte(l.StrideW)
-		r[recWZP], r[recPadValue], r[recAxis], r[recFromCount] = byte(l.WZP), byte(l.PadValue), byte(l.Axis), byte(len(l.From))
-		for k, v := range l.Pads {
-			if v < 0 || v > math.MaxUint16 {
-				return nil, fmt.Errorf("%w: layer %d pads", ErrFormat, i)
-			}
-			le.PutUint16(r[recPads+2*k:], uint16(v))
-		}
-		if len(l.From) > 0 {
-			b := make([]byte, 4*len(l.From))
-			for k, v := range l.From {
-				le.PutUint32(b[4*k:], uint32(int32(v)))
-			}
-			le.PutUint32(r[recFrom:], w.add(b, tableAlign))
-		}
-		if !onKPU[i] {
-			if len(l.Weights) > 0 {
-				b := make([]byte, len(l.Weights))
-				for k, v := range l.Weights {
-					b[k] = byte(v)
-				}
-				le.PutUint32(r[recWeights:], w.add(b, tableAlign))
-				le.PutUint32(r[recWeightsLen:], uint32(len(b)))
-			}
-			if len(l.Bias) > 0 {
-				b := make([]byte, 4*len(l.Bias))
-				for k, v := range l.Bias {
-					le.PutUint32(b[4*k:], uint32(v))
-				}
-				le.PutUint32(r[recBias:], w.add(b, tableAlign))
-				le.PutUint32(r[recBiasLen:], uint32(len(l.Bias)))
-			}
-			if len(l.Requant) > 0 {
-				b := make([]byte, 8*len(l.Requant))
-				for k, v := range l.Requant {
-					le.PutUint32(b[8*k:], uint32(v.Mult))
-					le.PutUint32(b[8*k+4:], uint32(v.Shift))
-				}
-				le.PutUint32(r[recRequant:], w.add(b, tableAlign))
-				le.PutUint32(r[recRequantLen:], uint32(len(l.Requant)))
-			}
-		}
-		switch {
-		case l.Kind == qnet.Logistic:
-			t := l.LogisticParams.Table
-			b := make([]byte, len(t))
-			for k, v := range t {
-				b[k] = byte(v)
-			}
-			le.PutUint32(r[recTable:], w.add(b, tableAlign))
-		case l.Kind == qnet.Concat && l.Rescale != nil:
-			offs := make([]byte, 4*len(l.Rescale))
-			for k, m := range l.Rescale {
-				if m == nil {
-					continue
-				}
-				b := make([]byte, len(m))
-				for j, v := range m {
-					b[j] = byte(v)
-				}
-				le.PutUint32(offs[4*k:], w.add(b, tableAlign))
-			}
-			le.PutUint32(r[recTable:], w.add(offs, tableAlign))
-		}
-		copy(w.buf[spans[tabLayers].off+layerSize*i:], r)
 	}
 	for k, s := range segs {
 		off := w.add(s.Kmodel, Align)
