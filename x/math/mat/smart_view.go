@@ -24,7 +24,8 @@ type refCount struct {
 //	a2.Release() // Last reference released, underlying matrix is released
 type SmartMatrix struct {
 	matTypes.Matrix
-	refs *refCount
+	refs     *refCount
+	released atomic.Bool // this wrapper has given up its reference
 }
 
 // NewSmart creates a new SmartMatrix with reference counting.
@@ -59,8 +60,12 @@ func (s *SmartMatrix) View() *MatrixView {
 // Release decrements the reference count and releases the wrapped matrix when count reaches zero.
 // Safe to call multiple times (idempotent).
 func (s *SmartMatrix) Release() {
-	if s.refs == nil {
+	// Only the first call of this wrapper, from whichever goroutine, takes its reference.
+	if !s.released.CompareAndSwap(false, true) {
 		return // already released
+	}
+	if s.refs == nil {
+		return
 	}
 	if atomic.AddInt64(&s.refs.count, -1) == 0 {
 		s.Matrix.Release()
@@ -72,14 +77,19 @@ func (s *SmartMatrix) Release() {
 // It embeds Matrix interface to promote all methods, allowing direct calls like view.Mul(...).
 type MatrixView struct {
 	matTypes.Matrix
-	refs *refCount
+	refs     *refCount
+	released atomic.Bool // this view has given up its reference
 }
 
 // Release decrements the reference count and releases the wrapped matrix when count reaches zero.
 // Safe to call multiple times (idempotent).
 func (v *MatrixView) Release() {
-	if v.refs == nil {
+	// Only the first call of this view, from whichever goroutine, takes its reference.
+	if !v.released.CompareAndSwap(false, true) {
 		return // already released
+	}
+	if v.refs == nil {
+		return
 	}
 	if atomic.AddInt64(&v.refs.count, -1) == 0 {
 		v.Matrix.Release()
