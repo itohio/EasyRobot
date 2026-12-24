@@ -50,6 +50,22 @@ Characteristics:
 - Submatrix helpers only accept full writes (`row == 0 && col == 0`). Alternate placements panic by design.
 - Unsupported factorisations (`QR`, `SVD`, `PseudoInverse`, `Cholesky`, etc.) panic immediately to surface improper use.
 
+### Aliasing: which results share memory with the receiver
+
+The two kinds of implementation differ here, so code written against `types.Matrix` must not rely on either behaviour. Read from the code (`mat.go`, `mat3x3.go`; `mat2x2.go`, `mat3x4.go`, `mat4x3.go` and `mat4x4.go` follow the 3x3 pattern):
+
+| call | slice `Matrix` | fixed arrays (`Matrix2x2` … `Matrix4x4`) |
+|---|---|---|
+| `Flat()` | the receiver's own storage (zero-copy) when `IsContiguous()`, else a fresh copy (`mat.go:59-84`) | always a fresh slice (`mat3x3.go:55`) |
+| `View()` | a new `Matrix` whose rows are the receiver's rows: writes through it reach the receiver (`mat.go:91-97`) | a new slice `Matrix` of copied values: writes do not reach the receiver (`mat3x3.go:30-34`) |
+| `Row(i)` | a `vec.Vector` over the receiver's row: writes reach the receiver (`mat.go:297-299`) | a fresh fixed vector (`mat3x3.go:122-127`) |
+| `Col(j, v)` | fills `v` and returns it (`mat.go:301-307`) | ignores `v`, returns a fresh vector (`mat3x3.go:129-134`) |
+| `Clone()` | a fresh copy (`mat.go:414-423`) | the value itself, which is already a copy (`mat3x3.go:210`) |
+| `Mul(a, b)` | writes `a·b` into the receiver and returns it (`mat.go:487-508`); it writes through `m.Flat()`, so into a receiver that is not contiguous (a strided sub-matrix) the product is written to a copy and lost | ignores the receiver and returns a new value (`mat3x3.go:255-264`) |
+| `MulVec(v, dst)`, `MulVecT` | writes into `dst` and returns it (`mat.go:520-532`) | ignores `dst` and returns a fresh vector (`mat3x3.go:277-284`) |
+
+So: after `m.Mul(a, b)` on a slice `Matrix` read `m`; on a fixed type read the return value. Using the return value works on both, except for the non-contiguous slice receiver above. (Observed: a `Matrix{back[0:2], back[4:6]}` receiver kept its zeros after `Mul`.)
+
 ### Shared Interface (`types.Matrix`)
 
 The `types.Matrix` interface is the contract implemented by both `Matrix` and the fixed-size array types. It is composed of five smaller interfaces; every method listed below must exist on conforming types:
