@@ -412,80 +412,10 @@ func (d *Demodulator) trackPreamble(iAccum, qAccum float32) {
 	expected := d.preamblePattern(d.preambleCount)
 	expectedPhase := d.table.phases[expected]
 
-	// Use raw phase error for first few symbols to help PLL converge quickly
-	// Then switch to PLL-corrected phase error for better accuracy
-	var phase float32
-	var phaseError float32
-
-	// Strategy: Use raw phase for initial convergence, then switch to corrected phase
-	// This balances fast convergence with noise rejection
-	// Strategy: Use raw phase for initial convergence (first 16 symbols),
-	// then switch to PLL-corrected phase for refinement
-	// More symbols with raw phase helps ensure PLL converges to correct phase
-	if d.preambleCount < 8 {
-		// First 8 symbols: use raw phase to initialize PLL quickly
-		// This helps the PLL converge even in the presence of noise
-		rawPhase := math32.Atan2(qAccum, iAccum)
-		phaseError = wrapPi(rawPhase - expectedPhase)
-		// Update PLL - always update during initial convergence
-		// Use full update to get good initial lock
-		d.pllLoop.Update(phaseError)
-		// Apply correction
-		iRot, qRot := d.pllLoop.Rotate(iAccum, qAccum)
-		phase = math32.Atan2(qRot, iRot)
-		// Recompute phase error after rotation for tracking
-		phaseError = wrapPi(phase - expectedPhase)
-		// Track phase errors for lock validation
-		d.phaseErrorSum += math32.Abs(phaseError)
-		d.phaseErrorCount++
-	} else {
-		// Later symbols: use PLL-corrected phase for better accuracy
-		// This refines the PLL estimate as it converges
-		iRot, qRot := d.pllLoop.Rotate(iAccum, qAccum)
-		// Apply AGC during later preamble to avoid sudden gain changes at payload transition
-		// Start applying AGC earlier (at 50% of preamble) to ensure convergence
-		if d.pllLocked || d.preambleCount >= d.cfg.PreambleLength/2 {
-			// Apply AGC if locked or past halfway point of preamble
-			iNorm, qNorm := d.applyAGC(iRot, qRot)
-			phase = math32.Atan2(qNorm, iNorm)
-		} else {
-			// Update AGC but don't apply yet during early preamble
-			phase = math32.Atan2(qRot, iRot)
-			mag := math32.Hypot(iRot, qRot)
-			if mag > 0 {
-				d.agc.Process(mag)
-			}
-		}
-		phaseError = wrapPi(phase - expectedPhase)
-		// Always update PLL during preamble refinement
-		// Use full update for reasonable errors, reduced for large errors
-		maxPhaseError := twoPi / float32(d.cfg.constellationSize()) * 0.6
-		if math32.Abs(phaseError) < maxPhaseError {
-			d.pllLoop.Update(phaseError)
-		} else {
-			// Large error - likely noise, use reduced update to prevent pulling
-			d.pllLoop.Update(phaseError * 0.3)
-		}
-		// Re-apply with updated PLL for symbol detection
-		iRot, qRot = d.pllLoop.Rotate(iAccum, qAccum)
-		// Only apply AGC when PLL is locked (consistent with earlier logic)
-		if d.pllLocked {
-			iNorm, qNorm := d.applyAGC(iRot, qRot)
-			phase = math32.Atan2(qNorm, iNorm)
-		} else {
-			phase = math32.Atan2(qRot, iRot)
-			// Update AGC with magnitude for convergence, but don't apply
-			mag := math32.Hypot(iRot, qRot)
-			if mag > 0 {
-				d.agc.Process(mag)
-			}
-		}
-	}
-
+	phase := d.estimatePreamblePhase(iAccum, qAccum, expectedPhase)
 	symbol := d.quantizePhase(phase)
 
-	// Recompute phase error for matching check
-	phaseError = wrapPi(phase - expectedPhase)
+	phaseError := wrapPi(phase - expectedPhase)
 
 	// Check if symbol matches expected (with tolerance for noise)
 	// At 25dB SNR, be more lenient about matching, especially near end of preamble
@@ -591,6 +521,57 @@ func (d *Demodulator) trackPreamble(iAccum, qAccum float32) {
 			d.unlockPLL()
 		}
 	}
+}
+
+// Preamble phase estimate.
+const (
+	// preambleRawPhaseSymbols is the number of leading preamble symbols whose phase error is taken from the raw sample, to start the PLL quickly even in
+	// noise; after them the error is taken from the PLL-corrected sample.
+	preambleRawPhaseSymbols = 8
+	// preambleLoopErrorStep scales the symbol step into the phase error limit of the loop update during the PLL-corrected part of the preamble.
+	preambleLoopErrorStep = 0.6
+)
+
+// estimatePreamblePhase returns the phase of a preamble sample after the PLL correction, steering the PLL toward the phase the preamble expects.
+func (d *Demodulator) estimatePreamblePhase(i, q, expectedPhase float32) float32 {
+	if d.preambleCount < preambleRawPhaseSymbols {
+		return d.acquirePreamblePhase(i, q, expectedPhase)
+	}
+	return d.refinePreamblePhase(i, q, expectedPhase)
+}
+
+// acquirePreamblePhase steers the PLL with the error of the raw sample, in full, and returns the phase after the correction. The error left after
+// the correction goes into the lock validation window.
+func (d *Demodulator) acquirePreamblePhase(i, q, expectedPhase float32) float32 {
+	rawPhase := math32.Atan2(q, i)
+	d.pllLoop.Update(wrapPi(rawPhase - expectedPhase))
+	iRot, qRot := d.pllLoop.Rotate(i, q)
+	phase := math32.Atan2(qRot, iRot)
+	d.phaseErrorSum += math32.Abs(wrapPi(phase - expectedPhase))
+	d.phaseErrorCount++
+	return phase
+}
+
+// refinePreamblePhase steers the PLL with the error of the PLL-corrected sample, and returns the phase of the sample corrected by the updated PLL. The
+// AGC is applied from the middle of the preamble or once locked, so that the gain does not jump at the start of the payload.
+func (d *Demodulator) refinePreamblePhase(i, q, expectedPhase float32) float32 {
+	iRot, qRot := d.pllLoop.Rotate(i, q)
+	phase := d.rotatedPhase(iRot, qRot, d.pllLocked || d.preambleCount >= d.cfg.PreambleLength/2)
+	d.updateLoop(wrapPi(phase-expectedPhase), d.phaseStep()*preambleLoopErrorStep)
+	iRot, qRot = d.pllLoop.Rotate(i, q)
+	return d.rotatedPhase(iRot, qRot, d.pllLocked)
+}
+
+// rotatedPhase returns the phase of a PLL-corrected sample, scaled by the AGC first if normalize is set; otherwise the AGC only learns its magnitude.
+func (d *Demodulator) rotatedPhase(iRot, qRot float32, normalize bool) float32 {
+	if normalize {
+		iNorm, qNorm := d.applyAGC(iRot, qRot)
+		return math32.Atan2(qNorm, iNorm)
+	}
+	if mag := math32.Hypot(iRot, qRot); mag > 0 {
+		d.agc.Process(mag)
+	}
+	return math32.Atan2(qRot, iRot)
 }
 
 func (d *Demodulator) integrateSymbol(samples []float32) (float32, float32) {
