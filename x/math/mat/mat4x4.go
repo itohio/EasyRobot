@@ -214,11 +214,22 @@ func (m Matrix4x4) SetSubmatrixRaw(row, col, rows1, cols1 int, m1 ...float32) ma
 func (m Matrix4x4) Clone() matTypes.Matrix { return m }
 
 func (m Matrix4x4) Transpose(m1 matTypes.Matrix) matTypes.Matrix {
-	src, ok := m1.(Matrix4x4)
-	if !ok {
-		src = asMatrix4x4(m1, "Matrix4x4.Transpose")
+	var src Matrix4x4
+	switch v := m1.(type) {
+	case Matrix4x4:
+		src = v
+	case *Matrix4x4:
+		src = *v
+	default:
+		panic("mat: Matrix4x4.Transpose: operand must be Matrix4x4 or *Matrix4x4")
 	}
-	return Matrix4x4{{src[0][0], src[1][0], src[2][0], src[3][0]}, {src[0][1], src[1][1], src[2][1], src[3][1]}, {src[0][2], src[1][2], src[2][2], src[3][2]}, {src[0][3], src[1][3], src[2][3], src[3][3]}}
+	var res Matrix4x4
+	for i := 0; i < 4; i++ {
+		for j := 0; j < 4; j++ {
+			res[j][i] = src[i][j]
+		}
+	}
+	return res
 }
 
 func (m Matrix4x4) Add(m1 matTypes.Matrix) matTypes.Matrix {

@@ -246,35 +246,60 @@ func (m Matrix3x3) SetSubmatrixRaw(row, col, rows1, cols1 int, m1 ...float32) ma
 func (m Matrix3x3) Clone() matTypes.Matrix { return m }
 
 func (m Matrix3x3) Transpose(m1 matTypes.Matrix) matTypes.Matrix {
-	src, ok := m1.(Matrix3x3)
-	if !ok {
-		src = asMatrix3x3(m1, "Matrix3x3.Transpose")
+	var src Matrix3x3
+	switch v := m1.(type) {
+	case Matrix3x3:
+		src = v
+	case *Matrix3x3:
+		src = *v
+	default:
+		panic("mat: Matrix3x3.Transpose: operand must be Matrix3x3 or *Matrix3x3")
 	}
-	return Matrix3x3{{src[0][0], src[1][0], src[2][0]}, {src[0][1], src[1][1], src[2][1]}, {src[0][2], src[1][2], src[2][2]}}
+	var res Matrix3x3
+	for j := 0; j < 3; j++ {
+		res[j][0] = src[0][j]
+		res[j][1] = src[1][j]
+		res[j][2] = src[2][j]
+	}
+	return res
 }
 
 func (m Matrix3x3) Add(m1 matTypes.Matrix) matTypes.Matrix {
-	other, ok := m1.(Matrix3x3)
-	if !ok {
-		other = asMatrix3x3(m1, "Matrix3x3.Add")
+	var other Matrix3x3
+	switch v := m1.(type) {
+	case Matrix3x3:
+		other = v
+	case *Matrix3x3:
+		other = *v
+	default:
+		panic("mat: Matrix3x3.Add: operand must be Matrix3x3 or *Matrix3x3")
 	}
-	return Matrix3x3{
-		{m[0][0] + other[0][0], m[0][1] + other[0][1], m[0][2] + other[0][2]},
-		{m[1][0] + other[1][0], m[1][1] + other[1][1], m[1][2] + other[1][2]},
-		{m[2][0] + other[2][0], m[2][1] + other[2][1], m[2][2] + other[2][2]},
+	res := m
+	for j := 0; j < 3; j++ {
+		res[0][j] += other[0][j]
+		res[1][j] += other[1][j]
+		res[2][j] += other[2][j]
 	}
+	return res
 }
 
 func (m Matrix3x3) Sub(m1 matTypes.Matrix) matTypes.Matrix {
-	other, ok := m1.(Matrix3x3)
-	if !ok {
-		other = asMatrix3x3(m1, "Matrix3x3.Sub")
+	var other Matrix3x3
+	switch v := m1.(type) {
+	case Matrix3x3:
+		other = v
+	case *Matrix3x3:
+		other = *v
+	default:
+		panic("mat: Matrix3x3.Sub: operand must be Matrix3x3 or *Matrix3x3")
 	}
-	return Matrix3x3{
-		{m[0][0] - other[0][0], m[0][1] - other[0][1], m[0][2] - other[0][2]},
-		{m[1][0] - other[1][0], m[1][1] - other[1][1], m[1][2] - other[1][2]},
-		{m[2][0] - other[2][0], m[2][1] - other[2][1], m[2][2] - other[2][2]},
+	res := m
+	for j := 0; j < 3; j++ {
+		res[0][j] -= other[0][j]
+		res[1][j] -= other[1][j]
+		res[2][j] -= other[2][j]
 	}
+	return res
 }
 
 func (m Matrix3x3) MulC(c float32) matTypes.Matrix {

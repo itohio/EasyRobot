@@ -177,17 +177,41 @@ func (m Matrix2x2) Clone() matTypes.Matrix {
 }
 
 func (m Matrix2x2) Transpose(m1 matTypes.Matrix) matTypes.Matrix {
-	src := asMatrix2x2(m1, "Transpose")
+	var src Matrix2x2
+	switch v := m1.(type) {
+	case Matrix2x2:
+		src = v
+	case *Matrix2x2:
+		src = *v
+	default:
+		panic("mat: Matrix2x2.Transpose: operand must be Matrix2x2 or *Matrix2x2")
+	}
 	return Matrix2x2{{src[0][0], src[1][0]}, {src[0][1], src[1][1]}}
 }
 
 func (m Matrix2x2) Add(m1 matTypes.Matrix) matTypes.Matrix {
-	other := asMatrix2x2(m1, "Add")
+	var other Matrix2x2
+	switch v := m1.(type) {
+	case Matrix2x2:
+		other = v
+	case *Matrix2x2:
+		other = *v
+	default:
+		panic("mat: Matrix2x2.Add: operand must be Matrix2x2 or *Matrix2x2")
+	}
 	return Matrix2x2{{m[0][0] + other[0][0], m[0][1] + other[0][1]}, {m[1][0] + other[1][0], m[1][1] + other[1][1]}}
 }
 
 func (m Matrix2x2) Sub(m1 matTypes.Matrix) matTypes.Matrix {
-	other := asMatrix2x2(m1, "Sub")
+	var other Matrix2x2
+	switch v := m1.(type) {
+	case Matrix2x2:
+		other = v
+	case *Matrix2x2:
+		other = *v
+	default:
+		panic("mat: Matrix2x2.Sub: operand must be Matrix2x2 or *Matrix2x2")
+	}
 	return Matrix2x2{{m[0][0] - other[0][0], m[0][1] - other[0][1]}, {m[1][0] - other[1][0], m[1][1] - other[1][1]}}
 }
 
