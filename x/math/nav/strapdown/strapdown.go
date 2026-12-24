@@ -355,6 +355,39 @@ const (
 	settledTrend = 1.0 / 64
 )
 
+// Tolerances of the rests, as multiples of what the noise can do.
+const (
+	// A gentle start shows in the shadow's speed only past 5 standard
+	// deviations of the noise (the same tail for two axes): the squares,
+	// vertically and horizontally (see stillHolds).
+	startTailZ = 25
+	startTailH = 30
+	// A turned motion's quiet stretch is constant if its halves differ by
+	// less than halvesVar variances of the noise, and its samples spread
+	// less than spreadVar variances plus spreadTail standard deviations of a
+	// variance (see quietIsConstant); quietFloorDiv sets the floor, a share
+	// of StillAccel².
+	halvesVar     = 16
+	spreadVar     = 3
+	spreadTail    = 4
+	quietFloorDiv = 256
+	// The speed a turned motion may end with is under endSpeeds StillSpeeds,
+	// or endSigmas standard deviations of the noise integrated over it (see
+	// quietExplainsEnd).
+	endSpeeds = 2
+	endSigmas = 4
+	// avgGrowth is how many AvgTimes the bias's running average grows to
+	// over a rest (see atRest); seedAvgs is how many a calibration's seed is
+	// as good as.
+	avgGrowth = 4
+	seedAvgs  = 3
+	// minRegister is the smallest translation a rotation's rest registers,
+	// m (see register); registerSigmas the standard deviations of the noise
+	// it must stand out of.
+	minRegister    = 0.01
+	registerSigmas = 4
+)
+
 // update is one valid sample of world-frame motion. Each step below decides
 // one thing about it; the order is the order of the decisions.
 func (n *Nav) update(dt float32, q [4]float32, f, w [3]float32) {
@@ -521,7 +554,7 @@ func (n *Nav) firstRest(s *reading, w [3]float32) {
 			// the seed is as good as a long rest: the running averages
 			// start at their longest (a 0.5 s one soon replaced a 3 s
 			// calibration's gyro bias with its own noise)
-			n.restFor = 3 * c.AvgTime
+			n.restFor = seedAvgs * c.AvgTime
 		}
 	}
 }
@@ -571,8 +604,8 @@ func (n *Nav) stillHolds(s *reading) bool {
 	if s.calm {
 		T := n.snapFor + c.StillTime
 		sv2 := n.noise2 * (s.dt*T + T*T/max(n.bN, 1))
-		vz := max(c.StillSpeed*c.StillSpeed/4, 25*sv2)
-		vh := max(c.StillSpeed*c.StillSpeed, 30*sv2)
+		vz := max(c.StillSpeed*c.StillSpeed/4, startTailZ*sv2)
+		vh := max(c.StillSpeed*c.StillSpeed, startTailH*sv2)
 		v := n.sOld.V
 		wake = wake || v[2]*v[2] >= vz || v[0]*v[0]+v[1]*v[1] >= vh
 	}
@@ -819,9 +852,9 @@ func (n *Nav) quietIsConstant(dt float32) bool {
 		m := n.quietSum[i] / n.quietFor
 		m2 += m * m
 	}
-	floor := c.StillAccel * c.StillAccel / 256
+	floor := c.StillAccel * c.StillAccel / quietFloorDiv
 	spread := n.quietSq/n.quietFor - m2
-	bad := d2 > max(floor, 16*n.noise2*dt*(1/tA+1/tB)) || spread > max(floor, 3*n.noise2*(1+4*math32.Sqrt(2*dt/(3*n.quietFor))))
+	bad := d2 > max(floor, halvesVar*n.noise2*dt*(1/tA+1/tB)) || spread > max(floor, spreadVar*n.noise2*(1+spreadTail*math32.Sqrt(2*dt/(3*n.quietFor))))
 	return !bad
 }
 
@@ -853,7 +886,7 @@ func (n *Nav) quietExplainsEnd(dt float32) bool {
 			u2 += n.endM1[k] * n.endM1[k]
 		}
 	}
-	lim := max(2*c.StillSpeed, 4*math32.Sqrt(n.noise2*dt*n.endT)) + offsetMax*math32.Sqrt(u2)
+	lim := max(endSpeeds*c.StillSpeed, endSigmas*math32.Sqrt(n.noise2*dt*n.endT)) + offsetMax*math32.Sqrt(u2)
 	return !(v2 > lim*lim)
 }
 
@@ -940,7 +973,7 @@ func (n *Nav) register(db [3]float32, s float32, dt float32) {
 			u2 += n.endM2[k] * n.endM2[k]
 		}
 	}
-	thr := max(0.01, 4*math32.Sqrt(var2)) + offsetMax*math32.Sqrt(u2)
+	thr := max(minRegister, registerSigmas*math32.Sqrt(var2)) + offsetMax*math32.Sqrt(u2)
 	if d[0]*d[0]+d[1]*d[1]+d[2]*d[2] <= thr*thr {
 		return
 	}
@@ -1078,7 +1111,7 @@ func (n *Nav) atRest(r, w [3]float32, dt float32) {
 	c := &n.cfg
 	n.V, n.aInt = [3]float32{}, [3]float32{}
 	n.restFor += dt
-	k := min(dt/min(c.AvgTime+n.restFor, 4*c.AvgTime), 1)
+	k := min(dt/min(c.AvgTime+n.restFor, avgGrowth*c.AvgTime), 1)
 	for i := range 3 {
 		n.gBias[i] += k * (w[i] - n.gBias[i])
 		n.Bias[i] += k * (r[i] - n.Bias[i])
@@ -1091,7 +1124,7 @@ func (n *Nav) atRest(r, w [3]float32, dt float32) {
 		// (a tilt error, at rest) into the attitude over 4·AvgTime; the
 		// older snapshot has none of a motion's first samples
 		if !c.ExternalAttitude {
-			kl := min(n.snapFor/(4*c.AvgTime), 1)
+			kl := min(n.snapFor/(avgGrowth*c.AvgTime), 1)
 			n.tilt([3]float32{kl * n.biasOld[0], kl * n.biasOld[1], 0})
 		}
 		n.biasOld, n.biasNew, n.snapFor = n.biasNew, n.Bias, 0
