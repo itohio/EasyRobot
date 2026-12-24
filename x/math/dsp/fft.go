@@ -30,12 +30,15 @@ type FFT struct {
 
 	temp types.Tensor
 	lut  lutCache
+
+	plane FFT2DC // the 2D C64 transform's row/column processor and buffer, built on first use
 }
 
 // Release releases any pooled tensors owned by FFT.
 func (f *FFT) Release() {
 	f.releaseTemp()
 	f.lut.release()
+	f.plane = FFT2DC{}
 }
 
 func (f *FFT) releaseTemp() {
@@ -81,25 +84,39 @@ func (f *FFT) ensureTemp(size int) types.Tensor {
 	return f.temp
 }
 
-func (f *FFT) ensureLUT(size int) (any, int) {
+// lutF32 returns the F32 twiddle LUT of a transform of the given size and its factor count; 0 factors when the FFT was
+// built without a LUT.
+func (f *FFT) lutF32(size int) ([]float32, int) {
 	if !f.withLUT {
 		return nil, 0
 	}
-	switch f.dtype {
-	case types.DT_UNKNOWN:
-		panic("FFT: tensor data type not initialized")
-	case types.FP32:
-		if lut, n := lutFor(&f.lut, types.FP32, size, fp32.ComputeFFTLUT, fp32.FillFFTLUT); n > 0 {
-			return lut, n
-		}
-	case types.C64:
-		if lut, n := lutFor(&f.lut, types.C64, size, c64.ComputeFFTLUT, c64.FillFFTLUT); n > 0 {
-			return lut, n
-		}
-	default:
-		panic("FFT: unsupported tensor data type")
+	return lutFor(&f.lut, types.FP32, size, fp32.ComputeFFTLUT, fp32.FillFFTLUT)
+}
+
+// lutC64 is lutF32 for C64.
+func (f *FFT) lutC64(size int) ([]complex64, int) {
+	if !f.withLUT {
+		return nil, 0
 	}
-	return nil, 0
+	return lutFor(&f.lut, types.C64, size, c64.ComputeFFTLUT, c64.FillFFTLUT)
+}
+
+// plane2D returns the FFT's 2D C64 processor, building it (with its buffer and the LUT for the larger side) on the first call
+// and keeping it until Release.
+func (f *FFT) plane2D() *FFT2DC {
+	if f.plane.tempBuf == nil {
+		rows, cols := f.shape[0], f.shape[1]
+		maxDim := rows
+		if cols > maxDim {
+			maxDim = cols
+		}
+		if lut, totalFactors := f.lutC64(maxDim); totalFactors > 0 {
+			f.plane = NewFFT2DC(rows, cols, lut[:totalFactors])
+		} else {
+			f.plane = NewFFT2DC(rows, cols)
+		}
+	}
+	return &f.plane
 }
 
 // NewFFT creates an FFT processor for tensors of the specified shape.
@@ -209,8 +226,8 @@ func (f *FFT) forwardF32(dst, src types.Tensor) {
 		}
 
 		// Perform FFT
-		if lut, totalFactors := f.ensureLUT(size); totalFactors > 0 {
-			fp32.FFTWithLUT(tempBuf, lut.([]float32), totalFactors)
+		if lut, totalFactors := f.lutF32(size); totalFactors > 0 {
+			fp32.FFTWithLUT(tempBuf, lut, totalFactors)
 		} else {
 			fp32.FFT(tempBuf)
 		}
@@ -263,8 +280,8 @@ func (f *FFT) backwardF32(dst, src types.Tensor) {
 		}
 
 		// Perform inverse FFT
-		if lut, totalFactors := f.ensureLUT(size); totalFactors > 0 {
-			fp32.IFFTWithLUT(tempBuf, lut.([]float32), totalFactors)
+		if lut, totalFactors := f.lutF32(size); totalFactors > 0 {
+			fp32.IFFTWithLUT(tempBuf, lut, totalFactors)
 		} else {
 			fp32.IFFT(tempBuf)
 		}
@@ -316,8 +333,8 @@ func (f *FFT) forwardC64(dst, src types.Tensor) {
 		}
 
 		// Perform FFT
-		if lut, totalFactors := f.ensureLUT(size); totalFactors > 0 {
-			c64.FFTWithLUT(tempBuf, lut.([]complex64), totalFactors)
+		if lut, totalFactors := f.lutC64(size); totalFactors > 0 {
+			c64.FFTWithLUT(tempBuf, lut, totalFactors)
 		} else {
 			c64.FFT(tempBuf)
 		}
@@ -333,20 +350,7 @@ func (f *FFT) forwardC64(dst, src types.Tensor) {
 
 	// For 2D: delegate to FFT2DC
 	if f.rank == 2 {
-		rows := f.shape[0]
-		cols := f.shape[1]
-		var fft2dc FFT2DC
-		maxDim := rows
-		if cols > maxDim {
-			maxDim = cols
-		}
-		if lut, totalFactors := f.ensureLUT(maxDim); totalFactors > 0 {
-			lutC := lut.([]complex64)
-			fft2dc = NewFFT2DC(rows, cols, lutC[:totalFactors])
-		} else {
-			fft2dc = NewFFT2DC(rows, cols)
-		}
-		fft2dc.Forward(dst, src)
+		f.plane2D().Forward(dst, src)
 		return
 	}
 
@@ -383,8 +387,8 @@ func (f *FFT) backwardC64(dst, src types.Tensor) {
 		}
 
 		// Perform inverse FFT
-		if lut, totalFactors := f.ensureLUT(size); totalFactors > 0 {
-			c64.IFFTWithLUT(tempBuf, lut.([]complex64), totalFactors)
+		if lut, totalFactors := f.lutC64(size); totalFactors > 0 {
+			c64.IFFTWithLUT(tempBuf, lut, totalFactors)
 		} else {
 			c64.IFFT(tempBuf)
 		}
@@ -400,20 +404,7 @@ func (f *FFT) backwardC64(dst, src types.Tensor) {
 
 	// For 2D: delegate to FFT2DC
 	if f.rank == 2 {
-		rows := f.shape[0]
-		cols := f.shape[1]
-		maxDim := rows
-		if cols > maxDim {
-			maxDim = cols
-		}
-		var fft2dc FFT2DC
-		if lut, totalFactors := f.ensureLUT(maxDim); totalFactors > 0 {
-			lutC := lut.([]complex64)
-			fft2dc = NewFFT2DC(rows, cols, lutC[:totalFactors])
-		} else {
-			fft2dc = NewFFT2DC(rows, cols)
-		}
-		fft2dc.Backward(dst, src)
+		f.plane2D().Backward(dst, src)
 		return
 	}
 
