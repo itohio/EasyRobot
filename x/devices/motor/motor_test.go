@@ -384,8 +384,7 @@ func TestDisableStopsTheOutputs(t *testing.T) {
 	for _, typ := range []Type{TypeDirPWM, TypeABPWM, TypeABDirPWM} {
 		r := newRig(typ)
 		m := r.motor(t)
-		// Enable would start the control loop, whose Disable race is a known defect (below), so the
-		// enabled state is set directly and the test drives update itself.
+		// The enabled state is set directly, without a control loop, and the test drives update itself.
 		m.enabled = true
 		_ = m.SetSpeed(60)
 		m.update()
@@ -556,7 +555,7 @@ func TestMotorArraySetsEachMotorsSpeed(t *testing.T) {
 
 func TestMotorArrayCloseStopsEveryMotor(t *testing.T) {
 	a, rigs := newArray(t)
-	for _, m := range a.motors { // not Enable: that starts the control loop, see the defect test above
+	for _, m := range a.motors { // not Enable: no control loop, the test drives update itself
 		m.enabled = true
 	}
 	_ = a.SetSpeeds([]float32{50, 50})
