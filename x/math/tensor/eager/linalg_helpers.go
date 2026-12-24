@@ -95,28 +95,8 @@ func (t Tensor) MatMulTransposed(dst types.Tensor, other types.Tensor, transpose
 		panic(fmt.Sprintf("tensor.MatMulTransposed: tensors must be at least 2D, got %v × %v", tShape, otherShape))
 	}
 
-	// Extract last 2 dimensions for matrix multiplication
-	M := tShape[len(tShape)-2]
-	K1 := tShape[len(tShape)-1]
-	K2 := otherShape[len(otherShape)-2]
-	N := otherShape[len(otherShape)-1]
-
-	if transposeA {
-		M, K1 = K1, M // Swap when transposing A
-	}
-	if transposeB {
-		K2, N = N, K2 // Swap when transposing B
-	}
-
-	if K1 != K2 {
-		panic(fmt.Sprintf("tensor.MatMulTransposed: dimension mismatch: K=%d vs K2=%d", K1, K2))
-	}
-
-	// Determine output shape (same batch dimensions as t)
-	resultShape := make([]int, len(tShape))
-	copy(resultShape, tShape)
-	resultShape[len(resultShape)-2] = M
-	resultShape[len(resultShape)-1] = N
+	M, N, K1 := matMulDims(tShape, otherShape, transposeA, transposeB)
+	resultShape := matMulResultShape(tShape, M, N)
 
 	// Calculate leading dimensions
 	ldA := tShape[len(tShape)-1]         // columns of A (or rows if transposed)
@@ -235,7 +215,7 @@ func (t Tensor) MatMulTransposed(dst types.Tensor, other types.Tensor, transpose
 			}
 
 			tStride := M * K1
-			otherStride := K2 * N
+			otherStride := K1 * N
 			resultStride := M * N
 
 			// Use dst directly if it was provided and matches shape (for batched case)
@@ -327,6 +307,32 @@ func (t Tensor) MatMulTransposed(dst types.Tensor, other types.Tensor, transpose
 	}
 
 	panic(fmt.Sprintf("tensor.MatMulTransposed: unsupported tensor shapes: %v × %v", tShape, otherShape))
+}
+
+// matMulDims returns M, N and K of C (M x N) = op(A) (M x K) @ op(B) (K x N) from the last two dimensions of
+// the stored A and B, where op transposes when asked. It panics when K of A and of B differ.
+func matMulDims(aShape, bShape shape.Shape, transposeA, transposeB bool) (M, N, K int) {
+	M, K = aShape[len(aShape)-2], aShape[len(aShape)-1]
+	K2, N := bShape[len(bShape)-2], bShape[len(bShape)-1]
+	if transposeA {
+		M, K = K, M
+	}
+	if transposeB {
+		K2, N = N, K2
+	}
+	if K != K2 {
+		panic(fmt.Sprintf("tensor.MatMulTransposed: dimension mismatch: K=%d vs K2=%d", K, K2))
+	}
+	return M, N, K
+}
+
+// matMulResultShape is A's shape (its batch dimensions) with the last two dimensions replaced by M and N.
+func matMulResultShape(aShape shape.Shape, M, N int) []int {
+	resultShape := make([]int, len(aShape))
+	copy(resultShape, aShape)
+	resultShape[len(resultShape)-2] = M
+	resultShape[len(resultShape)-1] = N
+	return resultShape
 }
 
 // AddScaled adds a scaled tensor to this tensor in-place: t = t + alpha * other
