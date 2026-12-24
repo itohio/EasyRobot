@@ -50,40 +50,25 @@ func (c *Config) valid() bool {
 	return pos && !math32.IsInf(sum, 0) && !math32.IsNaN(sum)
 }
 
-// ringLen is how many samples of the world acceleration, and of the wrapped
-// velocity and position, are kept: twice the window (the rest before the
-// window gives the wrapped drift) at 100 Hz. A window that needs more is cut
-// to ringLen/2-1 samples.
-const ringLen = 320
-
 // Filter is an estimator.Motion that wraps another and shows a body at rest
 // as still (SPEC.md). It reads the wrapped estimator and never writes it.
 type Filter struct {
 	inner estimator.Motion
 	cfg   Config
 
-	started  bool
-	gyro     [3]float32
-	short    [3]float32
-	long     [3]float32
-	stillT   float32
-	resting  bool
-	restN    int
-	byWindow bool // the last rest ended by the window test (a gentle stroke, seen late), not by the instant tests
+	// det judges whether the body is at rest (rest.go), from win, the last Window seconds of the wrapped estimator's
+	// output (window.go). The rest of the Filter turns the verdict into the output: the offsets taken from the wrapped
+	// velocity and position.
+	started bool
+	det     restDetector
+	win     window
 
-	vOff   [3]float32
+	restN  int        // the samples the current rest has lasted
+	vOff   [3]float32 // the velocity offset: the wrapped velocity less the output's
 	aDrift [3]float32 // the wrapped velocity's drift per second at the last rest
-	pPrev  [3]float32
+	pPrev  [3]float32 // the wrapped position at the last sample
 	vOut   [3]float32
 	pOut   [3]float32
-
-	n, h2 int // the window's samples, and its newer half's
-	hn    int // samples pushed
-	aHist [ringLen][3]float32
-	vHist [ringLen][3]float32
-	pHist [ringLen][3]float32
-	sumA  [3]float32 // the older half's world acceleration summed
-	sumB  [3]float32 // the newer half's
 }
 
 // Init wraps inner with c.
@@ -99,12 +84,11 @@ func Init(z *Filter, inner estimator.Motion, c Config) error {
 // clear forgets the rest and the history, in place: a composite literal of
 // the whole Filter (11 kB) would be built on the heap on a microcontroller.
 func (z *Filter) clear() {
-	z.started, z.resting, z.byWindow = false, false, false
-	z.gyro, z.short, z.long = [3]float32{}, [3]float32{}, [3]float32{}
-	z.stillT, z.restN, z.hn, z.n, z.h2 = 0, 0, 0, 0, 0
+	z.started = false
+	z.det = restDetector{}
+	z.win.clear()
+	z.restN = 0
 	z.vOff, z.aDrift, z.pPrev, z.vOut, z.pOut = [3]float32{}, [3]float32{}, [3]float32{}, [3]float32{}, [3]float32{}
-	z.sumA, z.sumB = [3]float32{}, [3]float32{}
-	z.aHist, z.vHist, z.pHist = [ringLen][3]float32{}, [ringLen][3]float32{}, [ringLen][3]float32{}
 }
 
 // New returns a Filter wrapping inner with c. On a microcontroller prefer
@@ -135,7 +119,7 @@ func (z *Filter) Attitude() [4]float32 { return z.inner.Attitude() }
 func (z *Filter) Ready() bool          { return z.inner.Ready() }
 func (z *Filter) Velocity() [3]float32 { return z.vOut }
 func (z *Filter) Position() [3]float32 { return z.pOut }
-func (z *Filter) Resting() bool        { return z.resting }
+func (z *Filter) Resting() bool        { return z.det.resting }
 
 // Update forwards the sample to the wrapped estimator and updates the rest
 // test. The rest window is sized in samples from the first sample's dt after
@@ -155,110 +139,75 @@ func (z *Filter) Update(dt float32, acc, gyro [3]float32) error {
 		w[i] = gyro[i] - z.cfg.GyroBias[i]
 	}
 	if !z.started {
-		z.started = true
-		z.gyro, z.short, z.long = w, acc, acc
-		z.pPrev, z.pOut = pE, pE
-		z.n = min(int(z.cfg.Window/dt+0.5), ringLen/2-1)
-		z.n = max(z.n, 2)
-		z.h2 = z.n / 2
+		z.start(dt, acc, w, pE)
 	}
 	dP := [3]float32{pE[0] - z.pPrev[0], pE[1] - z.pPrev[1], pE[2] - z.pPrev[2]}
 	z.pPrev = pE
-	first := z.hn == 0
 
 	// the world acceleration less gravity, from the wrapped attitude
 	aw := rotate(z.inner.Attitude(), acc)
 	aw[2] -= z.cfg.Gravity
-	k := z.hn
-	mid, old := z.aHist[(k-z.h2+ringLen)%ringLen], z.aHist[(k-z.n+ringLen)%ringLen]
-	vMid, vOld := z.vHist[(k-z.h2+ringLen)%ringLen], z.vHist[(k-z.n+ringLen)%ringLen]
-	for i := range aw {
-		if k-z.h2 < 0 {
-			mid[i] = 0
-			vMid[i] = 0
-		}
-		if k-z.n < 0 {
-			old[i] = 0
-			vOld[i] = 0
-		}
-		z.sumB[i] += aw[i] - mid[i]
-		z.sumA[i] += mid[i] - old[i]
-	}
-	z.aHist[k%ringLen], z.vHist[k%ringLen], z.pHist[k%ringLen] = aw, vE, pE
-	z.hn++
-	if first {
+	if first := z.win.push(aw, vE, pE); first {
 		return nil
 	}
 
-	blend(&z.gyro, w, dt/(z.cfg.GyroTime+dt))
-	blend(&z.short, acc, dt/(z.cfg.ForceTime+dt))
-	blend(&z.long, acc, dt/(z.cfg.AvgTime+dt))
-	quiet := norm2(z.gyro) < z.cfg.StillGyro*z.cfg.StillGyro
-	steady := dist2(z.short, z.long) < z.cfg.StillForce*z.cfg.StillForce
-
-	windowed := false
-	if z.hn > z.n {
-		var mA, mB, d2 [3]float32
-		for i := range mA {
-			mA[i] = z.sumA[i] / float32(z.n-z.h2)
-			mB[i] = z.sumB[i] / float32(z.h2)
-			d2[i] = vE[i] - 2*vMid[i] + vOld[i]
-		}
-		windowed = dist2(mA, mB) < z.cfg.StepAccel*z.cfg.StepAccel && norm2(d2) < z.cfg.StepVel*z.cfg.StepVel
-	}
-	was := z.resting
+	// detect, then correct
+	was := z.det.resting
+	z.det.update(&z.cfg, &z.win, dt, acc, w, vE, z.vOut)
 	switch {
-	case !quiet || !steady:
-		z.stillT, z.resting, z.byWindow = 0, false, false
-	case !windowed:
-		z.stillT, z.resting, z.byWindow = 0, false, true
-	default:
-		z.stillT += dt
-		need := z.cfg.StillTime
-		if norm2(z.vOut) > z.cfg.MoveSpeed*z.cfg.MoveSpeed {
-			need = z.cfg.MaxGlide
-		}
-		if z.stillT >= need {
-			z.resting = true
-		}
-	}
-	if was && !z.resting {
-		// the rest ends: the offsets are the wrapped values lag samples ago, before the stroke's first samples;
-		// the wrapped acceleration drift is read from the rest before them, and carried on
-		lag := int(z.cfg.ExitLag / dt)
-		if z.byWindow {
-			lag = z.n
-		}
-		lag = min(lag, z.restN, z.n)
-		kL, kO := (k-lag+ringLen)%ringLen, (k-lag-z.n+ringLen)%ringLen
-		vL, pL := z.vHist[kL], z.pHist[kL]
-		z.aDrift = [3]float32{}
-		if span := z.n; z.restN >= lag+z.n && span > 0 {
-			for i := range z.aDrift {
-				z.aDrift[i] = (vL[i] - z.vHist[kO][i]) / (float32(span) * dt)
-			}
-		}
-		t := float32(lag) * dt
-		for i := range z.vOff {
-			z.vOff[i] = vL[i] + z.aDrift[i]*t
-		}
-		for i := range z.pOut {
-			z.pOut[i] += pE[i] - pL[i] - vL[i]*t - 0.5*z.aDrift[i]*t*t
-			z.vOut[i] = vE[i] - z.vOff[i]
-		}
-		z.restN = 0
-		return nil
-	}
-	if z.resting {
+	case was && !z.det.resting:
+		z.endRest(dt, vE, pE)
+	case z.det.resting:
 		z.restN++
 		z.vOff, z.vOut = vE, [3]float32{}
-		return nil
+	default:
+		z.follow(dt, vE, dP)
 	}
+	return nil
+}
+
+// start sizes the rest window from the first sample's dt, and starts the low-passes and the output from the first
+// sample.
+func (z *Filter) start(dt float32, acc, w, pE [3]float32) {
+	z.started = true
+	z.det.start(w, acc)
+	z.pPrev, z.pOut = pE, pE
+	z.win.size(dt, z.cfg.Window)
+}
+
+// endRest is the rest ending: the offsets are the wrapped values lag samples ago, before the stroke's first samples;
+// the wrapped acceleration drift is read from the rest before them, and carried on.
+func (z *Filter) endRest(dt float32, vE, pE [3]float32) {
+	lag := int(z.cfg.ExitLag / dt)
+	if z.det.byWindow {
+		lag = z.win.n
+	}
+	lag = min(lag, z.restN, z.win.n)
+	kL, kO := z.win.back(lag), z.win.back(lag+z.win.n)
+	vL, pL := z.win.vHist[kL], z.win.pHist[kL]
+	z.aDrift = [3]float32{}
+	if span := z.win.n; z.restN >= lag+z.win.n && span > 0 {
+		for i := range z.aDrift {
+			z.aDrift[i] = (vL[i] - z.win.vHist[kO][i]) / (float32(span) * dt)
+		}
+	}
+	t := float32(lag) * dt
+	for i := range z.vOff {
+		z.vOff[i] = vL[i] + z.aDrift[i]*t
+	}
+	for i := range z.pOut {
+		z.pOut[i] += pE[i] - pL[i] - vL[i]*t - 0.5*z.aDrift[i]*t*t
+		z.vOut[i] = vE[i] - z.vOff[i]
+	}
+	z.restN = 0
+}
+
+// follow is the output in motion: the wrapped velocity and position less the offsets.
+func (z *Filter) follow(dt float32, vE, dP [3]float32) {
 	for i := range z.pOut {
 		z.pOut[i] += dP[i] - z.vOff[i]*dt
 		z.vOut[i] = vE[i] - z.vOff[i]
 	}
-	return nil
 }
 
 // rotate takes v from the sensor frame to the world by the quaternion q [w,x,y,z].
