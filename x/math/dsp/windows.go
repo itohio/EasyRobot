@@ -36,8 +36,11 @@ type WindowParams struct {
 
 // ApplyWindowVector applies a window function to a vector in-place
 func ApplyWindowVector(v vecTypes.Vector, params WindowParams) {
-	data := []float32(v.View().(vec.Vector))
+	data, shared := vectorData(v)
 	applyWindow(data, params)
+	if !shared {
+		v.CopyFrom(0, vec.Vector(data)) // a copy was windowed: give it back through the interface
+	}
 }
 
 // ApplyWindowMatrix applies a window function to each row of a matrix

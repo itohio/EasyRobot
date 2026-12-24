@@ -5,7 +5,6 @@ import (
 
 	"github.com/chewxy/math32"
 	matTypes "github.com/itohio/EasyRobot/x/math/mat/types"
-	"github.com/itohio/EasyRobot/x/math/vec"
 	vecTypes "github.com/itohio/EasyRobot/x/math/vec/types"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
 )
@@ -29,7 +28,7 @@ type FrequencyMeasurement struct {
 
 // Measure1D performs comprehensive measurements on a 1D signal
 func Measure1D(signal vecTypes.Vector) MeasurementResult {
-	data := []float32(signal.View().(vec.Vector))
+	data, _ := vectorData(signal)
 	n := len(data)
 
 	if n == 0 {
@@ -101,7 +100,7 @@ func Measure2D(signal matTypes.Matrix) MeasurementResult {
 
 // Goertzel performs Goertzel algorithm for single-frequency detection
 func Goertzel(signal vecTypes.Vector, targetFreq float32, sampleRate float32) FrequencyMeasurement {
-	data := []float32(signal.View().(vec.Vector))
+	data, _ := vectorData(signal)
 	n := len(data)
 
 	// Normalize frequency
@@ -184,7 +183,7 @@ type RMSStatistics struct {
 // CalculateRMSStatistics calculates MIN/MAX/AVG RMS statistics over windows
 // Returns statistics in dB. Works on vectors with zero-copy extraction.
 func CalculateRMSStatistics(signal vecTypes.Vector) RMSStatistics {
-	data := signal.View().(vec.Vector)
+	data, _ := vectorData(signal)
 	n := len(data)
 
 	if n == 0 {
