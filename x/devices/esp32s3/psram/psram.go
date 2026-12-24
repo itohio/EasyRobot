@@ -1,3 +1,23 @@
+// The octal PSRAM start-up and the MMU mapping in this package follow components/esp_psram/system_layer/esp_psram_impl_octal.c of ESP-IDF v5.3.1 (https://github.com/espressif/esp-idf; upstream header: SPDX-FileCopyrightText 2019-2024 Espressif Systems (Shanghai) CO LTD, SPDX-License-Identifier Apache-2.0), whose licence is:
+//
+// Copyright 2019-2024 Espressif Systems (Shanghai) CO LTD
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// The full text is in LICENSES/Apache-2.0.txt at the repository root.
+//
+// Changes: the sequence is rewritten in Go on TinyGo's device registers; the values are the ones esp_psram_impl_octal.c writes (EasyRobot, 2026).
+
 // Package psram drives the 8 MB octal PSRAM inside the ESP32-S3R8 (APMemory
 // or UniIC, 3.3 V, on MSPI chip-select CS1) under TinyGo, without ESP-IDF.
 //

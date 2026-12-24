@@ -1,3 +1,23 @@
+// The fractional divider search follows components/hal/i2s_hal.c of ESP-IDF v5.3.1 (the fractional search; https://github.com/espressif/esp-idf; upstream header: SPDX-FileCopyrightText 2020-2023 Espressif Systems (Shanghai) CO LTD, SPDX-License-Identifier Apache-2.0), through TinyGo's copy in machine_esp32xx_i2s.go, whose licence is:
+//
+// Copyright 2020-2023 Espressif Systems (Shanghai) CO LTD
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// The full text is in LICENSES/Apache-2.0.txt at the repository root.
+//
+// Changes: the search is re-expressed in Go for a host and checked against TinyGo's function (EasyRobot, 2026).
+
 // Package esp32i2s is the ESP32 side of x/devices/i2s's Port: an I2S port over TinyGo's machine.I2S on the ESP32-S3 and ESP32-C6 (machine.I2S0:
 // GDMA channel 0, a CPU interrupt and the clock enables are inside TinyGo, see Port). This file is the part that needs no chip: the rate
 // TinyGo's I2S really makes, so the port can report it (TinyGo keeps only the rate asked for) and refuse one the user's precision does not allow.
