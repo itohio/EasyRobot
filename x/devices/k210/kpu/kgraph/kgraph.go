@@ -90,6 +90,9 @@ const (
 // outputSize is the record of the outputs table: a u32 layer index.
 const outputSize = 4
 
+// recordSize is the size of one record of each table.
+var recordSize = [numTables]int{tabLayers: layerSize, tabSegments: segSize, tabOutputs: outputSize, tabExtras: extraSize}
+
 // A layer record of layerSize bytes. Shapes are three u32 (H, W, C); the
 // block offsets are u32, and a block's count follows its offset. Zero counts
 // and offsets mean no block.

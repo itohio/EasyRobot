@@ -94,6 +94,26 @@ func checkHeader(data []byte) ([]byte, error) {
 	return data, nil
 }
 
+// table is the records of one table of a file, and their number.
+type table struct {
+	b []byte
+	n int
+}
+
+// readTables returns the four tables the header names, each checked to lie
+// inside the file.
+func readTables(r reader) (tables [numTables]table, err error) {
+	for k := range tables {
+		n := uint64(r.u32(hdrTables + hdrTableStride*k))
+		b, ok := r.at(uint64(r.u32(hdrTables+hdrTableStride*k+4)), n*uint64(recordSize[k]), 4)
+		if !ok {
+			return tables, ErrFormat
+		}
+		tables[k] = table{b, int(n)}
+	}
+	return tables, nil
+}
+
 // Parse reads a kgraph file in place: data must lie at a 128-byte-aligned
 // address (ErrAlign) on a little-endian machine, and may be longer than the
 // file. It checks the checksum and every table against the file's bounds;
@@ -107,18 +127,14 @@ func Parse(data []byte) (*File, error) {
 	}
 	r := reader{data}
 	le := binary.LittleEndian
-	table := func(k int, record uint64) ([]byte, int, bool) {
-		n := uint64(r.u32(hdrTables + hdrTableStride*k))
-		b, ok := r.at(uint64(r.u32(hdrTables+hdrTableStride*k+4)), n*record, 4)
-		return b, int(n), ok
+	tables, err := readTables(r)
+	if err != nil {
+		return nil, err
 	}
-	lt, nLayers, ok1 := table(tabLayers, layerSize)
-	st, nSegs, ok2 := table(tabSegments, segSize)
-	ot, nOuts, ok3 := table(tabOutputs, outputSize)
-	et, nExtras, ok4 := table(tabExtras, extraSize)
-	if !ok1 || !ok2 || !ok3 || !ok4 {
-		return nil, ErrFormat
-	}
+	lt, nLayers := tables[tabLayers].b, tables[tabLayers].n
+	st, nSegs := tables[tabSegments].b, tables[tabSegments].n
+	ot, nOuts := tables[tabOutputs].b, tables[tabOutputs].n
+	et, nExtras := tables[tabExtras].b, tables[tabExtras].n
 
 	f := &File{Graph: qnet.Graph{Layers: make([]qnet.Layer, nLayers)}}
 	for i := range f.Graph.Layers {
