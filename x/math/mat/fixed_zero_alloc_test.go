@@ -108,3 +108,20 @@ func TestFixedVectorProductsAndDivCAllocateNothingWhenTheResultStaysLocal(t *tes
 		},
 	})
 }
+
+func TestFixedRowAndColAllocateNothingWhenTheResultStaysLocal(t *testing.T) {
+	m2, m3, m4 := invFill2x2(1), invFill3x3(1), invFill4x4(1)
+	m34, m43 := invFill3x4(1), invFill4x3(1)
+	requireNoAllocations(t, map[string]func(){
+		"Matrix2x2.Row": func() { zeroAllocAcc += m2.Row(1).(vec.Vector2D)[0] },
+		"Matrix2x2.Col": func() { zeroAllocAcc += m2.Col(1, nil).(vec.Vector2D)[0] },
+		"Matrix3x3.Row": func() { zeroAllocAcc += m3.Row(1).(vec.Vector3D)[0] },
+		"Matrix3x3.Col": func() { zeroAllocAcc += m3.Col(1, nil).(vec.Vector3D)[0] },
+		"Matrix4x4.Row": func() { zeroAllocAcc += m4.Row(1).(vec.Vector4D)[0] },
+		"Matrix4x4.Col": func() { zeroAllocAcc += m4.Col(1, nil).(vec.Vector4D)[0] },
+		"Matrix3x4.Row": func() { zeroAllocAcc += m34.Row(1).(vec.Vector4D)[0] },
+		"Matrix3x4.Col": func() { zeroAllocAcc += m34.Col(1, nil).(vec.Vector3D)[0] },
+		"Matrix4x3.Row": func() { zeroAllocAcc += m43.Row(1).(vec.Vector3D)[0] },
+		"Matrix4x3.Col": func() { zeroAllocAcc += m43.Col(1, nil).(vec.Vector4D)[0] },
+	})
+}

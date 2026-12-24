@@ -86,14 +86,14 @@ func (m Matrix2x2) Eye() matTypes.Matrix {
 
 func (m Matrix2x2) Row(row int) vecTypes.Vector {
 	if row < 0 || row >= 2 {
-		panic(fmt.Sprintf("Matrix2x2.Row: index %d out of range", row))
+		panic(indexError{"Matrix2x2.Row", row})
 	}
 	return vec.Vector2D{m[row][0], m[row][1]}
 }
 
 func (m Matrix2x2) Col(col int, _ vecTypes.Vector) vecTypes.Vector {
 	if col < 0 || col >= 2 {
-		panic(fmt.Sprintf("Matrix2x2.Col: index %d out of range", col))
+		panic(indexError{"Matrix2x2.Col", col})
 	}
 	return vec.Vector2D{m[0][col], m[1][col]}
 }
@@ -135,7 +135,7 @@ func (m Matrix2x2) SetColFromRow(col int, rowStart int, v vecTypes.Vector) matTy
 
 func (m Matrix2x2) GetCol(col int, _ vecTypes.Vector) vecTypes.Vector {
 	if col < 0 || col >= 2 {
-		panic(fmt.Sprintf("Matrix2x2.GetCol: index %d out of range", col))
+		panic(indexError{"Matrix2x2.GetCol", col})
 	}
 	return vec.Vector2D{m[0][col], m[1][col]}
 }

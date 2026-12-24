@@ -14,6 +14,18 @@ type Matrix3x3 [3][3]float32
 
 var _ matTypes.Matrix = Matrix3x3{}
 
+// indexError is the panic value of a row or column index out of range of a fixed-size matrix. It is a value that
+// formats its text only when it is read, so that the check in Row and Col is small enough for them to be inlined
+// into their callers, where the vector they return need not be allocated.
+type indexError struct {
+	op    string
+	index int
+}
+
+func (e indexError) Error() string {
+	return fmt.Sprintf("%s: index %d out of range", e.op, e.index)
+}
+
 // unsupportedMatrix is the panic text of the as<Type> helpers for an argument of another type. It is a function of its
 // own so that the helpers are small enough to be inlined into the methods.
 //
@@ -157,14 +169,14 @@ func (m Matrix3x3) Eye() matTypes.Matrix {
 
 func (m Matrix3x3) Row(row int) vecTypes.Vector {
 	if row < 0 || row >= 3 {
-		panic(fmt.Sprintf("Matrix3x3.Row: index %d out of range", row))
+		panic(indexError{"Matrix3x3.Row", row})
 	}
 	return vec.Vector3D{m[row][0], m[row][1], m[row][2]}
 }
 
 func (m Matrix3x3) Col(col int, _ vecTypes.Vector) vecTypes.Vector {
 	if col < 0 || col >= 3 {
-		panic(fmt.Sprintf("Matrix3x3.Col: index %d out of range", col))
+		panic(indexError{"Matrix3x3.Col", col})
 	}
 	return vec.Vector3D{m[0][col], m[1][col], m[2][col]}
 }
@@ -206,7 +218,7 @@ func (m Matrix3x3) SetColFromRow(col int, rowStart int, v vecTypes.Vector) matTy
 
 func (m Matrix3x3) GetCol(col int, _ vecTypes.Vector) vecTypes.Vector {
 	if col < 0 || col >= 3 {
-		panic(fmt.Sprintf("Matrix3x3.GetCol: index %d out of range", col))
+		panic(indexError{"Matrix3x3.GetCol", col})
 	}
 	return vec.Vector3D{m[0][col], m[1][col], m[2][col]}
 }

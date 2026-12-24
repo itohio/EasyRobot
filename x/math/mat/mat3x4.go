@@ -117,14 +117,14 @@ func (m Matrix3x4) Eye() matTypes.Matrix {
 
 func (m Matrix3x4) Row(row int) vecTypes.Vector {
 	if row < 0 || row >= 3 {
-		panic(fmt.Sprintf("Matrix3x4.Row: index %d out of range", row))
+		panic(indexError{"Matrix3x4.Row", row})
 	}
 	return vec.Vector4D{m[row][0], m[row][1], m[row][2], m[row][3]}
 }
 
 func (m Matrix3x4) Col(col int, _ vecTypes.Vector) vecTypes.Vector {
 	if col < 0 || col >= 4 {
-		panic(fmt.Sprintf("Matrix3x4.Col: index %d out of range", col))
+		panic(indexError{"Matrix3x4.Col", col})
 	}
 	return vec.Vector3D{m[0][col], m[1][col], m[2][col]}
 }
