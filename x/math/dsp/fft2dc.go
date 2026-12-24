@@ -24,6 +24,24 @@ type FFT2DC struct {
 	rows, cols int         // matrix dimensions (next power of 2)
 	tempBuf    []complex64 // temporary buffer for optimizations
 	lut        []complex64 // precomputed LUT for twiddle factors (optional)
+
+	// Correlate's working storage, made on its first call (and again when the operands' shapes change) and kept: an FFT
+	// for each operand's own size and the two spectra.
+	corrShape          [4]int // the operands' rows and columns the storage was made for
+	corrFFT1, corrFFT2 *FFT2DC
+	corrA, corrB       types.Tensor // f.rows x f.cols
+}
+
+// correlationStorage returns what Correlate works in for operands of the given shapes.
+func (f *FFT2DC) correlationStorage(r1, c1, r2, c2 int) (fft1, fft2 *FFT2DC, a, b types.Tensor) {
+	if key := [4]int{r1, c1, r2, c2}; f.corrFFT1 == nil || f.corrShape != key {
+		x, y := NewFFT2DC(r1, c1), NewFFT2DC(r2, c2)
+		f.corrFFT1, f.corrFFT2 = &x, &y
+		f.corrA = tensor.New(types.C64, shape.NewShape(f.rows, f.cols))
+		f.corrB = tensor.New(types.C64, shape.NewShape(f.rows, f.cols))
+		f.corrShape = key
+	}
+	return f.corrFFT1, f.corrFFT2, f.corrA, f.corrB
 }
 
 // NewFFT2DC creates a 2D complex FFT processor for tensors of the specified dimensions.
@@ -342,13 +360,8 @@ func (f *FFT2DC) Correlate(dst, signal1, signal2 types.Tensor) {
 		panic("Correlate: destination buffer too small")
 	}
 
-	// Create temporary FFTs for signals
-	sig1FFT := NewFFT2DC(sig1Rows, sig1Cols)
-	sig2FFT := NewFFT2DC(sig2Rows, sig2Cols)
-
-	// Temporary buffers
-	sig1Freq := tensor.New(types.C64, shape.NewShape(f.rows, f.cols))
-	sig2Freq := tensor.New(types.C64, shape.NewShape(f.rows, f.cols))
+	// The FFTs for the signals and the spectra, kept in f
+	sig1FFT, sig2FFT, sig1Freq, sig2Freq := f.correlationStorage(sig1Rows, sig1Cols, sig2Rows, sig2Cols)
 
 	// Forward FFTs
 	sig1FFT.Forward(sig1Freq, signal1)
