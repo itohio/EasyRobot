@@ -141,3 +141,48 @@ func TestFixedRowAndColRefuseAnIndexOutOfRange(t *testing.T) {
 		require.NotPanics(t, func() { c.m.Col(last, nil); c.m.Row(c.rows - 1) })
 	}
 }
+
+func refMul(a, b [][]float32) [][]float32 {
+	out := make([][]float32, len(a))
+	for i := range a {
+		out[i] = make([]float32, len(b[0]))
+		for j := range out[i] {
+			for k := range b {
+				out[i][j] += a[i][k] * b[k][j]
+			}
+		}
+	}
+	return out
+}
+
+// Mul and MulDiag of every fixed type are the product by the definition, element by element, for values and pointers.
+func TestFixedMulAndMulDiagMatchTheDefinition(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		m, l, r matTypes.Matrix // l and r are the operands of Mul
+		diag    vecTypes.Vector // MulDiag's, as long as l has columns
+	}{
+		{"2x2", invFill2x2(1), invFill2x2(2), invFill2x2(3), vec.Vector2D{2, -3}},
+		{"3x3", invFill3x3(1), invFill3x3(2), invFill3x3(3), vec.Vector3D{2, -3, 5}},
+		{"4x4", invFill4x4(1), invFill4x4(2), invFill4x4(3), vec.Vector4D{2, -3, 5, 7}},
+		{"3x4", invFill3x4(1), invFill3x4(2), invFill4x4(3), vec.Vector4D{2, -3, 5, 7}},
+		{"4x3", invFill4x3(1), invFill4x3(2), invFill3x3(3), vec.Vector3D{2, -3, 5}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			l, r := fixedRows(c.l), fixedRows(c.r)
+			want := refMul(l, r)
+			d := vecValues(t, c.diag)
+			wantDiag := make([][]float32, len(l))
+			for i := range l {
+				wantDiag[i] = make([]float32, len(l[i]))
+				for j := range l[i] {
+					wantDiag[i][j] = l[i][j] * d[j]
+				}
+			}
+			for form, args := range map[string][2]matTypes.Matrix{"value": {c.l, c.r}, "pointer": {pointerTo(c.l), pointerTo(c.r)}} {
+				require.Equal(t, want, fixedRows(c.m.Mul(args[0], args[1])), "Mul (%s)", form)
+				require.Equal(t, wantDiag, fixedRows(c.m.MulDiag(args[0], c.diag)), "MulDiag (%s)", form)
+			}
+		})
+	}
+}
