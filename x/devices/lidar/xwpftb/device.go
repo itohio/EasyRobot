@@ -313,46 +313,54 @@ func (d *Device) consumeOneFrame() int {
 	return i + frameSize
 }
 
+// The measurement data of a frame: the bytes after the 0x55 0xAA header, from the type to the end angle (the checksum after it is verified already).
+// [0] type (0x23), [1] data length (0x10), [2-3] speed, [4-5] start angle, [6-53] 16 points of distance_L, distance_H, intensity, [54-55] end angle.
+const (
+	// measurementsPerSlice is the number of points a frame carries.
+	measurementsPerSlice = 16
+	// bytesPerPoint is the size of a point: distance low byte, distance high byte, intensity.
+	bytesPerPoint = 3
+	// speedOffset, startAngleOffset, pointsOffset and endAngleOffset are the positions of the fields in the measurement data.
+	speedOffset      = 2
+	startAngleOffset = 4
+	pointsOffset     = 6
+	endAngleOffset   = pointsOffset + measurementsPerSlice*bytesPerPoint
+	// measurementDataLen is the length of the measurement data: up to and including the end angle.
+	measurementDataLen = endAngleOffset + 2
+	// angleOffsetRaw is the raw value of an angle of 0 degrees; angleHighMask keeps the bits of the high byte that belong to the angle.
+	angleOffsetRaw = 0x2000
+	angleHighMask  = 0x7F
+	// centidegrees is the number of angle units in a degree.
+	centidegrees = 100.0
+	// distanceHighMask keeps the bits of the high byte that belong to the distance; distanceUnitMm is the length of a distance unit.
+	distanceHighMask = 0x3F
+	distanceUnitMm   = 0.1
+)
+
+// decodeAngleDeg returns the angle of a field of two bytes, low first, in degrees: a 15-bit value in 0.01 degrees from an offset of 0x2000.
+func decodeAngleDeg(low, high byte) float64 {
+	raw := uint16(low) | (uint16(high&angleHighMask) << 8)
+	return float64(int16(raw)-angleOffsetRaw) / centidegrees
+}
+
+// decodeDistanceMm returns the distance of a point's two bytes, low first, in millimetres: a 14-bit value in 0.1 mm.
+func decodeDistanceMm(low, high byte) float64 {
+	raw := uint16(low) | ((uint16(high) & distanceHighMask) << 8)
+	return float64(raw) * distanceUnitMm
+}
+
 func (d *Device) consumeMeasurement(data []byte) {
-	// Protocol format (after header 0x55 0xAA):
-	// [0] = TYPE (0x23)
-	// [1] = DATA_LENGTH (0x10)
-	// [2-3] = speed_L, speed_H
-	// [4-5] = start_angle_L, start_angle_H
-	// [6-53] = 16 measurements, each 3 bytes: distance_L, distance_H, intensity
-	// [54-55] = end_angle_L, end_angle_H
-	// [56-57] = crc16_L, crc16_H (already verified)
-
-	const (
-		expectedDataLen = 0x10 // 16 measurements
-		measurements    = 16
-		bytesPerPoint   = 3
-	)
-
-	if len(data) < 56 {
+	if len(data) < measurementDataLen {
 		slog.Warn("XWPFTB measurement data too short",
 			"data_len", len(data),
-			"expected", 56,
+			"expected", measurementDataLen,
 		)
 		return
 	}
 
-	// Extract speed (bytes 2-3, little-endian)
-	speed := binary.LittleEndian.Uint16(data[2:4])
-
-	// Extract start angle using the formula from README:
-	// uint16_t start_angle = (((data[7] & 0x7F) << 8) + data[6]) - 0x2000;
-	// In README, data[6] = start_angle_L, data[7] = start_angle_H
-	// In our data array: data[4] = start_angle_L, data[5] = start_angle_H
-	// So we use: data[4] (L) and data[5] (H) which corresponds to README's data[6] and data[7]
-	startAngleRaw := uint16(data[4]) | (uint16(data[5]&0x7F) << 8)
-	startAngleDeg := float64(int16(startAngleRaw)-0x2000) / 100.0 // Convert to degrees
-
-	// Extract end angle (same formula, but at different position)
-	// In README's data array, end_angle would be at data[56] and data[57]
-	// In our data array (which starts at frame[2]), end_angle is at data[54] and data[55]
-	endAngleRaw := uint16(data[54]) | (uint16(data[55]&0x7F) << 8)
-	endAngleDeg := float64(int16(endAngleRaw)-0x2000) / 100.0
+	speed := binary.LittleEndian.Uint16(data[speedOffset:])
+	startAngleDeg := decodeAngleDeg(data[startAngleOffset], data[startAngleOffset+1])
+	endAngleDeg := decodeAngleDeg(data[endAngleOffset], data[endAngleOffset+1])
 
 	slog.Debug("XWPFTB measurement header",
 		"speed", speed,
@@ -368,14 +376,14 @@ func (d *Device) consumeMeasurement(data []byte) {
 	if angleSpan < 0 {
 		angleSpan += 360.0
 	}
-	stepDeg := angleSpan / float64(measurements)
+	stepDeg := angleSpan / float64(measurementsPerSlice)
 
-	for i := 0; i < measurements; i++ {
+	for i := 0; i < measurementsPerSlice; i++ {
 		if d.writeIdx >= d.maxSamples {
 			slog.Warn("XWPFTB write index overflow",
 				"write_idx", d.writeIdx,
 				"max_samples", d.maxSamples,
-				"points_in_slice", measurements,
+				"points_in_slice", measurementsPerSlice,
 				"slices_in_rotate", d.slicesInRotate,
 			)
 			d.slicesInRotate = 0
@@ -390,7 +398,7 @@ func (d *Device) consumeMeasurement(data []byte) {
 		// where offset = i*3 for measurement i
 		// In our data array: data[6+i*3] = distance_L, data[7+i*3] = distance_H, data[8+i*3] = intensity
 		// This corresponds to README's data[8+i*3] and data[9+i*3]
-		offset := 6 + i*bytesPerPoint
+		offset := pointsOffset + i*bytesPerPoint
 		if offset+bytesPerPoint > len(data) {
 			slog.Warn("XWPFTB measurement point out of bounds",
 				"point_index", i,
@@ -404,8 +412,7 @@ func (d *Device) consumeMeasurement(data []byte) {
 		// README: (((data[9+offset] & 0x3F) << 8) | data[8+offset])
 		// Our data: data[6+i*3] = distance_L (README's data[8+i*3])
 		//           data[7+i*3] = distance_H (README's data[9+i*3])
-		distanceRaw := uint16(data[offset]) | ((uint16(data[offset+1]) & 0x3F) << 8)
-		distMm := float64(distanceRaw) * 0.1 // Scale factor is 0.1mm per unit
+		distMm := decodeDistanceMm(data[offset], data[offset+1])
 
 		// Calculate angle for this point
 		angle := startAngleDeg + stepDeg*float64(i)
@@ -422,7 +429,7 @@ func (d *Device) consumeMeasurement(data []byte) {
 
 	slog.Debug("XWPFTB measurement processed",
 		"points_added", pointsAdded,
-		"total_points", measurements,
+		"total_points", measurementsPerSlice,
 		"write_idx", d.writeIdx,
 		"start_angle_deg", startAngleDeg,
 		"end_angle_deg", endAngleDeg,
