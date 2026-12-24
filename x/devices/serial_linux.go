@@ -278,13 +278,15 @@ func listSerialPorts(patterns []string) ([]string, error) {
 			continue
 		}
 		for _, match := range matches {
-			// Check if it's actually accessible (not a directory)
+			// Check if it's actually accessible (os.Stat follows symlinks; a loop fails here)
 			info, err := os.Stat(match)
 			if err != nil {
 				continue
 			}
-			if info.Mode()&os.ModeType != 0 {
-				continue // Skip non-regular files (directories, symlinks to dirs)
+			// Real ports are character devices; plain files stand in for them in tests and on some systems.
+			// Directories (and symlinks to them), sockets and pipes are skipped.
+			if mode := info.Mode(); !mode.IsRegular() && mode&os.ModeCharDevice == 0 {
+				continue
 			}
 			if !seen[match] {
 				ports = append(ports, match)
