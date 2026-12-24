@@ -130,6 +130,10 @@ func ReleaseTensorData(data any) {
 	}
 }
 
+// CloneTensorDataTo returns a copy of data converted to dst, or nil when data is
+// nil, is not a supported slice type, dst has no Go slice type (FP16, C128), or
+// the conversion is not supported. It never returns zero-filled data for a
+// failed conversion.
 func CloneTensorDataTo(dst DataType, data any) any {
 	if data == nil {
 		return nil
@@ -162,7 +166,10 @@ func CloneTensorDataTo(dst DataType, data any) any {
 	if newData == nil {
 		return nil
 	}
-	types.CastClampedAny(newData, data)
+	if types.CastClampedAny(newData, data) == nil {
+		ReleaseTensorData(newData)
+		return nil
+	}
 	return newData
 }
 

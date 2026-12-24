@@ -7,7 +7,6 @@ import (
 	"time"
 
 	gaittypes "github.com/itohio/EasyRobot/x/math/control/motion/gait/types"
-	vec "github.com/itohio/EasyRobot/x/math/vec"
 )
 
 // ErrNotImplemented signals functionality that remains to be completed.
@@ -77,15 +76,3 @@ func (p *Planner) EstimateFromEndpoints(ctx context.Context, feet map[string]gai
 }
 
 // Helpers (to be implemented) ------------------------------------------------
-
-func integratePose(state gaittypes.RigidBodyState, cmd gaittypes.RigidBodyCommand, dt time.Duration) gaittypes.RigidBodyState {
-	seconds := float32(dt.Seconds())
-	next := state
-	next.Position = vec.Vector3D{
-		state.Position[0] + cmd.LinearVelocity[0]*seconds,
-		state.Position[1] + cmd.LinearVelocity[1]*seconds,
-		state.Position[2] + cmd.LinearVelocity[2]*seconds,
-	}
-	// TODO: integrate quaternion using angular velocity.
-	return next
-}

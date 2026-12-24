@@ -74,7 +74,7 @@ Gorgonia owns backend scheduling. The local `ExpressionGraph` interface does not
 | Eager storage uses slices/strides/offset | `x/math/tensor/eager/tensor.go:13–38,56–68` | `FromArray`/`FromFloat32` adopt the caller's slice; views can alias it. Do not mutate/free shared backing while another consumer uses it. |
 | Broad eager numerical kernels | `x/math/tensor/eager/{math,linalg,conv,normalizations,activations}.go` | FP32 is a candidate baseline; operation coverage is not an accelerator benchmark. Higher-rank/layout support must be checked per operation. |
 | GoCV shared ownership handle | `x/math/tensor/gocv/tensor.go:14–26,65–107` | Clone/adopt/share differ. OpenCV memory lifecycle and `Release` must be included in interop tests. |
-| `use_mt` build selection | `x/workers/execute_st.go`, `execute_mt.go`; `x/iter/iterators_st.go`, `iterators_mt.go` | Concurrency is build-dependent; shared backing and worker failure semantics are future validation, not assumed thread safety. |
+| `use_mt` build selection | `x/workers/execute_st.go`, `execute_mt.go` | Concurrency is build-dependent; shared backing and worker failure semantics are future validation, not assumed thread safety. |
 
 ## 5. Backend implementation versus declarations
 

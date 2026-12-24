@@ -287,6 +287,8 @@ func (m Matrix4x3) LU(matTypes.Matrix, matTypes.Matrix) {
 	panic("Matrix4x3.LU: unsupported for rectangular matrices")
 }
 
+// Quaternion returns the quaternion of the upper-left 3x3 rotation block, as Matrix3x3.Quaternion
+// does; the rest of the matrix is ignored.
 func (m Matrix4x3) Quaternion() vecTypes.Quaternion {
 	rot := Matrix3x3{
 		{m[0][0], m[0][1], m[0][2]},

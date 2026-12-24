@@ -15,6 +15,7 @@ package esp32s3cam
 import (
 	"device/esp"
 	"machine"
+	"runtime"
 	"runtime/volatile"
 	"time"
 	"unsafe"
@@ -137,9 +138,13 @@ func (l *lcdcam) probe() bool {
 	return pulses != 0
 }
 
-// waitFrameStart waits for a whole VSYNC pulse, tight, so that arming starts right after it.
+// waitFrameStart waits for a whole VSYNC pulse so that arming starts right after it. The wait for the pulse to begin, up to a frame period,
+// yields to other goroutines between polls (runtime.Gosched: with none ready it returns at once); the wait for the pulse to end is tight,
+// because arming latency starts there. A yield can cost a pulse shorter than the other goroutines' longest run, which then waits one more frame:
+// the board run must show the frame rate unchanged (ER-ESP32I2S-OVERRUN-1).
 func (l *lcdcam) waitFrameStart(deadline time.Time) bool {
-	return waitPin(l.pins.VSYNC, l.vsyncActive, deadline) && waitPin(l.pins.VSYNC, !l.vsyncActive, deadline)
+	return waitLevel(l.pins.VSYNC, l.vsyncActive, runtime.Gosched, time.Now, deadline) &&
+		waitLevel(l.pins.VSYNC, !l.vsyncActive, nil, time.Now, deadline)
 }
 
 // prepare resets LCD_CAM and its asynchronous FIFO for one frame, and sets the record length the descriptors' node size needs.
@@ -165,15 +170,6 @@ func (l *lcdcam) stop() { esp.LCD_CAM.SetCAM_CTRL1_CAM_START(0) }
 func (l *lcdcam) dmaCapable(b []byte) bool {
 	p := uintptr(unsafe.Pointer(unsafe.SliceData(b)))
 	return p >= dmaLow && p+uintptr(len(b)) <= dmaHigh
-}
-
-func waitPin(p machine.Pin, level bool, deadline time.Time) bool {
-	for p.Get() != level {
-		if time.Now().After(deadline) {
-			return false
-		}
-	}
-	return true
 }
 
 // vsyncLevel samples VSYNC for d and returns the level during the pulse

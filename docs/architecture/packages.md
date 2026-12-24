@@ -99,7 +99,7 @@ Every Go directory in `github.com/itohio/EasyRobot` at `abb5c9c`, mapped to a fa
 
 | Package | src/test files | LOC (non-test) | build tags (first `//go:build` per file) | Module note | darwin/arm64 status (baseline §5) |
 |---|---|---|---|---|---|
-| `x/types` | 18/10 | 2840 | `!use_mt`; `386 \|\| arm \|\| mips \|\| mipsle`; `amd64 \|\| arm64 \|\| ppc64 \|\| ppc64le \|\| mips64 \|\| mips64le \|\| riscv64 \|\| s390x`; `use_mt` | [[type-conversion]] | build ok; test: ok (27 pass) |
+| `x/types` | 18/10 | 2840 | `386 \|\| arm \|\| mips \|\| mipsle`; `amd64 \|\| arm64 \|\| ppc64 \|\| ppc64le \|\| mips64 \|\| mips64le \|\| riscv64 \|\| s390x` | [[type-conversion]] | build ok; test: ok (27 pass) |
 | `x/types/internal` | 3/0 | 69 | `386 \|\| arm \|\| mips \|\| mipsle`; `amd64 \|\| arm64 \|\| ppc64 \|\| ppc64le \|\| mips64 \|\| mips64le \|\| riscv64 \|\| s390x` | [[type-conversion]] | build ok; no tests |
 | `x/types/st` | 10/3 | 3859 | `386 \|\| arm \|\| mips \|\| mipsle`; `amd64 \|\| arm64 \|\| ppc64 \|\| ppc64le \|\| mips64 \|\| mips64le \|\| riscv64 \|\| s390x` | [[type-conversion]] | build ok; test: FAIL build |
 
@@ -107,7 +107,7 @@ Every Go directory in `github.com/itohio/EasyRobot` at `abb5c9c`, mapped to a fa
 
 | Package | src/test files | LOC (non-test) | build tags (first `//go:build` per file) | Module note | darwin/arm64 status (baseline §5) |
 |---|---|---|---|---|---|
-| `x/iter` | 15/11 | 1592 | `!use_mt`; `use_mt` | [[iter-workers]] | build ok; test: ok (57 pass) |
+| `x/iter` | 10/11 | 1592 | | [[iter-workers]] | build ok; test: ok (57 pass) |
 | `x/iter/loop_experiments` | 2/2 | 894 |  | [[iter-workers]] | FAIL arm64 asm gap; test: FAIL build |
 | `x/iter/mt` | 5/0 | 1635 |  | [[iter-workers]] | build ok; no tests |
 | `x/iter/st` | 5/0 | 2075 |  | [[iter-workers]] | build ok; no tests |

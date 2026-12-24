@@ -282,8 +282,9 @@ func (c *Camera) ReadControls() (sensor.Controls, error) {
 //     ErrBufSize; a JPEG frame cut short (data arrived, but without its
 //     FF D8 or FF D9 marker) gives ErrIncomplete.
 //
-// Capture blocks: it waits for VSYNC with tight polling and then for the frame end, yielding to other goroutines between polls of the DMA
-// status (runtime.Gosched), for about two frame periods, or up to the timeout when no frame comes. The VSYNC waits do not yield. It needs the
+// Capture blocks: it waits for the VSYNC pulse (yielding to other goroutines between polls, runtime.Gosched, until the pulse begins; tight from its
+// start to its end, where arming latency matters) and then for the frame end (yielding between polls of the DMA status), for about two frame
+// periods, or up to the timeout when no frame comes. It needs the
 // camera open (devices.ErrInvalidState otherwise) and allocates nothing.
 //
 // buf must be 4-byte aligned in DMA-capable internal SRAM, or 32-byte aligned in memory Deps.Mem manages (PSRAM); otherwise ErrBufAlign. Nothing

@@ -88,20 +88,6 @@ func readEdgeRecord(storage types.MappedStorage, index int) (*EdgeRecord, error)
 	return record, nil
 }
 
-func readDataFileHeader(storage types.MappedStorage) (*DataFileHeader, error) {
-	region, err := storage.Map(0, DataHeaderSize)
-	if err != nil {
-		return nil, fmt.Errorf("failed to map data header: %w", err)
-	}
-	defer region.Unmap()
-
-	header, err := ReadDataHeader(region.Bytes())
-	if err != nil {
-		return nil, fmt.Errorf("failed to read data header: %w", err)
-	}
-	return header, nil
-}
-
 func forEachDataEntryMeta(storage types.MappedStorage, fn func(DataType, string) error) error {
 	region, err := storage.Map(0, 0)
 	if err != nil {

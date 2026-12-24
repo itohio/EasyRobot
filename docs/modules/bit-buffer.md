@@ -54,7 +54,7 @@ Counts: 2 tested · 0 implemented · 2 partial · 0 stub · 0 unverified (4 algo
 - Short writes: `Ring.Write` returns `n < len(p)` with `nil` error; callers across the repo ignore `n`. Either make short writes an error or audit callers.
 - `io.EOF` doubles as "empty right now" for `Ring`/`BitRing`/`Values`, so a live pipeline cannot tell an underrun from end-of-stream.
 - `Bits` single cursor + `Reset()` to read back what was written is a footgun; a FIFO (separate read/write positions, like `BitRing`) is what the coder → modulator hand-off actually needs.
-- Naming: `x/chain` docs reference `buffer.NewBitsRing` (`x/chain/adaper.go:32`, `chain.go:27`); the constructor is `NewBitRing`.
+- Naming: fixed: the `x/chain` doc examples (`x/chain/adapter.go:32`, `chain.go:27`) now call `buffer.NewBitRing(bitLength, capacity)`.
 - `chain.Streamer` requires `Initializer`, which forces `Init(numBits, len, cap)` on byte-only buffers (`Values.Init` ignores `numBits`) — a leaky abstraction.
 
 ## TODOs
@@ -62,7 +62,7 @@ Counts: 2 tested · 0 implemented · 2 partial · 0 stub · 0 unverified (4 algo
 Algorithm defects are tracked in the algorithm notes (table above) and rolled up in [[todo]]; this list holds module-level items only.
 
 - [ ] Unit tests for `Ring` views/commits/`Grow` — x/buffer/ring_buffer_test.go #p2
-- [ ] Fix `NewBitsRing` references in chain docs — x/chain/adaper.go:32, x/chain/chain.go:27 #p3
+- [x] Fix the BitRing constructor references in chain docs — x/chain/adapter.go:32, x/chain/chain.go:27 #p3
 
 ## Inferred objectives (proposals)
 

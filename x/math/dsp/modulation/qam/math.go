@@ -15,17 +15,6 @@ func wrapPi(x float32) float32 {
 	}
 }
 
-func wrapTwoPi(x float32) float32 {
-	switch {
-	case x >= twoPi:
-		return x - twoPi
-	case x < 0:
-		return x + twoPi
-	default:
-		return x
-	}
-}
-
 func binaryToGray(v int) int {
 	return v ^ (v >> 1)
 }

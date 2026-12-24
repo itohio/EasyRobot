@@ -8,7 +8,7 @@ import "errors"
 // This allows code to compile on platforms without SPI support.
 type StubSPI struct{}
 
-// NewStubSPI creates a stub SPI bus that always returns errors.
+// NewSPI creates a stub SPI bus that always returns errors.
 func NewSPI() *StubSPI {
 	return &StubSPI{}
 }

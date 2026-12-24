@@ -1,5 +1,3 @@
-//go:build !use_mt
-
 package iter
 
 import (

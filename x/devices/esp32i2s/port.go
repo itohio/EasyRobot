@@ -3,6 +3,8 @@ package esp32i2s
 import (
 	"errors"
 	"fmt"
+	"math"
+	"sync/atomic"
 
 	"github.com/itohio/EasyRobot/x/devices"
 	"github.com/itohio/EasyRobot/x/devices/i2s"
@@ -48,13 +50,17 @@ type stream interface {
 	RouteMCLK(pin uint8) error
 	// CPUHz is the CPU clock now, read-only (x/devices/sysfreq): the port checks it is one the rate table was checked for.
 	CPUHz() (uint32, error)
+	// Now is a monotonic clock in nanoseconds, from any fixed origin: Start takes it, and Take reads it to count the blocks the ring dropped
+	// (Overruns). It must not allocate.
+	Now() int64
 }
 
 // Port is i2s.Port over TinyGo's machine.I2S0 on the ESP32-S3 and ESP32-C6. The limits, as facts of TinyGo 0.43 (TG-I2S-READ.md):
 //   - One copy per word per direction: Take's ReadStereo copies the DMA ring into the port's RX words (x:383-385) and Release's WriteStereo
 //     copies the port's TX words into the ring (x:347-353). The RP2040 port hands out the DMA buffers themselves, with no copy.
-//   - A transmit underrun plays silence and a receive overrun drops samples, both without a count or an error (x:473-479, x:490-496). Block.Seq
-//     here counts this port's Takes, not skipped audio, and there are no Stats.
+//   - A transmit underrun plays silence and a receive overrun drops the block, both without an error (x:473-479, x:490-496), and TinyGo keeps
+//     no count the port can read. Block.Seq counts this port's Takes, not skipped audio, and there are no Stats; Overruns derives a lower bound
+//     of the dropped receive blocks from the clock instead.
 //   - GDMA channel 0 and one CPU interrupt (line 18 on the S3, 11 on the C6) are taken inside TinyGo (machine_esp32s3_i2s.go:22,31-44,
 //     machine_esp32c6_i2s.go:22,33-46), not handed in; the clock enables too (s3:47-58, c6:49-59). Take and Release block, yielding to the
 //     scheduler (x:338-344, x:375-380), so call them from one goroutine.
@@ -83,6 +89,9 @@ type Port struct {
 	held       bool
 	seq        uint32 // the Seq of the next block Take hands out
 	hz         float64
+	milliHz    uint64        // hz in millihertz, from Configure: the rate blocksProduced counts the blocks the stream has made at
+	t0         int64         // st.Now at Start: the origin of the overrun count
+	overruns   atomic.Uint32 // Overruns: written by Take, read by any goroutine
 
 	rxw [Words]uint32
 	txw [Words]uint32
@@ -200,7 +209,7 @@ func (p *Port) Configure(cfg i2s.Config) error {
 			return err
 		}
 	}
-	p.hz, p.configured = hz, true
+	p.hz, p.milliHz, p.configured = hz, uint64(math.Round(hz*1000)), true
 	return nil
 }
 
@@ -234,6 +243,8 @@ func (p *Port) Start() error {
 	if !p.configured || p.started {
 		return fmt.Errorf("esp32i2s: start needs a configured, stopped port: %w", devices.ErrInvalidState)
 	}
+	p.t0 = p.st.Now()
+	p.overruns.Store(0)
 	p.st.Enable(true)
 	p.started, p.held, p.seq = true, false, 0
 	return nil
@@ -265,6 +276,7 @@ func (p *Port) Take() (i2s.Block, error) {
 	}
 	b := i2s.Block{RX: p.rxw[:], TX: p.txw[:], Seq: p.seq}
 	p.seq++
+	p.noteOverruns(p.st.Now(), p.seq)
 	p.held = true
 	return b, nil
 }

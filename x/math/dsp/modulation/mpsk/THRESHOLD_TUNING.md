@@ -47,8 +47,10 @@ The threshold is applied adaptively based on transmission state:
    - Allows detection of weak signals during acquisition
 
 3. **Active Transmission** (payload decoding):
-   - Uses 0.3x threshold (most lenient)
-   - Accounts for noise reducing signal energy during transmission
+   - No threshold: a quiet window never ends an active transmission
+   - Noise can reduce the signal energy of a window; the PLL and the AGC may still recover it
+
+The gate also has a coarse level, 0.1x the SNR-based threshold, below which an idle receiver does not look at the window at all.
 
 ## Performance Results
 
@@ -107,6 +109,6 @@ This prevents noise-only samples from being incorrectly normalized, which would 
 ## References
 
 - SNR calculation: `EnergyThresholdForSNR()` in `config.go`
-- Threshold application: `decodeSymbol()` in `demodulator.go`
+- Threshold application: `windowHasSignal()` in `demodulator_decode.go`
 - Test validation: `TestSNRLimits()` in `snr_limits_test.go`
 

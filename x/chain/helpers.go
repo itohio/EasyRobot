@@ -21,8 +21,7 @@ func (r *sizeReader[T]) Len() int {
 	return r.size
 }
 
-// Len returns the reported size (if the reader implements Len interface).
-// This allows size calculations to work with processors that check source length.
+// Cap returns the cap field, which Chain and Adapter leave 0: only Len carries the size.
 func (r *sizeReader[T]) Cap() int {
 	return r.cap
 }
