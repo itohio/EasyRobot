@@ -1,3 +1,23 @@
+// The OV2640 register tables in this file come from sensors/private_include/ov2640_settings.h of espressif/esp32-camera v2.1.9 (the SVGA and UXGA mode tables from its master branch), https://github.com/espressif/esp32-camera, whose licence is:
+//
+// Copyright 2015-2016 Espressif Systems (Shanghai) PTE LTD
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// The full text is in LICENSES/Apache-2.0.txt at the repository root.
+//
+// Changes: the tables are re-typed as Go values and the window and clock sequence is written in Go for this driver (EasyRobot, 2026).
+
 // Package ov2640 configures an OmniVision OV2640 over SCCB. It is
 // host-independent; capture backends call Init after sensor.Identify.
 //

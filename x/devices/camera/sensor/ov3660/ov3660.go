@@ -1,3 +1,21 @@
+// The OV3660 register tables (default registers, format tables, ratio table) in this driver come from sensors/private_include/ov3660_settings.h of espressif/esp32-camera v2.1.9, https://github.com/espressif/esp32-camera. ov3660_settings.h carries no copyright line of its own and the repository's LICENSE names none; it is distributed under the repository's licence, which is:
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// The full text is in LICENSES/Apache-2.0.txt at the repository root.
+//
+// Changes: the tables are re-typed as Go values for this driver (EasyRobot, 2026).
+
 // Package ov3660 configures an OmniVision OV3660 (3 MP, on-sensor JPEG) over
 // SCCB with 16-bit register addresses. Register values are transcribed from
 // espressif/esp32-camera v2.1.9 (Apache-2.0): sensors/ov3660.c (reset,
