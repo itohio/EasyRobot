@@ -23,44 +23,17 @@ func (e flashSizeError) Error() string {
 	return string(append(b, " (named sizes only; add it to gen.go and run go generate)"...))
 }
 
-func sinSource(n Size) []float32 {
-	if t := genSin(n); t != nil {
+// source returns the generated table gen holds for n, or panics with flashSizeError when there is none.
+func source[T any](n Size, gen func(Size) []T) []T {
+	if t := gen(n); t != nil {
 		return t
 	}
 	panic(flashSizeError(n))
 }
 
-func expSource(n Size) []float32 {
-	if t := genExp(n); t != nil {
-		return t
-	}
-	panic(flashSizeError(n))
-}
-
-func logSource(n Size) []float32 {
-	if t := genLog(n); t != nil {
-		return t
-	}
-	panic(flashSizeError(n))
-}
-
-func sinQ15Source(n Size) []int16 {
-	if t := genSinQ15(n); t != nil {
-		return t
-	}
-	panic(flashSizeError(n))
-}
-
-func expQ30Source(n Size) []uint32 {
-	if t := genExpQ30(n); t != nil {
-		return t
-	}
-	panic(flashSizeError(n))
-}
-
-func logQ16Source(n Size) []uint16 {
-	if t := genLogQ16(n); t != nil {
-		return t
-	}
-	panic(flashSizeError(n))
-}
+func sinSource(n Size) []float32   { return source(n, genSin) }
+func expSource(n Size) []float32   { return source(n, genExp) }
+func logSource(n Size) []float32   { return source(n, genLog) }
+func sinQ15Source(n Size) []int16  { return source(n, genSinQ15) }
+func expQ30Source(n Size) []uint32 { return source(n, genExpQ30) }
+func logQ16Source(n Size) []uint16 { return source(n, genLogQ16) }
