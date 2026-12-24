@@ -241,11 +241,11 @@ func (v Quaternion) Yaw() float32 {
 }
 
 func (a Quaternion) Product(b vecTypes.Quaternion) vecTypes.Vector {
-	other := b.(Quaternion)
-	x := a[3]*other[0] + a[0]*other[3] + a[1]*other[2] - a[2]*other[1]
-	y := a[3]*other[1] - a[0]*other[2] + a[1]*other[3] + a[2]*other[0]
-	z := a[3]*other[2] + a[0]*other[1] - a[1]*other[0] + a[2]*other[3]
-	w := a[3]*other[3] - a[0]*other[0] - a[1]*other[1] - a[2]*other[2]
+	bx, by, bz, bw := b.XYZW()
+	x := a[3]*bx + a[0]*bw + a[1]*bz - a[2]*by
+	y := a[3]*by - a[0]*bz + a[1]*bw + a[2]*bx
+	z := a[3]*bz + a[0]*by - a[1]*bx + a[2]*bw
+	w := a[3]*bw - a[0]*bx - a[1]*by - a[2]*bz
 	a[0] = x
 	a[1] = y
 	a[2] = z

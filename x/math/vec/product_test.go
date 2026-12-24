@@ -1,6 +1,7 @@
 package vec
 
 import (
+	vecTypes "github.com/itohio/EasyRobot/x/math/vec/types"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -54,9 +55,29 @@ func TestProduct_OperandAliasesReceiver(t *testing.T) {
 	assert.Equal(t, Quaternion{8, 16, 24, 2}, got)
 }
 
-func TestProduct_NoAllocationForQuaternionOperand(t *testing.T) {
+func TestProduct_NoExtraAllocationForInterfaceOperand(t *testing.T) {
 	a, b := Quaternion{1, 2, 3, 4}, Quaternion{5, 6, 7, 8}
-	n := testing.AllocsPerRun(100, func() { _ = a.Product(b) })
-	t.Logf("Quaternion.Product(Quaternion) allocs/op = %v", n)
+	var op vecTypes.Quaternion = b
+	n := testing.AllocsPerRun(100, func() { _ = a.Product(op) })
+	t.Logf("Quaternion.Product(interface operand) allocs/op = %v", n)
 	assert.LessOrEqual(t, n, 1.0)
+}
+
+func BenchmarkQuaternionProduct(b *testing.B) {
+	c := Quaternion{0.1, 0.2, 0.3, 0.9}
+	b.Run("concrete_operand", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			a := Quaternion{1, 2, 3, 4}
+			_ = a.Product(c)
+		}
+	})
+	b.Run("interface_operand", func(b *testing.B) {
+		var op vecTypes.Quaternion = c
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			a := Quaternion{1, 2, 3, 4}
+			_ = a.Product(op)
+		}
+	})
 }
