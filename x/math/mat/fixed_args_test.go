@@ -70,7 +70,7 @@ func TestOrientationTakesEveryFormOfAQuaternion(t *testing.T) {
 // What is not a quaternion is refused with a panic that names the method and the type it was given.
 func TestOrientationRefusesWhatIsNotAQuaternion(t *testing.T) {
 	for _, o := range orientations {
-		for _, bad := range []vecTypes.Quaternion{vec.Vector3D{1, 2, 3}, vec.Vector{1, 2, 3}, nil} {
+		for _, bad := range []vecTypes.Quaternion{vec.Vector3D{1, 2, 3}, vec.Vector{1, 2, 3}, vec.Vector{1, 2, 3, 4, 5}, nil} {
 			t.Run(fmt.Sprintf("%s/%T", o.name, bad), func(t *testing.T) {
 				p := panicOf(func() { o.f(bad) })
 				require.NotNil(t, p, "did not panic")
@@ -221,9 +221,14 @@ func TestFixedMatricesNameTheTypeTheyRefuse(t *testing.T) {
 }
 
 // Matrix4x3.Mul reads a Matrix3x4's fourth row for its result's fourth row; a Matrix3x4 has three. Not S-047's;
-// pinned so that the helpers' change is not blamed for it.
+// pinned, for the left operand as a value and as a pointer (which gets past the helper), so that the helpers' change
+// is not blamed for it.
 func TestMatrix4x3MulIndexesPastItsLeftOperand(t *testing.T) {
-	p := panicOf(func() { Matrix4x3{}.Mul(Matrix3x4{}, Matrix4x3{}) })
-	require.NotNil(t, p)
-	require.Contains(t, panicText(p), "index out of range")
+	for name, left := range map[string]matTypes.Matrix{"value": Matrix3x4{}, "pointer": &Matrix3x4{}} {
+		t.Run(name, func(t *testing.T) {
+			p := panicOf(func() { Matrix4x3{}.Mul(left, Matrix4x3{}) })
+			require.NotNil(t, p)
+			require.Contains(t, panicText(p), "index out of range")
+		})
+	}
 }
