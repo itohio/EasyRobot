@@ -128,6 +128,7 @@ var ErrMode = errors.New("ov3660: unsupported mode (sizes of an esp32-camera asp
 // ErrID means the device at Addr is not an OV3660.
 var ErrID = errors.New("ov3660: product id is not 0x3660")
 
+// Name implements sensor.Sensor.Name; it returns "OV3660".
 func (s *Sensor) Name() string { return "OV3660" }
 
 // LineNS is the line period of the mode set by the last Init, in ns
