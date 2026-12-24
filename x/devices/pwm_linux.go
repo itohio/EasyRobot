@@ -7,6 +7,7 @@ package devices
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"time"
@@ -18,6 +19,9 @@ var (
 	// ErrPWMNotConfigured is returned when PWM is used before configuration
 	ErrPWMNotConfigured = fmt.Errorf("PWM device not configured")
 )
+
+// defaultPWMSysfsRoot is where the kernel lists the PWM controllers.
+const defaultPWMSysfsRoot = "/sys/class/pwm"
 
 // pinToPWMChannel maps GPIO pin numbers to PWM chip and channel.
 // Raspberry Pi hardware PWM pins (BCM numbering):
@@ -38,6 +42,8 @@ var pinToPWMChannel = map[int]struct {
 
 // LinuxPWMDevice provides PWM functionality for Linux (Raspberry Pi) using sysfs PWM interface.
 type LinuxPWMDevice struct {
+	sysfsRoot  string              // directory of the pwmchipN directories
+	sleep      func(time.Duration) // waits for sysfs to create an exported channel's directory
 	mu         sync.Mutex
 	frequency  uint32 // Frequency in Hz
 	channels   map[*LinuxPin]*LinuxPWMChannel
@@ -57,7 +63,9 @@ type LinuxPWMChannel struct {
 // NewPWMDevice creates a new PWM device for Linux (Raspberry Pi).
 func NewPWMDevice() PWMDevice {
 	return &LinuxPWMDevice{
-		channels: make(map[*LinuxPin]*LinuxPWMChannel),
+		sysfsRoot: defaultPWMSysfsRoot,
+		sleep:     time.Sleep,
+		channels:  make(map[*LinuxPin]*LinuxPWMChannel),
 	}
 }
 
@@ -144,12 +152,22 @@ func (d *LinuxPWMDevice) Channel(pin Pin) (PWM, error) {
 	return channel, nil
 }
 
+// chipPath is a file of the channel's PWM controller.
+func (ch *LinuxPWMChannel) chipPath(name string) string {
+	return filepath.Join(ch.device.sysfsRoot, fmt.Sprintf("pwmchip%d", ch.chip), name)
+}
+
+// channelPath is a file of the channel itself, which exists once the channel is exported.
+func (ch *LinuxPWMChannel) channelPath(name string) string {
+	return ch.chipPath(filepath.Join(fmt.Sprintf("pwm%d", ch.channel), name))
+}
+
 // export exports the PWM channel via sysfs.
 func (ch *LinuxPWMChannel) export() error {
-	exportPath := fmt.Sprintf("/sys/class/pwm/pwmchip%d/export", ch.chip)
+	exportPath := ch.chipPath("export")
 
 	// Check if already exported
-	pwmPath := fmt.Sprintf("/sys/class/pwm/pwmchip%d/pwm%d", ch.chip, ch.channel)
+	pwmPath := ch.chipPath(fmt.Sprintf("pwm%d", ch.channel))
 	if _, err := os.Stat(pwmPath); err == nil {
 		// Already exported
 		return nil
@@ -161,21 +179,19 @@ func (ch *LinuxPWMChannel) export() error {
 	}
 
 	// Wait for sysfs to create the directory
-	time.Sleep(100 * time.Millisecond)
+	ch.device.sleep(100 * time.Millisecond)
 
 	return nil
 }
 
 // unexport unexports the PWM channel via sysfs.
 func (ch *LinuxPWMChannel) unexport() error {
-	unexportPath := fmt.Sprintf("/sys/class/pwm/pwmchip%d/unexport", ch.chip)
-	return os.WriteFile(unexportPath, []byte(strconv.Itoa(ch.channel)), 0)
+	return os.WriteFile(ch.chipPath("unexport"), []byte(strconv.Itoa(ch.channel)), 0)
 }
 
 // setPeriod sets the PWM period in nanoseconds.
 func (ch *LinuxPWMChannel) setPeriod(periodNs int64) error {
-	periodPath := fmt.Sprintf("/sys/class/pwm/pwmchip%d/pwm%d/period", ch.chip, ch.channel)
-	return os.WriteFile(periodPath, []byte(strconv.FormatInt(periodNs, 10)), 0)
+	return os.WriteFile(ch.channelPath("period"), []byte(strconv.FormatInt(periodNs, 10)), 0)
 }
 
 // setDutyCycle sets the PWM duty cycle in nanoseconds.
@@ -187,8 +203,7 @@ func (ch *LinuxPWMChannel) setDutyCycle(dutyNs int64) error {
 		dutyNs = ch.periodNs
 	}
 
-	dutyPath := fmt.Sprintf("/sys/class/pwm/pwmchip%d/pwm%d/duty_cycle", ch.chip, ch.channel)
-	return os.WriteFile(dutyPath, []byte(strconv.FormatInt(dutyNs, 10)), 0)
+	return os.WriteFile(ch.channelPath("duty_cycle"), []byte(strconv.FormatInt(dutyNs, 10)), 0)
 }
 
 // enable enables the PWM channel.
@@ -197,7 +212,7 @@ func (ch *LinuxPWMChannel) enable() error {
 		return nil
 	}
 
-	enablePath := fmt.Sprintf("/sys/class/pwm/pwmchip%d/pwm%d/enable", ch.chip, ch.channel)
+	enablePath := ch.channelPath("enable")
 	if err := os.WriteFile(enablePath, []byte("1"), 0); err != nil {
 		return fmt.Errorf("failed to enable PWM channel: %w", err)
 	}
@@ -212,7 +227,7 @@ func (ch *LinuxPWMChannel) disable() error {
 		return nil
 	}
 
-	enablePath := fmt.Sprintf("/sys/class/pwm/pwmchip%d/pwm%d/enable", ch.chip, ch.channel)
+	enablePath := ch.channelPath("enable")
 	if err := os.WriteFile(enablePath, []byte("0"), 0); err != nil {
 		return fmt.Errorf("failed to disable PWM channel: %w", err)
 	}
