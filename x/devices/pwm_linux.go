@@ -23,21 +23,25 @@ var (
 // defaultPWMSysfsRoot is where the kernel lists the PWM controllers.
 const defaultPWMSysfsRoot = "/sys/class/pwm"
 
-// pinToPWMChannel maps GPIO pin numbers to PWM chip and channel.
+// PWMRoute is where a GPIO pin's PWM output is in sysfs: the PWM controller /sys/class/pwm/pwmchip<Chip> and the
+// channel of it, pwm<Channel>.
+type PWMRoute struct {
+	Chip    int // PWM chip number (usually 0)
+	Channel int // PWM channel number (0 or 1 on a Raspberry Pi)
+}
+
+// raspberryPiPWMPins maps GPIO pin numbers to PWM chip and channel.
 // Raspberry Pi hardware PWM pins (BCM numbering):
 // - GPIO 12, 18 -> PWM0 (channel 0) - Hardware PWM
 // - GPIO 13, 19 -> PWM1 (channel 1) - Hardware PWM
 // Note: GPIO 12/13 and 18/19 are alternate functions on the same PWM channels.
 // GPIO 18 and 19 are more commonly available and recommended.
 // PWM must be enabled in device tree (typically enabled by default on newer Raspberry Pi OS).
-var pinToPWMChannel = map[int]struct {
-	chip    int // PWM chip number (usually 0)
-	channel int // PWM channel number (0 or 1)
-}{
-	12: {chip: 0, channel: 0}, // PWM0
-	18: {chip: 0, channel: 0}, // PWM0 (alternate)
-	13: {chip: 0, channel: 1}, // PWM1
-	19: {chip: 0, channel: 1}, // PWM1 (alternate)
+var raspberryPiPWMPins = map[int]PWMRoute{
+	12: {Chip: 0, Channel: 0}, // PWM0
+	18: {Chip: 0, Channel: 0}, // PWM0 (alternate)
+	13: {Chip: 0, Channel: 1}, // PWM1
+	19: {Chip: 0, Channel: 1}, // PWM1 (alternate)
 }
 
 // LinuxPWMDevice provides PWM functionality for Linux (Raspberry Pi) using sysfs PWM interface.
@@ -45,7 +49,8 @@ type LinuxPWMDevice struct {
 	sysfsRoot  string              // directory of the pwmchipN directories
 	sleep      func(time.Duration) // waits for sysfs to create an exported channel's directory
 	mu         sync.Mutex
-	frequency  uint32 // Frequency in Hz
+	pins       map[int]PWMRoute // GPIO pin number to its PWM chip and channel
+	frequency  uint32           // Frequency in Hz
 	channels   map[*LinuxPin]*LinuxPWMChannel
 	configured bool
 }
@@ -60,11 +65,23 @@ type LinuxPWMChannel struct {
 	enabled  bool
 }
 
-// NewPWMDevice creates a new PWM device for Linux (Raspberry Pi).
+// NewPWMDevice creates a new PWM device for Linux (Raspberry Pi): GPIO 12, 13, 18 and 19.
 func NewPWMDevice() PWMDevice {
+	return NewPWMDeviceWithPins(raspberryPiPWMPins)
+}
+
+// NewPWMDeviceWithPins creates a new PWM device for a Linux board whose PWM pins are the ones in pins: a GPIO pin number
+// to the PWM chip and channel it is on. A pin not in pins is refused by Channel with ErrPinNotSupported. The device
+// keeps its own copy of pins.
+func NewPWMDeviceWithPins(pins map[int]PWMRoute) PWMDevice {
+	own := make(map[int]PWMRoute, len(pins))
+	for pin, route := range pins {
+		own[pin] = route
+	}
 	return &LinuxPWMDevice{
 		sysfsRoot: defaultPWMSysfsRoot,
 		sleep:     time.Sleep,
+		pins:      own,
 		channels:  make(map[*LinuxPin]*LinuxPWMChannel),
 	}
 }
@@ -121,7 +138,7 @@ func (d *LinuxPWMDevice) Channel(pin Pin) (PWM, error) {
 	pinNum := linuxPin.PinNum()
 
 	// Check if pin supports PWM
-	pwmInfo, ok := pinToPWMChannel[pinNum]
+	route, ok := d.pins[pinNum]
 	if !ok {
 		return nil, fmt.Errorf("GPIO %d does not support hardware PWM: %w", pinNum, ErrPinNotSupported)
 	}
@@ -130,8 +147,8 @@ func (d *LinuxPWMDevice) Channel(pin Pin) (PWM, error) {
 	channel := &LinuxPWMChannel{
 		device:   d,
 		pin:      linuxPin,
-		chip:     pwmInfo.chip,
-		channel:  pwmInfo.channel,
+		chip:     route.Chip,
+		channel:  route.Channel,
 		periodNs: int64(1e9 / float64(d.frequency)),
 	}
 
