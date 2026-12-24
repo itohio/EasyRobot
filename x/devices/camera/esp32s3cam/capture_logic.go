@@ -135,7 +135,7 @@ func extLen(jpeg bool, n int) int {
 // deadline had passed at once). yield is called between two polls that found nothing; Capture passes runtime.Gosched, so that on TinyGo's
 // cooperative scheduler (runtime/scheduler_cooperative.go: Gosched pushes the current task back on the run queue and pauses it) another goroutine,
 // the USB writer or a servo, can run while the DMA does its work. now is time.Now, passed so that a test has a clock; neither is a closure, so the
-// loop allocates nothing. The sensor-edge waits are not this loop and stay tight: arming latency matters there.
+// loop allocates nothing. The VSYNC waits are waitLevel's: the wait for the pulse yields, the wait for its end is tight (arming latency starts there).
 func waitDMA(rx RXChannel, yield func(), now func() time.Time, deadline time.Time) gdma.Status {
 	var st gdma.Status
 	for now().Before(deadline) {
@@ -147,9 +147,21 @@ func waitDMA(rx RXChannel, yield func(), now func() time.Time, deadline time.Tim
 	return st
 }
 
-// waitLevel RED STUB (ER-ESP32I2S-OVERRUN-1).
+// waitLevel polls p until it reads level, or the deadline passes (false). yield, if not nil, is called between two polls that found the
+// wrong level: on TinyGo's cooperative scheduler a loop that never yields stops every other goroutine for as long as it waits, and the wait for
+// a VSYNC pulse is up to one frame period (350 ms at 2048x1536), long enough to starve an I2S reader that must take a block every 1.3 ms
+// (ER-S3-BOARD-1: the audio block rate fell from 750/s to 548/s with the camera streaming). p is generic, so that the pin is not boxed and the
+// loop allocates nothing; now is time.Now, passed so that a test has a clock.
 func waitLevel[P interface{ Get() bool }](p P, level bool, yield func(), now func() time.Time, deadline time.Time) bool {
-	return false
+	for p.Get() != level {
+		if !now().Before(deadline) {
+			return false
+		}
+		if yield != nil {
+			yield()
+		}
+	}
+	return true
 }
 
 // CacheSync is the D-cache maintenance Capture needs for buffers in PSRAM:
