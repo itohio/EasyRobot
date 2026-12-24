@@ -33,10 +33,15 @@ func newFakeSysfs(t *testing.T, chips ...int) *fakeSysfs {
 		f.write(filepath.Join(dir, "export"), "")
 		f.write(filepath.Join(dir, "unexport"), "")
 	}
-	f.dev = NewPWMDevice().(*LinuxPWMDevice)
+	f.use(NewPWMDevice())
+	return f
+}
+
+// use works dev in the fake tree.
+func (f *fakeSysfs) use(dev PWMDevice) {
+	f.dev = dev.(*LinuxPWMDevice)
 	f.dev.sysfsRoot = f.root
 	f.dev.sleep = f.sleep
-	return f
 }
 
 func (f *fakeSysfs) write(path, content string) {
@@ -186,5 +191,77 @@ func TestLinuxPWMPinWithoutHardwarePWMIsRefusedBeforeAnythingIsWritten(t *testin
 	}
 	if got := f.read("pwmchip0", "export"); got != "" || len(f.sleeps) != 0 {
 		t.Errorf("export = %q, sleeps = %v: want nothing done", got, f.sleeps)
+	}
+}
+
+// The table says which PWM controller and channel a pin is on, so a board whose pins differ gives its own.
+func TestNewPWMDeviceWithPinsUsesTheGivenTable(t *testing.T) {
+	f := newFakeSysfs(t, 0, 1)
+	table := map[int]PWMRoute{7: {Chip: 1, Channel: 3}}
+	f.use(NewPWMDeviceWithPins(table))
+	f.dev.Configure(50)
+
+	if _, err := f.dev.Channel(&LinuxPin{pinNum: 7}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.read("pwmchip1", "export"); got != "3" {
+		t.Errorf("pwmchip1/export = %q, want channel 3", got)
+	}
+	if got := f.read("pwmchip1", "pwm3", "period"); got != "20000000" {
+		t.Errorf("pwmchip1/pwm3/period = %q, want 20000000", got)
+	}
+	if got := f.read("pwmchip0", "export"); got != "" {
+		t.Errorf("pwmchip0/export = %q, want nothing", got)
+	}
+
+	// Raspberry Pi's pins are not on this board.
+	if _, err := f.dev.Channel(&LinuxPin{pinNum: 18}); !errors.Is(err, ErrPinNotSupported) {
+		t.Errorf("GPIO 18 with a table without it: err = %v, want ErrPinNotSupported", err)
+	}
+
+	// The device keeps its own copy.
+	table[9] = PWMRoute{Chip: 0, Channel: 0}
+	if _, err := f.dev.Channel(&LinuxPin{pinNum: 9}); !errors.Is(err, ErrPinNotSupported) {
+		t.Errorf("a pin added to the table afterwards: err = %v, want ErrPinNotSupported", err)
+	}
+}
+
+func TestNewPWMDeviceWithPinsWithoutPinsSupportsNone(t *testing.T) {
+	f := newFakeSysfs(t, 0)
+	f.use(NewPWMDeviceWithPins(nil))
+	f.dev.Configure(50)
+	if _, err := f.dev.Channel(&LinuxPin{pinNum: 18}); !errors.Is(err, ErrPinNotSupported) {
+		t.Errorf("err = %v, want ErrPinNotSupported", err)
+	}
+}
+
+// NewPWMDevice is the constructor with the Raspberry Pi's table.
+func TestNewPWMDeviceKeepsTheRaspberryPiPins(t *testing.T) {
+	for pin, channel := range map[int]string{12: "0", 18: "0", 13: "1", 19: "1"} {
+		f := newFakeSysfs(t, 0)
+		f.dev.Configure(50)
+		if _, err := f.dev.Channel(&LinuxPin{pinNum: pin}); err != nil {
+			t.Errorf("GPIO %d: %v", pin, err)
+			continue
+		}
+		if got := f.read("pwmchip0", "export"); got != channel {
+			t.Errorf("GPIO %d: export = %q, want channel %s", pin, got, channel)
+		}
+	}
+}
+
+// Paths are the kernel's, as before the root was a field.
+func TestLinuxPWMChannelPathsUnderTheDefaultRoot(t *testing.T) {
+	ch := &LinuxPWMChannel{device: NewPWMDevice().(*LinuxPWMDevice), chip: 0, channel: 1}
+	for got, want := range map[string]string{
+		ch.chipPath("export"):        "/sys/class/pwm/pwmchip0/export",
+		ch.chipPath("unexport"):      "/sys/class/pwm/pwmchip0/unexport",
+		ch.channelPath("period"):     "/sys/class/pwm/pwmchip0/pwm1/period",
+		ch.channelPath("duty_cycle"): "/sys/class/pwm/pwmchip0/pwm1/duty_cycle",
+		ch.channelPath("enable"):     "/sys/class/pwm/pwmchip0/pwm1/enable",
+	} {
+		if got != want {
+			t.Errorf("path = %q, want %q", got, want)
+		}
 	}
 }
