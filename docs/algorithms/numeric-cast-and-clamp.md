@@ -24,7 +24,7 @@ Plus BLAS-style `Copy/CopyStrided/CopyStridedShaped/Swap*` (`x/types/blas.go:9-1
 - `x/types/clamp.go:58-104` `CastClampedAny` + a **second, duplicate** set of clamp loops `:356-513`, strided `:527-583`.
 - `x/types/elem_copy.go:7-149` `CopyClampedAny`, `:155-297` `CopyClampedStridedAny` (eager `Copy`, `x/math/tensor/eager/tensor.go:323`).
 - `x/types/st/convert.go:11-69` `Convert`, `:72-91` `ConvertStrided`; kernels `x/types/st/convert_ops.go:29-709`; dither `x/types/st/convert_dither.go:5-38`.
-- Build selection: `convert_st.go`/`cast_st.go`/`cast_vector_st.go` (`!use_mt`) vs `*_mt.go` (`use_mt`).
+- `convert_st.go`/`cast_st.go`/`cast_vector_st.go` build always; the `use_mt` variants never built and were deleted (ER-SOLID-A3A4).
 - Int-size split by explicit GOARCH lists: `x/types/internal/constraints_i32.go:1` (386‖arm‖mips‖mipsle), `constraints_i64.go:1` (amd64‖arm64‖ppc64…‖s390x); same in `st/convert_i32.go`, `st/cast_i32.go`, `clamp_i32.go`, `value_i32.go` and their `_i64` twins.
 
 **Inputs → outputs:** `dst []T, src []U, n` (n clipped to `min(len)`); strided: `shape []int`, row-major element strides (nil ⇒ contiguous, `EnsureStrides`). Supported element types: float64, float32, int64, int, int32, int16, int8, complex64. **No `uint8`, no fp16.** `*Any` variants take `any` and type-switch.
@@ -50,7 +50,6 @@ Semantics observed (probe, darwin/arm64):
   - `st.Convert` has no `[]float64`/`[]int64` destination case (`x/types/st/convert.go:25-68`) → silent no-op; also `ConvertAny`/`convertWithScaling` route float64/int64 dst into it (`x/types/convert.go:69-74`).
   - `convertStrided` handles only dst int8/int16/int32/float32/complex64 and 1–2 source types each (`x/types/st/convert_ops.go:567-578`, `:583-609`, `:614-637`, `:642-665`, `:670-686`, `:691-707` — "Add other source types as needed"); everything else is a silent no-op.
   - No `uint8` anywhere in cast/convert (`x/types/internal/constraints.go:22-29` `NumberReal` = Float|Signed) although tensors carry `UINT8` data (`x/math/tensor/types/dtype.go:31,100`).
-  - `use_mt` build is broken: `cast_mt.go:12,16` call `mt.CastClamped*` which do not exist in `x/iter/mt`; `cast_vector_mt.go` imported the never-committed `x/convert/mt` (now `x/types/st`, so `go mod tidy` of a consumer works; see scripts/check-consumer-tidy.sh); `x/iter/mt` imports `x/types` → import cycle (`go build -tags use_mt ./x/types/` fails, 2026-11-09). `convert_mt.go:7` TODO.
   - wasm/any unlisted GOARCH: neither `_i32` nor `_i64` file is compiled → `x/types/st/cast.go:82` `elemConvertToInt` undefined, `st/convert.go:53` `convertToInt` undefined; `GOOS=js GOARCH=wasm go build ./x/types/...` fails (lead-reported 2026-11-09). linux/arm (GOARM=7) build ok (this run). TinyGo/Xtensa GOARCH value not checked [INFERENCE: risk].
 - Tested: `x/types` 27 tests pass (`TestElemConvert*`, `TestValueConvert*`, `TestCopy*`, `TestSwap*`, `TestElem*Strided`) — table tests with expected values incl. clamping at int8/int16 bounds. `x/types/st` 18 tests (`TestElemConvertClamping`, `TestConvertFloat32ToInt8`, `TestConvertDitheringQuality`, `TestConvertStrided`, …) **do not build on darwin/arm64** because `convert_bench_test.go:583` declares an amd64-asm function without build tag; under `GOARCH=amd64` (Rosetta) they pass. No test covers float64/int64 `Convert`, uint8, NaN, `2^31` edge, or strided non-float sources.
 - Correct: **no** — silent no-ops above (probe), platform-dependent NaN/overflow results, truncation instead of round-to-nearest (matters for any quantisation use).
@@ -71,7 +70,6 @@ Semantics observed (probe, darwin/arm64):
 - [ ] Add float64/int64 (and uint8) destinations to `st.Convert`/`ConvertAny` or return an error — x/types/st/convert.go:25-68 #p1 #ER-020
 - [ ] Complete `convertStrided` source/dest matrix or fall back to per-element generic path — x/types/st/convert_ops.go:554-707 #p1 #ER-020
 - [ ] Replace GOARCH lists with one `strconv.IntSize`/`math.MaxInt`-based file so wasm/unknown arches build — x/types/internal/constraints_i32.go:1, x/types/st/cast_i32.go:1, x/types/st/convert_i32.go:1 #p1 #ER-026
-- [ ] Fix or delete `use_mt` variants (nonexistent `mt.CastClamped`, `x/convert/mt`, import cycle) — x/types/cast_mt.go:12, x/types/cast_vector_mt.go:6 #p1 #ER-026
 - [ ] Add uint8 to `NumberReal`/cast switches (image and int8-quant data) — x/types/internal/constraints.go:22, x/types/clamp.go:64 #p1 #ER-020
 - [ ] Explicit NaN→0 and exact-bound handling in clamp loops (compare in float64 or use `>=` against `2^N`) — x/types/st/cast.go:1311,1357,1398 #p2
 - [ ] Offer round-to-nearest-even cast for quantisation — x/types/st/cast.go:1321 #p2

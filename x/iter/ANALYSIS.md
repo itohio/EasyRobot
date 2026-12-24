@@ -1,5 +1,7 @@
 # Comprehensive Analysis of x/iter Package (Updated)
 
+> **Historical.** The `*_mt.go` dispatchers of `x/iter` and the `-tags use_mt` build it describes never built and were deleted (ER-SOLID-A3A4). Mentions of `*_mt.go` files below are about that deleted code; `x/iter/mt` and `x/iter/st` remain.
+
 ## Executive Summary
 
 The `x/iter` package provides element-wise iteration and operations for vectors, matrices, and tensors with support for both single-threaded and multi-threaded execution. This analysis identifies remaining issues, redundancies, naming inconsistencies, and architectural concerns after recent updates.

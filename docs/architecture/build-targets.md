@@ -80,7 +80,7 @@ Only amd64 assembly exists: `x/iter/loop_experiments/{asm,asm_op,asm_matmul}_amd
 
 ## Feature tags and heavy tests
 
-`use_mt`/`!use_mt` (9+9 files: threaded vs single-thread loops in `x/iter`, `x/workers`) — `use_mt` builds were never run (baseline §6). `gocv_display` (manual display test), `tflite`, `mnist_test`, `mnist_large_test`, `xor_test` (heavy tests, not run). The `logless` (`x/logger`) and `ants` (`internal/concurrency`) tags went with those packages in ER-cleanup; the manipulator flash commands no longer pass `-tags logless`.
+`use_mt`/`!use_mt` (now `x/workers` only: `x/types` and `x/iter` lost theirs in ER-SOLID-A3A4) — `use_mt` builds were never run (baseline §6). `gocv_display` (manual display test), `tflite`, `mnist_test`, `mnist_large_test`, `xor_test` (heavy tests, not run). The `logless` (`x/logger`) and `ants` (`internal/concurrency`) tags went with those packages in ER-cleanup; the manipulator flash commands no longer pass `-tags logless`.
 
 ## What is untested, per target
 

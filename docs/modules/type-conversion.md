@@ -15,7 +15,7 @@ test_result: build-fail
 
 | Package | Files | LOC | Notes |
 |---|---|---|---|
-| `x/types` | 18 | 2840 | public generic + `*Any` (type-switch) entry points: `Cast`, `CastClamped(Any/Strided)`, `Convert(Any/Strided)`, `Copy*`, `Clamp*Value`, `Swap`, BLAS-like helpers `blas.go`; `_i32`/`_i64` int-size files; `*_mt.go` (`use_mt`) |
+| `x/types` | 18 | 2840 | public generic + `*Any` (type-switch) entry points: `Cast`, `CastClamped(Any/Strided)`, `Convert(Any/Strided)`, `Copy*`, `Clamp*Value`, `Swap`, BLAS-like helpers `blas.go`; `_i32`/`_i64` int-size files |
 | `x/types/st` | 10 + 1 `.s` | 3859 + 107 asm | single-threaded kernels `cast.go` (1625 LOC), `convert_ops.go`, `convert_dither.go`, `convert_asm_amd64.s` |
 | `x/types/internal` | 3 | 69 | numeric constraints, int-size variants |
 
@@ -43,7 +43,6 @@ Counts: 0 tested · 0 implemented · 1 partial · 1 stub · 0 unverified (2 algo
 ## Build targets and dependencies
 
 - No CGO. Int-size selection by **explicit GOARCH lists** (`_i32`: 386, arm, mips, mipsle; `_i64`: amd64, arm64, ppc64(le), mips64(le), riscv64, s390x): `GOOS=js GOARCH=wasm go build ./x/types/...` fails (`st/cast.go:82: undefined: elemConvertToInt`), so the whole tensor/nn stack fails on wasm and on any TinyGo target that reports an unlisted GOARCH.
-- `use_mt` variants reference nonexistent packages/functions (`cast_mt.go:12`, `cast_vector_mt.go:6`).
 - Heavy generics + type switches (175 switches, 283 `float64` tokens in non-test code) → code size on TinyGo; float64 intermediate math is soft-float on ESP32.
 
 ## Tests and evidence

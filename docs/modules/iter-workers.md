@@ -9,13 +9,13 @@ test_result: pass
 ---
 # iter-workers
 
-**Purpose:** generic element-wise iteration over flat and strided buffers (`ElemApply*`, comparisons, fills, window iterators) used by the FP32 primitives and type conversions, with an optional multi-threaded variant (`-tags use_mt`) backed by a worker pool; plus loop/asm micro-benchmark experiments.
+**Purpose:** generic element-wise iteration over flat and strided buffers (`ElemApply*`, comparisons, fills, window iterators) used by the FP32 primitives and type conversions, with a standalone chunked multi-threaded package (`x/iter/mt`) backed by a worker pool; plus loop/asm micro-benchmark experiments.
 
 **Packages (non-test LOC):**
 
 | Package | Files | LOC | Notes |
 |---|---|---|---|
-| `x/iter` | 15 | 1592 | public generic API; `iterators_st.go`/`iterators_mt.go`, `apply_*_{st,mt}.go`, `comparison_{st,mt}.go` select st or mt by `use_mt` |
+| `x/iter` | 15 | 1592 | public generic API; `iterators_st.go`, `apply_*_st.go`, `comparison_st.go` dispatch to `x/iter/st` |
 | `x/iter/st` | 5 | 2075 | single-threaded implementations (flat, matrix, rank-N strided via `shape.AdvanceOffsets*`) |
 | `x/iter/mt` | 5 | 1635 | chunked multi-threaded implementations |
 | `x/iter/loop_experiments` | 2 + 3 `.s` | 894 + 469 asm | BCE and matmul experiments, `BCE_ANALYSIS.md`, `MATMUL_ANALYSIS.md`; amd64 asm only |
@@ -28,7 +28,7 @@ Declared analysis: `x/iter/ANALYSIS.md`.
 
 - `iter.ElemApplyUnary/Binary/Ternary[T Number](dst, a, (b,) n, op func(...) T)`, `…Scalar`, `…Strided(dst, src, shape, stridesDst, stridesSrc, op)`, `ElemEqual/Greater…`, `ElemFill(Strided)`, window/`Elements*` iterators (Go 1.23 iterator funcs).
 - `workers.Execute(total, fn(start,end))`, `ParallelChunks`, `ParallelRows`, `ParallelTensorChunks`; `WorkerPool` with `WithWorkers`, `WithChunkSizer`, `WithTargetChunkSize`.
-- Composition: `primitive/fp32` element-wise kernels → `x/iter` (≈24 call sites) → `x/iter/st` (default) or `x/iter/mt` → `x/workers`.
+- Composition: `primitive/fp32` element-wise kernels → `x/iter` (≈24 call sites) → `x/iter/st`. `x/iter/mt` → `x/workers` is not reached from `x/iter`.
 
 ## Algorithms
 
@@ -48,7 +48,7 @@ Counts: 0 tested · 1 implemented · 3 partial · 0 stub · 0 unverified (4 algo
 ## Build targets and dependencies
 
 - Default build: no goroutines, no `sync` in the hot path, generics + closures per element (indirect call per element; `BCE_ANALYSIS.md` measures 1.92 vs 0.51 ns/element for closure vs inlined).
-- **`-tags use_mt` is broken** across the tree: import cycle `x/iter/mt → x/types → x/iter/mt`, undefined `Numeric` in `x/iter/*_mt.go`, `x/workers/execute_mt.go:6` bad import (details in [[tensor-iterators]], [[worker-pool]]). Nothing multi-threaded is usable today.
+- **`-tags use_mt` still does not build in `x/workers`** (`x/workers/execute_mt.go:6` bad import; details in [[worker-pool]]). The `x/types` and `x/iter` variants were deleted (ER-SOLID-A3A4). Nothing multi-threaded is usable today.
 - `x/iter/loop_experiments` fails to build on every non-amd64 GOARCH (arm64, riscv64, arm, 386, wasm: `bce_experiments.go:317,318,374,375`, `matmul.go:5` missing function bodies).
 - TinyGo: the st path is suitable in principle (generics are supported by TinyGo); closure-per-element is slow on a 240 MHz core; workers/mt are irrelevant on ESP32.
 
