@@ -33,8 +33,8 @@ func WithSharedMat() Option {
 	}
 }
 
-// WithClonedMat forces cloning of the incoming Mat even when other options are
-// provided. This is the default behaviour.
+// WithClonedMat clones the incoming Mat. This is the default behaviour. Options
+// are applied in order, so the last ownership option given wins.
 func WithClonedMat() Option {
 	return func(cfg *constructorConfig) {
 		cfg.ownership = ownershipClone
