@@ -5,7 +5,7 @@ import (
 	"github.com/itohio/EasyRobot/x/types"
 )
 
-// Re-export comparison functions from single-threaded implementation
+// ElemGreaterThan re-exports the single-threaded implementation of the comparison functions.
 func ElemGreaterThan[T types.NumberReal](dst, a, b []T, n int) {
 	st.ElemGreaterThan(dst, a, b, n)
 }
