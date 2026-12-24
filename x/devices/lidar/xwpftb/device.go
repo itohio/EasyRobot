@@ -428,54 +428,71 @@ func (d *Device) consumeMeasurement(data []byte) {
 	)
 
 	d.slicesInRotate++
-	if d.slicesInRotate >= 15 {
-		// rotation complete
-		d.mu.Lock()
-		d.count = d.writeIdx
-		now := time.Now()
-		prev := d.lastRotTime
-		d.lastRotTime = now
-		// prepare view of size 2 x count (re-slice; zero-alloc)
-		view := d.mat2xN.View().(mat.Matrix)
-		view[0] = view[0][:d.count]
-		view[1] = view[1][:d.count]
-		cb := d.onRead
-		points := d.count
-		rotationDt := now.Sub(prev)
-		calibrating := d.calibrating
-		d.mu.Unlock()
-
-		slog.Info("XWPFTB rotation complete",
-			"points", points,
-			"slices", d.slicesInRotate,
-			"rotation_dt_ms", rotationDt.Milliseconds(),
-			"calibrating", calibrating,
-		)
-
-		if cb != nil {
-			cb(view)
-		} else {
-			slog.Warn("XWPFTB no callback registered for rotation complete")
-		}
-
-		if d.motor != nil && rotationDt > 0 {
-			if calibrating {
-				d.updateCalibration(points)
-			} else {
-				d.updatePID(points, float32(rotationDt.Seconds()))
-			}
-		}
-
-		// reset rotation
-		d.slicesInRotate = 0
-		d.writeIdx = 0
-	} else {
+	if d.slicesInRotate < slicesPerRotation {
 		slog.Debug("XWPFTB slice added to rotation",
 			"slices_in_rotate", d.slicesInRotate,
 			"points_so_far", d.writeIdx,
-			"slices_needed", 15,
+			"slices_needed", slicesPerRotation,
 		)
+		return
 	}
+	d.completeRotation()
+}
+
+// slicesPerRotation is the number of frames that make a full rotation.
+const slicesPerRotation = 15
+
+// completedScan is a rotation that has been assembled: the 2 x count view of the matrix, the callback to give it to, and what the motor control needs.
+type completedScan struct {
+	view        mat.Matrix
+	onRead      func(matTypes.Matrix)
+	rotationDt  time.Duration
+	calibrating bool
+}
+
+// completeRotation hands the assembled rotation to the callback, steers the motor from it, and starts the next rotation.
+func (d *Device) completeRotation() {
+	scan := d.publishRotation()
+	points := scan.view.Cols()
+
+	slog.Info("XWPFTB rotation complete",
+		"points", points,
+		"slices", d.slicesInRotate,
+		"rotation_dt_ms", scan.rotationDt.Milliseconds(),
+		"calibrating", scan.calibrating,
+	)
+
+	if scan.onRead != nil {
+		scan.onRead(scan.view)
+	} else {
+		slog.Warn("XWPFTB no callback registered for rotation complete")
+	}
+
+	if d.motor != nil && scan.rotationDt > 0 {
+		if scan.calibrating {
+			d.updateCalibration(points)
+		} else {
+			d.updatePID(points, float32(scan.rotationDt.Seconds()))
+		}
+	}
+
+	d.slicesInRotate = 0
+	d.writeIdx = 0
+}
+
+// publishRotation makes the points written the latest scan, under the lock the readers take, and notes the time of the rotation.
+func (d *Device) publishRotation() completedScan {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.count = d.writeIdx
+	now := time.Now()
+	prev := d.lastRotTime
+	d.lastRotTime = now
+	// prepare view of size 2 x count (re-slice; zero-alloc)
+	view := d.mat2xN.View().(mat.Matrix)
+	view[0] = view[0][:d.count]
+	view[1] = view[1][:d.count]
+	return completedScan{view: view, onRead: d.onRead, rotationDt: now.Sub(prev), calibrating: d.calibrating}
 }
 
 func (d *Device) initPID() {
