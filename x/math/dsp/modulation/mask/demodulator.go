@@ -172,27 +172,8 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 		return -1
 	}
 
-	// Track raw signal strength (before any processing)
-	rawMag := math32.Sqrt(energy)
-	d.rawSignalSum += rawMag
-	d.rawSignalCount++
-
-	// Detect amplitude
-	var amplitude float32
-	if d.cfg.CarrierHz > 0 {
-		// For passband, always use coherent detection (downconvert)
-		// This gives us the amplitude modulation directly
-		amplitude = d.coherentDetection(samples)
-		if amplitude < 0 {
-			amplitude = -amplitude
-		}
-	} else {
-		// Baseband: direct amplitude (RMS or average)
-		amplitude = envelopeDetection(samples)
-	}
-
-	// Note: Power tracker is updated with raw sample energy above
-	// This provides accurate received signal power for SignalStrength measurement
+	d.recordRawSignal(energy)
+	amplitude := d.detectAmplitude(samples)
 
 	// Preamble processing (always required for normalization)
 	var symbol int
@@ -462,6 +443,25 @@ func (d *Demodulator) startTransmission() {
 		d.transmissionStartIdx = d.totalSamplesProcessed
 	}
 	d.silenceCount = 0
+}
+
+// recordRawSignal adds the magnitude of the window to the raw signal strength, the fallback of the signal strength reported by Quality.
+func (d *Demodulator) recordRawSignal(energy float32) {
+	d.rawSignalSum += math32.Sqrt(energy)
+	d.rawSignalCount++
+}
+
+// detectAmplitude returns the amplitude the window carries: the coherent amplitude for a carrier (the signal is mixed down with the local carrier), the
+// RMS envelope for baseband.
+func (d *Demodulator) detectAmplitude(samples []float32) float32 {
+	if d.cfg.CarrierHz > 0 {
+		amplitude := d.coherentDetection(samples)
+		if amplitude < 0 {
+			amplitude = -amplitude
+		}
+		return amplitude
+	}
+	return envelopeDetection(samples)
 }
 
 func (d *Demodulator) coherentDetection(samples []float32) float32 {
