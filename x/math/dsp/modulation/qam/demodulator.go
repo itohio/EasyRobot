@@ -216,42 +216,10 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 	idealPhase := math32.Atan2(ideal.q, ideal.i)
 	phaseError := wrapPi(phase - idealPhase)
 
-	// PLL lock detection: validate phase error is reasonable
-	// For QAM without preamble, detect lock based on phase error consistency
 	if !d.pllLocked {
-		baseThreshold := d.energyThreshold()
-		maxAllowedError := d.cfg.SymbolSeparationMetric() * 0.5
-		phaseErrorAbs := math32.Abs(phaseError)
-		if phaseErrorAbs < maxAllowedError && energy >= baseThreshold*1.5 {
-			d.pllLocked = true
-			d.setTrackingBandwidth()
-			d.lastLockState = true
-			// Track lock acquisition
-			if d.lockAcquiredIdx == 0 {
-				d.lockAcquiredIdx = d.totalSamplesProcessed
-				d.lockCount++
-				// For QAM without preamble, packet starts when lock is acquired
-				if d.packetStartIdx == 0 {
-					d.packetStartIdx = d.totalSamplesProcessed
-				}
-			}
-			if d.debugLogging {
-				log.Printf("[SYMBOL %d] PLL LOCK ACHIEVED: phaseError=%.6f (max=%.6f), energy=%.6f, symbol=%d (0x%x)",
-					d.symbolIndex, phaseError, maxAllowedError, energy, symbol, symbol)
-			}
-		} else if d.debugLogging {
-			log.Printf("[SYMBOL %d] PLL not locked: phaseError=%.6f (max=%.6f), energy=%.6f",
-				d.symbolIndex, phaseErrorAbs, maxAllowedError, energy)
-		}
+		d.lockIfConverged(phaseError, energy, symbol)
 	}
-
-	// Log lock state changes
-	if d.debugLogging && d.pllLocked != d.lastLockState {
-		if !d.pllLocked {
-			log.Printf("[SYMBOL %d] PLL UNLOCKED (lock lost)", d.symbolIndex)
-		}
-		d.lastLockState = d.pllLocked
-	}
+	d.logLockChange()
 
 	// Track SNR: signal power (ideal symbol) and noise power (error)
 	// Signal power: magnitude of ideal symbol (expected signal power)
@@ -507,6 +475,54 @@ func nearPerfectMagnitude(mag float32) bool {
 // inDebugRegion reports whether the symbol being decoded is in the debug region around symbol 51.
 func (d *Demodulator) inDebugRegion() bool {
 	return d.symbolIndex >= debugRegionFirst && d.symbolIndex <= debugRegionLast
+}
+
+// The PLL counts as locked when a decided symbol's phase error is under lockErrorStep of the separation between constellation points and the window has
+// at least lockEnergyScale times the energy threshold, so that a lock is not taken on noise.
+const (
+	lockErrorStep   = 0.5
+	lockEnergyScale = 1.5
+)
+
+// lockIfConverged locks the PLL if the phase error of the symbol just decided (phaseError, for symbol) and the window's energy are in range.
+func (d *Demodulator) lockIfConverged(phaseError, energy float32, symbol int) {
+	maxAllowedError := d.cfg.SymbolSeparationMetric() * lockErrorStep
+	phaseErrorAbs := math32.Abs(phaseError)
+	if phaseErrorAbs < maxAllowedError && energy >= d.energyThreshold()*lockEnergyScale {
+		d.acquireLock()
+		if d.debugLogging {
+			log.Printf("[SYMBOL %d] PLL LOCK ACHIEVED: phaseError=%.6f (max=%.6f), energy=%.6f, symbol=%d (0x%x)",
+				d.symbolIndex, phaseError, maxAllowedError, energy, symbol, symbol)
+		}
+	} else if d.debugLogging {
+		log.Printf("[SYMBOL %d] PLL not locked: phaseError=%.6f (max=%.6f), energy=%.6f",
+			d.symbolIndex, phaseErrorAbs, maxAllowedError, energy)
+	}
+}
+
+// acquireLock locks the PLL, narrows its bandwidth to tracking and, the first time since the last unlock, notes when and counts the lock. Without a
+// preamble the packet starts where the lock is acquired, if the transmission has not marked it already.
+func (d *Demodulator) acquireLock() {
+	d.pllLocked = true
+	d.setTrackingBandwidth()
+	d.lastLockState = true
+	if d.lockAcquiredIdx == 0 {
+		d.lockAcquiredIdx = d.totalSamplesProcessed
+		d.lockCount++
+		if d.packetStartIdx == 0 {
+			d.packetStartIdx = d.totalSamplesProcessed
+		}
+	}
+}
+
+// logLockChange logs, if debug logging is on, that the lock was lost since the last window, and remembers the lock state.
+func (d *Demodulator) logLockChange() {
+	if d.debugLogging && d.pllLocked != d.lastLockState {
+		if !d.pllLocked {
+			log.Printf("[SYMBOL %d] PLL UNLOCKED (lock lost)", d.symbolIndex)
+		}
+		d.lastLockState = d.pllLocked
+	}
 }
 
 func (d *Demodulator) integrateSymbol(samples []float32) (float32, float32) {
