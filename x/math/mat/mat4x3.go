@@ -91,12 +91,23 @@ func (m Matrix4x3) Rotation2D(a float32) matTypes.Matrix {
 }
 
 func (m Matrix4x3) Orientation(q vecTypes.Quaternion) matTypes.Matrix {
-	rot := Matrix3x3{}.Orientation(q).(Matrix3x3)
+	rot := rotationFromQuaternion(q, "Matrix4x3.Orientation")
 	res := m
 	for i := 0; i < 3; i++ {
 		res[i][0], res[i][1], res[i][2] = rot[i][0], rot[i][1], rot[i][2]
 	}
 	return res
+}
+
+// asMatrix4x3 is arg as a Matrix4x3: the value or the pointer; op names the method for the panic that refuses another type.
+func asMatrix4x3(arg matTypes.Matrix, op string) Matrix4x3 {
+	switch v := arg.(type) {
+	case Matrix4x3:
+		return v
+	case *Matrix4x3:
+		return *v
+	}
+	panic(unsupportedMatrix(op, arg))
 }
 
 func (m Matrix4x3) Eye() matTypes.Matrix {
@@ -161,7 +172,7 @@ func (m Matrix4x3) Submatrix(row, col int, _ matTypes.Matrix) matTypes.Matrix {
 
 func (m Matrix4x3) SetSubmatrix(row, col int, m1 matTypes.Matrix) matTypes.Matrix {
 	if row == 0 && col == 0 {
-		return m1.(Matrix4x3)
+		return asMatrix4x3(m1, "Matrix4x3.SetSubmatrix")
 	}
 	panic("Matrix4x3.SetSubmatrix: unsupported placement")
 }
@@ -180,7 +191,7 @@ func (m Matrix4x3) SetSubmatrixRaw(row, col, rows1, cols1 int, m1 ...float32) ma
 func (m Matrix4x3) Clone() matTypes.Matrix { return m }
 
 func (m Matrix4x3) Transpose(m1 matTypes.Matrix) matTypes.Matrix {
-	src := m1.(Matrix4x3)
+	src := asMatrix4x3(m1, "Matrix4x3.Transpose")
 	var res Matrix3x4
 	for i := 0; i < 4; i++ {
 		res[0][i] = src[i][0]
@@ -191,7 +202,7 @@ func (m Matrix4x3) Transpose(m1 matTypes.Matrix) matTypes.Matrix {
 }
 
 func (m Matrix4x3) Add(m1 matTypes.Matrix) matTypes.Matrix {
-	other := m1.(Matrix4x3)
+	other := asMatrix4x3(m1, "Matrix4x3.Add")
 	res := m
 	for i := 0; i < 4; i++ {
 		res[i][0] += other[i][0]
@@ -202,7 +213,7 @@ func (m Matrix4x3) Add(m1 matTypes.Matrix) matTypes.Matrix {
 }
 
 func (m Matrix4x3) Sub(m1 matTypes.Matrix) matTypes.Matrix {
-	other := m1.(Matrix4x3)
+	other := asMatrix4x3(m1, "Matrix4x3.Sub")
 	res := m
 	for i := 0; i < 4; i++ {
 		res[i][0] -= other[i][0]
@@ -237,8 +248,8 @@ func (m Matrix4x3) DivC(c float32) matTypes.Matrix {
 }
 
 func (m Matrix4x3) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
-	left := a.(Matrix3x4)
-	right := b.(Matrix4x3)
+	left := asMatrix3x4(a, "Matrix4x3.Mul.left")
+	right := asMatrix4x3(b, "Matrix4x3.Mul.right")
 	var res Matrix4x3
 	for i := 0; i < 4; i++ {
 		for j := 0; j < 3; j++ {
@@ -249,7 +260,7 @@ func (m Matrix4x3) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
 }
 
 func (m Matrix4x3) MulDiag(a matTypes.Matrix, b vecTypes.Vector) matTypes.Matrix {
-	src := a.(Matrix4x3)
+	src := asMatrix4x3(a, "Matrix4x3.MulDiag")
 	diag := b.(vec.Vector3D)
 	var res Matrix4x3
 	for i := 0; i < 4; i++ {
