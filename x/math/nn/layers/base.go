@@ -300,17 +300,17 @@ func (b *Base) AllocGrad(shape []int, size int) {
 	b.grad = tensor.New(b.dataType, tensor.NewShape(shape...))
 }
 
-// Helper method for layers to store input during Forward.
+// StoreInput is a helper method for layers to store the input during Forward.
 func (b *Base) StoreInput(input tensorTypes.Tensor) {
 	b.setInput(input)
 }
 
-// Helper method for layers to store output during Forward.
+// StoreOutput is a helper method for layers to store the output during Forward.
 func (b *Base) StoreOutput(output tensorTypes.Tensor) {
 	b.setOutput(output)
 }
 
-// Helper method for layers to store grad during Backward.
+// StoreGrad is a helper method for layers to store the grad during Backward.
 func (b *Base) StoreGrad(grad tensorTypes.Tensor) {
 	b.setGrad(grad)
 }

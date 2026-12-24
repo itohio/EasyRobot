@@ -10,7 +10,7 @@ import (
 	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
-// Alias for tensor.Tensor to match Layer interface
+// Tensor is an alias for tensor.Tensor to match the Layer interface.
 type Tensor = tensor.Tensor
 
 // ReLU layer implements ReLU activation as a Layer.
