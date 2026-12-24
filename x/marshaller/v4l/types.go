@@ -159,7 +159,7 @@ const (
 // PixelFormat represents V4L2 pixel formats
 type PixelFormat uint32
 
-// ConvertToSharedFormat converts internal Format to shared VideoFormat
+// ToVideoFormat converts the internal Format to the shared VideoFormat.
 func (f Format) ToVideoFormat() types.VideoFormat {
 	desc := pixelFormatDescription(f.PixelFormat)
 	return types.VideoFormat{

@@ -10,12 +10,13 @@ import (
 	"github.com/itohio/EasyRobot/x/marshaller/types"
 )
 
-// DeviceOption configures device opening (legacy - use types.CameraOption)
+// Option configures device opening (legacy - use types.CameraOption).
 type Option interface {
 	Apply(*Options)
 }
 
-// Ensure DeviceOption implements types.CameraOption for compatibility
+// ApplyCamera makes the option implement types.CameraOption for compatibility. Camera options
+// do not map to the internal options, so it does nothing.
 func (opt withBufferCount) ApplyCamera(opts *types.CameraOptions) {
 	// Camera options don't directly map to our internal options
 	// This would need to be implemented if we want to support shared camera options
