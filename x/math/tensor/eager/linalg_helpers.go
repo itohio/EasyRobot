@@ -107,46 +107,20 @@ func (t Tensor) MatMulTransposed(dst types.Tensor, other types.Tensor, transpose
 
 	switch t.Data().(type) {
 	case []float32:
+		gemm := gemmFor(transposeA, transposeB)
+
 		// Handle 2D case
 		tData := types.GetTensorData[[]float32](t)
 		otherData := types.GetTensorData[[]float32](other)
 		resultData := types.GetTensorData[[]float32](result)
 
 		if len(tShape) == 2 && len(otherShape) == 2 {
-			switch {
-			case !transposeA && !transposeB:
-				// Gemm_NN: C = A @ B
-				fp32.Gemm_NN(
-					resultData, tData, otherData,
-					ldC, ldA, ldB,
-					M, N, K1,
-					1.0, 0.0,
-				)
-			case !transposeA && transposeB:
-				// Gemm_NT: C = A @ B^T
-				fp32.Gemm_NT(
-					resultData, tData, otherData,
-					ldC, ldA, ldB,
-					M, N, K1,
-					1.0, 0.0,
-				)
-			case transposeA && !transposeB:
-				// Gemm_TN: C = A^T @ B
-				fp32.Gemm_TN(
-					resultData, tData, otherData,
-					ldC, ldA, ldB,
-					M, N, K1,
-					1.0, 0.0,
-				)
-			case transposeA && transposeB:
-				// Gemm_TT: C = A^T @ B^T
-				fp32.Gemm_TT(
-					resultData, tData, otherData,
-					ldC, ldA, ldB,
-					M, N, K1,
-					1.0, 0.0,
-				)
-			}
+			gemm(
+				resultData, tData, otherData,
+				ldC, ldA, ldB,
+				M, N, K1,
+				1.0, 0.0,
+			)
 			// If dst was provided and we used it directly, return it
 			// Otherwise, if dst was provided but we created a new tensor, copy result to dst
 			if dst != nil {
@@ -190,44 +164,14 @@ func (t Tensor) MatMulTransposed(dst types.Tensor, other types.Tensor, transpose
 				otherOffset := b * otherStride
 				resultOffset := b * resultStride
 
-				switch {
-				case !transposeA && !transposeB:
-					fp32.Gemm_NN(
-						resultData[resultOffset:],
-						tData[tOffset:],
-						otherData[otherOffset:],
-						ldC, ldA, ldB,
-						M, N, K1,
-						1.0, 0.0,
-					)
-				case !transposeA && transposeB:
-					fp32.Gemm_NT(
-						resultData[resultOffset:],
-						tData[tOffset:],
-						otherData[otherOffset:],
-						ldC, ldA, ldB,
-						M, N, K1,
-						1.0, 0.0,
-					)
-				case transposeA && !transposeB:
-					fp32.Gemm_TN(
-						resultData[resultOffset:],
-						tData[tOffset:],
-						otherData[otherOffset:],
-						ldC, ldA, ldB,
-						M, N, K1,
-						1.0, 0.0,
-					)
-				case transposeA && transposeB:
-					fp32.Gemm_TT(
-						resultData[resultOffset:],
-						tData[tOffset:],
-						otherData[otherOffset:],
-						ldC, ldA, ldB,
-						M, N, K1,
-						1.0, 0.0,
-					)
-				}
+				gemm(
+					resultData[resultOffset:],
+					tData[tOffset:],
+					otherData[otherOffset:],
+					ldC, ldA, ldB,
+					M, N, K1,
+					1.0, 0.0,
+				)
 			}
 			// If dst was provided and we used it directly, return it
 			// Otherwise, if dst was provided but we created a new tensor, copy result to dst
@@ -286,6 +230,24 @@ func matMulTarget(dst types.Tensor, dtype types.DataType, resultShape []int) (re
 		return dstTensor, true
 	}
 	return New(dtype, shape.NewShape(resultShape...)), false
+}
+
+// gemmKernel is the shape of the fp32 Gemm_NN, Gemm_NT, Gemm_TN and Gemm_TT kernels.
+type gemmKernel func(c, a, b []float32, ldC, ldA, ldB, M, N, K int, alpha, beta float32)
+
+// gemmFor returns the kernel that multiplies with A and B transposed as asked, so the operands are
+// never copied into transposed form.
+func gemmFor(transposeA, transposeB bool) gemmKernel {
+	switch {
+	case transposeA && transposeB:
+		return fp32.Gemm_TT
+	case transposeA:
+		return fp32.Gemm_TN
+	case transposeB:
+		return fp32.Gemm_NT
+	default:
+		return fp32.Gemm_NN
+	}
 }
 
 // AddScaled adds a scaled tensor to this tensor in-place: t = t + alpha * other
