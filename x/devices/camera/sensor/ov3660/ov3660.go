@@ -1,3 +1,25 @@
+// The reset, set_ae_level, set_pixformat, set_framesize, set_image_options, set_pll, calc_sysclk, set_quality and set_colorbar sequences are transcribed from ov3660.c of OpenMV, as shipped in espressif/esp32-camera v2.1.9 (sensors/ov3660.c) (https://github.com/openmv/openmv; espressif/esp32-camera v2.1.9 ships the file with this header: "This file is part of the OpenMV project ... licensed under the MIT license"). The MIT licence text:
+//
+// Copyright (c) 2013/2014 Ibrahim Abdelkader <i.abdalkader@gmail.com>
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 // The OV3660 register tables (default registers, format tables, ratio table) in this driver come from sensors/private_include/ov3660_settings.h of espressif/esp32-camera v2.1.9, https://github.com/espressif/esp32-camera. ov3660_settings.h carries no copyright line of its own and the repository's LICENSE names none; it is distributed under the repository's licence, which is:
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
