@@ -35,6 +35,26 @@ type Op interface {
 	Run(dst, src []int8) error
 }
 
+// Preparer is a layer with a Prepare step: it validates the layer's
+// parameters once (and, for a weighted layer, packs its weights), so that Run
+// checks only lengths. Prepare returns the validation error, or nil. Every
+// layer in this package has it, AddLayer included, which is not an Op (it
+// takes two inputs).
+type Preparer interface {
+	Prepare() error
+}
+
+var (
+	_ Preparer = (*Conv2DLayer)(nil)
+	_ Preparer = (*DepthwiseConv2DLayer)(nil)
+	_ Preparer = (*FCLayer)(nil)
+	_ Preparer = (*MaxPool2DLayer)(nil)
+	_ Preparer = (*AvgPool2DLayer)(nil)
+	_ Preparer = (*ReLULayer)(nil)
+	_ Preparer = (*ReLU6Layer)(nil)
+	_ Preparer = (*AddLayer)(nil)
+)
+
 var (
 	_ Op = (*Conv2DLayer)(nil)
 	_ Op = (*DepthwiseConv2DLayer)(nil)
