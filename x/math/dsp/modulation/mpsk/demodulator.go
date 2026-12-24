@@ -422,60 +422,9 @@ func (d *Demodulator) trackPreamble(iAccum, qAccum float32) {
 	d.recordPreambleError(phaseError)
 
 	if symbolMatch {
-		if d.preambleCount == 0 && d.preambleStartIdx == 0 {
-			d.preambleStartIdx = d.totalSamplesProcessed
-		}
-		d.preambleCount++
-		d.preambleErrors = 0
-		// Consider PLL locked after we've seen enough correct preamble symbols
-		// Use recent phase error average to validate convergence
-		// More lenient thresholds for better performance at 25dB SNR
-		if d.preambleCount >= 12 {
-			// Check average phase error over recent symbols
-			// Reduced requirements for faster lock at moderate SNR
-			if d.phaseErrorCount >= 8 {
-				avgPhaseError := d.phaseErrorSum / float32(d.phaseErrorCount)
-				// More lenient error bounds for 25dB SNR operation
-				maxAllowedError := twoPi / float32(d.cfg.constellationSize()) * 0.5
-				// Require both average and current error to be reasonable
-				// This ensures PLL has converged without being too strict
-				if avgPhaseError < maxAllowedError && math32.Abs(phaseError) < maxAllowedError*2.0 {
-					if !d.pllLocked {
-						d.pllLocked = true
-						d.setTrackingBandwidth()
-						if d.lockAcquiredIdx == 0 {
-							d.lockAcquiredIdx = d.totalSamplesProcessed
-							d.lockCount++
-						}
-					}
-				}
-			} else if d.preambleCount >= d.cfg.PreambleLength-2 {
-				// Near end of preamble: be more lenient but still require reasonable lock
-				maxAllowedError := twoPi / float32(d.cfg.constellationSize()) * 0.7
-				if math32.Abs(phaseError) < maxAllowedError {
-					if !d.pllLocked {
-						d.pllLocked = true
-						d.setTrackingBandwidth()
-					}
-				}
-			}
-		}
+		d.acceptPreambleSymbol(phaseError)
 	} else {
-		d.preambleErrors++
-		// Allow more errors before resetting (more robust with noise)
-		// Increase tolerance as we get more preamble symbols (PLL is locking)
-		maxErrors := 4
-		if d.preambleCount > 4 {
-			maxErrors = 6 // More lenient once we've seen some correct symbols
-		}
-		if d.preambleCount > d.cfg.PreambleLength/2 {
-			maxErrors = 8 // Even more lenient once PLL is partially locked
-		}
-		if d.preambleErrors > maxErrors {
-			d.preambleCount = 0
-			d.preambleErrors = 0
-			d.unlockPLL()
-		}
+		d.rejectPreambleSymbol()
 	}
 }
 
@@ -578,6 +527,78 @@ func (d *Demodulator) recordPreambleError(phaseError float32) {
 	}
 	d.phaseErrorSum += math32.Abs(phaseError)
 	d.phaseErrorCount++
+}
+
+// Preamble lock validation. The PLL counts as locked after lockMinSymbols right preamble symbols, if the phase error is small: the mean error over the
+// window of at least lockMinPhaseSamples errors under lockErrorStep of the symbol step, and the latest error under lockCurrentErrorFactor times that.
+// With fewer errors in the window the last lenientLockTailSymbols of the preamble lock on the latest error alone, under lenientLockErrorStep.
+const (
+	lockMinSymbols         = 12
+	lockMinPhaseSamples    = 8
+	lockErrorStep          = 0.5
+	lockCurrentErrorFactor = 2.0
+	lenientLockTailSymbols = 2
+	lenientLockErrorStep   = 0.7
+)
+
+// acceptPreambleSymbol counts a right preamble symbol, and locks the PLL if enough of them have come with small errors.
+func (d *Demodulator) acceptPreambleSymbol(phaseError float32) {
+	if d.preambleCount == 0 && d.preambleStartIdx == 0 {
+		d.preambleStartIdx = d.totalSamplesProcessed
+	}
+	d.preambleCount++
+	d.preambleErrors = 0
+	if d.preambleCount >= lockMinSymbols {
+		d.validateLock(phaseError)
+	}
+}
+
+// validateLock locks the PLL if the phase errors of the preamble so far are small enough; phaseError is the latest one.
+func (d *Demodulator) validateLock(phaseError float32) {
+	if d.phaseErrorCount >= lockMinPhaseSamples {
+		avgPhaseError := d.phaseErrorSum / float32(d.phaseErrorCount)
+		limit := d.phaseStep() * lockErrorStep
+		if avgPhaseError < limit && math32.Abs(phaseError) < limit*lockCurrentErrorFactor && !d.pllLocked {
+			d.acquireLock()
+		}
+		return
+	}
+	if d.preambleCount >= d.cfg.PreambleLength-lenientLockTailSymbols {
+		if math32.Abs(phaseError) < d.phaseStep()*lenientLockErrorStep && !d.pllLocked {
+			d.lockPLL()
+		}
+	}
+}
+
+// Wrong preamble symbols are tolerated in a row, more of them as the preamble goes on and the PLL is more likely to have converged.
+const (
+	preambleMissesAtStart    = 4
+	preambleMissesAfterStart = 6
+	preambleMissesAfterHalf  = 8
+	// preambleStartSymbols is the number of right symbols after which the tolerance rises from the first to the second.
+	preambleStartSymbols = 4
+)
+
+// rejectPreambleSymbol counts a wrong preamble symbol, and restarts the preamble and unlocks the PLL once too many have come in a row.
+func (d *Demodulator) rejectPreambleSymbol() {
+	d.preambleErrors++
+	if d.preambleErrors > d.preambleMissLimit() {
+		d.preambleCount = 0
+		d.preambleErrors = 0
+		d.unlockPLL()
+	}
+}
+
+// preambleMissLimit returns how many wrong symbols in a row the preamble tolerates at its present progress.
+func (d *Demodulator) preambleMissLimit() int {
+	switch {
+	case d.preambleCount > d.cfg.PreambleLength/2:
+		return preambleMissesAfterHalf
+	case d.preambleCount > preambleStartSymbols:
+		return preambleMissesAfterStart
+	default:
+		return preambleMissesAtStart
+	}
 }
 
 func (d *Demodulator) integrateSymbol(samples []float32) (float32, float32) {
