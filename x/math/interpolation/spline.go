@@ -25,6 +25,8 @@ func CubicCatmulRomSpline1D(p1, p2, p3, p4 float32, t float32) float32 {
 	return (a0*t+a1)*mu2 + a2*t + a3
 }
 
+// CubicHermiteSpline1D returns the Hermite spline value at t (0..1) between p2 and p3;
+// p1 and p4 are the points before and after them.
 // Tension: 0 is high, 0.5 normal, 1 is low
 // Bias: 0 is even,
 // 		positive is towards first segment,
