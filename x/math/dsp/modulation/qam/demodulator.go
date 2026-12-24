@@ -193,85 +193,10 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 		return -1
 	}
 
-	// Coarse detection: quick energy check to avoid wasting CPU on noise
-	// When no lock on a signal - coarse detection avoids calculations
-	// When coarse detection triggers and lock is achieved - disable coarse detection until lock is lost
 	energy := symbolEnergy(samples)
-	coarseThreshold := d.cfg.EnergyThresholdForSNR(d.targetSNR) * 0.1 // Very lenient for coarse check
-
-	// Coarse detection should NOT be active during active lock
-	// Only use coarse detection when not active AND not locked
-	useCoarseDetection := !d.active && !d.pllLocked
-	if useCoarseDetection && energy < coarseThreshold {
-		// Not active, not locked, and energy too low - likely noise, skip expensive processing
-		if d.debugLogging {
-			log.Printf("[SYMBOL %d] Coarse detection: skipped (energy=%.6f < threshold=%.6f, active=%v, locked=%v)",
-				d.symbolIndex, energy, coarseThreshold, d.active, d.pllLocked)
-		}
+	if !d.windowHasSignal(energy) {
 		return -1
 	}
-
-	if d.debugLogging && useCoarseDetection && energy >= coarseThreshold {
-		log.Printf("[SYMBOL %d] Coarse detection: passed (energy=%.6f >= threshold=%.6f), continuing processing",
-			d.symbolIndex, energy, coarseThreshold)
-	}
-
-	// Full energy check with adaptive threshold
-	energy = symbolEnergy(samples)
-
-	// Calculate threshold based on expected SNR
-	baseThreshold := d.cfg.EnergyThresholdForSNR(d.targetSNR)
-
-	// Use adaptive threshold: if we're in an active transmission, be more lenient
-	var threshold float32
-	if d.active {
-		// During active transmission, allow lower energy (noise might reduce it)
-		threshold = baseThreshold * 0.3
-	} else {
-		// Not yet active - use SNR-based threshold to distinguish signal+noise from noise-only
-		threshold = baseThreshold
-	}
-
-	if energy < threshold {
-		// Only reset if we're NOT in active transmission
-		if !d.active {
-			d.silenceCount++
-			if d.silenceCount >= d.cfg.TransmissionGap {
-				// Track transmission end
-				if d.active && d.transmissionEndIdx == 0 {
-					d.transmissionEndIdx = d.totalSamplesProcessed
-				}
-				if d.pllLocked {
-					d.lockLostIdx = d.totalSamplesProcessed
-					d.unlockCount++
-				}
-				d.active = false
-				d.unlockPLL()
-				d.resetLoops()
-			}
-			return -1
-		}
-		// During active transmission, low energy might be due to noise
-		// Still try to decode - PLL/AGC might correct it
-	}
-
-	// Signal detected or continuing active transmission
-	if !d.active {
-		d.active = true
-		// Track transmission start
-		if d.transmissionStartIdx == 0 {
-			d.transmissionStartIdx = d.totalSamplesProcessed
-		}
-		// For QAM without preamble, packet also starts at transmission start
-		if d.packetStartIdx == 0 {
-			d.packetStartIdx = d.totalSamplesProcessed
-		}
-		if d.debugLogging {
-			log.Printf("[SYMBOL %d] Signal detected: active=true (energy=%.6f >= threshold=%.6f)",
-				d.symbolIndex, energy, threshold)
-		}
-	}
-	d.silenceCount = 0
 
 	iAcc, qAcc := d.integrateSymbol(samples)
 	iAccRaw, qAccRaw := iAcc, qAcc // Save original values for debugging
@@ -367,6 +292,7 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 	// PLL lock detection: validate phase error is reasonable
 	// For QAM without preamble, detect lock based on phase error consistency
 	if !d.pllLocked {
+		baseThreshold := d.energyThreshold()
 		maxAllowedError := d.cfg.SymbolSeparationMetric() * 0.5
 		phaseErrorAbs := math32.Abs(phaseError)
 		if phaseErrorAbs < maxAllowedError && energy >= baseThreshold*1.5 {
@@ -513,6 +439,88 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 	}
 	
 	return symbol
+}
+
+// coarseEnergyScale scales the energy threshold into the level below which an idle, unlocked receiver does not look at the window at all.
+const coarseEnergyScale = 0.1
+
+// energyThreshold returns the mean power a window needs to carry a signal at the target SNR.
+func (d *Demodulator) energyThreshold() float32 {
+	return d.cfg.EnergyThresholdForSNR(d.targetSNR)
+}
+
+// windowHasSignal decides whether a symbol window carries signal. For silence it returns false, after counting it; for signal it returns true, after
+// marking the transmission active. An active transmission is never cut by a quiet window: the loops may still recover it.
+func (d *Demodulator) windowHasSignal(energy float32) bool {
+	if d.active {
+		d.silenceCount = 0
+		return true
+	}
+	base := d.energyThreshold()
+	if !d.pllLocked && d.belowCoarseThreshold(energy, base) {
+		return false
+	}
+	if energy < base {
+		d.countSilence()
+		return false
+	}
+	d.startTransmission(energy, base)
+	return true
+}
+
+// belowCoarseThreshold is the quick check that spares an idle, unlocked receiver the rest of the work on noise: it reports whether the window is far
+// below the energy threshold base.
+func (d *Demodulator) belowCoarseThreshold(energy, base float32) bool {
+	coarseThreshold := base * coarseEnergyScale
+	if energy < coarseThreshold {
+		if d.debugLogging {
+			log.Printf("[SYMBOL %d] Coarse detection: skipped (energy=%.6f < threshold=%.6f, active=%v, locked=%v)",
+				d.symbolIndex, energy, coarseThreshold, d.active, d.pllLocked)
+		}
+		return true
+	}
+	if d.debugLogging {
+		log.Printf("[SYMBOL %d] Coarse detection: passed (energy=%.6f >= threshold=%.6f), continuing processing",
+			d.symbolIndex, energy, coarseThreshold)
+	}
+	return false
+}
+
+// countSilence counts a silent window of an idle receiver, and resets the receiver once TransmissionGap of them have passed.
+func (d *Demodulator) countSilence() {
+	d.silenceCount++
+	if d.silenceCount >= d.cfg.TransmissionGap {
+		d.resetForNextTransmission()
+	}
+}
+
+// resetForNextTransmission drops the lock and the AGC and PLL state, so that the next transmission is acquired from scratch.
+func (d *Demodulator) resetForNextTransmission() {
+	if d.pllLocked {
+		d.lockLostIdx = d.totalSamplesProcessed
+		d.unlockCount++
+	}
+	d.active = false
+	d.unlockPLL()
+	d.resetLoops()
+}
+
+// startTransmission marks the transmission active at the window with signal, and notes where it and its packet start. energy is the window's power and
+// base the energy threshold, for the log.
+func (d *Demodulator) startTransmission(energy, base float32) {
+	d.active = true
+	if d.transmissionStartIdx == 0 {
+		d.transmissionStartIdx = d.totalSamplesProcessed
+	}
+	// Without a preamble the packet starts where the transmission does.
+	if d.packetStartIdx == 0 {
+		d.packetStartIdx = d.totalSamplesProcessed
+	}
+	if d.debugLogging {
+		log.Printf("[SYMBOL %d] Signal detected: active=true (energy=%.6f >= threshold=%.6f)",
+			d.symbolIndex, energy, base)
+	}
+	d.silenceCount = 0
 }
 
 func (d *Demodulator) integrateSymbol(samples []float32) (float32, float32) {
