@@ -162,8 +162,11 @@ func ElementsMat(rows, cols int) func(func([2]int) bool) {
 	}
 }
 
-// ElementsMatStrided returns an iterator over matrix indices with leading dimension support.
-// Yields [2]int representing (row, col) for each element.
+// ElementsMatStrided returns an iterator over the logical (row, col) indices of a rows x cols matrix stored
+// with leading dimension ld. Yields [2]int representing (row, col) for each element, in row-major order.
+// The pairs do not depend on ld (TestElementsMatStrided pins that): ld only matters for addressing, where the
+// element's offset is row*ld+col, which the caller computes. The argument is kept for symmetry with the
+// other strided iterators.
 // Usage: for idx := range ElementsMatStrided(rows, cols, ld) { ... }
 func ElementsMatStrided(rows, cols int, ld int) func(func([2]int) bool) {
 	return func(yield func([2]int) bool) {
