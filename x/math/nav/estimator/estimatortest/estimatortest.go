@@ -84,15 +84,13 @@ func Motion(t *testing.T, ctor func(t *testing.T) estimator.Motion) {
 	actor := func(t *testing.T) estimator.Attitude { return ctor(t) }
 	Attitude(t, actor)
 	t.Run("RefusesBadSamplesKeepsMotion", func(t *testing.T) {
-		refuses(t, actor, func(e estimator.Attitude) [2][3]float32 {
-			m := e.(estimator.Motion)
+		refuses(t, ctor, func(m estimator.Motion) [2][3]float32 {
 			return [2][3]float32{m.Velocity(), m.Position()}
 		})
 	})
 	t.Run("TranslationResponse", func(t *testing.T) { translation(t, ctor) })
 	t.Run("StillKeepsVelocityAndPosition", func(t *testing.T) {
-		stillStays(t, actor, func(t *testing.T, e estimator.Attitude) {
-			m := e.(estimator.Motion)
+		stillStays(t, ctor, func(t *testing.T, m estimator.Motion) {
 			v, p := m.Velocity(), m.Position()
 			if n := norm(v); n > 0.001 {
 				t.Errorf("speed %.4f m/s after 60 s still (want ≤ 0.001)", n)
@@ -135,7 +133,7 @@ func readyOnFirst(t *testing.T, ctor func(t *testing.T) estimator.Attitude) {
 
 // A sample with a NaN or an infinity, or a dt not above zero, is refused
 // (ErrSample) before and after the first sample, the estimate untouched.
-func refuses(t *testing.T, ctor func(t *testing.T) estimator.Attitude, more func(estimator.Attitude) [2][3]float32) {
+func refuses[E estimator.Attitude](t *testing.T, ctor func(t *testing.T) E, more func(E) [2][3]float32) {
 	nan, inf := float32(math.NaN()), float32(math.Inf(1))
 	a, w := sample(upright, [3]float64{})
 	bad := []struct {
@@ -198,7 +196,7 @@ func unitQuaternion(t *testing.T, ctor func(t *testing.T) estimator.Attitude) {
 // A body held still (exact samples, two poses) keeps its attitude: within
 // 0.01° after a minute, heading included. more checks a motion estimator's
 // velocity and position after it.
-func stillStays(t *testing.T, ctor func(t *testing.T) estimator.Attitude, more func(*testing.T, estimator.Attitude)) {
+func stillStays[E estimator.Attitude](t *testing.T, ctor func(t *testing.T) E, more func(*testing.T, E)) {
 	for _, pose := range []quat{upright, axisAngle([3]float64{1, 1, 0}, 2.5)} {
 		e := ctor(t)
 		a, w := sample(pose, [3]float64{})
