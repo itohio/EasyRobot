@@ -10,6 +10,7 @@ import (
 
 // LinuxI2C implements I2C bus using Linux i2c-dev interface.
 // Note: Linux I2C only supports controller mode, not target mode.
+// It supports 7-bit addresses only: Tx refuses a wider address with ErrInvalidValue.
 type LinuxI2C struct {
 	fd   *os.File
 	bus  int
@@ -98,14 +99,20 @@ func (b *LinuxI2C) WriteRegister(addr uint8, r uint8, buf []byte) error {
 	return nil
 }
 
-// Tx performs a generic I2C transaction.
+// Tx performs a generic I2C transaction. addr must be a 7-bit address (0x00..0x7F): a wider one, such as a
+// 10-bit address, returns an error wrapping ErrInvalidValue before anything is sent.
 func (b *LinuxI2C) Tx(addr uint16, w, r []byte) error {
+	if err := validate7BitAddr(addr); err != nil {
+		return fmt.Errorf("I2C address %#x is not 7-bit: %w", addr, err)
+	}
+	a := uint8(addr)
+
 	// Set slave address if it changed
-	if b.addr != uint8(addr) {
-		if err := b.setAddr(uint8(addr)); err != nil {
+	if b.addr != a {
+		if err := b.setAddr(a); err != nil {
 			return err
 		}
-		b.addr = uint8(addr)
+		b.addr = a
 	}
 
 	// Write data if provided
