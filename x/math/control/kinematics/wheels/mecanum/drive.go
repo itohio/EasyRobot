@@ -141,18 +141,6 @@ func transform4x3(wR, baseX, baseY float32) mat.Matrix4x3 {
 	return m.DivC(wR).(mat.Matrix4x3)
 }
 
-type vec3 [3]float32
-
-type vec4 [4]float32
-
-func vec3FromArray(arr [3]float32) vec3 {
-	return vec3{arr[0], arr[1], arr[2]}
-}
-
-func vec4FromArray(arr [4]float32) vec4 {
-	return vec4{arr[0], arr[1], arr[2], arr[3]}
-}
-
 func ensureColumn(m mattype.Matrix, rows int) error {
 	if m == nil {
 		return kintypes.ErrInvalidDimensions
