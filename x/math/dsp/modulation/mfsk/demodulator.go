@@ -146,27 +146,7 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 		return -1
 	}
 
-	// Use PLL to track carrier frequency offset during preamble
-	// For M-FSK, the PLL tracks the phase error relative to expected preamble tones
-	// This helps compensate for carrier frequency offset that affects all tones
-	if d.cfg.PreambleLength > 0 && d.preambleCount < d.cfg.PreambleLength {
-		// During preamble, use expected tone phase to compute error
-		expected := 0
-		if d.preambleCount&1 == 1 {
-			expected = d.cfg.toneCount() - 1
-		}
-		if toneIdx == expected {
-			// Use the phase error to update PLL (helps track carrier offset)
-			// For M-FSK, phase error is less critical than for PSK, but still useful
-			phaseError := wrapPi(phase)
-			d.pllLoop.Update(phaseError)
-		}
-	} else {
-		// During payload, use decision-directed phase error
-		// The phase should be close to 0 for the detected tone (modulo 2π)
-		phaseError := wrapPi(phase)
-		d.pllLoop.Update(phaseError)
-	}
+	d.trackCarrier(toneIdx, phase)
 
 	if d.cfg.PreambleLength > 0 && d.preambleCount < d.cfg.PreambleLength {
 		expected := 0
@@ -351,6 +331,28 @@ func (d *Demodulator) minMagnitude() float32 {
 		scale = minMagnitudeScaleWide
 	}
 	return d.cfg.EnergyThreshold * scale
+}
+
+// inPreamble reports whether the receiver is still looking for the preamble: there is one, and not all of it has been seen.
+func (d *Demodulator) inPreamble() bool {
+	return d.cfg.PreambleLength > 0 && d.preambleCount < d.cfg.PreambleLength
+}
+
+// expectedPreambleTone returns the tone the next preamble symbol should have: the lowest and the highest alternating, the lowest first.
+func (d *Demodulator) expectedPreambleTone() int {
+	if d.preambleCount&1 == 1 {
+		return d.cfg.toneCount() - 1
+	}
+	return 0
+}
+
+// trackCarrier updates the phase-locked loop with the phase error of the detected tone, to track a carrier frequency offset that moves all tones.
+// During the preamble the phase of a tone is only a usable error when it is the expected one; during the payload the detected tone is taken as sent.
+func (d *Demodulator) trackCarrier(toneIdx int, phase float32) {
+	if d.inPreamble() && toneIdx != d.expectedPreambleTone() {
+		return
+	}
+	d.pllLoop.Update(wrapPi(phase))
 }
 
 func (d *Demodulator) detectTone(samples []float32) (idx int, phase float32, magnitude float32, secondBestMag float32) {
