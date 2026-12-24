@@ -3,7 +3,7 @@ package ladder
 // The order the ladder firmware runs (PANEL-LADDER-3), as data, so that a test
 // pins it and cmd/ladder only executes it.
 
-// A StepKind is one thing the firmware does.
+// StepKind is one thing the firmware does.
 type StepKind uint8
 
 const (
@@ -16,7 +16,7 @@ const (
 	StepP3                         // one refresh of the group form with byte 0 = P3Byte0
 )
 
-// A Step is one step with its parameters.
+// Step is one step with its parameters.
 type Step struct {
 	Kind  StepKind
 	FRS   byte      // StepRate

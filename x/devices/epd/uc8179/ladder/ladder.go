@@ -40,7 +40,7 @@ var RateTables = func() (t [5][42]byte) {
 // 200 Hz (UC8179 R30H).
 var RateFRS = []byte{0x06, 0x07, 0x09, 0x0B, 0x0F}
 
-// A LadderRun is one run of the grey ladder: n frames in all, and the frames of
+// LadderRun is one run of the grey ladder: n frames in all, and the frames of
 // drive d1, d2, d3 that bands B, C and D get.
 type LadderRun struct {
 	N int
