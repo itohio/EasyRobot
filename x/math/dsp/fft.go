@@ -29,16 +29,13 @@ type FFT struct {
 	withLUT bool
 
 	temp types.Tensor
-	lut  types.Tensor
-
-	lutFor     int
-	lutFactors int
+	lut  lutCache
 }
 
 // Release releases any pooled tensors owned by FFT.
 func (f *FFT) Release() {
 	f.releaseTemp()
-	f.releaseLUT()
+	f.lut.release()
 }
 
 func (f *FFT) releaseTemp() {
@@ -47,16 +44,6 @@ func (f *FFT) releaseTemp() {
 	}
 	f.temp.Release()
 	f.temp = nil
-}
-
-func (f *FFT) releaseLUT() {
-	if tensor.IsNil(f.lut) {
-		return
-	}
-	f.lut.Release()
-	f.lut = nil
-	f.lutFor = 0
-	f.lutFactors = 0
 }
 
 func (f *FFT) ensureType(dt types.DataType) {
@@ -98,48 +85,21 @@ func (f *FFT) ensureLUT(size int) (any, int) {
 	if !f.withLUT {
 		return nil, 0
 	}
-	if f.dtype == types.DT_UNKNOWN {
-		panic("FFT: tensor data type not initialized")
-	}
-
 	switch f.dtype {
+	case types.DT_UNKNOWN:
+		panic("FFT: tensor data type not initialized")
 	case types.FP32:
-		required := fp32.ComputeFFTLUT(size)
-		if tensor.IsNil(f.lut) || f.lut.Size() < required {
-			f.releaseLUT()
-			f.lut = tensor.New(types.FP32, shape.NewShape(required))
+		if lut, n := lutFor(&f.lut, types.FP32, size, fp32.ComputeFFTLUT, fp32.FillFFTLUT); n > 0 {
+			return lut, n
 		}
-		if f.lutFor != size {
-			data := types.GetTensorData[[]float32](f.lut)
-			total := fp32.FillFFTLUT(data[:required], size)
-			f.lutFor = size
-			f.lutFactors = total
-		}
-		if tensor.IsNil(f.lut) || f.lutFactors == 0 {
-			return nil, 0
-		}
-		data := types.GetTensorData[[]float32](f.lut)
-		return data[:fp32.ComputeFFTLUT(size)], f.lutFactors
 	case types.C64:
-		required := c64.ComputeFFTLUT(size)
-		if tensor.IsNil(f.lut) || f.lut.Size() < required {
-			f.releaseLUT()
-			f.lut = tensor.New(types.C64, shape.NewShape(required))
+		if lut, n := lutFor(&f.lut, types.C64, size, c64.ComputeFFTLUT, c64.FillFFTLUT); n > 0 {
+			return lut, n
 		}
-		if f.lutFor != size {
-			data := types.GetTensorData[[]complex64](f.lut)
-			total := c64.FillFFTLUT(data[:required], size)
-			f.lutFor = size
-			f.lutFactors = total
-		}
-		if tensor.IsNil(f.lut) || f.lutFactors == 0 {
-			return nil, 0
-		}
-		data := types.GetTensorData[[]complex64](f.lut)
-		return data[:c64.ComputeFFTLUT(size)], f.lutFactors
 	default:
 		panic("FFT: unsupported tensor data type")
 	}
+	return nil, 0
 }
 
 // NewFFT creates an FFT processor for tensors of the specified shape.
