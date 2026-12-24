@@ -191,6 +191,34 @@ func supported(k qnet.Kind) bool {
 	return false
 }
 
+// markKPU checks that segs are ordered, disjoint, non-empty runs of the
+// len(onKPU) layers with a kmodel each, and sets onKPU for the layers they
+// hold.
+func markKPU(onKPU []bool, segs []Segment) error {
+	nLayers := len(onKPU)
+	next := 0
+	for k, s := range segs {
+		if s.First < next || s.Count <= 0 || s.First+s.Count > nLayers || len(s.Kmodel) == 0 {
+			return fmt.Errorf("%w: segment %d (layers %d+%d of %d, %d kmodel bytes)", ErrFormat, k, s.First, s.Count, nLayers, len(s.Kmodel))
+		}
+		for i := s.First; i < s.First+s.Count; i++ {
+			onKPU[i] = true
+		}
+		next = s.First + s.Count
+	}
+	return nil
+}
+
+// checkExtras checks that every tag is 1 to tagSize bytes.
+func checkExtras(extras []Extra) error {
+	for _, e := range extras {
+		if len(e.Tag) == 0 || len(e.Tag) > tagSize {
+			return fmt.Errorf("%w: extra tag %q (1 to %d bytes)", ErrFormat, e.Tag, tagSize)
+		}
+	}
+	return nil
+}
+
 // Encode writes g, compiled into segs, as one file. g must be valid with
 // its parameters bound; segs are ordered, disjoint runs of its layers. The
 // layers inside segments are written without parameters.
@@ -199,20 +227,11 @@ func Encode(g *qnet.Graph, segs []Segment, extras ...Extra) ([]byte, error) {
 		return nil, err
 	}
 	onKPU := make([]bool, len(g.Layers))
-	next := 0
-	for k, s := range segs {
-		if s.First < next || s.Count <= 0 || s.First+s.Count > len(g.Layers) || len(s.Kmodel) == 0 {
-			return nil, fmt.Errorf("%w: segment %d (layers %d+%d of %d, %d kmodel bytes)", ErrFormat, k, s.First, s.Count, len(g.Layers), len(s.Kmodel))
-		}
-		for i := s.First; i < s.First+s.Count; i++ {
-			onKPU[i] = true
-		}
-		next = s.First + s.Count
+	if err := markKPU(onKPU, segs); err != nil {
+		return nil, err
 	}
-	for _, e := range extras {
-		if len(e.Tag) == 0 || len(e.Tag) > tagSize {
-			return nil, fmt.Errorf("%w: extra tag %q (1 to %d bytes)", ErrFormat, e.Tag, tagSize)
-		}
+	if err := checkExtras(extras); err != nil {
+		return nil, err
 	}
 	outs := g.Outputs
 	layersOff := headerSize
