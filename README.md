@@ -106,7 +106,8 @@ make unitv                                                            # the K210
 - [DNDM wire: one .proto, typed packets, small devices](https://itohi.com/blog/dndm-wire-small-devices/): how one `.proto` gives a host and a TinyGo board the same typed packets, one frame byte by byte, and what it costs on an RP2040 (`drivers/manipulator`, `dndm/edge`).
 - [DMA in TinyGo: theory, RP2040, ESP32 and the lofi pedal](https://itohi.com/blog/dma-tinygo-rp2040/): how DMA works, then DMA in TinyGo on the RP2040 and the ESP32 family, and how it moves audio through the pedal.
 - [Lofi noise pedal in TinyGo: vinyl noise on an RP2040](https://itohi.com/blog/lofi-noise-pedal/): vinyl hiss, dust, pops and scratches added to a line-level signal, with PIO I2S and DMA on two cores (`drivers/i2sloop`, `x/devices/pcm1802`, `x/devices/pcm5102a`).
-- [ESP32-S3 camera from TinyGo](https://itohi.com/blog/esp32-s3-camera-tinygo/)
+- [An ESP32-S3 camera in TinyGo: OV3660, PSRAM, USB frames](https://itohi.com/blog/esp32-s3-camera-tinygo/): Camera, PSRAM and USB webcam drivers for XIAO ESP32-S3 Sense, in TinyGo without ESP-IDF.
+- [A K210 camera in TinyGo: capture, serial frames, a web page](https://itohi.com/blog/unitv-k210-camera-tinygo/): A K210 (M5Stack UnitV) camera in TinyGo: capture, CRC-checked serial frames, one HTML viewer page.
 
 ## Documentation
 
