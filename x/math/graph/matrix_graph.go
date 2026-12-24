@@ -292,6 +292,7 @@ type MatrixSizeError struct {
 	Actual   int
 }
 
+// Error reports the expected and actual matrix dimension.
 func (e *MatrixSizeError) Error() string {
 	return fmt.Sprintf("matrix size mismatch: expected %d, got %d", e.Expected, e.Actual)
 }
