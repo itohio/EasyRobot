@@ -328,16 +328,76 @@ func (n *Nav) Update(dt float32, q [4]float32, f, w [3]float32) {
 	n.VB = rotate(qc, n.V)
 }
 
-// update is one valid sample of world-frame motion.
+// reading is what update works out about one sample before it decides
+// anything: the world acceleration r (less gravity and the sensor-frame
+// bias, not yet less Bias) and the measures the steps judge by.
+type reading struct {
+	dt      float32
+	r       [3]float32
+	quiet   bool // the gyro is under StillGyro
+	steady  bool // the specific force is within StillAccel of its running average
+	calm    bool // no linear acceleration is left after the bias
+	held    bool // the force over AvgTime/8 is within StillAccel of its average
+	settled bool // the world acceleration is not drifting: the attitude has settled
+}
+
+// translates reports whether the body left rest on a quiet gyro or an
+// unsteady acceleration (a translation), rather than on the gyro alone (a
+// rotation).
+func (s *reading) translates() bool { return s.quiet || !s.calm && !s.steady }
+
+// Fractions of AvgTime that the averages in measure run over, and the
+// share of StillAccel² the world acceleration's trend may reach (1/64) before
+// the attitude counts as still settling.
+const (
+	heldDiv      = 8
+	fastDiv      = 2
+	settledTrend = 1.0 / 64
+)
+
+// update is one valid sample of world-frame motion. Each step below decides
+// one thing about it; the order is the order of the decisions.
 func (n *Nav) update(dt float32, q [4]float32, f, w [3]float32) {
 	c := &n.cfg
+	s := n.measure(dt, f, w, n.observe(dt, q, f, w))
+	if !n.calibrated {
+		n.firstRest(&s, w)
+		return
+	}
+	if n.staleBias(&s) {
+		return
+	}
+	if n.Still {
+		if n.stillHolds(&s) {
+			n.atRest(s.r, w, dt)
+			return
+		}
+		n.leaveRest(&s)
+	}
+	n.watchRotation(&s, f)
+	n.integrate(&s)
+	n.accumulateTurn(dt)
+	turned, need := n.trackQuiet(&s)
+	n.trackCalm(&s)
+	if turned && n.quietFor >= need {
+		n.checkTurnedQuiet(dt)
+	}
+	// (a glide's rest waits while a turned motion's quiet stretch is under
+	// way: the stroke after a turn ends, its stretch starts, and the glide
+	// that counted through the stroke would take a rest that reads nothing)
+	if n.quietFor >= need || n.glideFor >= c.MaxGlide && !(turned && n.quietFor > 0) {
+		n.zupt(turned, need, dt)
+	}
+}
 
-	spin2 := w[0]*w[0] + w[1]*w[1] + w[2]*w[2]
-	// the attitude: the filter's until the bias is learned; then the gyro's
-	// (less its bias), levelled to gravity only at rest (see atRest). The
-	// filter leans its attitude into any acceleration it sees (a slow
-	// stroke reads as tilt and cancels itself) and lags a turn; the gyro
-	// does neither.
+// observe takes the attitude and the world acceleration of the sample into the
+// Nav and returns the world acceleration r. The attitude is the filter's
+// until the bias is learned; then the gyro's (less its bias), levelled to
+// gravity only at rest (see atRest). The filter leans its attitude into any
+// acceleration it sees (a slow stroke reads as tilt and cancels itself) and
+// lags a turn; the gyro does neither.
+func (n *Nav) observe(dt float32, q [4]float32, f, w [3]float32) [3]float32 {
+	c := &n.cfg
 	if n.calibrated && !c.ExternalAttitude {
 		n.att = turn(n.att, [3]float32{w[0] - n.gBias[0], w[1] - n.gBias[1], w[2] - n.gBias[2]}, dt)
 	} else {
@@ -358,20 +418,25 @@ func (n *Nav) update(dt float32, q [4]float32, f, w [3]float32) {
 	for i := range 3 {
 		n.A[i] = r[i] - b[i]
 	}
+	return r
+}
 
-	// the measures: a quiet gyro; a specific force steady at its running
-	// average (needs no bias); no linear acceleration left after the bias;
-	// and a settled attitude: the world acceleration not drifting. An
-	// attitude filter still turning towards the true tilt after power-on
-	// moves it while the force stays steady; two averages of it then part
-	// by about half the error left, which would otherwise be learned as
-	// bias. They restart together after motion, so only an ongoing drift
-	// parts them. The first rest judges the force steady with a hand's
-	// tremor averaged out (held: the force over AvgTime/8 against its
-	// average): the tremor's 8 Hz part took a single sample out of
-	// StillAccel on about 30 % of samples in a shaky hand, and with it the
-	// unbroken StillTime+AvgTime the first rest needs; a stroke's
-	// acceleration passes the short average.
+// measure judges the sample: a quiet gyro; a specific force steady at its
+// running average (needs no bias); no linear acceleration left after the
+// bias; and a settled attitude: the world acceleration not drifting. An
+// attitude filter still turning towards the true tilt after power-on
+// moves it while the force stays steady; two averages of it then part
+// by about half the error left, which would otherwise be learned as
+// bias. They restart together after motion, so only an ongoing drift
+// parts them. The first rest judges the force steady with a hand's
+// tremor averaged out (held: the force over AvgTime/8 against its
+// average): the tremor's 8 Hz part took a single sample out of
+// StillAccel on about 30 % of samples in a shaky hand, and with it the
+// unbroken StillTime+AvgTime the first rest needs; a stroke's
+// acceleration passes the short average.
+func (n *Nav) measure(dt float32, f, w, r [3]float32) reading {
+	c := &n.cfg
+	spin2 := w[0]*w[0] + w[1]*w[1] + w[2]*w[2]
 	if !n.primed {
 		n.avg, n.fHeld, n.rFast, n.rSlow, n.primed = f, f, r, r, true
 	}
@@ -382,8 +447,8 @@ func (n *Nav) update(dt float32, q [4]float32, f, w [3]float32) {
 		n.avg, n.fHeld = f, f
 	}
 	k := min(dt/c.AvgTime, 1)
-	k2 := min(2*dt/c.AvgTime, 1)
-	kh := min(8*dt/c.AvgTime, 1)
+	k2 := min(fastDiv*dt/c.AvgTime, 1)
+	kh := min(heldDiv*dt/c.AvgTime, 1)
 	var steady2, held2, left2 float32
 	for i := range 3 {
 		d := f[i] - n.avg[i]
@@ -396,11 +461,11 @@ func (n *Nav) update(dt float32, q [4]float32, f, w [3]float32) {
 		left2 += e * e
 	}
 	lim2 := c.StillAccel * c.StillAccel
-	quiet := spin2 < c.StillGyro*c.StillGyro
-	steady, calm := steady2 < lim2, left2 < lim2
-	held := held2 < lim2
+	s := reading{dt: dt, r: r, quiet: spin2 < c.StillGyro*c.StillGyro}
+	s.steady, s.calm = steady2 < lim2, left2 < lim2
+	s.held = held2 < lim2
 	var trend2 float32
-	if !quiet || !held {
+	if !s.quiet || !s.held {
 		n.rFast, n.rSlow = r, r
 	} else {
 		for i := range 3 {
@@ -410,160 +475,182 @@ func (n *Nav) update(dt float32, q [4]float32, f, w [3]float32) {
 			trend2 += t * t
 		}
 	}
-	settled := trend2 < lim2/64
+	s.settled = trend2 < lim2*settledTrend
+	return s
+}
 
-	if !n.calibrated {
-		// first rest: no bias to judge acceleration by, so a steady force
-		// and a settled attitude; the bias is the plain mean of the rest's
-		// samples
-		if quiet && held && settled {
-			n.stillFor += dt
-		} else {
-			n.stillFor = 0
-		}
-		n.Still = n.stillFor >= c.StillTime
-		if !n.Still {
-			return // no bias yet: hold the origin
-		}
-		n.learned++
-		n.bN = n.learned
-		var e2 float32
-		for i := range 3 {
-			e := r[i] - n.Bias[i]
-			n.Bias[i] += (r[i] - n.Bias[i]) / n.learned
-			n.A[i] = r[i] - n.Bias[i]
-			if !n.seeded {
-				n.gBias[i] += (w[i] - n.gBias[i]) / n.learned
-			}
-			e2 += e * e
-		}
-		// the noise too, so the first rest after it judges a gentle start
-		// by it (left to warm up from zero, it read 0.6 of the noise 0.6 s
-		// later and let the noise wake a still badge)
-		n.noise2 += (e2/3 - n.noise2) / n.learned
-		if n.stillFor >= c.StillTime+c.AvgTime {
-			n.calibrated = true
-			if !c.ExternalAttitude { // the filter levels its own
-				n.tilt(n.Bias)
-			}
-			n.rest()
-			if n.seeded {
-				// the seed is as good as a long rest: the running averages
-				// start at their longest (a 0.5 s one soon replaced a 3 s
-				// calibration's gyro bias with its own noise)
-				n.restFor = 3 * c.AvgTime
-			}
-		}
-		return
+// firstRest is one sample before the first rest has been learned. There is no
+// bias to judge acceleration by, so the rest is a steady force and a
+// settled attitude; the bias is the plain mean of the rest's samples. Nothing
+// is integrated: the Nav holds the origin.
+func (n *Nav) firstRest(s *reading, w [3]float32) {
+	c := &n.cfg
+	r, dt := s.r, s.dt
+	if s.quiet && s.held && s.settled {
+		n.stillFor += dt
+	} else {
+		n.stillFor = 0
 	}
+	n.Still = n.stillFor >= c.StillTime
+	if !n.Still {
+		return // no bias yet: hold the origin
+	}
+	n.learned++
+	n.bN = n.learned
+	var e2 float32
+	for i := range 3 {
+		e := r[i] - n.Bias[i]
+		n.Bias[i] += (r[i] - n.Bias[i]) / n.learned
+		n.A[i] = r[i] - n.Bias[i]
+		if !n.seeded {
+			n.gBias[i] += (w[i] - n.gBias[i]) / n.learned
+		}
+		e2 += e * e
+	}
+	// the noise too, so the first rest after it judges a gentle start
+	// by it (left to warm up from zero, it read 0.6 of the noise 0.6 s
+	// later and let the noise wake a still badge)
+	n.noise2 += (e2/3 - n.noise2) / n.learned
+	if n.stillFor >= c.StillTime+c.AvgTime {
+		n.calibrated = true
+		if !c.ExternalAttitude { // the filter levels its own
+			n.tilt(n.Bias)
+		}
+		n.rest()
+		if n.seeded {
+			// the seed is as good as a long rest: the running averages
+			// start at their longest (a 0.5 s one soon replaced a 3 s
+			// calibration's gyro bias with its own noise)
+			n.restFor = 3 * c.AvgTime
+		}
+	}
+}
 
-	// a strong acceleration held steady is no hand: the bias is stale, the
-	// stretch was a rest, and what was integrated over it is error. After a
-	// turn the turned rest, 0.55 s, comes before this at 0.8 s (with the
-	// halves timed exactly; a sample off made the rest after a 90° turn
-	// with uncalibrated offsets miss, and this then threw the attitude
-	// away)
-	if quiet && steady && !calm {
+// staleBias reports whether the bias has gone stale, and if so starts the
+// calibration again. A strong acceleration held steady is no hand: the
+// bias is stale, the stretch was a rest, and what was integrated over it is
+// error. After a turn the turned rest, 0.55 s, comes before this at 0.8 s
+// (with the halves timed exactly; a sample off made the rest after a 90°
+// turn with uncalibrated offsets miss, and this then threw the attitude
+// away).
+func (n *Nav) staleBias(s *reading) bool {
+	c := &n.cfg
+	if s.quiet && s.steady && !s.calm {
 		if n.staleFor == 0 {
 			n.pStale = n.P
 		}
-		n.staleFor += dt
+		n.staleFor += s.dt
 	} else {
 		n.staleFor = 0
 	}
-	if n.staleFor >= c.StillTime+c.AvgTime {
-		// the attitude goes back to the filter's (a gyro glitch, or the
-		// filter still settling); its averages start again from there
-		n.calibrated, n.learned, n.staleFor, n.primed = false, 0, 0, false
-		n.stillFor, n.Still = c.StillTime, true
-		n.P, n.V, n.aInt = n.pStale, [3]float32{}, [3]float32{}
-		return
+	if n.staleFor < c.StillTime+c.AvgTime {
+		return false
 	}
+	// the attitude goes back to the filter's (a gyro glitch, or the
+	// filter still settling); its averages start again from there
+	n.calibrated, n.learned, n.staleFor, n.primed = false, 0, 0, false
+	n.stillFor, n.Still = c.StillTime, true
+	n.P, n.V, n.aInt = n.pStale, [3]float32{}, [3]float32{}
+	return true
+}
 
-	if n.Still {
-		wake := !quiet || !calm && !steady
-		if calm { // a gentle start: no acceleration to see, only speed
-			// vertically at StillSpeed/2; horizontally at StillSpeed (two
-			// axes of noise: 0.03 m/s² over a 0.6 s shadow is 2.3 mm/s
-			// each, and at half the speed a still badge kept waking). Both
-			// rise to what the noise measured at rest can give the shadow
-			// (5 standard deviations, and the same tail for two axes): it integrates the noise over
-			// its age T, and the bias it runs against (biasOld, the mean of
-			// N samples) is off by noise/√N, which T multiplies; so
-			// σv² = σ²·(dt·T + T²/N). At 0.03 m/s² that is 11 mm/s at a
-			// long rest, 16 mm/s right after a turn (its bias is 0.3 s old).
-			T := n.snapFor + c.StillTime
-			sv2 := n.noise2 * (dt*T + T*T/max(n.bN, 1))
-			vz := max(c.StillSpeed*c.StillSpeed/4, 25*sv2)
-			vh := max(c.StillSpeed*c.StillSpeed, 30*sv2)
-			s := n.sOld.V
-			wake = wake || s[2]*s[2] >= vz || s[0]*s[0]+s[1]*s[1] >= vh
-		}
-		if !wake {
-			n.atRest(r, w, dt)
-			return
-		}
-		if quiet || !calm && !steady {
-			// moving since before the older snapshot at the latest: take
-			// up what was integrated from there, against the bias of then
-			n.Bias = n.biasOld
-			n.V, n.aInt = n.sOld.V, n.sOld.A
-			for i := range 3 {
-				n.P[i] += n.sOld.P[i]
-			}
-		}
-		// woken by the gyro alone (the block above skipped): a turn shows
-		// from its first sample, so none of it was learned and the
-		// accelerometer bias now is the freshest.
-		// the gyro bias goes back to the older snapshot whatever woke the
-		// body: a slow turn's first samples, under StillGyro, were learned
-		// into it at rest
-		n.gBias = n.gbOld
-		n.Still, n.quietFor, n.glideFor, n.movingFor, n.calmFor, n.glideSum = false, 0, 0, 0, 0, [3]float32{}
-		// woken by the gyro alone: a rotation, until something shows a
-		// translation (see below); the force's magnitude now is the
-		// reference a turn in place keeps
-		n.rot = !(quiet || !calm && !steady)
-		a := [3]float32{n.avg[0] - n.sb[0], n.avg[1] - n.sb[1], n.avg[2] - n.sb[2]}
-		n.fRest = math32.Sqrt(a[0]*a[0] + a[1]*a[1] + a[2]*a[2])
-		n.sRot, n.chordMax, n.rotFor = shadow{}, 0, 0
+// stillHolds reports whether the body, at rest, stays at rest: the gyro
+// quiet, and no acceleration that is not steady. With no acceleration to see
+// (a gentle start) only speed shows: the shadow's, vertically at
+// StillSpeed/2 and horizontally at StillSpeed (two axes of noise: 0.03 m/s²
+// over a 0.6 s shadow is 2.3 mm/s each, and at half the speed a still badge
+// kept waking). Both rise to what the noise measured at rest can give the
+// shadow (5 standard deviations, and the same tail for two axes): it
+// integrates the noise over its age T, and the bias it runs against
+// (biasOld, the mean of N samples) is off by noise/√N, which T multiplies;
+// so σv² = σ²·(dt·T + T²/N). At 0.03 m/s² that is 11 mm/s at a long rest,
+// 16 mm/s right after a turn (its bias is 0.3 s old).
+func (n *Nav) stillHolds(s *reading) bool {
+	c := &n.cfg
+	wake := !s.quiet || !s.calm && !s.steady
+	if s.calm {
+		T := n.snapFor + c.StillTime
+		sv2 := n.noise2 * (s.dt*T + T*T/max(n.bN, 1))
+		vz := max(c.StillSpeed*c.StillSpeed/4, 25*sv2)
+		vh := max(c.StillSpeed*c.StillSpeed, 30*sv2)
+		v := n.sOld.V
+		wake = wake || v[2]*v[2] >= vz || v[0]*v[0]+v[1]*v[1] >= vh
 	}
+	return !wake
+}
 
-	// A rotation in place moves nothing, and integrating it only adds the
-	// errors a turn brings: the accelerometer's offsets turned with the
-	// sensor (0.09 m/s² over 60°), the attitude's own. So a motion that
-	// began as a turn integrates nothing while |f| stays near what it was
-	// at rest (turning does not change it; a vertical stroke does) and,
-	// with the gyro quiet, no unsteady acceleration shows. Near: within
-	// StillAccel, plus what unlearned offsets can make of the turn so far,
-	// |b|·|ĝ − ĝrest| with ĝ gravity's direction in the sensor frame and
-	// |b| up to offsetMax (an uncalibrated MPU6050's 0.32/−0.48/0.40 m/s²
-	// moved |f| 0.36 m/s² over 30° and read as a stroke; with that much
-	// allowed, 0.03 m/s² of noise never crosses). Then integration starts,
-	// from what the shadow integrated since the turn began. A translation
-	// that never shows itself (made while turning by a large angle that
-	// leaves |f| alone, a gentle stroke) is taken up at the rest after it
-	// (see register).
+// leaveRest starts a motion from rest. Moving since before the older
+// snapshot at the latest, it takes up what was integrated from there,
+// against the bias of then; woken by the gyro alone it is a rotation, until
+// something shows a translation (see watchRotation), and none of a turn was
+// learned, so the accelerometer bias now is the freshest.
+func (n *Nav) leaveRest(s *reading) {
+	if s.translates() {
+		n.Bias = n.biasOld
+		n.V, n.aInt = n.sOld.V, n.sOld.A
+		for i := range 3 {
+			n.P[i] += n.sOld.P[i]
+		}
+	}
+	// the gyro bias goes back to the older snapshot whatever woke the
+	// body: a slow turn's first samples, under StillGyro, were learned
+	// into it at rest
+	n.gBias = n.gbOld
+	n.Still, n.quietFor, n.glideFor, n.movingFor, n.calmFor, n.glideSum = false, 0, 0, 0, 0, [3]float32{}
+	// woken by the gyro alone: a rotation, until something shows a
+	// translation; the force's magnitude now is the reference a turn in
+	// place keeps
+	n.rot = !s.translates()
+	a := [3]float32{n.avg[0] - n.sb[0], n.avg[1] - n.sb[1], n.avg[2] - n.sb[2]}
+	n.fRest = math32.Sqrt(a[0]*a[0] + a[1]*a[1] + a[2]*a[2])
+	n.sRot, n.chordMax, n.rotFor = shadow{}, 0, 0
+}
+
+// watchRotation decides whether a motion that began as a turn has shown a
+// translation. A rotation in place moves nothing, and integrating it only
+// adds the errors a turn brings: the accelerometer's offsets turned with the
+// sensor (0.09 m/s² over 60°), the attitude's own. So a motion that began as
+// a turn integrates nothing while |f| stays near what it was at rest
+// (turning does not change it; a vertical stroke does) and, with the gyro
+// quiet, no unsteady acceleration shows. Near: within StillAccel, plus what
+// unlearned offsets can make of the turn so far, |b|·|ĝ − ĝrest| with ĝ
+// gravity's direction in the sensor frame and |b| up to offsetMax (an
+// uncalibrated MPU6050's 0.32/−0.48/0.40 m/s² moved |f| 0.36 m/s² over 30°
+// and read as a stroke; with that much allowed, 0.03 m/s² of noise never
+// crosses). Then integration starts, from what the shadow integrated since
+// the turn began. A translation that never shows itself (made while turning
+// by a large angle that leaves |f| alone, a gentle stroke) is taken up at
+// the rest after it (see register).
+func (n *Nav) watchRotation(s *reading, f [3]float32) {
+	c := &n.cfg
 	g := rotate([4]float32{n.att[0], -n.att[1], -n.att[2], -n.att[3]}, [3]float32{0, 0, 1})
 	gx, gy, gz := g[0]-n.gRest[0], g[1]-n.gRest[1], g[2]-n.gRest[2]
 	chord := math32.Sqrt(gx*gx + gy*gy + gz*gz)
-	n.chordMax, n.rotFor = max(n.chordMax, chord), n.rotFor+dt
-	if n.rot {
-		fx, fy, fz := f[0]-n.sb[0], f[1]-n.sb[1], f[2]-n.sb[2]
-		d := fx*fx + fy*fy + fz*fz - n.fRest*n.fRest
-		tol := c.StillAccel + offsetMax*chord
-		if abs(d) > 2*n.fRest*tol || quiet && !calm && !steady {
-			// a translation after all: take up what a shadow integrated
-			// since the turn began, so a stroke made while turning is
-			// kept from its start
-			n.rot = false
-			n.V, n.aInt = n.sRot.V, n.sRot.A
-			for i := range 3 {
-				n.P[i] += n.sRot.P[i]
-			}
+	n.chordMax, n.rotFor = max(n.chordMax, chord), n.rotFor+s.dt
+	if !n.rot {
+		return
+	}
+	fx, fy, fz := f[0]-n.sb[0], f[1]-n.sb[1], f[2]-n.sb[2]
+	d := fx*fx + fy*fy + fz*fz - n.fRest*n.fRest
+	tol := c.StillAccel + offsetMax*chord
+	if abs(d) > 2*n.fRest*tol || s.quiet && !s.calm && !s.steady {
+		// a translation after all: take up what a shadow integrated
+		// since the turn began, so a stroke made while turning is
+		// kept from its start
+		n.rot = false
+		n.V, n.aInt = n.sRot.V, n.sRot.A
+		for i := range 3 {
+			n.P[i] += n.sRot.P[i]
 		}
 	}
+}
 
+// integrate takes one sample of acceleration into the velocity and the
+// position, with damping if configured. A rotation in place goes into the
+// shadow instead, and the body holds still.
+func (n *Nav) integrate(s *reading) {
+	c := &n.cfg
+	dt := s.dt
 	keep := float32(1)
 	if c.Damping > 0 {
 		keep = max(1-c.Damping*dt, 0)
@@ -573,222 +660,261 @@ func (n *Nav) update(dt float32, q [4]float32, f, w [3]float32) {
 		// and taking each acceleration for the whole step before it would
 		// add half a step of it to the velocity (1 cm/s for a 2 m/s² stroke
 		// at 100 Hz, a centimetre a second of drift)
-		a := r[i] - n.Bias[i]
+		a := s.r[i] - n.Bias[i]
 		if n.rot { // the shadow takes it; the body holds still
-			s := &n.sRot
-			v := s.V[i] + (s.A[i]+a)*dt/2
-			s.P[i] += (s.V[i] + v) * dt / 2
-			s.V[i], s.A[i] = v, a
+			sh := &n.sRot
+			v := sh.V[i] + (sh.A[i]+a)*dt/2
+			sh.P[i] += (sh.V[i] + v) * dt / 2
+			sh.V[i], sh.A[i] = v, a
 			a = 0
 		}
 		v := (n.V[i] + (n.aInt[i]+a)*dt/2) * keep
 		n.P[i] += (n.V[i] + v) * dt / 2
 		n.V[i], n.aInt[i] = v, a
 	}
-	// the turn's error terms: an error δb in the sensor-frame offsets adds
-	// (R − R0)·δb to the world acceleration from the motion's start, so
-	// m1·δb to the velocity and m2·δb to P (see turnErr)
+}
+
+// accumulateTurn adds the sample to the turn's error terms: an error δb in
+// the sensor-frame offsets adds (R − R0)·δb to the world acceleration from
+// the motion's start, so m1·δb to the velocity and m2·δb to P (see
+// turnErr).
+func (n *Nav) accumulateTurn(dt float32) {
 	R := matrix(n.att)
 	for k := range 9 {
 		n.m1[k] += (R[k] - n.r0[k]) * dt
 		n.m2[k] += n.m1[k] * dt
 	}
+}
 
-	// rest: everything quiet at once for StillTime, the speed included; or
-	// looking still for MaxGlide whatever the speed (bounds the drift).
-	// Vertical speed always counts. Horizontal speed counts over the first
-	// MaxGlide of a motion: a slow stroke (30 cm in 2 s) stays under
-	// StillAccel for 0.36 s around its peak speed, and a gentle one
-	// throughout; past that, over a long motion, the horizontal velocity
-	// drifts by as much as a gentle stroke's speed (4 cm/s after an 8 s
-	// Pong rally) and would keep the body from ever resting. A rotation in
-	// place integrates nothing, so its speed is zero; what is left in its
-	// acceleration over its rest is the bias's error at the new attitude
-	// (0.07 m/s² for a 0.05 m/s² sensor bias over 60°), and the rest starts
-	// from the biases corrected by it (see learnTurn), or its first moments
-	// would read the error as a gentle start.
+// trackQuiet keeps the quiet stretch: how long the motion has looked still
+// at once (quiet gyro, no acceleration, and a speed under StillSpeed), with
+// what its samples add up to. It returns whether the motion turned and how
+// long its quiet stretch must last to be a rest.
+//
+// Rest: everything quiet at once for StillTime, the speed included; or
+// looking still for MaxGlide whatever the speed (bounds the drift).
+// Vertical speed always counts. Horizontal speed counts over the first
+// MaxGlide of a motion: a slow stroke (30 cm in 2 s) stays under
+// StillAccel for 0.36 s around its peak speed, and a gentle one
+// throughout; past that, over a long motion, the horizontal velocity
+// drifts by as much as a gentle stroke's speed (4 cm/s after an 8 s
+// Pong rally) and would keep the body from ever resting. A rotation in
+// place integrates nothing, so its speed is zero; what is left in its
+// acceleration over its rest is the bias's error at the new attitude
+// (0.07 m/s² for a 0.05 m/s² sensor bias over 60°), and the rest starts
+// from the biases corrected by it (see learnTurn), or its first moments
+// would read the error as a gentle start.
+//
+// A turned motion (a rotation in place, or one that turned by more
+// than chordTurn) rests on a steady force: what the turn left is the
+// sensor's bias turned with it (0.3 m/s² for an MPU6050's 0.5 m/s²
+// offset over 40°), past StillAccel, and only a rest at the new
+// attitude can learn it (see learnTurn). Its speed is not asked: that
+// leftover built it (a stroke right after a 45° turn with 0.09 m/s² of
+// offsets kept 0.07 m/s² of it, never rested and drifted 1.3 m in
+// 30 s); the rest takes it back with the leftover's own error (see
+// turnErr). A hand pushing steadily and constantly just after a turn
+// would be taken for bias, and a glide after a turn rests at once
+// (its distance is lost). The force average restarts with each turn.
+// The rest needs StillTime + AvgTime/2, and what it learns must be the
+// turn's leftover, constant, not a gentle stroke right after the turn
+// (its acceleration lies within a fifth of its peak for 0.3 of the
+// stroke, under the 0.55 s window for strokes up to 1.8 s; a 0.3 s
+// rest on the plateau of a 5 cm stroke over 1.5 s put 0.22 m/s² into
+// the offsets). Longer, the rest after a turn with uncalibrated
+// offsets no longer fitted a 1 s hold.
+func (n *Nav) trackQuiet(s *reading) (turned bool, need float32) {
+	c := &n.cfg
+	dt := s.dt
 	n.movingFor += dt
 	h2 := float32(0)
 	if n.movingFor < c.MaxGlide {
 		h2 = n.V[0]*n.V[0] + n.V[1]*n.V[1]
 	}
-	// A turned motion (a rotation in place, or one that turned by more
-	// than chordTurn) rests on a steady force: what the turn left is the
-	// sensor's bias turned with it (0.3 m/s² for an MPU6050's 0.5 m/s²
-	// offset over 40°), past StillAccel, and only a rest at the new
-	// attitude can learn it (see learnTurn). Its speed is not asked: that
-	// leftover built it (a stroke right after a 45° turn with 0.09 m/s² of
-	// offsets kept 0.07 m/s² of it, never rested and drifted 1.3 m in
-	// 30 s); the rest takes it back with the leftover's own error (see
-	// turnErr). A hand pushing steadily and constantly just after a turn
-	// would be taken for bias, and a glide after a turn rests at once
-	// (its distance is lost). The force average restarts with each turn.
-	// The rest needs StillTime + AvgTime/2, and what it learns must be the
-	// turn's leftover, constant, not a gentle stroke right after the turn
-	// (its acceleration lies within a fifth of its peak for 0.3 of the
-	// stroke, under the 0.55 s window for strokes up to 1.8 s; a 0.3 s
-	// rest on the plateau of a 5 cm stroke over 1.5 s put 0.22 m/s² into
-	// the offsets). Longer, the rest after a turn with uncalibrated
-	// offsets no longer fitted a 1 s hold.
-	turned := n.rot || n.chordMax >= chordTurn
-	need := c.StillTime
+	turned = n.rot || n.chordMax >= chordTurn
+	need = c.StillTime
 	if turned {
 		need += c.AvgTime / 2
 	}
-	if quiet && (calm || turned && steady) && (turned || h2+n.V[2]*n.V[2] < c.StillSpeed*c.StillSpeed) {
-		if n.quietFor == 0 && turned {
-			// the motion ends here, if this stretch becomes its rest
-			n.endP, n.endM2, n.endT = n.sRot.P, n.m2, n.rotFor
-			n.endV, n.endM1 = n.V, n.m1
-			if n.rot {
-				n.endV = n.sRot.V
-			}
-		}
-		n.quietFor += dt
-		late := n.quietFor > need/2
-		if late {
-			n.lateFor += dt
-		}
-		for i := range 3 {
-			e := (r[i] - n.Bias[i]) * dt
-			n.quietSum[i] += e
-			n.quietSq += e * e / dt
-			if late {
-				n.quietLate[i] += e
-			}
-		}
-	} else {
-		n.quietFor, n.quietSum, n.quietLate, n.quietSq, n.lateFor = 0, [3]float32{}, [3]float32{}, 0, 0
+	if !(s.quiet && (s.calm || turned && s.steady) && (turned || h2+n.V[2]*n.V[2] < c.StillSpeed*c.StillSpeed)) {
+		n.clearQuiet()
+		return turned, need
 	}
-	if quiet && calm {
-		n.calmFor += dt
+	if n.quietFor == 0 && turned {
+		// the motion ends here, if this stretch becomes its rest
+		n.endP, n.endM2, n.endT = n.sRot.P, n.m2, n.rotFor
+		n.endV, n.endM1 = n.V, n.m1
+		if n.rot {
+			n.endV = n.sRot.V
+		}
+	}
+	n.quietFor += dt
+	late := n.quietFor > need/2
+	if late {
+		n.lateFor += dt
+	}
+	for i := range 3 {
+		e := (s.r[i] - n.Bias[i]) * dt
+		n.quietSum[i] += e
+		n.quietSq += e * e / dt
+		if late {
+			n.quietLate[i] += e
+		}
+	}
+	return turned, need
+}
+
+// clearQuiet starts the quiet stretch again.
+func (n *Nav) clearQuiet() {
+	n.quietFor, n.quietSum, n.quietLate, n.quietSq, n.lateFor = 0, [3]float32{}, [3]float32{}, 0, 0
+}
+
+// trackCalm keeps how long the body has looked still whatever its speed
+// (calmFor: quiet gyro, no acceleration) and, with a steady force too, what
+// its acceleration adds up to (glideFor, glideSum), for a glide's rest.
+func (n *Nav) trackCalm(s *reading) {
+	if s.quiet && s.calm {
+		n.calmFor += s.dt
 	} else {
 		n.calmFor = 0
 	}
-	if quiet && calm && steady {
-		n.glideFor += dt
+	if s.quiet && s.calm && s.steady {
+		n.glideFor += s.dt
 		for i := range 3 {
-			n.glideSum[i] += (r[i] - n.Bias[i]) * dt
+			n.glideSum[i] += (s.r[i] - n.Bias[i]) * s.dt
 		}
 	} else {
 		n.glideFor, n.glideSum = 0, [3]float32{}
 	}
+}
+
+// checkTurnedQuiet drops the quiet stretch of a turned motion if it is not
+// yet the rest: the stretch must be constant, and explain the motion's end.
+func (n *Nav) checkTurnedQuiet(dt float32) {
+	if !n.quietIsConstant(dt) || !n.quietExplainsEnd(dt) {
+		n.clearQuiet()
+	}
+}
+
+// quietIsConstant reports whether the turned motion's quiet stretch holds
+// only noise about a constant. If the stretch's two halves differ by
+// more than its noise (and by StillAccel/16: a sensor that shows
+// none would otherwise never rest after a turn), or its samples
+// spread about their mean by more than the noise (four standard
+// deviations of a variance of N samples, and the same floor), a
+// stroke is under way, so no rest yet. The halves catch a slope;
+// the spread catches a stroke's hump, whose halves agree (the
+// first 0.55 s of 3 cm in 1 s right after a turn peaks at 0.17 m/s²
+// and was learned as 0.13 m/s² of offsets)
+// (each half by its own time: a sample off between them biased the
+// means 3.6 % of the leftover apart, and after a 90° turn with an
+// uncalibrated MPU6050's offsets the rest missed a 1 s hold).
+func (n *Nav) quietIsConstant(dt float32) bool {
+	c := &n.cfg
+	tA, tB := n.quietFor-n.lateFor, n.lateFor
+	var d2, m2 float32
+	for i := range 3 {
+		d := n.quietLate[i]/tB - (n.quietSum[i]-n.quietLate[i])/tA
+		d2 += d * d
+		m := n.quietSum[i] / n.quietFor
+		m2 += m * m
+	}
+	floor := c.StillAccel * c.StillAccel / 256
+	spread := n.quietSq/n.quietFor - m2
+	bad := d2 > max(floor, 16*n.noise2*dt*(1/tA+1/tB)) || spread > max(floor, 3*n.noise2*(1+4*math32.Sqrt(2*dt/(3*n.quietFor))))
+	return !bad
+}
+
+// quietExplainsEnd reports whether the quiet stretch explains the motion's
+// end: an offsets' error δb built m1·δb of velocity by the time the stretch
+// began, and no stroke's speed may be left there (2·StillSpeed, or four
+// standard deviations of the noise integrated over the motion: 0.03 m/s² of
+// noise leaves up to 2 cm/s after a 1 s stroke), beyond what offsets the
+// rest cannot read could build (offsetMax through m1 along the turn's axis,
+// or all of m1 for a turn that came back to where it began: a tilt there and
+// back otherwise never rested). A stroke still slowing down looks like an
+// offset over 0.55 s (3 cm in 1.5 s, 0.83 s in: −0.05 to −0.02 m/s²) but
+// still moves at 3.7 cm/s; so does a glide.
+func (n *Nav) quietExplainsEnd(dt float32) bool {
+	c := &n.cfg
+	e := [3]float32{n.quietSum[0] / n.quietFor, n.quietSum[1] / n.quietFor, n.quietSum[2] / n.quietFor}
+	db, s := n.turnErr(e)
+	v := mul(n.endM1, db)
+	var v2, u2 float32
+	for i := range 3 {
+		x := n.endV[i] - v[i]
+		v2 += x * x
+	}
+	if s > sMin {
+		m := mul(n.endM1, n.turnAxis())
+		u2 = m[0]*m[0] + m[1]*m[1] + m[2]*m[2]
+	} else {
+		for k := range 9 {
+			u2 += n.endM1[k] * n.endM1[k]
+		}
+	}
+	lim := max(2*c.StillSpeed, 4*math32.Sqrt(n.noise2*dt*n.endT)) + offsetMax*math32.Sqrt(u2)
+	return !(v2 > lim*lim)
+}
+
+// zupt ends the motion at a rest. The acceleration was nil over the whole
+// quiet stretch, so the velocity left now was there all along and is error (a
+// real stroke's tail has slowed to nothing): take back its distance.
+// Horizontally, once its speed no longer holds rest off, the velocity is
+// drift that was there for as long as the body has looked still: take back
+// that stretch's distance.
+func (n *Nav) zupt(turned bool, need, dt float32) {
+	c := &n.cfg
+	win := n.glideFor
+	if n.quietFor >= need {
+		win = n.quietFor
+	}
+	winH := win
+	if n.movingFor >= c.MaxGlide {
+		winH = max(win, n.calmFor)
+	}
+	v := n.V
 	if turned && n.quietFor >= need {
-		// and constant it must be: if the stretch's two halves differ by
-		// more than its noise (and by StillAccel/16: a sensor that shows
-		// none would otherwise never rest after a turn), or its samples
-		// spread about their mean by more than the noise (four standard
-		// deviations of a variance of N samples, and the same floor), a
-		// stroke is under way, so no rest yet. The halves catch a slope;
-		// the spread catches a stroke's hump, whose halves agree (the
-		// first 0.55 s of 3 cm in 1 s right after a turn peaks at 0.17 m/s²
-		// and was learned as 0.13 m/s² of offsets)
-		// (each half by its own time: a sample off between them biased the
-		// means 3.6 % of the leftover apart, and after a 90° turn with an
-		// uncalibrated MPU6050's offsets the rest missed a 1 s hold)
-		tA, tB := n.quietFor-n.lateFor, n.lateFor
-		var d2, m2 float32
+		n.takeBackTurn(&v, dt)
+	}
+	// a glide's rest: what is left in its acceleration (a bias gone
+	// wrong, 0.006 m/s² of slow noise after a stroke, or a stroke's
+	// start learned as a turn's leftover) built the velocity up over
+	// the glide, so not all of it was there throughout: take back
+	// V·T − ē·T²/2 (the plain V·T sent a 3 cm stroke 11 cm on)
+	var eg [3]float32
+	if n.quietFor < need {
 		for i := range 3 {
-			d := n.quietLate[i]/tB - (n.quietSum[i]-n.quietLate[i])/tA
-			d2 += d * d
-			m := n.quietSum[i] / n.quietFor
-			m2 += m * m
-		}
-		floor := c.StillAccel * c.StillAccel / 256
-		spread := n.quietSq/n.quietFor - m2
-		bad := d2 > max(floor, 16*n.noise2*dt*(1/tA+1/tB)) || spread > max(floor, 3*n.noise2*(1+4*math32.Sqrt(2*dt/(3*n.quietFor))))
-		if !bad {
-			// and it must explain the motion's end: an offsets' error δb
-			// built m1·δb of velocity by the time the stretch began, and
-			// no stroke's speed may be left there (2·StillSpeed, or four
-			// standard deviations of the noise integrated over the motion:
-			// 0.03 m/s² of noise leaves up to 2 cm/s after a 1 s stroke),
-			// beyond what offsets the rest cannot read could build
-			// (offsetMax through m1 along the turn's axis, or all of m1 for
-			// a turn that came back to where it began: a tilt there and
-			// back otherwise never rested). A stroke still slowing down
-			// looks like an offset over 0.55 s (3 cm in 1.5 s, 0.83 s in:
-			// −0.05 to −0.02 m/s²) but still moves at 3.7 cm/s; so does a
-			// glide.
-			e := [3]float32{n.quietSum[0] / n.quietFor, n.quietSum[1] / n.quietFor, n.quietSum[2] / n.quietFor}
-			db, s := n.turnErr(e)
-			v := mul(n.endM1, db)
-			var v2, u2 float32
-			for i := range 3 {
-				x := n.endV[i] - v[i]
-				v2 += x * x
-			}
-			if s > sMin {
-				m := mul(n.endM1, n.turnAxis())
-				u2 = m[0]*m[0] + m[1]*m[1] + m[2]*m[2]
-			} else {
-				for k := range 9 {
-					u2 += n.endM1[k] * n.endM1[k]
-				}
-			}
-			lim := max(2*c.StillSpeed, 4*math32.Sqrt(n.noise2*dt*n.endT)) + offsetMax*math32.Sqrt(u2)
-			bad = v2 > lim*lim
-		}
-		if bad {
-			n.quietFor, n.quietSum, n.quietLate, n.quietSq, n.lateFor = 0, [3]float32{}, [3]float32{}, 0, 0
+			eg[i] = n.glideSum[i] / n.glideFor
 		}
 	}
-	// (a glide's rest waits while a turned motion's quiet stretch is under
-	// way: the stroke after a turn ends, its stretch starts, and the glide
-	// that counted through the stroke would take a rest that reads nothing)
-	if n.quietFor >= need || n.glideFor >= c.MaxGlide && !(turned && n.quietFor > 0) {
-		// ZUPT. The acceleration was nil over the whole quiet stretch, so
-		// the velocity left now was there all along and is error (a real
-		// stroke's tail has slowed to nothing): take back its distance.
-		// Horizontally, once its speed no longer holds rest off, the
-		// velocity is drift that was there for as long as the body has
-		// looked still: take back that stretch's distance.
-		win := n.glideFor
-		if n.quietFor >= need {
-			win = n.quietFor
+	n.P[0] -= v[0]*winH - eg[0]*winH*winH/2
+	n.P[1] -= v[1]*winH - eg[1]*winH*winH/2
+	n.P[2] -= v[2]*win - eg[2]*win*win/2
+	n.Still = true
+	n.V, n.aInt = [3]float32{}, [3]float32{}
+	n.rest()
+}
+
+// takeBackTurn corrects a turned motion at its rest. What is left is the
+// offsets' error δb; it was in the motion from its start: out of P, PB and
+// the velocity v with it. A rotation in place built nothing: what its shadow
+// holds, less that error, is a translation if it stands out of what the
+// noise and unlearned offsets can make (see register). The error is then
+// learned into the biases.
+func (n *Nav) takeBackTurn(v *[3]float32, dt float32) {
+	e := [3]float32{n.quietSum[0] / n.quietFor, n.quietSum[1] / n.quietFor, n.quietSum[2] / n.quietFor}
+	db, s := n.turnErr(e)
+	if n.rot {
+		n.register(db, s, dt)
+	} else {
+		p, vc := mul(n.m2, db), mul(n.m1, db)
+		for i := range 3 {
+			n.P[i] -= p[i]
+			v[i] -= vc[i]
 		}
-		winH := win
-		if n.movingFor >= c.MaxGlide {
-			winH = max(win, n.calmFor)
-		}
-		v := n.V
-		if turned && n.quietFor >= need {
-			// after a turn, what is left is the offsets' error δb; it was
-			// in the motion from its start: out of P, PB and the velocity
-			// with it. A rotation in place built nothing: what its shadow
-			// holds, less that error, is a translation if it stands out of
-			// what the noise and unlearned offsets can make (see register)
-			e := [3]float32{n.quietSum[0] / n.quietFor, n.quietSum[1] / n.quietFor, n.quietSum[2] / n.quietFor}
-			db, s := n.turnErr(e)
-			if n.rot {
-				n.register(db, s, dt)
-			} else {
-				p, vc := mul(n.m2, db), mul(n.m1, db)
-				for i := range 3 {
-					n.P[i] -= p[i]
-					v[i] -= vc[i]
-				}
-			}
-			n.learnTurn(e, db, s)
-		}
-		// a glide's rest: what is left in its acceleration (a bias gone
-		// wrong, 0.006 m/s² of slow noise after a stroke, or a stroke's
-		// start learned as a turn's leftover) built the velocity up over
-		// the glide, so not all of it was there throughout: take back
-		// V·T − ē·T²/2 (the plain V·T sent a 3 cm stroke 11 cm on)
-		var eg [3]float32
-		if n.quietFor < need {
-			for i := range 3 {
-				eg[i] = n.glideSum[i] / n.glideFor
-			}
-		}
-		n.P[0] -= v[0]*winH - eg[0]*winH*winH/2
-		n.P[1] -= v[1]*winH - eg[1]*winH*winH/2
-		n.P[2] -= v[2]*win - eg[2]*win*win/2
-		n.Still = true
-		n.V, n.aInt = [3]float32{}, [3]float32{}
-		n.rest()
 	}
+	n.learnTurn(e, db, s)
 }
 
 // register decides at the rest after a rotation in place whether it
