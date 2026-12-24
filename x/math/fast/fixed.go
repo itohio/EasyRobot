@@ -53,6 +53,7 @@ func newTableQ15(n Size) TableQ15 {
 }
 
 // NewTableQ15 builds a TableQ15 of n entries; n must be a power of two of 4 or more (SizeError otherwise).
+// With -tags fasttables n must also be one of the generated sizes (Size64, Size256, Size1024, Size4096): any other panics with a flashSizeError.
 func NewTableQ15(n Size) *TableQ15 { t := newTableQ15(n); return &t }
 
 func (t *TableQ15) index(a AngleQ16) int32 {
@@ -76,6 +77,7 @@ func (t *TableQ15) SinCos(a AngleQ16) (s, c Q15) {
 type LerpQ15 struct{ TableQ15 }
 
 // NewLerpQ15 builds a LerpQ15 of n entries; n must be a power of two of 4 or more (SizeError otherwise).
+// With -tags fasttables n must also be one of the generated sizes (Size64, Size256, Size1024, Size4096): any other panics with a flashSizeError.
 func NewLerpQ15(n Size) *LerpQ15 { return &LerpQ15{newTableQ15(n)} }
 
 // at is the entry i plus f (Q15, in [0, 32768)) of the step to the next entry.
@@ -106,7 +108,8 @@ func (l *LerpQ15) SinCos(a AngleQ16) (s, c Q15) {
 // a lidar scan or a ray fan reads them every frame with no trig. Sin and Cos are read-only after construction.
 type AnglesQ15 struct{ Sin, Cos []Q15 }
 
-// NewAnglesQ15 computes the n angles (radians, as in NewAngles).
+// NewAnglesQ15 computes the n angles (radians, as in NewAngles): n is a count, not a table Size (any n of 0 or more; a negative
+// n panics in make), and -tags fasttables does not restrict it.
 func NewAnglesQ15(n int, start, step float32) *AnglesQ15 {
 	a := &AnglesQ15{make([]Q15, n), make([]Q15, n)}
 	for i := range a.Sin {
@@ -125,6 +128,7 @@ type ExpQ16 struct {
 }
 
 // NewExpQ16 builds an ExpQ16 of n entries; n must be a power of two of 4 or more (SizeError otherwise).
+// With -tags fasttables n must also be one of the generated sizes (Size64, Size256, Size1024, Size4096): any other panics with a flashSizeError.
 func NewExpQ16(n Size) *ExpQ16 {
 	check(n)
 	return &ExpQ16{expQ30Source(n), 46 - log2(n)}
@@ -163,6 +167,7 @@ type LogQ16 struct {
 }
 
 // NewLogQ16 builds a LogQ16 of n entries; n must be a power of two of 4 or more and at most 2^16 (SizeError otherwise).
+// With -tags fasttables n must also be one of the generated sizes (Size64, Size256, Size1024, Size4096): any other panics with a flashSizeError.
 func NewLogQ16(n Size) *LogQ16 {
 	check(n)
 	if n > 1<<16 {

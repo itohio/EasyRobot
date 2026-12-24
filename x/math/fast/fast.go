@@ -76,6 +76,7 @@ func newTable(n Size) Table {
 }
 
 // NewTable builds a Table of n entries; n must be a power of two of 4 or more (SizeError otherwise).
+// With -tags fasttables n must also be one of the generated sizes (Size64, Size256, Size1024, Size4096): any other panics with a flashSizeError.
 func NewTable(n Size) *Table { t := newTable(n); return &t }
 
 // Sin returns the sine of x, radians.
@@ -95,6 +96,7 @@ func (t *Table) SinCos(x float32) (s, c float32) {
 type Lerp struct{ Table }
 
 // NewLerp builds a Lerp of n entries; n must be a power of two of 4 or more (SizeError otherwise).
+// With -tags fasttables n must also be one of the generated sizes (Size64, Size256, Size1024, Size4096): any other panics with a flashSizeError.
 func NewLerp(n Size) *Lerp { return &Lerp{newTable(n)} }
 
 // frac is the part of the entry index y above i. It is in [0, 1) for |x| < 2^20 and every other finite input that
@@ -138,7 +140,8 @@ func (l *Lerp) SinCos(x float32) (s, c float32) {
 // a lidar scan or a ray fan reads them every frame with no trig. Sin and Cos are read-only after construction.
 type Angles struct{ Sin, Cos []float32 }
 
-// NewAngles computes the n angles.
+// NewAngles computes the n angles: n is a count, not a table Size (any n of 0 or more; a negative n panics in make), and
+// -tags fasttables does not restrict it.
 func NewAngles(n int, start, step float32) *Angles {
 	a := &Angles{make([]float32, n), make([]float32, n)}
 	for i := range a.Sin {
