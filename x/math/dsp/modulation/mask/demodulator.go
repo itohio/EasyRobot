@@ -175,149 +175,36 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 	d.recordRawSignal(energy)
 	amplitude := d.detectAmplitude(samples)
 
-	// Preamble processing (always required for normalization)
-	var symbol int
-
-	// Check if we should process this symbol as preamble
-	// CRITICAL: We collect exactly (PreambleLength-1) samples for AGC, then detect completion
-	// The last preamble symbol might overlap with first payload, so we're conservative
-	// After collecting (PreambleLength-1) samples, we mark preamble as detected and decode the next symbol as payload
+	// The preamble is always required: its amplitudes calibrate the normalization of the payload.
 	if d.preambleProgress < d.cfg.PreambleLength {
-		// During preamble: collect amplitude samples for normalization
-		// Store amplitude for later min/max calculation
-		if d.agcSamples != nil {
-			d.agcSamples = append(d.agcSamples, amplitude)
-		}
-
-		// Expected preamble pattern: highest (M-1), lowest (0) alternating
-		pattern := d.cfg.PreamblePattern
-		if len(pattern) == 0 {
-			M := d.cfg.constellationSize()
-			pattern = []int{M - 1, 0}
-		}
-		expectedIdx := pattern[d.preambleProgress%len(pattern)]
-
-		// Debug: log preamble detection
-		if d.debugLogging {
-			log.Printf("[PREAMBLE %d] amplitude=%.6f energy=%.6f expected_symbol=%d",
-				d.preambleProgress, amplitude, energy, expectedIdx)
-		}
-
-		// Track preamble progress - symbol quantization not needed during preamble
-		// We just collect amplitude samples for AGC calibration
-		d.preambleProgress++
-
-		// Check if we've collected enough for AGC calibration
-		// After collecting PreambleLength samples, mark as detected (next symbol will be payload)
-		if d.preambleProgress >= d.cfg.PreambleLength {
-			d.preambleDetected = true
-			// Track preamble start
-			if d.preambleStartIdx == 0 {
-				d.preambleStartIdx = d.totalSamplesProcessed - (d.cfg.PreambleLength * d.cfg.SamplesPerSymbol)
-			}
-			// Track packet start (after preamble)
-			if d.packetStartIdx == 0 {
-				d.packetStartIdx = d.totalSamplesProcessed + d.cfg.SamplesPerSymbol
-			}
-			// Track lock acquisition
-			if d.lockAcquiredIdx == 0 {
-				d.lockAcquiredIdx = d.totalSamplesProcessed
-				d.lockCount++
-			}
-			// Finalize AGC normalization based on preamble min/max
-			if len(d.agcSamples) > 0 {
-				// Find min and max from preamble samples
-				d.agcMinLevel = d.agcSamples[0]
-				d.agcMaxLevel = d.agcSamples[0]
-				var sumPower float32
-				for _, amp := range d.agcSamples {
-					if amp < d.agcMinLevel {
-						d.agcMinLevel = amp
-					}
-					if amp > d.agcMaxLevel {
-						d.agcMaxLevel = amp
-					}
-					// Accumulate power for average calculation
-					sumPower += amp * amp
-				}
-
-				// Calculate signal power from preamble amplitudes
-				// Average power from preamble: represents signal power
-				avgPower := sumPower / float32(len(d.agcSamples))
-				// Also calculate from max amplitude (peak signal power)
-				maxPower := d.agcMaxLevel * d.agcMaxLevel
-				// Use average power as signal power (more stable than max)
-				d.signalEMASnapshot = avgPower
-
-				// Calculate normalization reference
-				// Expected: preamble alternates between lowest and highest levels
-				expectedMinLevel := d.table.levels[0]
-				expectedMaxLevel := d.table.levels[len(d.table.levels)-1]
-				expectedRange := expectedMaxLevel - expectedMinLevel
-				measuredRange := d.agcMaxLevel - d.agcMinLevel
-
-				if expectedRange > 0 && measuredRange > 0 {
-					// Scale factor to normalize measured range to expected range
-					d.agcGain = expectedRange / measuredRange
-					// Store expected minimum for offset in normalization formula
-					d.agcReference = expectedMinLevel
-					// d.agcMinLevel already stores measured minimum
-				} else {
-					// Fallback: use maximum level as reference
-					if d.agcMaxLevel > 0 {
-						d.agcReference = expectedMaxLevel / d.agcMaxLevel
-						d.agcGain = 1.0 / d.agcReference
-					} else {
-						d.agcReference = expectedMaxLevel
-						d.agcGain = 1.0
-					}
-				}
-
-				if d.debugLogging {
-					log.Printf("[AGC] preamble_detected min=%.6f max=%.6f gain=%.6f ref=%.6f signal_power=%.6f (avg) %.6f (max)",
-						d.agcMinLevel, d.agcMaxLevel, d.agcGain, d.agcReference, avgPower, maxPower)
-				}
-			}
-		}
-		// Don't write preamble bytes
+		d.trackPreamble(amplitude, energy)
 		return -1
-	} else {
-		// After preamble: use AGC-normalized amplitude
-		if d.preambleDetected {
-			// Normalize using measured min/max from preamble
-			// Remove offset: (amplitude - measured_min)
-			// Scale: (amplitude - measured_min) * gain
-			// Add expected offset: normalized = (amplitude - measured_min) * gain + expected_min
-			normalized := (amplitude-d.agcMinLevel)*d.agcGain + d.agcReference
-
-			// Debug logging: log amplitude levels, normalization, and symbol distances
-			if d.debugLogging && d.symbolIndex < 50 {
-				// Log every symbol for first 50 payload symbols
-				d.logAmplitudeDebug(d.symbolIndex, amplitude, normalized, energy)
-			}
-
-			// Quantize using expected levels (already in correct range)
-			symbol = quantizeAmplitude(normalized, d.table.levels)
-
-			if d.debugLogging && d.symbolIndex < 50 {
-				d.logSymbolQuantization(d.symbolIndex, normalized, symbol, d.table.levels)
-			}
-
-			// Signal snapshot is already updated continuously above during active transmission
-
-			// Increment symbol index for debug logging (only count payload symbols after preamble)
-			d.symbolIndex++
-		} else {
-			// Preamble not detected yet - this shouldn't happen in normal operation
-			// but fallback to raw amplitude
-			symbol = quantizeAmplitude(amplitude, d.table.levels)
-		}
 	}
-
-	// Only write after preamble is detected (preamble is always required)
 	if !d.preambleDetected {
 		return -1
 	}
+
+	// After the preamble: use the AGC-normalized amplitude
+	// Remove offset: (amplitude - measured_min)
+	// Scale: (amplitude - measured_min) * gain
+	// Add expected offset: normalized = (amplitude - measured_min) * gain + expected_min
+	normalized := (amplitude-d.agcMinLevel)*d.agcGain + d.agcReference
+
+	// Debug logging: log amplitude levels, normalization, and symbol distances
+	if d.debugLogging && d.symbolIndex < 50 {
+		// Log every symbol for first 50 payload symbols
+		d.logAmplitudeDebug(d.symbolIndex, amplitude, normalized, energy)
+	}
+
+	// Quantize using expected levels (already in correct range)
+	symbol := quantizeAmplitude(normalized, d.table.levels)
+
+	if d.debugLogging && d.symbolIndex < 50 {
+		d.logSymbolQuantization(d.symbolIndex, normalized, symbol, d.table.levels)
+	}
+
+	// Increment symbol index for debug logging (only count payload symbols after preamble)
+	d.symbolIndex++
 
 	// Check for lock loss: consecutive zero symbols
 	if d.preambleDetected && !d.lockLost {
@@ -462,6 +349,102 @@ func (d *Demodulator) detectAmplitude(samples []float32) float32 {
 		return amplitude
 	}
 	return envelopeDetection(samples)
+}
+
+// trackPreamble takes the window as one symbol of the preamble: its amplitude is kept for the AGC calibration, and the last symbol of the preamble
+// completes it.
+func (d *Demodulator) trackPreamble(amplitude, energy float32) {
+	if d.agcSamples != nil {
+		d.agcSamples = append(d.agcSamples, amplitude)
+	}
+	if d.debugLogging {
+		log.Printf("[PREAMBLE %d] amplitude=%.6f energy=%.6f expected_symbol=%d",
+			d.preambleProgress, amplitude, energy, d.expectedPreambleSymbol(d.preambleProgress))
+	}
+	d.preambleProgress++
+	if d.preambleProgress >= d.cfg.PreambleLength {
+		d.completePreamble()
+	}
+}
+
+// expectedPreambleSymbol returns the symbol the preamble has at index: the configured pattern, repeated, or the highest level and the lowest
+// alternating.
+func (d *Demodulator) expectedPreambleSymbol(index int) int {
+	pattern := d.cfg.PreamblePattern
+	if len(pattern) == 0 {
+		if index%2 == 0 {
+			return d.cfg.constellationSize() - 1
+		}
+		return 0
+	}
+	return pattern[index%len(pattern)]
+}
+
+// completePreamble marks the preamble detected, notes where the preamble, the packet and the lock begin, and calibrates the AGC from the preamble.
+// The window after it is the first payload symbol.
+func (d *Demodulator) completePreamble() {
+	d.preambleDetected = true
+	if d.preambleStartIdx == 0 {
+		d.preambleStartIdx = d.totalSamplesProcessed - (d.cfg.PreambleLength * d.cfg.SamplesPerSymbol)
+	}
+	if d.packetStartIdx == 0 {
+		d.packetStartIdx = d.totalSamplesProcessed + d.cfg.SamplesPerSymbol
+	}
+	if d.lockAcquiredIdx == 0 {
+		d.lockAcquiredIdx = d.totalSamplesProcessed
+		d.lockCount++
+	}
+	d.calibrateAGC()
+}
+
+// calibrateAGC derives the normalization of the payload from the amplitudes of the preamble, which alternates between the lowest and the highest level:
+// the measured range is scaled to the expected one, and the average power of the preamble is the signal power reported by Quality.
+func (d *Demodulator) calibrateAGC() {
+	if len(d.agcSamples) == 0 {
+		return
+	}
+	var avgPower float32
+	d.agcMinLevel, d.agcMaxLevel, avgPower = preambleStats(d.agcSamples)
+	d.signalEMASnapshot = avgPower
+
+	expectedMinLevel := d.table.levels[0]
+	expectedMaxLevel := d.table.levels[len(d.table.levels)-1]
+	expectedRange := expectedMaxLevel - expectedMinLevel
+	measuredRange := d.agcMaxLevel - d.agcMinLevel
+	switch {
+	case expectedRange > 0 && measuredRange > 0:
+		d.agcGain = expectedRange / measuredRange
+		d.agcReference = expectedMinLevel
+	case d.agcMaxLevel > 0:
+		// Fallback: use maximum level as reference
+		d.agcReference = expectedMaxLevel / d.agcMaxLevel
+		d.agcGain = 1.0 / d.agcReference
+	default:
+		d.agcReference = expectedMaxLevel
+		d.agcGain = 1.0
+	}
+
+	if d.debugLogging {
+		maxPower := d.agcMaxLevel * d.agcMaxLevel
+		log.Printf("[AGC] preamble_detected min=%.6f max=%.6f gain=%.6f ref=%.6f signal_power=%.6f (avg) %.6f (max)",
+			d.agcMinLevel, d.agcMaxLevel, d.agcGain, d.agcReference, avgPower, maxPower)
+	}
+}
+
+// preambleStats returns the lowest and the highest amplitude of the preamble and the average power of its symbols.
+func preambleStats(amplitudes []float32) (minAmp, maxAmp, avgPower float32) {
+	minAmp, maxAmp = amplitudes[0], amplitudes[0]
+	var sumPower float32
+	for _, amp := range amplitudes {
+		if amp < minAmp {
+			minAmp = amp
+		}
+		if amp > maxAmp {
+			maxAmp = amp
+		}
+		sumPower += amp * amp
+	}
+	return minAmp, maxAmp, sumPower / float32(len(amplitudes))
 }
 
 func (d *Demodulator) coherentDetection(samples []float32) float32 {
