@@ -94,10 +94,14 @@ type CameraController interface {
 	// SetControl sets the value of a camera control by name
 	SetControl(name string, value int32) error
 
-	// GetControls gets multiple control values atomically
+	// GetControls gets the values of the controls one by one, not as one
+	// snapshot: a control that cannot be read is left out of the map, and the
+	// error is nil.
 	GetControls() (map[string]int32, error)
 
-	// SetControls sets multiple control values atomically
+	// SetControls sets the controls one by one, in no defined order (the
+	// map's), and stops at the first error, which names the control. The
+	// controls set before it stay set: there is no rollback.
 	SetControls(controls map[string]int32) error
 }
 

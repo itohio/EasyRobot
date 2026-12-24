@@ -89,6 +89,8 @@ type Factorization interface {
 // reference-semantic (`Matrix`) and value-semantic (fixed-size arrays) implementations.
 // Conforming implementations must satisfy Core, Rotations, Arithmetic, Multiplication, and Factorization.
 // Fixed-size types may deliberately panic on methods that do not make sense for their geometry.
+// The two kinds also differ in which results alias the receiver (Flat, View, Row, Col, Mul,
+// MulVec): see "Aliasing" in the package's SPEC.md; using the returned value is correct for both.
 type Matrix interface {
 	Core
 	Rotations

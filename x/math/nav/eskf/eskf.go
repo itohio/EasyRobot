@@ -2,8 +2,16 @@
 // motion from a 6-axis IMU: a motion estimator and nothing else. It
 // estimates the attitude, velocity and position in the world (z up)
 // together with the gyro's and the accelerometer's biases and their
-// covariance. It decides nothing: no rest, turn or glide is judged inside,
-// and nothing outside is fed back into it.
+// covariance. It makes no hard decision: no rest, turn or glide is
+// classified and no measurement is gated or switched on or off. Inside it
+// judges only two things, both without a threshold on the motion: a sample
+// that is not finite, or whose dt is not above zero, is refused and one at a
+// full scale is counted as clipped and only widens the covariance by the
+// full-scale bound instead of being trusted (input.go, validate, Update); and the tilt measurement's noise is scaled by motionPower, the
+// force's variance over the last half second, so a moving body slows the
+// attitude's correction continuously (tilt.go). Config.HoldGyroBias chooses
+// whether the tilt update also learns the gyro's bias. Nothing outside is fed
+// back into it.
 //
 // Its parts each do one thing: State is the nominal state and its
 // mechanisation (state.go), covariance the error state's covariance and
