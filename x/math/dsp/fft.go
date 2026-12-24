@@ -30,12 +30,15 @@ type FFT struct {
 
 	temp types.Tensor
 	lut  lutCache
+
+	plane FFT2DC // the 2D C64 transform's row/column processor and buffer, built on first use
 }
 
 // Release releases any pooled tensors owned by FFT.
 func (f *FFT) Release() {
 	f.releaseTemp()
 	f.lut.release()
+	f.plane = FFT2DC{}
 }
 
 func (f *FFT) releaseTemp() {
@@ -96,6 +99,24 @@ func (f *FFT) lutC64(size int) ([]complex64, int) {
 		return nil, 0
 	}
 	return lutFor(&f.lut, types.C64, size, c64.ComputeFFTLUT, c64.FillFFTLUT)
+}
+
+// plane2D returns the FFT's 2D C64 processor, building it (with its buffer and the LUT for the larger side) on the first call
+// and keeping it until Release.
+func (f *FFT) plane2D() *FFT2DC {
+	if f.plane.tempBuf == nil {
+		rows, cols := f.shape[0], f.shape[1]
+		maxDim := rows
+		if cols > maxDim {
+			maxDim = cols
+		}
+		if lut, totalFactors := f.lutC64(maxDim); totalFactors > 0 {
+			f.plane = NewFFT2DC(rows, cols, lut[:totalFactors])
+		} else {
+			f.plane = NewFFT2DC(rows, cols)
+		}
+	}
+	return &f.plane
 }
 
 // NewFFT creates an FFT processor for tensors of the specified shape.
@@ -329,19 +350,7 @@ func (f *FFT) forwardC64(dst, src types.Tensor) {
 
 	// For 2D: delegate to FFT2DC
 	if f.rank == 2 {
-		rows := f.shape[0]
-		cols := f.shape[1]
-		var fft2dc FFT2DC
-		maxDim := rows
-		if cols > maxDim {
-			maxDim = cols
-		}
-		if lut, totalFactors := f.lutC64(maxDim); totalFactors > 0 {
-			fft2dc = NewFFT2DC(rows, cols, lut[:totalFactors])
-		} else {
-			fft2dc = NewFFT2DC(rows, cols)
-		}
-		fft2dc.Forward(dst, src)
+		f.plane2D().Forward(dst, src)
 		return
 	}
 
@@ -395,19 +404,7 @@ func (f *FFT) backwardC64(dst, src types.Tensor) {
 
 	// For 2D: delegate to FFT2DC
 	if f.rank == 2 {
-		rows := f.shape[0]
-		cols := f.shape[1]
-		maxDim := rows
-		if cols > maxDim {
-			maxDim = cols
-		}
-		var fft2dc FFT2DC
-		if lut, totalFactors := f.lutC64(maxDim); totalFactors > 0 {
-			fft2dc = NewFFT2DC(rows, cols, lut[:totalFactors])
-		} else {
-			fft2dc = NewFFT2DC(rows, cols)
-		}
-		fft2dc.Backward(dst, src)
+		f.plane2D().Backward(dst, src)
 		return
 	}
 

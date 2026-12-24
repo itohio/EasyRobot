@@ -134,7 +134,7 @@ func (f *FFT2DC) forward(src, dst types.Tensor) {
 
 	// FFT rows
 	// BCE optimization: use for range
-	tempRow := make([]complex64, f.cols)
+	tempRow := f.tempBuf[:f.cols] // the columns' phase has not started: the buffer is free
 	for i := range f.rows {
 		rowStart := i * f.cols
 		row := dstData[rowStart : rowStart+f.cols]
@@ -212,7 +212,6 @@ func (f *FFT2DC) backward(src, dst types.Tensor) {
 	// IFFT columns first using temp buffer
 	// BCE optimization: reslice temp buffer and use for range
 	tempBuf := f.tempBuf[:f.rows]
-	tempRow := make([]complex64, f.cols)
 	for j := range f.cols {
 		// Extract column to temp buffer
 		for i := range f.rows {
@@ -233,6 +232,7 @@ func (f *FFT2DC) backward(src, dst types.Tensor) {
 
 	// IFFT rows
 	// BCE optimization: use for range
+	tempRow := f.tempBuf[:f.cols] // the columns' phase is over: the buffer is free
 	for i := range f.rows {
 		rowStart := i * f.cols
 		row := dstData[rowStart : rowStart+f.cols]
