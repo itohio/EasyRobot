@@ -57,7 +57,8 @@ func sameRotation(a, b vec.Quaternion, tol float32) bool {
 		sign = -1
 	}
 	for i := range a {
-		if math32.Abs(a[i]-sign*b[i]) > tol {
+		// Written so that NaN fails: a NaN difference is neither <= tol nor > tol.
+		if !(math32.Abs(a[i]-sign*b[i]) <= tol) {
 			return false
 		}
 	}
