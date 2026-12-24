@@ -15,11 +15,36 @@ const (
 )
 
 var (
-	// ErrNotSquare is returned when trying to invert a non-square matrix
+	// ErrNotSquare is returned when a square matrix is required (Inverse, Cholesky) and the matrix is not
 	ErrNotSquare = errors.New("matrix must be square for inverse")
-	// ErrSingular is returned when trying to invert a singular matrix
+	// ErrSingular is returned when trying to invert a singular matrix, or to solve with one (CholeskySolve)
 	ErrSingular = errors.New("matrix is singular (determinant near zero)")
+	// ErrEmptyMatrix is returned by Cholesky, CholeskySolve, QRDecompose and SVD for a matrix with no elements
+	ErrEmptyMatrix = errors.New("matrix is empty")
+	// ErrSizeMismatch is returned by Cholesky and CholeskySolve when the destination or the vector does not fit the matrix
+	ErrSizeMismatch = errors.New("operand size does not match the matrix")
+	// ErrNotPositiveDefinite is returned by Cholesky and CholeskySolve for a matrix that is not positive definite
+	ErrNotPositiveDefinite = errors.New("matrix is not positive definite")
+	// ErrTooFewRows is returned by QRDecompose and SVD for a matrix with fewer rows than columns
+	ErrTooFewRows = errors.New("matrix has fewer rows than columns")
+	// ErrNotDecomposed is returned by QR when QRDecompose has not filled the result yet
+	ErrNotDecomposed = errors.New("matrix is not decomposed")
+	// ErrDecompositionFailed is returned when the factorization routine behind QRDecompose, QR or SVD reports failure
+	ErrDecompositionFailed = errors.New("matrix decomposition failed")
 )
+
+// kindError is an error that reads as msg and matches kind with errors.Is, so a failure can keep the text it has
+// always had and still be told apart from the others.
+type kindError struct {
+	msg  string
+	kind error
+}
+
+func (e *kindError) Error() string { return e.msg }
+func (e *kindError) Unwrap() error { return e.kind }
+
+// errKind returns an error that prints msg and matches kind.
+func errKind(kind error, msg string) error { return &kindError{msg: msg, kind: kind} }
 
 // Inverse calculates the inverse of a square matrix using LU decomposition.
 // Returns error if matrix is not square or singular.

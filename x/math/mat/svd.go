@@ -9,8 +9,6 @@
 package mat
 
 import (
-	"errors"
-
 	"github.com/itohio/EasyRobot/x/math/primitive/fp32"
 	"github.com/itohio/EasyRobot/x/math/vec"
 )
@@ -30,7 +28,7 @@ import (
 //   - Computation fails or max iterations exceeded
 func (m Matrix) SVD(dst *SVDResult) error {
 	if len(m) == 0 || len(m[0]) == 0 {
-		return errors.New("svd: empty matrix")
+		return errKind(ErrEmptyMatrix, "svd: empty matrix")
 	}
 
 	rows := len(m)
@@ -38,7 +36,7 @@ func (m Matrix) SVD(dst *SVDResult) error {
 
 	// Golub-Reinsch algorithm requires M >= N
 	if rows < cols {
-		return errors.New("svd: requires M >= N (rows >= cols); transpose input matrix first")
+		return errKind(ErrTooFewRows, "svd: requires M >= N (rows >= cols); transpose input matrix first")
 	}
 
 	minMN := cols // min(rows, cols) = cols since rows >= cols
@@ -70,7 +68,7 @@ func (m Matrix) SVD(dst *SVDResult) error {
 	// Use Gesvd for SVD decomposition
 	// Note: Gesvd returns V (not V^T) in the vt parameter
 	if err := fp32.Gesvd(UFlat, sVec, VtFlat, mFlat, ldA, ldU, ldVt, rows, cols); err != nil {
-		return errors.New("svd: decomposition failed")
+		return errKind(ErrDecompositionFailed, "svd: decomposition failed")
 	}
 
 	// Copy singular values from sVec to dst.S
