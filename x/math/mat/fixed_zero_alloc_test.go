@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	matTypes "github.com/itohio/EasyRobot/x/math/mat/types"
+	"github.com/itohio/EasyRobot/x/math/vec"
 )
 
 var zeroAllocAcc float32
@@ -54,5 +55,32 @@ func TestFixedAddSubTransposeAllocateNothingWhenTheResultStaysLocal(t *testing.T
 		"Matrix3x4.Transpose (value)":   func() { zeroAllocAcc += m34.Transpose(o34).(Matrix4x3)[0][0] },
 		"Matrix4x3.Sub (interface)":     func() { zeroAllocAcc += m43.Sub(i43).(Matrix4x3)[0][0] },
 		"Matrix4x3.Transpose (value)":   func() { zeroAllocAcc += m43.Transpose(o43).(Matrix3x4)[0][0] },
+	})
+}
+
+func TestFixedMulAndMulDiagAllocateNothingWhenTheResultStaysLocal(t *testing.T) {
+	m2, o2 := invFill2x2(1), invFill2x2(2)
+	m3, o3 := invFill3x3(1), invFill3x3(2)
+	m4, o4 := invFill4x4(1), invFill4x4(2)
+	m34, o34, r34 := invFill3x4(1), invFill3x4(2), invFill4x4(3)
+	m43, o43, r43 := invFill4x3(1), invFill4x3(2), invFill3x3(3)
+	var i4 matTypes.Matrix = o4
+	requireNoAllocations(t, map[string]func(){
+		"Matrix2x2.Mul (value)":     func() { zeroAllocAcc += m2.Mul(o2, o2).(Matrix2x2)[0][0] },
+		"Matrix2x2.Mul (pointer)":   func() { zeroAllocAcc += m2.Mul(&o2, &o2).(Matrix2x2)[0][0] },
+		"Matrix2x2.MulDiag (value)": func() { zeroAllocAcc += m2.MulDiag(o2, vec.Vector2D{1, 2}).(Matrix2x2)[0][0] },
+		"Matrix3x3.Mul (value)":     func() { zeroAllocAcc += m3.Mul(o3, o3).(Matrix3x3)[0][0] },
+		"Matrix3x3.Mul (pointer)":   func() { zeroAllocAcc += m3.Mul(&o3, &o3).(Matrix3x3)[0][0] },
+		"Matrix3x3.MulDiag (value)": func() { zeroAllocAcc += m3.MulDiag(o3, vec.Vector3D{1, 2, 3}).(Matrix3x3)[0][0] },
+		"Matrix4x4.Mul (value)":     func() { zeroAllocAcc += m4.Mul(o4, o4).(Matrix4x4)[0][0] },
+		"Matrix4x4.Mul (interface)": func() { zeroAllocAcc += m4.Mul(i4, i4).(Matrix4x4)[0][0] },
+		"Matrix4x4.Mul (pointer)":   func() { zeroAllocAcc += m4.Mul(&o4, &o4).(Matrix4x4)[0][0] },
+		"Matrix4x4.MulDiag (value)": func() { zeroAllocAcc += m4.MulDiag(o4, vec.Vector4D{1, 2, 3, 4}).(Matrix4x4)[0][0] },
+		"Matrix3x4.Mul (value)":     func() { zeroAllocAcc += m34.Mul(o34, r34).(Matrix3x4)[0][0] },
+		"Matrix3x4.Mul (pointer)":   func() { zeroAllocAcc += m34.Mul(&o34, &r34).(Matrix3x4)[0][0] },
+		"Matrix3x4.MulDiag (value)": func() { zeroAllocAcc += m34.MulDiag(o34, vec.Vector4D{1, 2, 3, 4}).(Matrix3x4)[0][0] },
+		"Matrix4x3.Mul (value)":     func() { zeroAllocAcc += m43.Mul(o43, r43).(Matrix4x3)[0][0] },
+		"Matrix4x3.Mul (pointer)":   func() { zeroAllocAcc += m43.Mul(&o43, &r43).(Matrix4x3)[0][0] },
+		"Matrix4x3.MulDiag (value)": func() { zeroAllocAcc += m43.MulDiag(o43, vec.Vector3D{1, 2, 3}).(Matrix4x3)[0][0] },
 	})
 }

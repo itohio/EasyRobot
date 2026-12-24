@@ -228,8 +228,23 @@ func (m Matrix2x2) DivC(c float32) matTypes.Matrix {
 }
 
 func (m Matrix2x2) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
-	left := asMatrix2x2(a, "Mul.left")
-	right := asMatrix2x2(b, "Mul.right")
+	return mul2x2(a, b)
+}
+
+// mul2x2 is Matrix2x2.Mul with the result a Matrix2x2, kept apart from the method so that the method is
+// small enough to be inlined into its caller: the caller then boxes the result in the interface itself, and the box
+// stays on its stack when the result does not outlive it.
+//
+//go:noinline
+func mul2x2(a, b matTypes.Matrix) Matrix2x2 {
+	left, ok := a.(Matrix2x2)
+	if !ok {
+		left = asMatrix2x2(a, "Mul.left")
+	}
+	right, ok := b.(Matrix2x2)
+	if !ok {
+		right = asMatrix2x2(b, "Mul.right")
+	}
 	return Matrix2x2{
 		{
 			left[0][0]*right[0][0] + left[0][1]*right[1][0],
@@ -243,7 +258,19 @@ func (m Matrix2x2) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
 }
 
 func (m Matrix2x2) MulDiag(a matTypes.Matrix, b vecTypes.Vector) matTypes.Matrix {
-	src := asMatrix2x2(a, "MulDiag")
+	return mulDiag2x2(a, b)
+}
+
+// mulDiag2x2 is Matrix2x2.MulDiag with the result a Matrix2x2, kept apart from the method so that the method is
+// small enough to be inlined into its caller: the caller then boxes the result in the interface itself, and the box
+// stays on its stack when the result does not outlive it.
+//
+//go:noinline
+func mulDiag2x2(a matTypes.Matrix, b vecTypes.Vector) Matrix2x2 {
+	src, ok := a.(Matrix2x2)
+	if !ok {
+		src = asMatrix2x2(a, "MulDiag")
+	}
 	diag := b.(vec.Vector2D)
 	return Matrix2x2{
 		{src[0][0] * diag[0], src[0][1] * diag[1]},

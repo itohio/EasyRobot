@@ -295,6 +295,15 @@ func (m Matrix4x4) DivC(c float32) matTypes.Matrix {
 }
 
 func (m Matrix4x4) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
+	return mul4x4(a, b)
+}
+
+// mul4x4 is Matrix4x4.Mul with the result a Matrix4x4, kept apart from the method so that the method is
+// small enough to be inlined into its caller: the caller then boxes the result in the interface itself, and the box
+// stays on its stack when the result does not outlive it.
+//
+//go:noinline
+func mul4x4(a, b matTypes.Matrix) Matrix4x4 {
 	left, ok := a.(Matrix4x4)
 	if !ok {
 		left = asMatrix4x4(a, "Matrix4x4.Mul.left")
@@ -327,6 +336,15 @@ func (m Matrix4x4) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
 }
 
 func (m Matrix4x4) MulDiag(a matTypes.Matrix, b vecTypes.Vector) matTypes.Matrix {
+	return mulDiag4x4(a, b)
+}
+
+// mulDiag4x4 is Matrix4x4.MulDiag with the result a Matrix4x4, kept apart from the method so that the method is
+// small enough to be inlined into its caller: the caller then boxes the result in the interface itself, and the box
+// stays on its stack when the result does not outlive it.
+//
+//go:noinline
+func mulDiag4x4(a matTypes.Matrix, b vecTypes.Vector) Matrix4x4 {
 	src, ok := a.(Matrix4x4)
 	if !ok {
 		src = asMatrix4x4(a, "Matrix4x4.MulDiag")

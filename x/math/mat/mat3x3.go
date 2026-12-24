@@ -323,6 +323,15 @@ func (m Matrix3x3) DivC(c float32) matTypes.Matrix {
 }
 
 func (m Matrix3x3) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
+	return mul3x3(a, b)
+}
+
+// mul3x3 is Matrix3x3.Mul with the result a Matrix3x3, kept apart from the method so that the method is
+// small enough to be inlined into its caller: the caller then boxes the result in the interface itself, and the box
+// stays on its stack when the result does not outlive it.
+//
+//go:noinline
+func mul3x3(a, b matTypes.Matrix) Matrix3x3 {
 	left, ok := a.(Matrix3x3)
 	if !ok {
 		left = asMatrix3x3(a, "Matrix3x3.Mul.left")
@@ -341,6 +350,15 @@ func (m Matrix3x3) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
 }
 
 func (m Matrix3x3) MulDiag(a matTypes.Matrix, b vecTypes.Vector) matTypes.Matrix {
+	return mulDiag3x3(a, b)
+}
+
+// mulDiag3x3 is Matrix3x3.MulDiag with the result a Matrix3x3, kept apart from the method so that the method is
+// small enough to be inlined into its caller: the caller then boxes the result in the interface itself, and the box
+// stays on its stack when the result does not outlive it.
+//
+//go:noinline
+func mulDiag3x3(a matTypes.Matrix, b vecTypes.Vector) Matrix3x3 {
 	src, ok := a.(Matrix3x3)
 	if !ok {
 		src = asMatrix3x3(a, "Matrix3x3.MulDiag")

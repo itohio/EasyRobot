@@ -278,6 +278,15 @@ func (m Matrix4x3) DivC(c float32) matTypes.Matrix {
 // Mul returns the Matrix4x3 a*b, for a Matrix4x3 a and a Matrix3x3 b (4x3 times 3x3), as Matrix3x4.Mul takes a
 // Matrix3x4 and a Matrix4x4. The receiver is not used.
 func (m Matrix4x3) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
+	return mul4x3(a, b)
+}
+
+// mul4x3 is Matrix4x3.Mul with the result a Matrix4x3, kept apart from the method so that the method is
+// small enough to be inlined into its caller: the caller then boxes the result in the interface itself, and the box
+// stays on its stack when the result does not outlive it.
+//
+//go:noinline
+func mul4x3(a, b matTypes.Matrix) Matrix4x3 {
 	left, ok := a.(Matrix4x3)
 	if !ok {
 		left = asMatrix4x3(a, "Matrix4x3.Mul.left")
@@ -296,6 +305,15 @@ func (m Matrix4x3) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
 }
 
 func (m Matrix4x3) MulDiag(a matTypes.Matrix, b vecTypes.Vector) matTypes.Matrix {
+	return mulDiag4x3(a, b)
+}
+
+// mulDiag4x3 is Matrix4x3.MulDiag with the result a Matrix4x3, kept apart from the method so that the method is
+// small enough to be inlined into its caller: the caller then boxes the result in the interface itself, and the box
+// stays on its stack when the result does not outlive it.
+//
+//go:noinline
+func mulDiag4x3(a matTypes.Matrix, b vecTypes.Vector) Matrix4x3 {
 	src, ok := a.(Matrix4x3)
 	if !ok {
 		src = asMatrix4x3(a, "Matrix4x3.MulDiag")
