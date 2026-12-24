@@ -368,6 +368,40 @@ func encodeLayer(w *writer, at, i int, l *qnet.Layer, onKPU bool) error {
 	return nil
 }
 
+// encodeSegments appends the kmodels of segs to w, aligned to Align, and
+// writes the segments table t.
+func encodeSegments(w *writer, t tableSpan, segs []Segment) {
+	le := binary.LittleEndian
+	for k, s := range segs {
+		off := w.add(s.Kmodel, Align)
+		rec := w.buf[t.off+segSize*k:]
+		le.PutUint32(rec[segFirst:], uint32(s.First))
+		le.PutUint32(rec[segCount:], uint32(s.Count))
+		le.PutUint32(rec[segKmodel:], off)
+		le.PutUint32(rec[segKmodelLn:], uint32(len(s.Kmodel)))
+	}
+}
+
+// encodeOutputs writes the outputs table t.
+func encodeOutputs(w *writer, t tableSpan, outs []int) {
+	for k, v := range outs {
+		binary.LittleEndian.PutUint32(w.buf[t.off+outputSize*k:], uint32(v))
+	}
+}
+
+// encodeExtras appends the blocks of extras to w, aligned to tableAlign, and
+// writes the extras table t.
+func encodeExtras(w *writer, t tableSpan, extras []Extra) {
+	le := binary.LittleEndian
+	for k, e := range extras {
+		off := w.add(e.Data, tableAlign)
+		rec := w.buf[t.off+extraSize*k:]
+		copy(rec[extTag:extTag+tagSize], e.Tag)
+		le.PutUint32(rec[extData:], off)
+		le.PutUint32(rec[extLen:], uint32(len(e.Data)))
+	}
+}
+
 // Encode writes g, compiled into segs, as one file. g must be valid with
 // its parameters bound; segs are ordered, disjoint runs of its layers. The
 // layers inside segments are written without parameters.
@@ -391,24 +425,9 @@ func Encode(g *qnet.Graph, segs []Segment, extras ...Extra) ([]byte, error) {
 			return nil, err
 		}
 	}
-	for k, s := range segs {
-		off := w.add(s.Kmodel, Align)
-		r := w.buf[spans[tabSegments].off+segSize*k:]
-		le.PutUint32(r[segFirst:], uint32(s.First))
-		le.PutUint32(r[segCount:], uint32(s.Count))
-		le.PutUint32(r[segKmodel:], off)
-		le.PutUint32(r[segKmodelLn:], uint32(len(s.Kmodel)))
-	}
-	for k, v := range g.Outputs {
-		le.PutUint32(w.buf[spans[tabOutputs].off+outputSize*k:], uint32(v))
-	}
-	for k, e := range extras {
-		off := w.add(e.Data, tableAlign)
-		r := w.buf[spans[tabExtras].off+extraSize*k:]
-		copy(r[extTag:extTag+tagSize], e.Tag)
-		le.PutUint32(r[extData:], off)
-		le.PutUint32(r[extLen:], uint32(len(e.Data)))
-	}
+	encodeSegments(&w, spans[tabSegments], segs)
+	encodeOutputs(&w, spans[tabOutputs], g.Outputs)
+	encodeExtras(&w, spans[tabExtras], extras)
 	if int64(len(w.buf)) > math.MaxUint32 {
 		return nil, fmt.Errorf("%w: %d bytes", ErrFormat, len(w.buf))
 	}
