@@ -307,6 +307,7 @@ func (bb *Bits) Cap() int {
 	return cap(bb.data)
 }
 
+// Len returns the number of bytes of packed storage held (len of the underlying slice), not the number of bits.
 func (bb *Bits) Len() int {
 	return len(bb.data)
 }

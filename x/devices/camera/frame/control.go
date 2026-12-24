@@ -26,7 +26,9 @@ const (
 type ControlKind uint16
 
 const (
+	// Nak asks the sender to resend the chunk numbered Control.Chunk of image Control.Seq.
 	Nak ControlKind = 1
+	// Ack tells the sender image Control.Seq is complete; Control.Chunk is 0.
 	Ack ControlKind = 2
 )
 

@@ -134,6 +134,7 @@ func (c *Adapter[DST, MID, SRC, BUF]) Process(dst buffer.Writer[DST], src buffer
 	return c.dst.Process(dst, c.buf)
 }
 
+// Reset resets both processors and, if the intermediate buffer has already been created by Process, clears it.
 func (c *Adapter[DST, MID, SRC, BUF]) Reset() {
 	c.dst.Reset()
 	c.src.Reset()

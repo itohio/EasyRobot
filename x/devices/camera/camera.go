@@ -78,14 +78,23 @@ type Backend interface {
 }
 
 var (
-	ErrTimeout    = errors.New("camera: timeout")
-	ErrBufSize    = errors.New("camera: buffer too small for the frame")
-	ErrBufAlign   = errors.New("camera: buffer misaligned, or in memory this host's capture engine cannot write")
-	ErrFormat     = errors.New("camera: format or size not supported by this backend")
-	ErrNoDevice   = errors.New("camera: no device for this sensor")
+	// ErrTimeout: the frame did not complete (or no VSYNC arrived) before the backend deadline.
+	ErrTimeout = errors.New("camera: timeout")
+	// ErrBufSize: the buffer is smaller than the frame needs.
+	ErrBufSize = errors.New("camera: buffer too small for the frame")
+	// ErrBufAlign: the buffer is misaligned or in memory the capture engine cannot write.
+	ErrBufAlign = errors.New("camera: buffer misaligned, or in memory this host's capture engine cannot write")
+	// ErrFormat: the requested format or size is not supported by this backend.
+	ErrFormat = errors.New("camera: format or size not supported by this backend")
+	// ErrNoDevice: the backend has no device for this sensor.
+	ErrNoDevice = errors.New("camera: no device for this sensor")
+	// ErrNoControls: the sensor device has no exposure, gain or white-balance controls.
 	ErrNoControls = errors.New("camera: sensor device has no exposure/gain/white-balance controls")
-	ErrOverflow   = errors.New("camera: capture FIFO overflowed or underflowed; frame data lost")
-	ErrBusy       = errors.New("camera: a started capture is still pending")
+	// ErrOverflow: the capture FIFO overflowed or underflowed, so frame data was lost.
+	ErrOverflow = errors.New("camera: capture FIFO overflowed or underflowed; frame data lost")
+	// ErrBusy: a capture started earlier is still pending.
+	ErrBusy = errors.New("camera: a started capture is still pending")
+	// ErrNotStarted: no capture was started, so there is nothing to wait for.
 	ErrNotStarted = errors.New("camera: no capture was started")
 
 	// ErrIncomplete is returned by Capture for a JPEG frame without its start

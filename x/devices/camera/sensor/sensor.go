@@ -9,10 +9,14 @@ import "errors"
 type Format uint8
 
 const (
-	Y8     Format = iota + 1 // 8-bit luma
-	RGB565                   // 16-bit RGB
-	YUV422                   // YUYV
-	JPEG                     // on-sensor JPEG (OV2640, OV3660, OV5640)
+	// Y8 is 8-bit luma only.
+	Y8 Format = iota + 1 // 8-bit luma
+	// RGB565 is 16 bits per pixel, 5-6-5 RGB.
+	RGB565 // 16-bit RGB
+	// YUV422 is 16 bits per pixel, YUYV byte order.
+	YUV422 // YUYV
+	// JPEG is a JPEG stream compressed by the sensor (OV2640, OV3660, OV5640); frame length varies.
+	JPEG // on-sensor JPEG (OV2640, OV3660, OV5640)
 	// RGB888Planar is a capture-side format: the sensor sends RGB565 and
 	// the capture engine writes three 8-bit planes, R then G then B (the
 	// K210 DVP's AI output, the KPU's CHW input layout).
@@ -23,9 +27,12 @@ const (
 type Resolution struct{ W, H uint16 }
 
 var (
+	// QQVGA is 160×120 pixels.
 	QQVGA = Resolution{160, 120}
-	QVGA  = Resolution{320, 240}
-	VGA   = Resolution{640, 480}
+	// QVGA is 320×240 pixels.
+	QVGA = Resolution{320, 240}
+	// VGA is 640×480 pixels.
+	VGA = Resolution{640, 480}
 )
 
 // Mode is what a sensor is configured to output.
@@ -85,13 +92,19 @@ type Controller interface {
 type Model uint8
 
 const (
+	// Unknown is the zero Model: no sensor identified.
 	Unknown Model = iota
+	// OV7740 is the OmniVision OV7740.
 	OV7740
+	// OV2640 is the OmniVision OV2640.
 	OV2640
+	// OV3660 is the OmniVision OV3660.
 	OV3660
+	// OV5640 is the OmniVision OV5640.
 	OV5640
 )
 
+// String returns the model name such as "OV2640", or "unknown" for Unknown and any other value.
 func (m Model) String() string {
 	switch m {
 	case OV7740:

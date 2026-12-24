@@ -8,23 +8,34 @@ import (
 
 var _ vecTypes.Vector = Vector2D{}
 
+// Vector2D is a 2-element float32 array implementing vecTypes.Vector. It is a value type: every
+// method has a value receiver, so mutating methods (Add, MulC, ...) change a copy and the result
+// must be taken from the returned vector; the caller's variable is unchanged. Binary operands
+// must be Vector2D.
 type Vector2D [2]float32
 
+// Len returns 2.
 func (v Vector2D) Len() int {
 	return 2
 }
 
+// Sum returns v[0]+v[1].
 func (v Vector2D) Sum() float32 {
 	return v[0] + v[1]
 }
 
+// Release does nothing.
 func (v Vector2D) Release() {
 }
 
+// View returns a Vector over a copy of v's elements; writes through it do not affect the caller's
+// Vector2D.
 func (v Vector2D) View() vecTypes.Vector {
 	return Vector(v[:])
 }
 
+// Slice returns a Vector over v[start:end] of a copy of v; a negative end means 2. Writes through
+// it do not affect the caller's Vector2D. It panics if the range is invalid.
 func (v Vector2D) Slice(start, end int) vecTypes.Vector {
 	if end < 0 {
 		end = len(v)
@@ -32,26 +43,33 @@ func (v Vector2D) Slice(start, end int) vecTypes.Vector {
 	return Vector(v[start:end])
 }
 
+// XY returns v[0], v[1].
 func (v Vector2D) XY() (float32, float32) {
 	return v[0], v[1]
 }
 
+// XYZ returns v[0], v[1] and 0 for z.
 func (v Vector2D) XYZ() (float32, float32, float32) {
 	return v[0], v[1], 0
 }
 
+// XYZW returns v[0], v[1] and 0 for z and w.
 func (v Vector2D) XYZW() (float32, float32, float32, float32) {
 	return v[0], v[1], 0, 0
 }
 
+// SumSqr returns v[0]*v[1], not the sum of squares.
 func (v Vector2D) SumSqr() float32 {
 	return v[0] * v[1]
 }
 
+// Magnitude returns sqrt(SumSqr), which is not the Euclidean length because SumSqr is v[0]*v[1].
 func (v Vector2D) Magnitude() float32 {
 	return math32.Sqrt(v.SumSqr())
 }
 
+// DistanceSqr returns the squared Euclidean distance to v1, which must be a Vector2D (panics
+// otherwise).
 func (v Vector2D) DistanceSqr(v1 vecTypes.Vector) float32 {
 	other := v1.(Vector2D)
 	dx := v[0] - other[0]
@@ -59,26 +77,34 @@ func (v Vector2D) DistanceSqr(v1 vecTypes.Vector) float32 {
 	return dx*dx + dy*dy
 }
 
+// Distance returns the Euclidean distance to v1, which must be a Vector2D (panics otherwise).
 func (v Vector2D) Distance(v1 vecTypes.Vector) float32 {
 	return math32.Sqrt(v.DistanceSqr(v1))
 }
 
+// Clone returns a copy of v (arrays are values).
 func (v Vector2D) Clone() vecTypes.Vector {
 	return v
 }
 
+// CopyFrom copies v1[start:] (v1 viewed as a Vector) into a copy of v, up to 2 elements, and
+// returns that copy; the caller's v is not modified.
 func (v Vector2D) CopyFrom(start int, v1 vecTypes.Vector) vecTypes.Vector {
 	src := v1.View().(Vector)
 	copy(v[:], src[start:])
 	return v
 }
 
+// CopyTo copies v[start:] into v1's View, up to its length, and returns v1. Only a Vector
+// v1 is actually written (a Vector2D's View is a copy). It panics if start > 2.
 func (v Vector2D) CopyTo(start int, v1 vecTypes.Vector) vecTypes.Vector {
 	dst := v1.View().(Vector)
 	copy(dst, v[start:])
 	return v1
 }
 
+// Clamp limits each element of v to [min[i], max[i]] and returns the result. min and max must be
+// Vector2D (panics otherwise); the receiver is a copy so the caller's v is unchanged.
 func (v Vector2D) Clamp(min, max vecTypes.Vector) vecTypes.Vector {
 	minVec := min.(Vector2D)
 	maxVec := max.(Vector2D)
@@ -87,18 +113,21 @@ func (v Vector2D) Clamp(min, max vecTypes.Vector) vecTypes.Vector {
 	return v
 }
 
+// FillC returns a Vector2D with both elements set to c.
 func (v Vector2D) FillC(c float32) vecTypes.Vector {
 	v[0] = c
 	v[1] = c
 	return v
 }
 
+// Neg returns v negated.
 func (v Vector2D) Neg() vecTypes.Vector {
 	v[0] = -v[0]
 	v[1] = -v[1]
 	return v
 }
 
+// Add returns v + v1, where v1 must be a Vector2D (panics otherwise).
 func (v Vector2D) Add(v1 vecTypes.Vector) vecTypes.Vector {
 	other := v1.(Vector2D)
 	v[0] += other[0]
@@ -106,12 +135,14 @@ func (v Vector2D) Add(v1 vecTypes.Vector) vecTypes.Vector {
 	return v
 }
 
+// AddC returns v with c added to both elements.
 func (v Vector2D) AddC(c float32) vecTypes.Vector {
 	v[0] += c
 	v[1] += c
 	return v
 }
 
+// Sub returns v - v1, where v1 must be a Vector2D (panics otherwise).
 func (v Vector2D) Sub(v1 vecTypes.Vector) vecTypes.Vector {
 	other := v1.(Vector2D)
 	v[0] -= other[0]
@@ -119,18 +150,21 @@ func (v Vector2D) Sub(v1 vecTypes.Vector) vecTypes.Vector {
 	return v
 }
 
+// SubC returns v with c subtracted from both elements.
 func (v Vector2D) SubC(c float32) vecTypes.Vector {
 	v[0] -= c
 	v[1] -= c
 	return v
 }
 
+// MulC returns v with both elements multiplied by c.
 func (v Vector2D) MulC(c float32) vecTypes.Vector {
 	v[0] *= c
 	v[1] *= c
 	return v
 }
 
+// MulCAdd returns v + c*v1, where v1 must be a Vector2D (panics otherwise).
 func (v Vector2D) MulCAdd(c float32, v1 vecTypes.Vector) vecTypes.Vector {
 	other := v1.(Vector2D)
 	v[0] += other[0] * c
@@ -138,6 +172,7 @@ func (v Vector2D) MulCAdd(c float32, v1 vecTypes.Vector) vecTypes.Vector {
 	return v
 }
 
+// MulCSub returns v - c*v1, where v1 must be a Vector2D (panics otherwise).
 func (v Vector2D) MulCSub(c float32, v1 vecTypes.Vector) vecTypes.Vector {
 	other := v1.(Vector2D)
 	v[0] -= other[0] * c
@@ -145,6 +180,7 @@ func (v Vector2D) MulCSub(c float32, v1 vecTypes.Vector) vecTypes.Vector {
 	return v
 }
 
+// DivC returns v with both elements divided by c. It panics if c is 0.
 func (v Vector2D) DivC(c float32) vecTypes.Vector {
 	if c == 0 {
 		panic("vec.Vector2D.DivC: divide by zero")
@@ -154,6 +190,7 @@ func (v Vector2D) DivC(c float32) vecTypes.Vector {
 	return v
 }
 
+// DivCAdd returns v + v1/c, where v1 must be a Vector2D. It panics if c is 0.
 func (v Vector2D) DivCAdd(c float32, v1 vecTypes.Vector) vecTypes.Vector {
 	if c == 0 {
 		panic("vec.Vector2D.DivCAdd: divide by zero")
@@ -164,6 +201,7 @@ func (v Vector2D) DivCAdd(c float32, v1 vecTypes.Vector) vecTypes.Vector {
 	return v
 }
 
+// DivCSub returns v - v1/c, where v1 must be a Vector2D. It panics if c is 0.
 func (v Vector2D) DivCSub(c float32, v1 vecTypes.Vector) vecTypes.Vector {
 	if c == 0 {
 		panic("vec.Vector2D.DivCSub: divide by zero")
@@ -174,6 +212,8 @@ func (v Vector2D) DivCSub(c float32, v1 vecTypes.Vector) vecTypes.Vector {
 	return v
 }
 
+// Normal returns v divided by Magnitude. It panics if Magnitude is 0; note that Magnitude is
+// computed from SumSqr (v[0]*v[1]).
 func (v Vector2D) Normal() vecTypes.Vector {
 	m := v.Magnitude()
 	if m == 0 {
@@ -182,6 +222,8 @@ func (v Vector2D) Normal() vecTypes.Vector {
 	return v.DivC(m)
 }
 
+// NormalFast returns v scaled by the fast inverse square root of SumSqr (v[0]*v[1]). It panics if
+// SumSqr is 0.
 func (v Vector2D) NormalFast() vecTypes.Vector {
 	s := v.SumSqr()
 	if s == 0 {
@@ -190,6 +232,8 @@ func (v Vector2D) NormalFast() vecTypes.Vector {
 	return v.MulC(math.FastISqrt(s))
 }
 
+// Multiply returns the element-wise product of v and v1, which must be a Vector2D (panics
+// otherwise).
 func (v Vector2D) Multiply(v1 vecTypes.Vector) vecTypes.Vector {
 	other := v1.(Vector2D)
 	v[0] *= other[0]
@@ -197,6 +241,7 @@ func (v Vector2D) Multiply(v1 vecTypes.Vector) vecTypes.Vector {
 	return v
 }
 
+// Dot returns the dot product with v1, which must be a Vector2D (panics otherwise).
 func (v Vector2D) Dot(v1 vecTypes.Vector) float32 {
 	other := v1.(Vector2D)
 	return v[0]*other[0] + v[1]*other[1]
@@ -214,6 +259,9 @@ func (v Vector2D) Cross(v1 vecTypes.Vector) vecTypes.Vector {
 	return Vector3D{0, 0, z}
 }
 
+// Refract2D refracts the direction v through a surface with unit normal n (a Vector2D) going from
+// index ni to nt. It returns the refracted vector and true, or v unchanged and false on total
+// internal reflection.
 func (v Vector2D) Refract2D(n vecTypes.Vector, ni, nt float32) (vecTypes.Vector, bool) {
 	nVec := n.(Vector2D)
 	NdotV := nVec[0]*v[0] + nVec[1]*v[1]
@@ -244,10 +292,12 @@ func (v Vector2D) Refract2D(n vecTypes.Vector, ni, nt float32) (vecTypes.Vector,
 	return v, true
 }
 
+// Refract3D always panics: refraction in 3D is unsupported for Vector2D.
 func (v Vector2D) Refract3D(vecTypes.Vector, float32, float32) (vecTypes.Vector, bool) {
 	panic("vec.Vector2D.Refract3D: unsupported operation")
 }
 
+// Reflect returns v reflected about the unit normal n (a Vector2D): -v + 2(v·n)n.
 func (v Vector2D) Reflect(n vecTypes.Vector) vecTypes.Vector {
 	nVec := n.(Vector2D)
 	d := v.Dot(n)
@@ -256,6 +306,8 @@ func (v Vector2D) Reflect(n vecTypes.Vector) vecTypes.Vector {
 	return v
 }
 
+// Interpolate returns v linearly interpolated towards v1 (a Vector2D) by t: 0 gives v, 1 gives
+// v1.
 func (v Vector2D) Interpolate(v1 vecTypes.Vector, t float32) vecTypes.Vector {
 	other := v1.(Vector2D)
 	v[0] = v[0] + t*(other[0]-v[0])
@@ -263,30 +315,37 @@ func (v Vector2D) Interpolate(v1 vecTypes.Vector, t float32) vecTypes.Vector {
 	return v
 }
 
+// Axis always panics: it is unsupported for Vector2D.
 func (v Vector2D) Axis() vecTypes.Vector {
 	panic("vec.Vector2D.Axis: unsupported operation")
 }
 
+// Theta always panics: it is unsupported for Vector2D.
 func (v Vector2D) Theta() float32 {
 	panic("vec.Vector2D.Theta: unsupported operation")
 }
 
+// Conjugate always panics: it is unsupported for Vector2D.
 func (v Vector2D) Conjugate() vecTypes.Vector {
 	panic("vec.Vector2D.Conjugate: unsupported operation")
 }
 
+// Roll always panics: it is unsupported for Vector2D.
 func (v Vector2D) Roll() float32 {
 	panic("vec.Vector2D.Roll: unsupported operation")
 }
 
+// Pitch always panics: it is unsupported for Vector2D.
 func (v Vector2D) Pitch() float32 {
 	panic("vec.Vector2D.Pitch: unsupported operation")
 }
 
+// Yaw always panics: it is unsupported for Vector2D.
 func (v Vector2D) Yaw() float32 {
 	panic("vec.Vector2D.Yaw: unsupported operation")
 }
 
+// Product always panics: it is unsupported for Vector2D.
 func (v Vector2D) Product(vecTypes.Quaternion) vecTypes.Vector {
 	panic("vec.Vector2D.Product: unsupported operation")
 }

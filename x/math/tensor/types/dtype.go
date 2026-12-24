@@ -16,19 +16,32 @@ import (
 type DataType uint8
 
 const (
+	// DT_UNKNOWN is the zero DataType, meaning no recognised element type.
 	DT_UNKNOWN DataType = iota
-	INT64               // 64-bit integer tensors
-	C128                // 128-bit complex point tensors
-	C64                 // 64-bit complex point tensors
-	FP64                // 64-bit floating point tensors
-	INT32               // 32-bit integer tensors
-	FP32                // DTFP32 represents 32-bit floating point tensors (default)
-	INT                 // native integer tensors 32bit or 64bit
-	INT16               // 16-bit integer tensors
-	FP16                // 16-bit floating point tensors
-	INT8                // 8-bit integer tensors
-	INT48               // 4-bit integer tensors unpacked into 8bit
-	UINT8               // 8-bit unsigned tensors (image data)
+	// INT64 is 64-bit signed integers ([]int64).
+	INT64 // 64-bit integer tensors
+	// C128 is 128-bit complex numbers; it has no pooled Go slice type here, so MakeTensorData returns nil for it.
+	C128 // 128-bit complex point tensors
+	// C64 is 64-bit complex numbers ([]complex64).
+	C64 // 64-bit complex point tensors
+	// FP64 is 64-bit floats ([]float64).
+	FP64 // 64-bit floating point tensors
+	// INT32 is 32-bit signed integers ([]int32).
+	INT32 // 32-bit integer tensors
+	// FP32 is 32-bit floats ([]float32).
+	FP32 // DTFP32 represents 32-bit floating point tensors (default)
+	// INT is the platform int, 32 or 64 bits ([]int).
+	INT // native integer tensors 32bit or 64bit
+	// INT16 is 16-bit signed integers ([]int16).
+	INT16 // 16-bit integer tensors
+	// FP16 is 16-bit floats; it has no Go slice type, so MakeTensorData returns nil for it.
+	FP16 // 16-bit floating point tensors
+	// INT8 is 8-bit signed integers ([]int8).
+	INT8 // 8-bit integer tensors
+	// INT48 is 4-bit integers stored unpacked in 8-bit elements ([]int8).
+	INT48 // 4-bit integer tensors unpacked into 8bit
+	// UINT8 is 8-bit unsigned integers ([]uint8), e.g. image data.
+	UINT8 // 8-bit unsigned tensors (image data)
 )
 
 // DataElementType is the type constraint for the data elements in the tensor.
@@ -36,6 +49,8 @@ type DataElementType interface {
 	~float64 | ~float32 | ~int64 | ~int | ~int32 | ~int16 | ~int8
 }
 
+// TypeFromData returns the DataType of a scalar or slice of float64, complex64, float32, int, int64, int32, int16 or
+// int8, or of []uint8 (UINT8). It returns DT_UNKNOWN for any other type.
 func TypeFromData(v any) DataType {
 	switch any(v).(type) {
 	case float64:
@@ -77,6 +92,8 @@ func TypeFromData(v any) DataType {
 	}
 }
 
+// MakeTensorData returns a slice of size elements for dt, or nil if dt has no slice type (DT_UNKNOWN, C128, FP16).
+// Pooled slices (every type except FP64) are not zeroed.
 func MakeTensorData(dt DataType, size int) any {
 	switch dt {
 	case FP32:
@@ -104,6 +121,8 @@ func MakeTensorData(dt DataType, size int) any {
 	}
 }
 
+// ReleaseTensorData returns data to its pool if it is a pooled slice type. The caller must not use data afterwards.
+// A nil, []float64 or unsupported value is ignored.
 func ReleaseTensorData(data any) {
 	if data == nil {
 		return
@@ -172,6 +191,7 @@ func CloneTensorDataTo(dst DataType, data any) any {
 	return newData
 }
 
+// CloneTensorData returns a copy of data in its own element type, or nil if data is nil or unsupported.
 func CloneTensorData(data any) any {
 	if data == nil {
 		return nil

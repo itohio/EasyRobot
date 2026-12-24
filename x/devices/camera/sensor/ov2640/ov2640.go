@@ -300,6 +300,7 @@ type Sensor struct {
 	noLineTime bool
 }
 
+// Name implements sensor.Sensor.Name; it returns "OV2640".
 func (s *Sensor) Name() string { return "OV2640" }
 
 func (s *Sensor) write(regs []reg) error {

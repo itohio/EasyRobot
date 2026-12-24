@@ -5,6 +5,8 @@ import (
 	"sort"
 )
 
+// MAX_DIMS is the maximum tensor rank (number of dimensions) that code using fixed-size stack arrays
+// for shapes and strides supports.
 const MAX_DIMS = 16
 
 // Shape represents tensor dimensions.
