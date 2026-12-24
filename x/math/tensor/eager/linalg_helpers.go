@@ -121,23 +121,7 @@ func (t Tensor) MatMulTransposed(dst types.Tensor, other types.Tensor, transpose
 				M, N, K1,
 				1.0, 0.0,
 			)
-			// If dst was provided and we used it directly, return it
-			// Otherwise, if dst was provided but we created a new tensor, copy result to dst
-			if dst != nil {
-				if inDst {
-					return dst
-				}
-				// Need to copy result to dst
-				resultData := types.GetTensorData[[]float32](result)
-				dstData := types.GetTensorData[[]float32](dst)
-				shapeSlice := result.Shape().ToSlice()
-				// Use Strides(nil) for read-only operations - returns stored strides directly without copy
-				dstStrides := dst.Strides(nil)
-				resultStrides := result.Strides(nil)
-				types1.CopyStridedShaped[float32](dstData, resultData, shapeSlice, dstStrides, resultStrides)
-				return dst
-			}
-			return result
+			return matMulReturn(dst, result, inDst, false)
 		}
 
 		// Handle batched case (simplified - can be enhanced later)
@@ -173,22 +157,7 @@ func (t Tensor) MatMulTransposed(dst types.Tensor, other types.Tensor, transpose
 					1.0, 0.0,
 				)
 			}
-			// If dst was provided and we used it directly, return it
-			// Otherwise, if dst was provided but we created a new tensor, copy result to dst
-			if dst != nil {
-				if inDst {
-					return dst
-				}
-				// Need to copy result to dst
-				resultData := types.GetTensorData[[]float32](result)
-				dstData := types.GetTensorData[[]float32](dst)
-				shapeSlice := result.Shape().ToSlice()
-				dstStrides := dst.Strides(nil)
-				resultStrides := result.Strides(nil)
-				types1.CopyStridedShaped[float32](dstData, resultData, shapeSlice, dstStrides, resultStrides)
-				return dst
-			}
-			return &result
+			return matMulReturn(dst, result, inDst, true)
 		}
 	default:
 		panic(fmt.Sprintf("tensor.MatMulTransposed: unsupported data type: %T", t.Data()))
@@ -248,6 +217,25 @@ func gemmFor(transposeA, transposeB bool) gemmKernel {
 	default:
 		return fp32.Gemm_NN
 	}
+}
+
+// matMulReturn returns what MatMulTransposed returns. With a dst that was not written to directly, the
+// product is copied into it first (dst's strides are respected). Without dst, the result is returned: as a
+// Tensor for 2D operands, as a *Tensor for batched ones.
+func matMulReturn(dst types.Tensor, result Tensor, inDst, batched bool) types.Tensor {
+	if dst != nil {
+		if !inDst {
+			resultData := types.GetTensorData[[]float32](result)
+			dstData := types.GetTensorData[[]float32](dst)
+			// Strides(nil) returns the stored strides without copying.
+			types1.CopyStridedShaped[float32](dstData, resultData, result.Shape().ToSlice(), dst.Strides(nil), result.Strides(nil))
+		}
+		return dst
+	}
+	if batched {
+		return &result
+	}
+	return result
 }
 
 // AddScaled adds a scaled tensor to this tensor in-place: t = t + alpha * other
