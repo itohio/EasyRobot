@@ -221,69 +221,12 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 	}
 	d.logLockChange()
 
-	// Track SNR: signal power (ideal symbol) and noise power (error)
-	// Signal power: magnitude of ideal symbol (expected signal power)
-	idealMag := math32.Hypot(ideal.i, ideal.q)
-	signalPower := idealMag * idealMag
-	d.signalPowerSum += signalPower
+	noiseMag := math32.Hypot(iRot-ideal.i, qRot-ideal.q)
+	d.recordSNR(ideal, noiseMag)
+	d.recordReceivedMagnitude(iRot, qRot)
 
-	// Noise power: error between received and ideal (deviation from expected)
-	errorI := iRot - ideal.i
-	errorQ := qRot - ideal.q
-	noiseMag := math32.Hypot(errorI, errorQ)
-	noisePower := noiseMag * noiseMag
-	// For very clean signals, noise power can be extremely small (rounding errors)
-	// Add a small floor to prevent division issues and more realistic SNR
-	if noisePower < 1e-10 {
-		noisePower = 1e-10
-	}
-	d.noisePowerSum += noisePower
-	d.snrSampleCount++
-	
-	// Track received signal magnitude for signal strength calculation (after rotation/correction)
-	receivedMag := math32.Hypot(iRot, qRot)
-	d.rawSignalSum += receivedMag
-	d.rawSignalCount++
-
-	// Decision-directed PLL update for payload symbols
-	// Recompute phase error after AGC normalization (if applied)
-	phase = math32.Atan2(qRot, iRot)
-	idealPhase = math32.Atan2(ideal.q, ideal.i)
-	phaseError = wrapPi(phase - idealPhase)
-
-	// Track phase error statistics
-	phaseErrorAbs := math32.Abs(phaseError)
-	d.phaseErrorSum += phaseErrorAbs
-	d.phaseErrorSumSq += phaseErrorAbs * phaseErrorAbs
-	d.phaseErrorCount++
-	if d.phaseErrorCount == 1 {
-		d.phaseErrorMin = phaseErrorAbs
-		d.phaseErrorMax = phaseErrorAbs
-	} else {
-		if phaseErrorAbs < d.phaseErrorMin {
-			d.phaseErrorMin = phaseErrorAbs
-		}
-		if phaseErrorAbs > d.phaseErrorMax {
-			d.phaseErrorMax = phaseErrorAbs
-		}
-	}
-
-	// Track constellation error (Euclidean distance from ideal)
-	constellationError := noiseMag
-	d.constellationErrorSum += constellationError
-	d.constellationErrorSumSq += constellationError * constellationError
-	d.constellationErrorCount++
-	if d.constellationErrorCount == 1 {
-		d.constellationErrorMin = constellationError
-		d.constellationErrorMax = constellationError
-	} else {
-		if constellationError < d.constellationErrorMin {
-			d.constellationErrorMin = constellationError
-		}
-		if constellationError > d.constellationErrorMax {
-			d.constellationErrorMax = constellationError
-		}
-	}
+	d.recordPhaseError(math32.Abs(phaseError))
+	d.recordConstellationError(noiseMag)
 
 	// Calculate rotation error (magnitude error in I/Q space)
 	rotationErrorI := iRot - ideal.i
@@ -523,6 +466,61 @@ func (d *Demodulator) logLockChange() {
 		}
 		d.lastLockState = d.pllLocked
 	}
+}
+
+// minNoisePower is the floor of the noise power of one symbol: a clean signal's error is rounding noise, and without a floor the SNR would be infinite.
+const minNoisePower = 1e-10
+
+// recordSNR adds one decided symbol to the SNR estimate: the power of the ideal point is the signal, the power of the distance of the sample from it
+// (noiseMag) is the noise.
+func (d *Demodulator) recordSNR(ideal iqPoint, noiseMag float32) {
+	idealMag := math32.Hypot(ideal.i, ideal.q)
+	signalPower := idealMag * idealMag
+	d.signalPowerSum += signalPower
+
+	noisePower := noiseMag * noiseMag
+	if noisePower < minNoisePower {
+		noisePower = minNoisePower
+	}
+	d.noisePowerSum += noisePower
+	d.snrSampleCount++
+}
+
+// recordReceivedMagnitude adds the magnitude of the sample after the PLL correction to the signal strength reported by Quality.
+func (d *Demodulator) recordReceivedMagnitude(iRot, qRot float32) {
+	receivedMag := math32.Hypot(iRot, qRot)
+	d.rawSignalSum += receivedMag
+	d.rawSignalCount++
+}
+
+// recordPhaseError adds the magnitude of a phase error to the statistics reported by Quality.
+func (d *Demodulator) recordPhaseError(phaseErrorAbs float32) {
+	d.phaseErrorSum += phaseErrorAbs
+	d.phaseErrorSumSq += phaseErrorAbs * phaseErrorAbs
+	d.phaseErrorCount++
+	d.phaseErrorMin, d.phaseErrorMax = extend(d.phaseErrorCount == 1, phaseErrorAbs, d.phaseErrorMin, d.phaseErrorMax)
+}
+
+// recordConstellationError adds the distance of a sample from its constellation point to the statistics reported by Quality.
+func (d *Demodulator) recordConstellationError(distance float32) {
+	d.constellationErrorSum += distance
+	d.constellationErrorSumSq += distance * distance
+	d.constellationErrorCount++
+	d.constellationErrorMin, d.constellationErrorMax = extend(d.constellationErrorCount == 1, distance, d.constellationErrorMin, d.constellationErrorMax)
+}
+
+// extend returns the range lo..hi widened to hold v, or the single value v if it is the first one.
+func extend(first bool, v, lo, hi float32) (float32, float32) {
+	if first {
+		return v, v
+	}
+	if v < lo {
+		lo = v
+	}
+	if v > hi {
+		hi = v
+	}
+	return lo, hi
 }
 
 func (d *Demodulator) integrateSymbol(samples []float32) (float32, float32) {
