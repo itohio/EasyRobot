@@ -1,5 +1,3 @@
-// Generated code. DO NOT EDIT
-
 package vec
 
 import (
