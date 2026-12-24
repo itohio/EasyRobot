@@ -192,7 +192,7 @@ func TestFixedMatricesTakePointerArguments(t *testing.T) {
 // (as Matrix3x3's methods already do), not with a bare failed type assertion.
 func TestFixedMatricesNameTheTypeTheyRefuse(t *testing.T) {
 	var foreign matTypes.Matrix = Matrix{{1, 2}, {3, 4}}
-	// Matrix4x4 Add and Sub and Matrix4x3 Add, Sub and Transpose are small enough to be inlined into their callers only
+	// Matrix4x4 Add and Sub, and Matrix4x3 and Matrix3x4 Add, Sub and Transpose, are small enough to be inlined into their callers only
 	// when their refusal is a panic with a constant text, so theirs does not name the type that was refused.
 	constantText := map[string]string{
 		"Matrix4x4.Add":       "mat: Matrix4x4.Add: operand must be Matrix4x4 or *Matrix4x4",
@@ -200,6 +200,9 @@ func TestFixedMatricesNameTheTypeTheyRefuse(t *testing.T) {
 		"Matrix4x3.Transpose": "mat: Matrix4x3.Transpose: operand must be Matrix4x3 or *Matrix4x3",
 		"Matrix4x3.Add":       "mat: Matrix4x3.Add: operand must be Matrix4x3 or *Matrix4x3",
 		"Matrix4x3.Sub":       "mat: Matrix4x3.Sub: operand must be Matrix4x3 or *Matrix4x3",
+		"Matrix3x4.Transpose": "mat: Matrix3x4.Transpose: operand must be Matrix3x4 or *Matrix3x4",
+		"Matrix3x4.Add":       "mat: Matrix3x4.Add: operand must be Matrix3x4 or *Matrix3x4",
+		"Matrix3x4.Sub":       "mat: Matrix3x4.Sub: operand must be Matrix3x4 or *Matrix3x4",
 	}
 	for _, c := range []struct {
 		method string
