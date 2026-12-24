@@ -9,7 +9,7 @@ type Dropout interface {
 	DropoutForward(dst Tensor, mask Tensor) Tensor
 
 	// DropoutMask creates a dropout mask with given probability and scale.
-	// p: probability of keeping an element (0.0 to 1.0)
+	// p: probability of dropping an element (0.0 to 1.0)
 	// scale: scaling factor (typically 1.0 / (1.0 - p))
 	// rng: random number generator implementing RNG interface (e.g., *rand.Rand)
 	// Returns a new tensor with the mask.

@@ -114,7 +114,7 @@ func StringComparison() ComparisonStrategy[string] {
 	}
 }
 
-// FirstAvailableStrategy inserts at the first available child position
+// FirstAvailableStrategy returns the given parent index: the new node is appended after the parent's existing children
 func FirstAvailableStrategy[N any, E any](tree Tree[N, E], data N, parentIdx int) int {
 	gt, ok := tree.(*GenericTree[N, E])
 	if !ok {
@@ -125,7 +125,7 @@ func FirstAvailableStrategy[N any, E any](tree Tree[N, E], data N, parentIdx int
 		return -1
 	}
 
-	// Return the parent index - insertion will add as first child
+	// Return the parent index - insertion will append as the last child
 	return parentIdx
 }
 

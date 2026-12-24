@@ -196,7 +196,7 @@ func Symv(y []float32, a, x []float32, ldA, N int, alpha, beta float32, uplo byt
 // This is BLAS TRMV operation
 // A: N × N triangular matrix (row-major, ldA ≥ N)
 // x: N × 1 vector (input)
-// y: N × 1 vector (output, can be same as x for in-place)
+// y: N × 1 vector (output; must not be the same slice as x)
 // uplo: 'U' for upper triangle, 'L' for lower triangle
 // trans: 'N' for no transpose, 'T' for transpose
 // diag: 'N' for non-unit diagonal, 'U' for unit diagonal

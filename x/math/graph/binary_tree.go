@@ -394,7 +394,7 @@ func (t *GenericBinaryTree[N, E]) getHeightRecursive(nodeIdx int) int {
 }
 
 // FindNodeByData finds first node with matching data and returns its index
-// It uses Node.Equal() and Node.Compare() methods for comparison
+// It compares the data with == (through Node.Equal on a data wrapper); Node.Compare() is not used.
 func (t *GenericBinaryTree[N, E]) FindNodeByData(data N) int {
 	return t.findNodeRecursive(t.rootIdx, data)
 }

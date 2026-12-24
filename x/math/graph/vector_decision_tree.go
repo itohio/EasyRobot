@@ -32,7 +32,7 @@ type VectorDecisionTree[Output any] struct {
 
 // NewVectorDecisionTree creates a new vector decision tree with a root node.
 // rootCriteria: Decision criteria for the root node (nil for leaf root)
-// rootOutcome: Outcome if root is a leaf (ignored if rootCriteria is not nil)
+// rootOutcome: Outcome of the root when it is a leaf (rootCriteria is nil, or rootOutcome.IsLeaf is true); otherwise ignored
 // description: Description of the root node
 func NewVectorDecisionTree[Output any](
 	rootCriteria DecisionCriteria[vecTypes.Vector],

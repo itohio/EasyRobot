@@ -36,7 +36,7 @@ func CopyStrided[T Number](y, x []T, strideY, strideX, n int) {
 	}
 }
 
-// CopyStridedShaped copies dst into src respecting the supplied shape/strides (multi-dimensional version).
+// CopyStridedShaped copies src into dst respecting the supplied shape/strides (multi-dimensional version).
 // This function handles both contiguous and strided cases with optimized paths.
 func CopyStridedShaped[T Number](dst, src []T, shape []int, stridesDst, stridesSrc []int) {
 	// Use stack-allocated arrays for stride computation

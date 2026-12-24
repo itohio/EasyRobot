@@ -29,7 +29,7 @@ var _ types.Tensor = Tensor{}
 
 // NewImage creates a new image tensor with the specified dimensions and channels.
 // The tensor is initialized with zeros (black image).
-// rows and cols specify the image dimensions, channels must be 1, 3, or 4.
+// rows and cols specify the image dimensions, channels must be 1 to 4.
 func NewImage(rows, cols, channels int, opts ...Option) (types.Tensor, error) {
 	if rows <= 0 || cols <= 0 {
 		return nil, fmt.Errorf("gocv tensor: invalid dimensions: rows=%d cols=%d", rows, cols)

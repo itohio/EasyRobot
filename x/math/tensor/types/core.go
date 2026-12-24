@@ -8,7 +8,7 @@ type Core interface {
 	// ID returns a unique identifier for the tensor.
 	ID() uintptr
 
-	// DataType returns the tensor's data type (e.g., DTFP32, DTINT8).
+	// DataType returns the tensor's data type (e.g., FP32, INT8).
 	DataType() DataType
 
 	// Data returns the underlying data storage as any.

@@ -410,7 +410,7 @@ func clampToInt[U ClampableToInt](dst []int, src []U, n int) {
 // CastClampedStridedAny copies data from src to dst element-by-element respecting strides.
 // Supports data type conversion between different types.
 // If srcData and dstData have the same type, performs direct copy.
-// If types differ, uses CopyWithConversion for conversion.
+// If types differ, uses copyWithStridesAndConversion for conversion.
 func CastClampedStridedAny(dstData, srcData any, shape []int, dstStrides, srcStrides []int) {
 	if srcData == nil || dstData == nil {
 		return
@@ -471,7 +471,7 @@ func CastClampedStridedAny(dstData, srcData any, shape []int, dstStrides, srcStr
 		return
 	}
 
-	// Different types: use CopyWithConversion for conversion with strides
+	// Different types: use copyWithStridesAndConversion for conversion with strides
 	copyWithStridesAndConversion(srcData, dstData, shape, srcStrides, dstStrides)
 }
 

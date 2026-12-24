@@ -282,7 +282,7 @@ func (ch *LinuxPWMChannel) SetMicroseconds(us uint32) error {
 	return ch.enable()
 }
 
-// Stop stops the PWM output (sets duty to 0).
+// Stop stops the PWM output by disabling the channel; the duty cycle is left as set.
 func (ch *LinuxPWMChannel) Stop() error {
 	return ch.disable()
 }

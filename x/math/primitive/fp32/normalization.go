@@ -465,8 +465,8 @@ func BatchNormGrad(gradInput, gradGamma, gradBeta, gradOutput, input, gamma []fl
 
 // LayerNormGrad computes gradients for layer normalization.
 // gradInput: destination for input gradient [...]
-// gradGamma: destination for gamma gradient [last_dim]
-// gradBeta: destination for beta gradient [last_dim]
+// gradGamma: gamma gradient [last_dim], accumulated into (zero it first)
+// gradBeta: beta gradient [last_dim], accumulated into (zero it first)
 // gradOutput: gradient w.r.t. output [...]
 // input: original input [...]
 // gamma: scale parameter [last_dim]
@@ -544,7 +544,7 @@ func LayerNormGrad(gradInput, gradGamma, gradBeta, gradOutput, input, gamma []fl
 
 // RMSNormGrad computes gradients for RMS normalization.
 // gradInput: destination for input gradient [...]
-// gradGamma: destination for gamma gradient [last_dim]
+// gradGamma: gamma gradient [last_dim], accumulated into (zero it first)
 // gradOutput: gradient w.r.t. output [...]
 // input: original input [...]
 // gamma: scale parameter [last_dim]
@@ -600,8 +600,8 @@ func RMSNormGrad(gradInput, gradGamma, gradOutput, input, gamma []float32, shape
 
 // InstanceNorm2DGrad computes gradients for 2D instance normalization.
 // gradInput: destination for input gradient [batch, channels, height, width]
-// gradGamma: destination for gamma gradient [channels]
-// gradBeta: destination for beta gradient [channels]
+// gradGamma: gamma gradient [channels], accumulated into (zero it first)
+// gradBeta: beta gradient [channels], accumulated into (zero it first)
 // gradOutput: gradient w.r.t. output [batch, channels, height, width]
 // input: original input [batch, channels, height, width]
 // gamma: scale parameter [channels]
@@ -667,8 +667,8 @@ func InstanceNorm2DGrad(gradInput, gradGamma, gradBeta, gradOutput, input, gamma
 
 // GroupNormGrad computes gradients for group normalization.
 // gradInput: destination for input gradient [batch, channels, ...]
-// gradGamma: destination for gamma gradient [channels]
-// gradBeta: destination for beta gradient [channels]
+// gradGamma: gamma gradient [channels], accumulated into (zero it first)
+// gradBeta: beta gradient [channels], accumulated into (zero it first)
 // gradOutput: gradient w.r.t. output [batch, channels, ...]
 // input: original input [batch, channels, ...]
 // gamma: scale parameter [channels]

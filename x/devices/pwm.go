@@ -11,7 +11,7 @@ type PWM interface {
 	// This is commonly used for servo control (typically 500-2500 microseconds).
 	SetMicroseconds(us uint32) error
 
-	// Stop stops the PWM output (sets duty to 0).
+	// Stop stops the PWM output.
 	Stop() error
 }
 
@@ -19,7 +19,8 @@ type PWM interface {
 // Different platforms may have different PWM controllers (TCC on SAM, etc.)
 type PWMDevice interface {
 	// Channel returns a PWM channel for the specified pin.
-	// Returns an error if the pin does not support PWM or is already in use.
+	// Returns an error if the pin does not support PWM. A pin that already has a channel
+	// returns that same channel.
 	Channel(pin Pin) (PWM, error)
 
 	// Configure configures the PWM device with the specified frequency.

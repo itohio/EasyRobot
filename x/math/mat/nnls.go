@@ -25,7 +25,7 @@ type NNLSResult struct {
 // NNLS solves non-negative least squares problem.
 // Minimize ||AX - B|| subject to X >= 0
 // A must be (m x n), B must be (m length), X will be (n length)
-// Note: A and B are modified during computation (they contain Q*A and Q*B on output)
+// Note: A is modified during computation (it contains Q*A on output); B is copied first and is not modified
 // Returns error code:
 //
 //	nil = success
@@ -95,7 +95,7 @@ var (
 // LDPResult holds the result of Least Distance Programming.
 type LDPResult struct {
 	X     vec.Vector // Solution vector (n length)
-	XNorm float32    // Euclidean norm of solution vector
+	XNorm float32    // Euclidean norm of the solution vector, X[0] excluded when n > 1
 }
 
 // LDP solves least distance programming problem.

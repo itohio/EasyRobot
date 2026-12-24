@@ -63,7 +63,7 @@ type Normalizations interface {
 	RMSNormGrad(gradInputDst, gradGammaDst, gradOutput, input, gamma Tensor, eps float64) (Tensor, Tensor)
 
 	// L2 Normalization Operations
-	// Note: L2Normalize is implemented in TensorMath interface
+	// Note: L2Normalize is implemented in the Math interface
 
 	// Instance Normalization Operations
 

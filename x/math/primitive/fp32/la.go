@@ -738,8 +738,8 @@ func Gepseu(aPinv, a []float32, ldA, ldApinv, M, N int) error {
 // On input: a contains M × N matrix
 // On output: u contains M × M left singular vectors (row-major, ldU ≥ M)
 //
-//	s contains min(M,N) singular values (sorted descending)
-//	vt contains N × N right singular vectors transposed (row-major, ldVt ≥ N)
+//	s contains min(M,N) singular values (not sorted)
+//	vt contains the N × N right singular vectors V (not V^T), row-major, ldVt ≥ N
 //
 // Algorithm: Golub-Reinsch (Householder bidiagonalization + QR iteration)
 // Reference: Numerical Recipes in C, W. H. Press et al.
@@ -748,7 +748,7 @@ func Gepseu(aPinv, a []float32, ldA, ldApinv, M, N int) error {
 //   - A is M×N (input matrix, row-major, ldA >= N)
 //   - U is M×M (left singular vectors, row-major, ldU >= M)
 //   - S is N (singular values, only first min(M,N) are meaningful)
-//   - V^T is N×N (right singular vectors transposed, row-major, ldVt >= N)
+//   - vt is N×N and holds V (the right singular vectors, not transposed; row-major, ldVt >= N)
 //
 // REQUIREMENT: M >= N (rows >= cols). The algorithm does not support M < N.
 // For M < N cases, transpose the input matrix first.

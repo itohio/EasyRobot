@@ -126,7 +126,6 @@ func ReleaseTensorData(data any) {
 		qi8.Pool.Put(buf)
 	case []uint8:
 		qu8.Pool.Put(buf)
-		// no pooling for uint8
 	}
 }
 

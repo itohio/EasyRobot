@@ -104,7 +104,7 @@ type Matrix interface {
 // Note: Input matrix M is modified (contains Q via Householder vec.vectors)
 type QRResult struct {
 	Q        Matrix     // Orthogonal matrix (row x row) - stored in input matrix
-	R        Matrix     // Upper triangular matrix (row x col)
+	R        Matrix     // Upper triangular matrix (col x col)
 	C        vec.Vector // Householder constants (col length)
 	D        vec.Vector // Diagonal of R (col length)
 	Singular bool       // True if matrix is singular
@@ -112,9 +112,9 @@ type QRResult struct {
 
 // SVDResult holds the result of Singular Value Decomposition.
 // M = U * Σ * V^T
-// Note: Input matrix M is modified (contains U on output)
+// Note: Input matrix M is not modified (SVD works on a copy)
 type SVDResult struct {
-	U  Matrix     // Left singular vec.vectors (row x row) - stored in input matrix
+	U  Matrix     // Left singular vec.vectors (row x row)
 	S  vec.Vector // Singular values (col length)
 	Vt Matrix     // Right singular vec.vectors transposed (col x col)
 }

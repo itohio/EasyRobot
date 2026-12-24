@@ -62,7 +62,8 @@ func FromArray[T types.DataElementType](shape shape.Shape, data []T) Tensor {
 }
 
 // FromFloat32 constructs an FP32 tensor from an existing backing slice.
-// If data is nil, a new buffer is allocated. The slice is used directly (no copy).
+// The slice is used directly (no copy); it must hold at least shape.Size() elements or FromFloat32 panics
+// (a nil slice only fits a shape of size 0).
 func FromFloat32(shape shape.Shape, data []float32) Tensor {
 	return FromArray(shape, data)
 }
