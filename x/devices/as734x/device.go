@@ -135,7 +135,7 @@ func integrationTimeUs(atime uint8, astep uint16) uint32 {
 	steps := uint32(atime) + 1
 	delta := uint32(astep) + 1
 	// 2.78 microseconds per step.
-	return (steps * delta * 2780) / 1000
+	return uint32(uint64(steps) * uint64(delta) * 2780 / 1000)
 }
 
 func (d *Device) waitForDataReady(reg byte, mask byte, timeout time.Duration) error {
