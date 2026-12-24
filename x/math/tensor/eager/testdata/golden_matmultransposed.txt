@@ -437,3 +437,1183 @@
 435 K is 0 | ret=eager.Tensor shape=[3 2] strides=[2 1] dtype=6 data=fe91da9582e9 shares-dst=true dst=fe91da9582e9 inputs-unchanged=true
 436 K is 0, batched | ret=eager.Tensor shape=[2 3 2] strides=[6 2 1] dtype=6 data=29053da346b2 shares-dst=true dst=29053da346b2 inputs-unchanged=true
 437 no batches | ret=*eager.Tensor shape=[0 2 2] strides=[4 2 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+438 [] NN, fits, no dst | ret=eager.Tensor shape=[3 2] strides=[2 1] dtype=6 data=d4a86eb82df1 shares-dst=false dst=- inputs-unchanged=true
+439 [] NN, fits, dst eager | ret=eager.Tensor shape=[3 2] strides=[2 1] dtype=6 data=d4a86eb82df1 shares-dst=true dst=d4a86eb82df1 inputs-unchanged=true
+440 [] NN, fits, dst *Tensor | ret=*eager.Tensor shape=[3 2] strides=[2 1] dtype=6 data=d4a86eb82df1 shares-dst=true dst=d4a86eb82df1 inputs-unchanged=true
+441 [] NN, fits, dst other implementation | ret=eager.wrapped shape=[3 2] strides=[2 1] dtype=6 data=d4a86eb82df1 shares-dst=true dst=d4a86eb82df1 inputs-unchanged=true
+442 [] NN, fits, dst rank+1 | ret=eager.Tensor shape=[3 2 1] strides=[2 1 1] dtype=6 data=d4a86eb82df1 shares-dst=true dst=d4a86eb82df1 inputs-unchanged=true
+443 [] NN, fits, dst last dimension +1 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=0cf2c91be80f shares-dst=true dst=0cf2c91be80f inputs-unchanged=true
+444 [] NN, fits, dst empty | panic: runtime error: slice bounds out of range [:6] with capacity 0
+445 [] NN, K +1, no dst | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+446 [] NN, K +1, dst eager | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+447 [] NN, K +1, dst *Tensor | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+448 [] NN, K +1, dst other implementation | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+449 [] NN, K +1, dst rank+1 | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+450 [] NN, K +1, dst last dimension +1 | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+451 [] NN, K +1, dst empty | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+452 [] NN, rank +1, no dst | panic: tensor.MatMulTransposed: unsupported tensor shapes: [3 4] × [2 4 2]
+453 [] NN, rank +1, dst eager | panic: tensor.MatMulTransposed: unsupported tensor shapes: [3 4] × [2 4 2]
+454 [] NN, rank +1, dst *Tensor | panic: tensor.MatMulTransposed: unsupported tensor shapes: [3 4] × [2 4 2]
+455 [] NN, rank +1, dst other implementation | panic: tensor.MatMulTransposed: unsupported tensor shapes: [3 4] × [2 4 2]
+456 [] NN, rank +1, dst rank+1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [3 4] × [2 4 2]
+457 [] NN, rank +1, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [3 4] × [2 4 2]
+458 [] NN, rank +1, dst empty | panic: tensor.MatMulTransposed: unsupported tensor shapes: [3 4] × [2 4 2]
+459 [] NN, other FP64, no dst | panic: interface conversion: interface {} is []float64, not []float32
+460 [] NN, other FP64, dst eager | panic: interface conversion: interface {} is []float64, not []float32
+461 [] NN, other FP64, dst *Tensor | panic: interface conversion: interface {} is []float64, not []float32
+462 [] NN, other FP64, dst other implementation | panic: interface conversion: interface {} is []float64, not []float32
+463 [] NN, other FP64, dst rank+1 | panic: interface conversion: interface {} is []float64, not []float32
+464 [] NN, other FP64, dst last dimension +1 | panic: interface conversion: interface {} is []float64, not []float32
+465 [] NN, other FP64, dst empty | panic: interface conversion: interface {} is []float64, not []float32
+466 [] NN, t FP64, no dst | panic: tensor.MatMulTransposed: unsupported data type: []float64
+467 [] NN, t FP64, dst eager | panic: tensor.MatMulTransposed: unsupported data type: []float64
+468 [] NN, t FP64, dst *Tensor | panic: tensor.MatMulTransposed: unsupported data type: []float64
+469 [] NN, t FP64, dst other implementation | panic: tensor.MatMulTransposed: unsupported data type: []float64
+470 [] NN, t FP64, dst rank+1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+471 [] NN, t FP64, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+472 [] NN, t FP64, dst empty | panic: tensor.MatMulTransposed: unsupported data type: []float64
+473 [] NT, fits, no dst | ret=eager.Tensor shape=[3 2] strides=[2 1] dtype=6 data=57e051548dda shares-dst=false dst=- inputs-unchanged=true
+474 [] NT, fits, dst eager | ret=eager.Tensor shape=[3 2] strides=[2 1] dtype=6 data=57e051548dda shares-dst=true dst=57e051548dda inputs-unchanged=true
+475 [] NT, fits, dst *Tensor | ret=*eager.Tensor shape=[3 2] strides=[2 1] dtype=6 data=57e051548dda shares-dst=true dst=57e051548dda inputs-unchanged=true
+476 [] NT, fits, dst other implementation | ret=eager.wrapped shape=[3 2] strides=[2 1] dtype=6 data=57e051548dda shares-dst=true dst=57e051548dda inputs-unchanged=true
+477 [] NT, fits, dst rank+1 | ret=eager.Tensor shape=[3 2 1] strides=[2 1 1] dtype=6 data=57e051548dda shares-dst=true dst=57e051548dda inputs-unchanged=true
+478 [] NT, fits, dst last dimension +1 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=ebbcf2b4d29a shares-dst=true dst=ebbcf2b4d29a inputs-unchanged=true
+479 [] NT, fits, dst empty | panic: runtime error: slice bounds out of range [:6] with capacity 0
+480 [] NT, K +1, no dst | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=76084241fbc6 shares-dst=false dst=- inputs-unchanged=true
+481 [] NT, K +1, dst eager | panic: runtime error: index out of range [6] with length 6
+482 [] NT, K +1, dst *Tensor | panic: runtime error: index out of range [6] with length 6
+483 [] NT, K +1, dst other implementation | panic: runtime error: index out of range [6] with length 6
+484 [] NT, K +1, dst rank+1 | panic: runtime error: slice bounds out of range [:9] with capacity 6
+485 [] NT, K +1, dst last dimension +1 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=76084241fbc6 shares-dst=true dst=76084241fbc6 inputs-unchanged=true
+486 [] NT, K +1, dst empty | panic: runtime error: slice bounds out of range [:9] with capacity 0
+487 [] NT, rank +1, no dst | panic: tensor.MatMulTransposed: unsupported tensor shapes: [3 4] × [2 2 4]
+488 [] NT, rank +1, dst eager | panic: tensor.MatMulTransposed: unsupported tensor shapes: [3 4] × [2 2 4]
+489 [] NT, rank +1, dst *Tensor | panic: tensor.MatMulTransposed: unsupported tensor shapes: [3 4] × [2 2 4]
+490 [] NT, rank +1, dst other implementation | panic: tensor.MatMulTransposed: unsupported tensor shapes: [3 4] × [2 2 4]
+491 [] NT, rank +1, dst rank+1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [3 4] × [2 2 4]
+492 [] NT, rank +1, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [3 4] × [2 2 4]
+493 [] NT, rank +1, dst empty | panic: tensor.MatMulTransposed: unsupported tensor shapes: [3 4] × [2 2 4]
+494 [] NT, other FP64, no dst | panic: interface conversion: interface {} is []float64, not []float32
+495 [] NT, other FP64, dst eager | panic: interface conversion: interface {} is []float64, not []float32
+496 [] NT, other FP64, dst *Tensor | panic: interface conversion: interface {} is []float64, not []float32
+497 [] NT, other FP64, dst other implementation | panic: interface conversion: interface {} is []float64, not []float32
+498 [] NT, other FP64, dst rank+1 | panic: interface conversion: interface {} is []float64, not []float32
+499 [] NT, other FP64, dst last dimension +1 | panic: interface conversion: interface {} is []float64, not []float32
+500 [] NT, other FP64, dst empty | panic: interface conversion: interface {} is []float64, not []float32
+501 [] NT, t FP64, no dst | panic: tensor.MatMulTransposed: unsupported data type: []float64
+502 [] NT, t FP64, dst eager | panic: tensor.MatMulTransposed: unsupported data type: []float64
+503 [] NT, t FP64, dst *Tensor | panic: tensor.MatMulTransposed: unsupported data type: []float64
+504 [] NT, t FP64, dst other implementation | panic: tensor.MatMulTransposed: unsupported data type: []float64
+505 [] NT, t FP64, dst rank+1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+506 [] NT, t FP64, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+507 [] NT, t FP64, dst empty | panic: tensor.MatMulTransposed: unsupported data type: []float64
+508 [] TN, fits, no dst | ret=eager.Tensor shape=[3 2] strides=[2 1] dtype=6 data=d06c98ea551b shares-dst=false dst=- inputs-unchanged=true
+509 [] TN, fits, dst eager | ret=eager.Tensor shape=[3 2] strides=[2 1] dtype=6 data=d06c98ea551b shares-dst=true dst=d06c98ea551b inputs-unchanged=true
+510 [] TN, fits, dst *Tensor | ret=*eager.Tensor shape=[3 2] strides=[2 1] dtype=6 data=d06c98ea551b shares-dst=true dst=d06c98ea551b inputs-unchanged=true
+511 [] TN, fits, dst other implementation | ret=eager.wrapped shape=[3 2] strides=[2 1] dtype=6 data=d06c98ea551b shares-dst=true dst=d06c98ea551b inputs-unchanged=true
+512 [] TN, fits, dst rank+1 | ret=eager.Tensor shape=[3 2 1] strides=[2 1 1] dtype=6 data=d06c98ea551b shares-dst=true dst=d06c98ea551b inputs-unchanged=true
+513 [] TN, fits, dst last dimension +1 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=46de1b612590 shares-dst=true dst=46de1b612590 inputs-unchanged=true
+514 [] TN, fits, dst empty | panic: runtime error: slice bounds out of range [:6] with capacity 0
+515 [] TN, K +1, no dst | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+516 [] TN, K +1, dst eager | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+517 [] TN, K +1, dst *Tensor | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+518 [] TN, K +1, dst other implementation | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+519 [] TN, K +1, dst rank+1 | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+520 [] TN, K +1, dst last dimension +1 | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+521 [] TN, K +1, dst empty | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+522 [] TN, rank +1, no dst | panic: tensor.MatMulTransposed: unsupported tensor shapes: [4 3] × [2 4 2]
+523 [] TN, rank +1, dst eager | panic: tensor.MatMulTransposed: unsupported tensor shapes: [4 3] × [2 4 2]
+524 [] TN, rank +1, dst *Tensor | panic: tensor.MatMulTransposed: unsupported tensor shapes: [4 3] × [2 4 2]
+525 [] TN, rank +1, dst other implementation | panic: tensor.MatMulTransposed: unsupported tensor shapes: [4 3] × [2 4 2]
+526 [] TN, rank +1, dst rank+1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [4 3] × [2 4 2]
+527 [] TN, rank +1, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [4 3] × [2 4 2]
+528 [] TN, rank +1, dst empty | panic: tensor.MatMulTransposed: unsupported tensor shapes: [4 3] × [2 4 2]
+529 [] TN, other FP64, no dst | panic: interface conversion: interface {} is []float64, not []float32
+530 [] TN, other FP64, dst eager | panic: interface conversion: interface {} is []float64, not []float32
+531 [] TN, other FP64, dst *Tensor | panic: interface conversion: interface {} is []float64, not []float32
+532 [] TN, other FP64, dst other implementation | panic: interface conversion: interface {} is []float64, not []float32
+533 [] TN, other FP64, dst rank+1 | panic: interface conversion: interface {} is []float64, not []float32
+534 [] TN, other FP64, dst last dimension +1 | panic: interface conversion: interface {} is []float64, not []float32
+535 [] TN, other FP64, dst empty | panic: interface conversion: interface {} is []float64, not []float32
+536 [] TN, t FP64, no dst | panic: tensor.MatMulTransposed: unsupported data type: []float64
+537 [] TN, t FP64, dst eager | panic: tensor.MatMulTransposed: unsupported data type: []float64
+538 [] TN, t FP64, dst *Tensor | panic: tensor.MatMulTransposed: unsupported data type: []float64
+539 [] TN, t FP64, dst other implementation | panic: tensor.MatMulTransposed: unsupported data type: []float64
+540 [] TN, t FP64, dst rank+1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+541 [] TN, t FP64, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+542 [] TN, t FP64, dst empty | panic: tensor.MatMulTransposed: unsupported data type: []float64
+543 [] TT, fits, no dst | ret=eager.Tensor shape=[3 2] strides=[2 1] dtype=6 data=7596e7c9eaef shares-dst=false dst=- inputs-unchanged=true
+544 [] TT, fits, dst eager | ret=eager.Tensor shape=[3 2] strides=[2 1] dtype=6 data=7596e7c9eaef shares-dst=true dst=7596e7c9eaef inputs-unchanged=true
+545 [] TT, fits, dst *Tensor | ret=*eager.Tensor shape=[3 2] strides=[2 1] dtype=6 data=7596e7c9eaef shares-dst=true dst=7596e7c9eaef inputs-unchanged=true
+546 [] TT, fits, dst other implementation | ret=eager.wrapped shape=[3 2] strides=[2 1] dtype=6 data=7596e7c9eaef shares-dst=true dst=7596e7c9eaef inputs-unchanged=true
+547 [] TT, fits, dst rank+1 | ret=eager.Tensor shape=[3 2 1] strides=[2 1 1] dtype=6 data=7596e7c9eaef shares-dst=true dst=7596e7c9eaef inputs-unchanged=true
+548 [] TT, fits, dst last dimension +1 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=9bf0745ad334 shares-dst=true dst=9bf0745ad334 inputs-unchanged=true
+549 [] TT, fits, dst empty | panic: runtime error: slice bounds out of range [:6] with capacity 0
+550 [] TT, K +1, no dst | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=022590500e10 shares-dst=false dst=- inputs-unchanged=true
+551 [] TT, K +1, dst eager | panic: runtime error: index out of range [6] with length 6
+552 [] TT, K +1, dst *Tensor | panic: runtime error: index out of range [6] with length 6
+553 [] TT, K +1, dst other implementation | panic: runtime error: index out of range [6] with length 6
+554 [] TT, K +1, dst rank+1 | panic: runtime error: slice bounds out of range [:9] with capacity 6
+555 [] TT, K +1, dst last dimension +1 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=022590500e10 shares-dst=true dst=022590500e10 inputs-unchanged=true
+556 [] TT, K +1, dst empty | panic: runtime error: slice bounds out of range [:9] with capacity 0
+557 [] TT, rank +1, no dst | panic: tensor.MatMulTransposed: unsupported tensor shapes: [4 3] × [2 2 4]
+558 [] TT, rank +1, dst eager | panic: tensor.MatMulTransposed: unsupported tensor shapes: [4 3] × [2 2 4]
+559 [] TT, rank +1, dst *Tensor | panic: tensor.MatMulTransposed: unsupported tensor shapes: [4 3] × [2 2 4]
+560 [] TT, rank +1, dst other implementation | panic: tensor.MatMulTransposed: unsupported tensor shapes: [4 3] × [2 2 4]
+561 [] TT, rank +1, dst rank+1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [4 3] × [2 2 4]
+562 [] TT, rank +1, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [4 3] × [2 2 4]
+563 [] TT, rank +1, dst empty | panic: tensor.MatMulTransposed: unsupported tensor shapes: [4 3] × [2 2 4]
+564 [] TT, other FP64, no dst | panic: interface conversion: interface {} is []float64, not []float32
+565 [] TT, other FP64, dst eager | panic: interface conversion: interface {} is []float64, not []float32
+566 [] TT, other FP64, dst *Tensor | panic: interface conversion: interface {} is []float64, not []float32
+567 [] TT, other FP64, dst other implementation | panic: interface conversion: interface {} is []float64, not []float32
+568 [] TT, other FP64, dst rank+1 | panic: interface conversion: interface {} is []float64, not []float32
+569 [] TT, other FP64, dst last dimension +1 | panic: interface conversion: interface {} is []float64, not []float32
+570 [] TT, other FP64, dst empty | panic: interface conversion: interface {} is []float64, not []float32
+571 [] TT, t FP64, no dst | panic: tensor.MatMulTransposed: unsupported data type: []float64
+572 [] TT, t FP64, dst eager | panic: tensor.MatMulTransposed: unsupported data type: []float64
+573 [] TT, t FP64, dst *Tensor | panic: tensor.MatMulTransposed: unsupported data type: []float64
+574 [] TT, t FP64, dst other implementation | panic: tensor.MatMulTransposed: unsupported data type: []float64
+575 [] TT, t FP64, dst rank+1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+576 [] TT, t FP64, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+577 [] TT, t FP64, dst empty | panic: tensor.MatMulTransposed: unsupported data type: []float64
+578 [2] NN, fits, no dst | ret=*eager.Tensor shape=[2 3 2] strides=[6 2 1] dtype=6 data=4bdc90419a27 shares-dst=false dst=- inputs-unchanged=true
+579 [2] NN, fits, dst eager | ret=eager.Tensor shape=[2 3 2] strides=[6 2 1] dtype=6 data=4bdc90419a27 shares-dst=true dst=4bdc90419a27 inputs-unchanged=true
+580 [2] NN, fits, dst *Tensor | ret=*eager.Tensor shape=[2 3 2] strides=[6 2 1] dtype=6 data=4bdc90419a27 shares-dst=true dst=4bdc90419a27 inputs-unchanged=true
+581 [2] NN, fits, dst other implementation | ret=eager.wrapped shape=[2 3 2] strides=[6 2 1] dtype=6 data=4bdc90419a27 shares-dst=true dst=4bdc90419a27 inputs-unchanged=true
+582 [2] NN, fits, dst rank+1 | ret=eager.Tensor shape=[2 3 2 1] strides=[6 2 1 1] dtype=6 data=4bdc90419a27 shares-dst=true dst=4bdc90419a27 inputs-unchanged=true
+583 [2] NN, fits, dst last dimension +1 | ret=eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=f005d2fd90c2 shares-dst=true dst=f005d2fd90c2 inputs-unchanged=true
+584 [2] NN, fits, dst empty | panic: runtime error: slice bounds out of range [:12] with capacity 0
+585 [2] NN, batch +1, no dst | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 3 4] vs [3 4 2]
+586 [2] NN, batch +1, dst eager | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 3 4] vs [3 4 2]
+587 [2] NN, batch +1, dst *Tensor | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 3 4] vs [3 4 2]
+588 [2] NN, batch +1, dst other implementation | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 3 4] vs [3 4 2]
+589 [2] NN, batch +1, dst rank+1 | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 3 4] vs [3 4 2]
+590 [2] NN, batch +1, dst last dimension +1 | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 3 4] vs [3 4 2]
+591 [2] NN, batch +1, dst empty | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 3 4] vs [3 4 2]
+592 [2] NN, K +1, no dst | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+593 [2] NN, K +1, dst eager | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+594 [2] NN, K +1, dst *Tensor | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+595 [2] NN, K +1, dst other implementation | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+596 [2] NN, K +1, dst rank+1 | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+597 [2] NN, K +1, dst last dimension +1 | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+598 [2] NN, K +1, dst empty | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+599 [2] NN, rank +1, no dst | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [2 2 4 2]
+600 [2] NN, rank +1, dst eager | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [2 2 4 2]
+601 [2] NN, rank +1, dst *Tensor | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [2 2 4 2]
+602 [2] NN, rank +1, dst other implementation | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [2 2 4 2]
+603 [2] NN, rank +1, dst rank+1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [2 2 4 2]
+604 [2] NN, rank +1, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [2 2 4 2]
+605 [2] NN, rank +1, dst empty | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [2 2 4 2]
+606 [2] NN, rank -1, no dst | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [4 2]
+607 [2] NN, rank -1, dst eager | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [4 2]
+608 [2] NN, rank -1, dst *Tensor | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [4 2]
+609 [2] NN, rank -1, dst other implementation | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [4 2]
+610 [2] NN, rank -1, dst rank+1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [4 2]
+611 [2] NN, rank -1, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [4 2]
+612 [2] NN, rank -1, dst empty | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [4 2]
+613 [2] NN, other FP64, no dst | panic: interface conversion: interface {} is []float64, not []float32
+614 [2] NN, other FP64, dst eager | panic: interface conversion: interface {} is []float64, not []float32
+615 [2] NN, other FP64, dst *Tensor | panic: interface conversion: interface {} is []float64, not []float32
+616 [2] NN, other FP64, dst other implementation | panic: interface conversion: interface {} is []float64, not []float32
+617 [2] NN, other FP64, dst rank+1 | panic: interface conversion: interface {} is []float64, not []float32
+618 [2] NN, other FP64, dst last dimension +1 | panic: interface conversion: interface {} is []float64, not []float32
+619 [2] NN, other FP64, dst empty | panic: interface conversion: interface {} is []float64, not []float32
+620 [2] NN, t FP64, no dst | panic: tensor.MatMulTransposed: unsupported data type: []float64
+621 [2] NN, t FP64, dst eager | panic: tensor.MatMulTransposed: unsupported data type: []float64
+622 [2] NN, t FP64, dst *Tensor | panic: tensor.MatMulTransposed: unsupported data type: []float64
+623 [2] NN, t FP64, dst other implementation | panic: tensor.MatMulTransposed: unsupported data type: []float64
+624 [2] NN, t FP64, dst rank+1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+625 [2] NN, t FP64, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+626 [2] NN, t FP64, dst empty | panic: tensor.MatMulTransposed: unsupported data type: []float64
+627 [2] NT, fits, no dst | ret=*eager.Tensor shape=[2 3 2] strides=[6 2 1] dtype=6 data=5974ed7c8a01 shares-dst=false dst=- inputs-unchanged=true
+628 [2] NT, fits, dst eager | ret=eager.Tensor shape=[2 3 2] strides=[6 2 1] dtype=6 data=5974ed7c8a01 shares-dst=true dst=5974ed7c8a01 inputs-unchanged=true
+629 [2] NT, fits, dst *Tensor | ret=*eager.Tensor shape=[2 3 2] strides=[6 2 1] dtype=6 data=5974ed7c8a01 shares-dst=true dst=5974ed7c8a01 inputs-unchanged=true
+630 [2] NT, fits, dst other implementation | ret=eager.wrapped shape=[2 3 2] strides=[6 2 1] dtype=6 data=5974ed7c8a01 shares-dst=true dst=5974ed7c8a01 inputs-unchanged=true
+631 [2] NT, fits, dst rank+1 | ret=eager.Tensor shape=[2 3 2 1] strides=[6 2 1 1] dtype=6 data=5974ed7c8a01 shares-dst=true dst=5974ed7c8a01 inputs-unchanged=true
+632 [2] NT, fits, dst last dimension +1 | ret=eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=98fb959a55ed shares-dst=true dst=98fb959a55ed inputs-unchanged=true
+633 [2] NT, fits, dst empty | panic: runtime error: slice bounds out of range [:12] with capacity 0
+634 [2] NT, batch +1, no dst | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 3 4] vs [3 2 4]
+635 [2] NT, batch +1, dst eager | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 3 4] vs [3 2 4]
+636 [2] NT, batch +1, dst *Tensor | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 3 4] vs [3 2 4]
+637 [2] NT, batch +1, dst other implementation | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 3 4] vs [3 2 4]
+638 [2] NT, batch +1, dst rank+1 | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 3 4] vs [3 2 4]
+639 [2] NT, batch +1, dst last dimension +1 | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 3 4] vs [3 2 4]
+640 [2] NT, batch +1, dst empty | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 3 4] vs [3 2 4]
+641 [2] NT, K +1, no dst | ret=*eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=a11fbfea58df shares-dst=false dst=- inputs-unchanged=true
+642 [2] NT, K +1, dst eager | panic: runtime error: index out of range [12] with length 12
+643 [2] NT, K +1, dst *Tensor | panic: runtime error: index out of range [12] with length 12
+644 [2] NT, K +1, dst other implementation | panic: runtime error: index out of range [12] with length 12
+645 [2] NT, K +1, dst rank+1 | panic: runtime error: slice bounds out of range [:18] with capacity 12
+646 [2] NT, K +1, dst last dimension +1 | ret=eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=a11fbfea58df shares-dst=true dst=a11fbfea58df inputs-unchanged=true
+647 [2] NT, K +1, dst empty | panic: runtime error: slice bounds out of range [:18] with capacity 0
+648 [2] NT, rank +1, no dst | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [2 2 2 4]
+649 [2] NT, rank +1, dst eager | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [2 2 2 4]
+650 [2] NT, rank +1, dst *Tensor | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [2 2 2 4]
+651 [2] NT, rank +1, dst other implementation | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [2 2 2 4]
+652 [2] NT, rank +1, dst rank+1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [2 2 2 4]
+653 [2] NT, rank +1, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [2 2 2 4]
+654 [2] NT, rank +1, dst empty | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [2 2 2 4]
+655 [2] NT, rank -1, no dst | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [2 4]
+656 [2] NT, rank -1, dst eager | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [2 4]
+657 [2] NT, rank -1, dst *Tensor | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [2 4]
+658 [2] NT, rank -1, dst other implementation | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [2 4]
+659 [2] NT, rank -1, dst rank+1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [2 4]
+660 [2] NT, rank -1, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [2 4]
+661 [2] NT, rank -1, dst empty | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [2 4]
+662 [2] NT, other FP64, no dst | panic: interface conversion: interface {} is []float64, not []float32
+663 [2] NT, other FP64, dst eager | panic: interface conversion: interface {} is []float64, not []float32
+664 [2] NT, other FP64, dst *Tensor | panic: interface conversion: interface {} is []float64, not []float32
+665 [2] NT, other FP64, dst other implementation | panic: interface conversion: interface {} is []float64, not []float32
+666 [2] NT, other FP64, dst rank+1 | panic: interface conversion: interface {} is []float64, not []float32
+667 [2] NT, other FP64, dst last dimension +1 | panic: interface conversion: interface {} is []float64, not []float32
+668 [2] NT, other FP64, dst empty | panic: interface conversion: interface {} is []float64, not []float32
+669 [2] NT, t FP64, no dst | panic: tensor.MatMulTransposed: unsupported data type: []float64
+670 [2] NT, t FP64, dst eager | panic: tensor.MatMulTransposed: unsupported data type: []float64
+671 [2] NT, t FP64, dst *Tensor | panic: tensor.MatMulTransposed: unsupported data type: []float64
+672 [2] NT, t FP64, dst other implementation | panic: tensor.MatMulTransposed: unsupported data type: []float64
+673 [2] NT, t FP64, dst rank+1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+674 [2] NT, t FP64, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+675 [2] NT, t FP64, dst empty | panic: tensor.MatMulTransposed: unsupported data type: []float64
+676 [2] TN, fits, no dst | ret=*eager.Tensor shape=[2 3 2] strides=[6 2 1] dtype=6 data=84435fec67f6 shares-dst=false dst=- inputs-unchanged=true
+677 [2] TN, fits, dst eager | ret=eager.Tensor shape=[2 3 2] strides=[6 2 1] dtype=6 data=84435fec67f6 shares-dst=true dst=84435fec67f6 inputs-unchanged=true
+678 [2] TN, fits, dst *Tensor | ret=*eager.Tensor shape=[2 3 2] strides=[6 2 1] dtype=6 data=84435fec67f6 shares-dst=true dst=84435fec67f6 inputs-unchanged=true
+679 [2] TN, fits, dst other implementation | ret=eager.wrapped shape=[2 3 2] strides=[6 2 1] dtype=6 data=84435fec67f6 shares-dst=true dst=84435fec67f6 inputs-unchanged=true
+680 [2] TN, fits, dst rank+1 | ret=eager.Tensor shape=[2 3 2 1] strides=[6 2 1 1] dtype=6 data=84435fec67f6 shares-dst=true dst=84435fec67f6 inputs-unchanged=true
+681 [2] TN, fits, dst last dimension +1 | ret=eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=e04cd1577871 shares-dst=true dst=e04cd1577871 inputs-unchanged=true
+682 [2] TN, fits, dst empty | panic: runtime error: slice bounds out of range [:12] with capacity 0
+683 [2] TN, batch +1, no dst | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 4 3] vs [3 4 2]
+684 [2] TN, batch +1, dst eager | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 4 3] vs [3 4 2]
+685 [2] TN, batch +1, dst *Tensor | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 4 3] vs [3 4 2]
+686 [2] TN, batch +1, dst other implementation | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 4 3] vs [3 4 2]
+687 [2] TN, batch +1, dst rank+1 | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 4 3] vs [3 4 2]
+688 [2] TN, batch +1, dst last dimension +1 | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 4 3] vs [3 4 2]
+689 [2] TN, batch +1, dst empty | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 4 3] vs [3 4 2]
+690 [2] TN, K +1, no dst | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+691 [2] TN, K +1, dst eager | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+692 [2] TN, K +1, dst *Tensor | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+693 [2] TN, K +1, dst other implementation | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+694 [2] TN, K +1, dst rank+1 | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+695 [2] TN, K +1, dst last dimension +1 | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+696 [2] TN, K +1, dst empty | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+697 [2] TN, rank +1, no dst | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [2 2 4 2]
+698 [2] TN, rank +1, dst eager | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [2 2 4 2]
+699 [2] TN, rank +1, dst *Tensor | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [2 2 4 2]
+700 [2] TN, rank +1, dst other implementation | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [2 2 4 2]
+701 [2] TN, rank +1, dst rank+1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [2 2 4 2]
+702 [2] TN, rank +1, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [2 2 4 2]
+703 [2] TN, rank +1, dst empty | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [2 2 4 2]
+704 [2] TN, rank -1, no dst | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [4 2]
+705 [2] TN, rank -1, dst eager | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [4 2]
+706 [2] TN, rank -1, dst *Tensor | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [4 2]
+707 [2] TN, rank -1, dst other implementation | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [4 2]
+708 [2] TN, rank -1, dst rank+1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [4 2]
+709 [2] TN, rank -1, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [4 2]
+710 [2] TN, rank -1, dst empty | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [4 2]
+711 [2] TN, other FP64, no dst | panic: interface conversion: interface {} is []float64, not []float32
+712 [2] TN, other FP64, dst eager | panic: interface conversion: interface {} is []float64, not []float32
+713 [2] TN, other FP64, dst *Tensor | panic: interface conversion: interface {} is []float64, not []float32
+714 [2] TN, other FP64, dst other implementation | panic: interface conversion: interface {} is []float64, not []float32
+715 [2] TN, other FP64, dst rank+1 | panic: interface conversion: interface {} is []float64, not []float32
+716 [2] TN, other FP64, dst last dimension +1 | panic: interface conversion: interface {} is []float64, not []float32
+717 [2] TN, other FP64, dst empty | panic: interface conversion: interface {} is []float64, not []float32
+718 [2] TN, t FP64, no dst | panic: tensor.MatMulTransposed: unsupported data type: []float64
+719 [2] TN, t FP64, dst eager | panic: tensor.MatMulTransposed: unsupported data type: []float64
+720 [2] TN, t FP64, dst *Tensor | panic: tensor.MatMulTransposed: unsupported data type: []float64
+721 [2] TN, t FP64, dst other implementation | panic: tensor.MatMulTransposed: unsupported data type: []float64
+722 [2] TN, t FP64, dst rank+1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+723 [2] TN, t FP64, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+724 [2] TN, t FP64, dst empty | panic: tensor.MatMulTransposed: unsupported data type: []float64
+725 [2] TT, fits, no dst | ret=*eager.Tensor shape=[2 3 2] strides=[6 2 1] dtype=6 data=ed158b4e199c shares-dst=false dst=- inputs-unchanged=true
+726 [2] TT, fits, dst eager | ret=eager.Tensor shape=[2 3 2] strides=[6 2 1] dtype=6 data=ed158b4e199c shares-dst=true dst=ed158b4e199c inputs-unchanged=true
+727 [2] TT, fits, dst *Tensor | ret=*eager.Tensor shape=[2 3 2] strides=[6 2 1] dtype=6 data=ed158b4e199c shares-dst=true dst=ed158b4e199c inputs-unchanged=true
+728 [2] TT, fits, dst other implementation | ret=eager.wrapped shape=[2 3 2] strides=[6 2 1] dtype=6 data=ed158b4e199c shares-dst=true dst=ed158b4e199c inputs-unchanged=true
+729 [2] TT, fits, dst rank+1 | ret=eager.Tensor shape=[2 3 2 1] strides=[6 2 1 1] dtype=6 data=ed158b4e199c shares-dst=true dst=ed158b4e199c inputs-unchanged=true
+730 [2] TT, fits, dst last dimension +1 | ret=eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=345b1d0c2e6b shares-dst=true dst=345b1d0c2e6b inputs-unchanged=true
+731 [2] TT, fits, dst empty | panic: runtime error: slice bounds out of range [:12] with capacity 0
+732 [2] TT, batch +1, no dst | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 4 3] vs [3 2 4]
+733 [2] TT, batch +1, dst eager | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 4 3] vs [3 2 4]
+734 [2] TT, batch +1, dst *Tensor | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 4 3] vs [3 2 4]
+735 [2] TT, batch +1, dst other implementation | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 4 3] vs [3 2 4]
+736 [2] TT, batch +1, dst rank+1 | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 4 3] vs [3 2 4]
+737 [2] TT, batch +1, dst last dimension +1 | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 4 3] vs [3 2 4]
+738 [2] TT, batch +1, dst empty | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 4 3] vs [3 2 4]
+739 [2] TT, K +1, no dst | ret=*eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=020f417a897b shares-dst=false dst=- inputs-unchanged=true
+740 [2] TT, K +1, dst eager | panic: runtime error: index out of range [12] with length 12
+741 [2] TT, K +1, dst *Tensor | panic: runtime error: index out of range [12] with length 12
+742 [2] TT, K +1, dst other implementation | panic: runtime error: index out of range [12] with length 12
+743 [2] TT, K +1, dst rank+1 | panic: runtime error: slice bounds out of range [:18] with capacity 12
+744 [2] TT, K +1, dst last dimension +1 | ret=eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=020f417a897b shares-dst=true dst=020f417a897b inputs-unchanged=true
+745 [2] TT, K +1, dst empty | panic: runtime error: slice bounds out of range [:18] with capacity 0
+746 [2] TT, rank +1, no dst | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [2 2 2 4]
+747 [2] TT, rank +1, dst eager | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [2 2 2 4]
+748 [2] TT, rank +1, dst *Tensor | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [2 2 2 4]
+749 [2] TT, rank +1, dst other implementation | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [2 2 2 4]
+750 [2] TT, rank +1, dst rank+1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [2 2 2 4]
+751 [2] TT, rank +1, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [2 2 2 4]
+752 [2] TT, rank +1, dst empty | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [2 2 2 4]
+753 [2] TT, rank -1, no dst | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [2 4]
+754 [2] TT, rank -1, dst eager | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [2 4]
+755 [2] TT, rank -1, dst *Tensor | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [2 4]
+756 [2] TT, rank -1, dst other implementation | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [2 4]
+757 [2] TT, rank -1, dst rank+1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [2 4]
+758 [2] TT, rank -1, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [2 4]
+759 [2] TT, rank -1, dst empty | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 4 3] × [2 4]
+760 [2] TT, other FP64, no dst | panic: interface conversion: interface {} is []float64, not []float32
+761 [2] TT, other FP64, dst eager | panic: interface conversion: interface {} is []float64, not []float32
+762 [2] TT, other FP64, dst *Tensor | panic: interface conversion: interface {} is []float64, not []float32
+763 [2] TT, other FP64, dst other implementation | panic: interface conversion: interface {} is []float64, not []float32
+764 [2] TT, other FP64, dst rank+1 | panic: interface conversion: interface {} is []float64, not []float32
+765 [2] TT, other FP64, dst last dimension +1 | panic: interface conversion: interface {} is []float64, not []float32
+766 [2] TT, other FP64, dst empty | panic: interface conversion: interface {} is []float64, not []float32
+767 [2] TT, t FP64, no dst | panic: tensor.MatMulTransposed: unsupported data type: []float64
+768 [2] TT, t FP64, dst eager | panic: tensor.MatMulTransposed: unsupported data type: []float64
+769 [2] TT, t FP64, dst *Tensor | panic: tensor.MatMulTransposed: unsupported data type: []float64
+770 [2] TT, t FP64, dst other implementation | panic: tensor.MatMulTransposed: unsupported data type: []float64
+771 [2] TT, t FP64, dst rank+1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+772 [2] TT, t FP64, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+773 [2] TT, t FP64, dst empty | panic: tensor.MatMulTransposed: unsupported data type: []float64
+774 [2 2] NN, fits, no dst | ret=*eager.Tensor shape=[2 2 3 2] strides=[12 6 2 1] dtype=6 data=c94807fea027 shares-dst=false dst=- inputs-unchanged=true
+775 [2 2] NN, fits, dst eager | ret=eager.Tensor shape=[2 2 3 2] strides=[12 6 2 1] dtype=6 data=c94807fea027 shares-dst=true dst=c94807fea027 inputs-unchanged=true
+776 [2 2] NN, fits, dst *Tensor | ret=*eager.Tensor shape=[2 2 3 2] strides=[12 6 2 1] dtype=6 data=c94807fea027 shares-dst=true dst=c94807fea027 inputs-unchanged=true
+777 [2 2] NN, fits, dst other implementation | ret=eager.wrapped shape=[2 2 3 2] strides=[12 6 2 1] dtype=6 data=c94807fea027 shares-dst=true dst=c94807fea027 inputs-unchanged=true
+778 [2 2] NN, fits, dst rank+1 | ret=eager.Tensor shape=[2 2 3 2 1] strides=[12 6 2 1 1] dtype=6 data=c94807fea027 shares-dst=true dst=c94807fea027 inputs-unchanged=true
+779 [2 2] NN, fits, dst last dimension +1 | ret=eager.Tensor shape=[2 2 3 3] strides=[18 9 3 1] dtype=6 data=1faee331ac33 shares-dst=true dst=1faee331ac33 inputs-unchanged=true
+780 [2 2] NN, fits, dst empty | panic: runtime error: slice bounds out of range [:24] with capacity 0
+781 [2 2] NN, batch +1, no dst | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 3 4] vs [3 2 4 2]
+782 [2 2] NN, batch +1, dst eager | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 3 4] vs [3 2 4 2]
+783 [2 2] NN, batch +1, dst *Tensor | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 3 4] vs [3 2 4 2]
+784 [2 2] NN, batch +1, dst other implementation | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 3 4] vs [3 2 4 2]
+785 [2 2] NN, batch +1, dst rank+1 | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 3 4] vs [3 2 4 2]
+786 [2 2] NN, batch +1, dst last dimension +1 | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 3 4] vs [3 2 4 2]
+787 [2 2] NN, batch +1, dst empty | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 3 4] vs [3 2 4 2]
+788 [2 2] NN, K +1, no dst | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+789 [2 2] NN, K +1, dst eager | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+790 [2 2] NN, K +1, dst *Tensor | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+791 [2 2] NN, K +1, dst other implementation | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+792 [2 2] NN, K +1, dst rank+1 | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+793 [2 2] NN, K +1, dst last dimension +1 | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+794 [2 2] NN, K +1, dst empty | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+795 [2 2] NN, rank +1, no dst | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 2 2 4 2]
+796 [2 2] NN, rank +1, dst eager | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 2 2 4 2]
+797 [2 2] NN, rank +1, dst *Tensor | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 2 2 4 2]
+798 [2 2] NN, rank +1, dst other implementation | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 2 2 4 2]
+799 [2 2] NN, rank +1, dst rank+1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 2 2 4 2]
+800 [2 2] NN, rank +1, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 2 2 4 2]
+801 [2 2] NN, rank +1, dst empty | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 2 2 4 2]
+802 [2 2] NN, rank -1, no dst | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 4 2]
+803 [2 2] NN, rank -1, dst eager | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 4 2]
+804 [2 2] NN, rank -1, dst *Tensor | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 4 2]
+805 [2 2] NN, rank -1, dst other implementation | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 4 2]
+806 [2 2] NN, rank -1, dst rank+1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 4 2]
+807 [2 2] NN, rank -1, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 4 2]
+808 [2 2] NN, rank -1, dst empty | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 4 2]
+809 [2 2] NN, other FP64, no dst | panic: interface conversion: interface {} is []float64, not []float32
+810 [2 2] NN, other FP64, dst eager | panic: interface conversion: interface {} is []float64, not []float32
+811 [2 2] NN, other FP64, dst *Tensor | panic: interface conversion: interface {} is []float64, not []float32
+812 [2 2] NN, other FP64, dst other implementation | panic: interface conversion: interface {} is []float64, not []float32
+813 [2 2] NN, other FP64, dst rank+1 | panic: interface conversion: interface {} is []float64, not []float32
+814 [2 2] NN, other FP64, dst last dimension +1 | panic: interface conversion: interface {} is []float64, not []float32
+815 [2 2] NN, other FP64, dst empty | panic: interface conversion: interface {} is []float64, not []float32
+816 [2 2] NN, t FP64, no dst | panic: tensor.MatMulTransposed: unsupported data type: []float64
+817 [2 2] NN, t FP64, dst eager | panic: tensor.MatMulTransposed: unsupported data type: []float64
+818 [2 2] NN, t FP64, dst *Tensor | panic: tensor.MatMulTransposed: unsupported data type: []float64
+819 [2 2] NN, t FP64, dst other implementation | panic: tensor.MatMulTransposed: unsupported data type: []float64
+820 [2 2] NN, t FP64, dst rank+1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+821 [2 2] NN, t FP64, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+822 [2 2] NN, t FP64, dst empty | panic: tensor.MatMulTransposed: unsupported data type: []float64
+823 [2 2] NT, fits, no dst | ret=*eager.Tensor shape=[2 2 3 2] strides=[12 6 2 1] dtype=6 data=ec669a5de786 shares-dst=false dst=- inputs-unchanged=true
+824 [2 2] NT, fits, dst eager | ret=eager.Tensor shape=[2 2 3 2] strides=[12 6 2 1] dtype=6 data=ec669a5de786 shares-dst=true dst=ec669a5de786 inputs-unchanged=true
+825 [2 2] NT, fits, dst *Tensor | ret=*eager.Tensor shape=[2 2 3 2] strides=[12 6 2 1] dtype=6 data=ec669a5de786 shares-dst=true dst=ec669a5de786 inputs-unchanged=true
+826 [2 2] NT, fits, dst other implementation | ret=eager.wrapped shape=[2 2 3 2] strides=[12 6 2 1] dtype=6 data=ec669a5de786 shares-dst=true dst=ec669a5de786 inputs-unchanged=true
+827 [2 2] NT, fits, dst rank+1 | ret=eager.Tensor shape=[2 2 3 2 1] strides=[12 6 2 1 1] dtype=6 data=ec669a5de786 shares-dst=true dst=ec669a5de786 inputs-unchanged=true
+828 [2 2] NT, fits, dst last dimension +1 | ret=eager.Tensor shape=[2 2 3 3] strides=[18 9 3 1] dtype=6 data=a7abf855908b shares-dst=true dst=a7abf855908b inputs-unchanged=true
+829 [2 2] NT, fits, dst empty | panic: runtime error: slice bounds out of range [:24] with capacity 0
+830 [2 2] NT, batch +1, no dst | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 3 4] vs [3 2 2 4]
+831 [2 2] NT, batch +1, dst eager | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 3 4] vs [3 2 2 4]
+832 [2 2] NT, batch +1, dst *Tensor | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 3 4] vs [3 2 2 4]
+833 [2 2] NT, batch +1, dst other implementation | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 3 4] vs [3 2 2 4]
+834 [2 2] NT, batch +1, dst rank+1 | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 3 4] vs [3 2 2 4]
+835 [2 2] NT, batch +1, dst last dimension +1 | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 3 4] vs [3 2 2 4]
+836 [2 2] NT, batch +1, dst empty | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 3 4] vs [3 2 2 4]
+837 [2 2] NT, K +1, no dst | ret=*eager.Tensor shape=[2 2 3 3] strides=[18 9 3 1] dtype=6 data=0a0eb34a0de1 shares-dst=false dst=- inputs-unchanged=true
+838 [2 2] NT, K +1, dst eager | panic: runtime error: index out of range [24] with length 24
+839 [2 2] NT, K +1, dst *Tensor | panic: runtime error: index out of range [24] with length 24
+840 [2 2] NT, K +1, dst other implementation | panic: runtime error: index out of range [24] with length 24
+841 [2 2] NT, K +1, dst rank+1 | panic: runtime error: slice bounds out of range [:36] with capacity 24
+842 [2 2] NT, K +1, dst last dimension +1 | ret=eager.Tensor shape=[2 2 3 3] strides=[18 9 3 1] dtype=6 data=0a0eb34a0de1 shares-dst=true dst=0a0eb34a0de1 inputs-unchanged=true
+843 [2 2] NT, K +1, dst empty | panic: runtime error: slice bounds out of range [:36] with capacity 0
+844 [2 2] NT, rank +1, no dst | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 2 2 2 4]
+845 [2 2] NT, rank +1, dst eager | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 2 2 2 4]
+846 [2 2] NT, rank +1, dst *Tensor | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 2 2 2 4]
+847 [2 2] NT, rank +1, dst other implementation | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 2 2 2 4]
+848 [2 2] NT, rank +1, dst rank+1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 2 2 2 4]
+849 [2 2] NT, rank +1, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 2 2 2 4]
+850 [2 2] NT, rank +1, dst empty | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 2 2 2 4]
+851 [2 2] NT, rank -1, no dst | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 2 4]
+852 [2 2] NT, rank -1, dst eager | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 2 4]
+853 [2 2] NT, rank -1, dst *Tensor | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 2 4]
+854 [2 2] NT, rank -1, dst other implementation | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 2 4]
+855 [2 2] NT, rank -1, dst rank+1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 2 4]
+856 [2 2] NT, rank -1, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 2 4]
+857 [2 2] NT, rank -1, dst empty | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 2 4]
+858 [2 2] NT, other FP64, no dst | panic: interface conversion: interface {} is []float64, not []float32
+859 [2 2] NT, other FP64, dst eager | panic: interface conversion: interface {} is []float64, not []float32
+860 [2 2] NT, other FP64, dst *Tensor | panic: interface conversion: interface {} is []float64, not []float32
+861 [2 2] NT, other FP64, dst other implementation | panic: interface conversion: interface {} is []float64, not []float32
+862 [2 2] NT, other FP64, dst rank+1 | panic: interface conversion: interface {} is []float64, not []float32
+863 [2 2] NT, other FP64, dst last dimension +1 | panic: interface conversion: interface {} is []float64, not []float32
+864 [2 2] NT, other FP64, dst empty | panic: interface conversion: interface {} is []float64, not []float32
+865 [2 2] NT, t FP64, no dst | panic: tensor.MatMulTransposed: unsupported data type: []float64
+866 [2 2] NT, t FP64, dst eager | panic: tensor.MatMulTransposed: unsupported data type: []float64
+867 [2 2] NT, t FP64, dst *Tensor | panic: tensor.MatMulTransposed: unsupported data type: []float64
+868 [2 2] NT, t FP64, dst other implementation | panic: tensor.MatMulTransposed: unsupported data type: []float64
+869 [2 2] NT, t FP64, dst rank+1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+870 [2 2] NT, t FP64, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+871 [2 2] NT, t FP64, dst empty | panic: tensor.MatMulTransposed: unsupported data type: []float64
+872 [2 2] TN, fits, no dst | ret=*eager.Tensor shape=[2 2 3 2] strides=[12 6 2 1] dtype=6 data=fe679762aab0 shares-dst=false dst=- inputs-unchanged=true
+873 [2 2] TN, fits, dst eager | ret=eager.Tensor shape=[2 2 3 2] strides=[12 6 2 1] dtype=6 data=fe679762aab0 shares-dst=true dst=fe679762aab0 inputs-unchanged=true
+874 [2 2] TN, fits, dst *Tensor | ret=*eager.Tensor shape=[2 2 3 2] strides=[12 6 2 1] dtype=6 data=fe679762aab0 shares-dst=true dst=fe679762aab0 inputs-unchanged=true
+875 [2 2] TN, fits, dst other implementation | ret=eager.wrapped shape=[2 2 3 2] strides=[12 6 2 1] dtype=6 data=fe679762aab0 shares-dst=true dst=fe679762aab0 inputs-unchanged=true
+876 [2 2] TN, fits, dst rank+1 | ret=eager.Tensor shape=[2 2 3 2 1] strides=[12 6 2 1 1] dtype=6 data=fe679762aab0 shares-dst=true dst=fe679762aab0 inputs-unchanged=true
+877 [2 2] TN, fits, dst last dimension +1 | ret=eager.Tensor shape=[2 2 3 3] strides=[18 9 3 1] dtype=6 data=0738c712ee48 shares-dst=true dst=0738c712ee48 inputs-unchanged=true
+878 [2 2] TN, fits, dst empty | panic: runtime error: slice bounds out of range [:24] with capacity 0
+879 [2 2] TN, batch +1, no dst | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 4 3] vs [3 2 4 2]
+880 [2 2] TN, batch +1, dst eager | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 4 3] vs [3 2 4 2]
+881 [2 2] TN, batch +1, dst *Tensor | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 4 3] vs [3 2 4 2]
+882 [2 2] TN, batch +1, dst other implementation | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 4 3] vs [3 2 4 2]
+883 [2 2] TN, batch +1, dst rank+1 | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 4 3] vs [3 2 4 2]
+884 [2 2] TN, batch +1, dst last dimension +1 | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 4 3] vs [3 2 4 2]
+885 [2 2] TN, batch +1, dst empty | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 4 3] vs [3 2 4 2]
+886 [2 2] TN, K +1, no dst | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+887 [2 2] TN, K +1, dst eager | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+888 [2 2] TN, K +1, dst *Tensor | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+889 [2 2] TN, K +1, dst other implementation | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+890 [2 2] TN, K +1, dst rank+1 | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+891 [2 2] TN, K +1, dst last dimension +1 | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+892 [2 2] TN, K +1, dst empty | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+893 [2 2] TN, rank +1, no dst | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 2 2 4 2]
+894 [2 2] TN, rank +1, dst eager | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 2 2 4 2]
+895 [2 2] TN, rank +1, dst *Tensor | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 2 2 4 2]
+896 [2 2] TN, rank +1, dst other implementation | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 2 2 4 2]
+897 [2 2] TN, rank +1, dst rank+1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 2 2 4 2]
+898 [2 2] TN, rank +1, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 2 2 4 2]
+899 [2 2] TN, rank +1, dst empty | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 2 2 4 2]
+900 [2 2] TN, rank -1, no dst | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 4 2]
+901 [2 2] TN, rank -1, dst eager | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 4 2]
+902 [2 2] TN, rank -1, dst *Tensor | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 4 2]
+903 [2 2] TN, rank -1, dst other implementation | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 4 2]
+904 [2 2] TN, rank -1, dst rank+1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 4 2]
+905 [2 2] TN, rank -1, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 4 2]
+906 [2 2] TN, rank -1, dst empty | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 4 2]
+907 [2 2] TN, other FP64, no dst | panic: interface conversion: interface {} is []float64, not []float32
+908 [2 2] TN, other FP64, dst eager | panic: interface conversion: interface {} is []float64, not []float32
+909 [2 2] TN, other FP64, dst *Tensor | panic: interface conversion: interface {} is []float64, not []float32
+910 [2 2] TN, other FP64, dst other implementation | panic: interface conversion: interface {} is []float64, not []float32
+911 [2 2] TN, other FP64, dst rank+1 | panic: interface conversion: interface {} is []float64, not []float32
+912 [2 2] TN, other FP64, dst last dimension +1 | panic: interface conversion: interface {} is []float64, not []float32
+913 [2 2] TN, other FP64, dst empty | panic: interface conversion: interface {} is []float64, not []float32
+914 [2 2] TN, t FP64, no dst | panic: tensor.MatMulTransposed: unsupported data type: []float64
+915 [2 2] TN, t FP64, dst eager | panic: tensor.MatMulTransposed: unsupported data type: []float64
+916 [2 2] TN, t FP64, dst *Tensor | panic: tensor.MatMulTransposed: unsupported data type: []float64
+917 [2 2] TN, t FP64, dst other implementation | panic: tensor.MatMulTransposed: unsupported data type: []float64
+918 [2 2] TN, t FP64, dst rank+1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+919 [2 2] TN, t FP64, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+920 [2 2] TN, t FP64, dst empty | panic: tensor.MatMulTransposed: unsupported data type: []float64
+921 [2 2] TT, fits, no dst | ret=*eager.Tensor shape=[2 2 3 2] strides=[12 6 2 1] dtype=6 data=7aaefbe3fc8f shares-dst=false dst=- inputs-unchanged=true
+922 [2 2] TT, fits, dst eager | ret=eager.Tensor shape=[2 2 3 2] strides=[12 6 2 1] dtype=6 data=7aaefbe3fc8f shares-dst=true dst=7aaefbe3fc8f inputs-unchanged=true
+923 [2 2] TT, fits, dst *Tensor | ret=*eager.Tensor shape=[2 2 3 2] strides=[12 6 2 1] dtype=6 data=7aaefbe3fc8f shares-dst=true dst=7aaefbe3fc8f inputs-unchanged=true
+924 [2 2] TT, fits, dst other implementation | ret=eager.wrapped shape=[2 2 3 2] strides=[12 6 2 1] dtype=6 data=7aaefbe3fc8f shares-dst=true dst=7aaefbe3fc8f inputs-unchanged=true
+925 [2 2] TT, fits, dst rank+1 | ret=eager.Tensor shape=[2 2 3 2 1] strides=[12 6 2 1 1] dtype=6 data=7aaefbe3fc8f shares-dst=true dst=7aaefbe3fc8f inputs-unchanged=true
+926 [2 2] TT, fits, dst last dimension +1 | ret=eager.Tensor shape=[2 2 3 3] strides=[18 9 3 1] dtype=6 data=fd595e015206 shares-dst=true dst=fd595e015206 inputs-unchanged=true
+927 [2 2] TT, fits, dst empty | panic: runtime error: slice bounds out of range [:24] with capacity 0
+928 [2 2] TT, batch +1, no dst | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 4 3] vs [3 2 2 4]
+929 [2 2] TT, batch +1, dst eager | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 4 3] vs [3 2 2 4]
+930 [2 2] TT, batch +1, dst *Tensor | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 4 3] vs [3 2 2 4]
+931 [2 2] TT, batch +1, dst other implementation | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 4 3] vs [3 2 2 4]
+932 [2 2] TT, batch +1, dst rank+1 | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 4 3] vs [3 2 2 4]
+933 [2 2] TT, batch +1, dst last dimension +1 | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 4 3] vs [3 2 2 4]
+934 [2 2] TT, batch +1, dst empty | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 2 4 3] vs [3 2 2 4]
+935 [2 2] TT, K +1, no dst | ret=*eager.Tensor shape=[2 2 3 3] strides=[18 9 3 1] dtype=6 data=5a17e813561b shares-dst=false dst=- inputs-unchanged=true
+936 [2 2] TT, K +1, dst eager | panic: runtime error: index out of range [24] with length 24
+937 [2 2] TT, K +1, dst *Tensor | panic: runtime error: index out of range [24] with length 24
+938 [2 2] TT, K +1, dst other implementation | panic: runtime error: index out of range [24] with length 24
+939 [2 2] TT, K +1, dst rank+1 | panic: runtime error: slice bounds out of range [:36] with capacity 24
+940 [2 2] TT, K +1, dst last dimension +1 | ret=eager.Tensor shape=[2 2 3 3] strides=[18 9 3 1] dtype=6 data=5a17e813561b shares-dst=true dst=5a17e813561b inputs-unchanged=true
+941 [2 2] TT, K +1, dst empty | panic: runtime error: slice bounds out of range [:36] with capacity 0
+942 [2 2] TT, rank +1, no dst | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 2 2 2 4]
+943 [2 2] TT, rank +1, dst eager | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 2 2 2 4]
+944 [2 2] TT, rank +1, dst *Tensor | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 2 2 2 4]
+945 [2 2] TT, rank +1, dst other implementation | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 2 2 2 4]
+946 [2 2] TT, rank +1, dst rank+1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 2 2 2 4]
+947 [2 2] TT, rank +1, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 2 2 2 4]
+948 [2 2] TT, rank +1, dst empty | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 2 2 2 4]
+949 [2 2] TT, rank -1, no dst | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 2 4]
+950 [2 2] TT, rank -1, dst eager | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 2 4]
+951 [2 2] TT, rank -1, dst *Tensor | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 2 4]
+952 [2 2] TT, rank -1, dst other implementation | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 2 4]
+953 [2 2] TT, rank -1, dst rank+1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 2 4]
+954 [2 2] TT, rank -1, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 2 4]
+955 [2 2] TT, rank -1, dst empty | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 4 3] × [2 2 4]
+956 [2 2] TT, other FP64, no dst | panic: interface conversion: interface {} is []float64, not []float32
+957 [2 2] TT, other FP64, dst eager | panic: interface conversion: interface {} is []float64, not []float32
+958 [2 2] TT, other FP64, dst *Tensor | panic: interface conversion: interface {} is []float64, not []float32
+959 [2 2] TT, other FP64, dst other implementation | panic: interface conversion: interface {} is []float64, not []float32
+960 [2 2] TT, other FP64, dst rank+1 | panic: interface conversion: interface {} is []float64, not []float32
+961 [2 2] TT, other FP64, dst last dimension +1 | panic: interface conversion: interface {} is []float64, not []float32
+962 [2 2] TT, other FP64, dst empty | panic: interface conversion: interface {} is []float64, not []float32
+963 [2 2] TT, t FP64, no dst | panic: tensor.MatMulTransposed: unsupported data type: []float64
+964 [2 2] TT, t FP64, dst eager | panic: tensor.MatMulTransposed: unsupported data type: []float64
+965 [2 2] TT, t FP64, dst *Tensor | panic: tensor.MatMulTransposed: unsupported data type: []float64
+966 [2 2] TT, t FP64, dst other implementation | panic: tensor.MatMulTransposed: unsupported data type: []float64
+967 [2 2] TT, t FP64, dst rank+1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+968 [2 2] TT, t FP64, dst last dimension +1 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+969 [2 2] TT, t FP64, dst empty | panic: tensor.MatMulTransposed: unsupported data type: []float64
+970 empty, no dst, [] NN 0x0x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+971 empty, dst eager, [] NN 0x0x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+972 empty, no dst, [] NT 0x0x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+973 empty, dst eager, [] NT 0x0x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+974 empty, no dst, [] TN 0x0x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+975 empty, dst eager, [] TN 0x0x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+976 empty, no dst, [] TT 0x0x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+977 empty, dst eager, [] TT 0x0x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+978 empty, no dst, [] NN 0x0x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+979 empty, dst eager, [] NN 0x0x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+980 empty, no dst, [] NT 0x0x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+981 empty, dst eager, [] NT 0x0x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+982 empty, no dst, [] TN 0x0x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+983 empty, dst eager, [] TN 0x0x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+984 empty, no dst, [] TT 0x0x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+985 empty, dst eager, [] TT 0x0x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+986 empty, no dst, [] NN 0x0x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+987 empty, dst eager, [] NN 0x0x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+988 empty, no dst, [] NT 0x0x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+989 empty, dst eager, [] NT 0x0x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+990 empty, no dst, [] TN 0x0x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+991 empty, dst eager, [] TN 0x0x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+992 empty, no dst, [] TT 0x0x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+993 empty, dst eager, [] TT 0x0x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+994 empty, no dst, [] NN 0x1x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+995 empty, dst eager, [] NN 0x1x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+996 empty, no dst, [] NT 0x1x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+997 empty, dst eager, [] NT 0x1x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+998 empty, no dst, [] TN 0x1x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+999 empty, dst eager, [] TN 0x1x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1000 empty, no dst, [] TT 0x1x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1001 empty, dst eager, [] TT 0x1x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1002 empty, no dst, [] NN 0x1x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1003 empty, dst eager, [] NN 0x1x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1004 empty, no dst, [] NT 0x1x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1005 empty, dst eager, [] NT 0x1x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1006 empty, no dst, [] TN 0x1x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1007 empty, dst eager, [] TN 0x1x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1008 empty, no dst, [] TT 0x1x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1009 empty, dst eager, [] TT 0x1x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1010 empty, no dst, [] NN 0x1x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1011 empty, dst eager, [] NN 0x1x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1012 empty, no dst, [] NT 0x1x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1013 empty, dst eager, [] NT 0x1x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1014 empty, no dst, [] TN 0x1x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1015 empty, dst eager, [] TN 0x1x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1016 empty, no dst, [] TT 0x1x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1017 empty, dst eager, [] TT 0x1x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1018 empty, no dst, [] NN 0x3x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1019 empty, dst eager, [] NN 0x3x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1020 empty, no dst, [] NT 0x3x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1021 empty, dst eager, [] NT 0x3x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1022 empty, no dst, [] TN 0x3x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1023 empty, dst eager, [] TN 0x3x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1024 empty, no dst, [] TT 0x3x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1025 empty, dst eager, [] TT 0x3x0 | ret=eager.Tensor shape=[0 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1026 empty, no dst, [] NN 0x3x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1027 empty, dst eager, [] NN 0x3x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1028 empty, no dst, [] NT 0x3x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1029 empty, dst eager, [] NT 0x3x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1030 empty, no dst, [] TN 0x3x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1031 empty, dst eager, [] TN 0x3x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1032 empty, no dst, [] TT 0x3x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1033 empty, dst eager, [] TT 0x3x1 | ret=eager.Tensor shape=[0 1] strides=[1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1034 empty, no dst, [] NN 0x3x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1035 empty, dst eager, [] NN 0x3x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1036 empty, no dst, [] NT 0x3x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1037 empty, dst eager, [] NT 0x3x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1038 empty, no dst, [] TN 0x3x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1039 empty, dst eager, [] TN 0x3x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1040 empty, no dst, [] TT 0x3x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1041 empty, dst eager, [] TT 0x3x3 | ret=eager.Tensor shape=[0 3] strides=[3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1042 empty, no dst, [] NN 1x0x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1043 empty, dst eager, [] NN 1x0x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1044 empty, no dst, [] NT 1x0x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1045 empty, dst eager, [] NT 1x0x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1046 empty, no dst, [] TN 1x0x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1047 empty, dst eager, [] TN 1x0x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1048 empty, no dst, [] TT 1x0x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1049 empty, dst eager, [] TT 1x0x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1050 empty, no dst, [] NN 1x0x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=f1d3ff844329 shares-dst=false dst=- inputs-unchanged=true
+1051 empty, dst eager, [] NN 1x0x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=d6fd2bac2577 shares-dst=true dst=d6fd2bac2577 inputs-unchanged=true
+1052 empty, no dst, [] NT 1x0x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=f1d3ff844329 shares-dst=false dst=- inputs-unchanged=true
+1053 empty, dst eager, [] NT 1x0x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=d6fd2bac2577 shares-dst=true dst=d6fd2bac2577 inputs-unchanged=true
+1054 empty, no dst, [] TN 1x0x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=f1d3ff844329 shares-dst=false dst=- inputs-unchanged=true
+1055 empty, dst eager, [] TN 1x0x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=d6fd2bac2577 shares-dst=true dst=d6fd2bac2577 inputs-unchanged=true
+1056 empty, no dst, [] TT 1x0x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=f1d3ff844329 shares-dst=false dst=- inputs-unchanged=true
+1057 empty, dst eager, [] TT 1x0x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=d6fd2bac2577 shares-dst=true dst=d6fd2bac2577 inputs-unchanged=true
+1058 empty, no dst, [] NN 1x0x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=8dd6bb7329a7 shares-dst=false dst=- inputs-unchanged=true
+1059 empty, dst eager, [] NN 1x0x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=04aa9c92f2c7 shares-dst=true dst=04aa9c92f2c7 inputs-unchanged=true
+1060 empty, no dst, [] NT 1x0x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=8dd6bb7329a7 shares-dst=false dst=- inputs-unchanged=true
+1061 empty, dst eager, [] NT 1x0x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=04aa9c92f2c7 shares-dst=true dst=04aa9c92f2c7 inputs-unchanged=true
+1062 empty, no dst, [] TN 1x0x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=8dd6bb7329a7 shares-dst=false dst=- inputs-unchanged=true
+1063 empty, dst eager, [] TN 1x0x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=04aa9c92f2c7 shares-dst=true dst=04aa9c92f2c7 inputs-unchanged=true
+1064 empty, no dst, [] TT 1x0x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=8dd6bb7329a7 shares-dst=false dst=- inputs-unchanged=true
+1065 empty, dst eager, [] TT 1x0x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=04aa9c92f2c7 shares-dst=true dst=04aa9c92f2c7 inputs-unchanged=true
+1066 empty, no dst, [] NN 1x1x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1067 empty, dst eager, [] NN 1x1x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1068 empty, no dst, [] NT 1x1x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1069 empty, dst eager, [] NT 1x1x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1070 empty, no dst, [] TN 1x1x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1071 empty, dst eager, [] TN 1x1x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1072 empty, no dst, [] TT 1x1x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1073 empty, dst eager, [] TT 1x1x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1074 empty, no dst, [] NN 1x1x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=e6c75c192e47 shares-dst=false dst=- inputs-unchanged=true
+1075 empty, dst eager, [] NN 1x1x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=e6c75c192e47 shares-dst=true dst=e6c75c192e47 inputs-unchanged=true
+1076 empty, no dst, [] NT 1x1x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=7a7621fa9601 shares-dst=false dst=- inputs-unchanged=true
+1077 empty, dst eager, [] NT 1x1x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=7a7621fa9601 shares-dst=true dst=7a7621fa9601 inputs-unchanged=true
+1078 empty, no dst, [] TN 1x1x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=530dbe5bcf6b shares-dst=false dst=- inputs-unchanged=true
+1079 empty, dst eager, [] TN 1x1x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=530dbe5bcf6b shares-dst=true dst=530dbe5bcf6b inputs-unchanged=true
+1080 empty, no dst, [] TT 1x1x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=5865a12c2d75 shares-dst=false dst=- inputs-unchanged=true
+1081 empty, dst eager, [] TT 1x1x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=5865a12c2d75 shares-dst=true dst=5865a12c2d75 inputs-unchanged=true
+1082 empty, no dst, [] NN 1x1x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=336961abb511 shares-dst=false dst=- inputs-unchanged=true
+1083 empty, dst eager, [] NN 1x1x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=336961abb511 shares-dst=true dst=336961abb511 inputs-unchanged=true
+1084 empty, no dst, [] NT 1x1x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=5e31fe90e39e shares-dst=false dst=- inputs-unchanged=true
+1085 empty, dst eager, [] NT 1x1x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=5e31fe90e39e shares-dst=true dst=5e31fe90e39e inputs-unchanged=true
+1086 empty, no dst, [] TN 1x1x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=c0c81395c5b8 shares-dst=false dst=- inputs-unchanged=true
+1087 empty, dst eager, [] TN 1x1x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=c0c81395c5b8 shares-dst=true dst=c0c81395c5b8 inputs-unchanged=true
+1088 empty, no dst, [] TT 1x1x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=2f11afaf8dc2 shares-dst=false dst=- inputs-unchanged=true
+1089 empty, dst eager, [] TT 1x1x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=2f11afaf8dc2 shares-dst=true dst=2f11afaf8dc2 inputs-unchanged=true
+1090 empty, no dst, [] NN 1x3x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1091 empty, dst eager, [] NN 1x3x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1092 empty, no dst, [] NT 1x3x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1093 empty, dst eager, [] NT 1x3x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1094 empty, no dst, [] TN 1x3x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1095 empty, dst eager, [] TN 1x3x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1096 empty, no dst, [] TT 1x3x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1097 empty, dst eager, [] TT 1x3x0 | ret=eager.Tensor shape=[1 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1098 empty, no dst, [] NN 1x3x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=bde2f1a54058 shares-dst=false dst=- inputs-unchanged=true
+1099 empty, dst eager, [] NN 1x3x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=bde2f1a54058 shares-dst=true dst=bde2f1a54058 inputs-unchanged=true
+1100 empty, no dst, [] NT 1x3x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=398fb413baf0 shares-dst=false dst=- inputs-unchanged=true
+1101 empty, dst eager, [] NT 1x3x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=398fb413baf0 shares-dst=true dst=398fb413baf0 inputs-unchanged=true
+1102 empty, no dst, [] TN 1x3x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=5a3e5bd5baca shares-dst=false dst=- inputs-unchanged=true
+1103 empty, dst eager, [] TN 1x3x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=5a3e5bd5baca shares-dst=true dst=5a3e5bd5baca inputs-unchanged=true
+1104 empty, no dst, [] TT 1x3x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=eccd7d6cb410 shares-dst=false dst=- inputs-unchanged=true
+1105 empty, dst eager, [] TT 1x3x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=eccd7d6cb410 shares-dst=true dst=eccd7d6cb410 inputs-unchanged=true
+1106 empty, no dst, [] NN 1x3x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=e1a8cda6a0ee shares-dst=false dst=- inputs-unchanged=true
+1107 empty, dst eager, [] NN 1x3x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=e1a8cda6a0ee shares-dst=true dst=e1a8cda6a0ee inputs-unchanged=true
+1108 empty, no dst, [] NT 1x3x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=e2f8d6278153 shares-dst=false dst=- inputs-unchanged=true
+1109 empty, dst eager, [] NT 1x3x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=e2f8d6278153 shares-dst=true dst=e2f8d6278153 inputs-unchanged=true
+1110 empty, no dst, [] TN 1x3x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=972a85e5ccd3 shares-dst=false dst=- inputs-unchanged=true
+1111 empty, dst eager, [] TN 1x3x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=972a85e5ccd3 shares-dst=true dst=972a85e5ccd3 inputs-unchanged=true
+1112 empty, no dst, [] TT 1x3x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=a078cedaf113 shares-dst=false dst=- inputs-unchanged=true
+1113 empty, dst eager, [] TT 1x3x3 | ret=eager.Tensor shape=[1 3] strides=[3 1] dtype=6 data=a078cedaf113 shares-dst=true dst=a078cedaf113 inputs-unchanged=true
+1114 empty, no dst, [] NN 3x0x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1115 empty, dst eager, [] NN 3x0x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1116 empty, no dst, [] NT 3x0x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1117 empty, dst eager, [] NT 3x0x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1118 empty, no dst, [] TN 3x0x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1119 empty, dst eager, [] TN 3x0x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1120 empty, no dst, [] TT 3x0x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1121 empty, dst eager, [] TT 3x0x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1122 empty, no dst, [] NN 3x0x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=8dd6bb7329a7 shares-dst=false dst=- inputs-unchanged=true
+1123 empty, dst eager, [] NN 3x0x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=04aa9c92f2c7 shares-dst=true dst=04aa9c92f2c7 inputs-unchanged=true
+1124 empty, no dst, [] NT 3x0x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=8dd6bb7329a7 shares-dst=false dst=- inputs-unchanged=true
+1125 empty, dst eager, [] NT 3x0x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=04aa9c92f2c7 shares-dst=true dst=04aa9c92f2c7 inputs-unchanged=true
+1126 empty, no dst, [] TN 3x0x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=8dd6bb7329a7 shares-dst=false dst=- inputs-unchanged=true
+1127 empty, dst eager, [] TN 3x0x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=04aa9c92f2c7 shares-dst=true dst=04aa9c92f2c7 inputs-unchanged=true
+1128 empty, no dst, [] TT 3x0x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=8dd6bb7329a7 shares-dst=false dst=- inputs-unchanged=true
+1129 empty, dst eager, [] TT 3x0x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=04aa9c92f2c7 shares-dst=true dst=04aa9c92f2c7 inputs-unchanged=true
+1130 empty, no dst, [] NN 3x0x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=81684c2e68ad shares-dst=false dst=- inputs-unchanged=true
+1131 empty, dst eager, [] NN 3x0x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=ccf81ffd2b6a shares-dst=true dst=ccf81ffd2b6a inputs-unchanged=true
+1132 empty, no dst, [] NT 3x0x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=81684c2e68ad shares-dst=false dst=- inputs-unchanged=true
+1133 empty, dst eager, [] NT 3x0x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=ccf81ffd2b6a shares-dst=true dst=ccf81ffd2b6a inputs-unchanged=true
+1134 empty, no dst, [] TN 3x0x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=81684c2e68ad shares-dst=false dst=- inputs-unchanged=true
+1135 empty, dst eager, [] TN 3x0x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=ccf81ffd2b6a shares-dst=true dst=ccf81ffd2b6a inputs-unchanged=true
+1136 empty, no dst, [] TT 3x0x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=81684c2e68ad shares-dst=false dst=- inputs-unchanged=true
+1137 empty, dst eager, [] TT 3x0x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=ccf81ffd2b6a shares-dst=true dst=ccf81ffd2b6a inputs-unchanged=true
+1138 empty, no dst, [] NN 3x1x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1139 empty, dst eager, [] NN 3x1x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1140 empty, no dst, [] NT 3x1x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1141 empty, dst eager, [] NT 3x1x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1142 empty, no dst, [] TN 3x1x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1143 empty, dst eager, [] TN 3x1x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1144 empty, no dst, [] TT 3x1x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1145 empty, dst eager, [] TT 3x1x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1146 empty, no dst, [] NN 3x1x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=f77645e6b383 shares-dst=false dst=- inputs-unchanged=true
+1147 empty, dst eager, [] NN 3x1x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=f77645e6b383 shares-dst=true dst=f77645e6b383 inputs-unchanged=true
+1148 empty, no dst, [] NT 3x1x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=2f38178cc2ed shares-dst=false dst=- inputs-unchanged=true
+1149 empty, dst eager, [] NT 3x1x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=2f38178cc2ed shares-dst=true dst=2f38178cc2ed inputs-unchanged=true
+1150 empty, no dst, [] TN 3x1x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=e51f7367a361 shares-dst=false dst=- inputs-unchanged=true
+1151 empty, dst eager, [] TN 3x1x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=e51f7367a361 shares-dst=true dst=e51f7367a361 inputs-unchanged=true
+1152 empty, no dst, [] TT 3x1x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=e7852433e3e3 shares-dst=false dst=- inputs-unchanged=true
+1153 empty, dst eager, [] TT 3x1x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=e7852433e3e3 shares-dst=true dst=e7852433e3e3 inputs-unchanged=true
+1154 empty, no dst, [] NN 3x1x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=cc88fa668e31 shares-dst=false dst=- inputs-unchanged=true
+1155 empty, dst eager, [] NN 3x1x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=cc88fa668e31 shares-dst=true dst=cc88fa668e31 inputs-unchanged=true
+1156 empty, no dst, [] NT 3x1x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=95abd8b8c6e0 shares-dst=false dst=- inputs-unchanged=true
+1157 empty, dst eager, [] NT 3x1x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=95abd8b8c6e0 shares-dst=true dst=95abd8b8c6e0 inputs-unchanged=true
+1158 empty, no dst, [] TN 3x1x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=82c1a512328d shares-dst=false dst=- inputs-unchanged=true
+1159 empty, dst eager, [] TN 3x1x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=82c1a512328d shares-dst=true dst=82c1a512328d inputs-unchanged=true
+1160 empty, no dst, [] TT 3x1x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=8b8777c4d8a9 shares-dst=false dst=- inputs-unchanged=true
+1161 empty, dst eager, [] TT 3x1x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=8b8777c4d8a9 shares-dst=true dst=8b8777c4d8a9 inputs-unchanged=true
+1162 empty, no dst, [] NN 3x3x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1163 empty, dst eager, [] NN 3x3x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1164 empty, no dst, [] NT 3x3x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1165 empty, dst eager, [] NT 3x3x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1166 empty, no dst, [] TN 3x3x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1167 empty, dst eager, [] TN 3x3x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1168 empty, no dst, [] TT 3x3x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1169 empty, dst eager, [] TT 3x3x0 | ret=eager.Tensor shape=[3 0] strides=[0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1170 empty, no dst, [] NN 3x3x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=7f385334450e shares-dst=false dst=- inputs-unchanged=true
+1171 empty, dst eager, [] NN 3x3x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=7f385334450e shares-dst=true dst=7f385334450e inputs-unchanged=true
+1172 empty, no dst, [] NT 3x3x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=4ddad0da5c0d shares-dst=false dst=- inputs-unchanged=true
+1173 empty, dst eager, [] NT 3x3x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=4ddad0da5c0d shares-dst=true dst=4ddad0da5c0d inputs-unchanged=true
+1174 empty, no dst, [] TN 3x3x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=e061674f60b8 shares-dst=false dst=- inputs-unchanged=true
+1175 empty, dst eager, [] TN 3x3x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=e061674f60b8 shares-dst=true dst=e061674f60b8 inputs-unchanged=true
+1176 empty, no dst, [] TT 3x3x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=2f20f3b89bbf shares-dst=false dst=- inputs-unchanged=true
+1177 empty, dst eager, [] TT 3x3x1 | ret=eager.Tensor shape=[3 1] strides=[1 1] dtype=6 data=2f20f3b89bbf shares-dst=true dst=2f20f3b89bbf inputs-unchanged=true
+1178 empty, no dst, [] NN 3x3x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=93fa3589a557 shares-dst=false dst=- inputs-unchanged=true
+1179 empty, dst eager, [] NN 3x3x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=93fa3589a557 shares-dst=true dst=93fa3589a557 inputs-unchanged=true
+1180 empty, no dst, [] NT 3x3x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=e423762f1e30 shares-dst=false dst=- inputs-unchanged=true
+1181 empty, dst eager, [] NT 3x3x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=e423762f1e30 shares-dst=true dst=e423762f1e30 inputs-unchanged=true
+1182 empty, no dst, [] TN 3x3x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=e62d134d2fb3 shares-dst=false dst=- inputs-unchanged=true
+1183 empty, dst eager, [] TN 3x3x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=e62d134d2fb3 shares-dst=true dst=e62d134d2fb3 inputs-unchanged=true
+1184 empty, no dst, [] TT 3x3x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=0858ee502dbb shares-dst=false dst=- inputs-unchanged=true
+1185 empty, dst eager, [] TT 3x3x3 | ret=eager.Tensor shape=[3 3] strides=[3 1] dtype=6 data=0858ee502dbb shares-dst=true dst=0858ee502dbb inputs-unchanged=true
+1186 empty, no dst, [2] NN 0x0x0 | ret=*eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1187 empty, dst eager, [2] NN 0x0x0 | ret=eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1188 empty, no dst, [2] NT 0x0x0 | ret=*eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1189 empty, dst eager, [2] NT 0x0x0 | ret=eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1190 empty, no dst, [2] TN 0x0x0 | ret=*eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1191 empty, dst eager, [2] TN 0x0x0 | ret=eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1192 empty, no dst, [2] TT 0x0x0 | ret=*eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1193 empty, dst eager, [2] TT 0x0x0 | ret=eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1194 empty, no dst, [2] NN 0x0x1 | ret=*eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1195 empty, dst eager, [2] NN 0x0x1 | ret=eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1196 empty, no dst, [2] NT 0x0x1 | ret=*eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1197 empty, dst eager, [2] NT 0x0x1 | ret=eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1198 empty, no dst, [2] TN 0x0x1 | ret=*eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1199 empty, dst eager, [2] TN 0x0x1 | ret=eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1200 empty, no dst, [2] TT 0x0x1 | ret=*eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1201 empty, dst eager, [2] TT 0x0x1 | ret=eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1202 empty, no dst, [2] NN 0x0x3 | ret=*eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1203 empty, dst eager, [2] NN 0x0x3 | ret=eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1204 empty, no dst, [2] NT 0x0x3 | ret=*eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1205 empty, dst eager, [2] NT 0x0x3 | ret=eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1206 empty, no dst, [2] TN 0x0x3 | ret=*eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1207 empty, dst eager, [2] TN 0x0x3 | ret=eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1208 empty, no dst, [2] TT 0x0x3 | ret=*eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1209 empty, dst eager, [2] TT 0x0x3 | ret=eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1210 empty, no dst, [2] NN 0x1x0 | ret=*eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1211 empty, dst eager, [2] NN 0x1x0 | ret=eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1212 empty, no dst, [2] NT 0x1x0 | ret=*eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1213 empty, dst eager, [2] NT 0x1x0 | ret=eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1214 empty, no dst, [2] TN 0x1x0 | ret=*eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1215 empty, dst eager, [2] TN 0x1x0 | ret=eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1216 empty, no dst, [2] TT 0x1x0 | ret=*eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1217 empty, dst eager, [2] TT 0x1x0 | ret=eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1218 empty, no dst, [2] NN 0x1x1 | ret=*eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1219 empty, dst eager, [2] NN 0x1x1 | ret=eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1220 empty, no dst, [2] NT 0x1x1 | ret=*eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1221 empty, dst eager, [2] NT 0x1x1 | ret=eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1222 empty, no dst, [2] TN 0x1x1 | ret=*eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1223 empty, dst eager, [2] TN 0x1x1 | ret=eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1224 empty, no dst, [2] TT 0x1x1 | ret=*eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1225 empty, dst eager, [2] TT 0x1x1 | ret=eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1226 empty, no dst, [2] NN 0x1x3 | ret=*eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1227 empty, dst eager, [2] NN 0x1x3 | ret=eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1228 empty, no dst, [2] NT 0x1x3 | ret=*eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1229 empty, dst eager, [2] NT 0x1x3 | ret=eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1230 empty, no dst, [2] TN 0x1x3 | ret=*eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1231 empty, dst eager, [2] TN 0x1x3 | ret=eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1232 empty, no dst, [2] TT 0x1x3 | ret=*eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1233 empty, dst eager, [2] TT 0x1x3 | ret=eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1234 empty, no dst, [2] NN 0x3x0 | ret=*eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1235 empty, dst eager, [2] NN 0x3x0 | ret=eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1236 empty, no dst, [2] NT 0x3x0 | ret=*eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1237 empty, dst eager, [2] NT 0x3x0 | ret=eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1238 empty, no dst, [2] TN 0x3x0 | ret=*eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1239 empty, dst eager, [2] TN 0x3x0 | ret=eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1240 empty, no dst, [2] TT 0x3x0 | ret=*eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1241 empty, dst eager, [2] TT 0x3x0 | ret=eager.Tensor shape=[2 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1242 empty, no dst, [2] NN 0x3x1 | ret=*eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1243 empty, dst eager, [2] NN 0x3x1 | ret=eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1244 empty, no dst, [2] NT 0x3x1 | ret=*eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1245 empty, dst eager, [2] NT 0x3x1 | ret=eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1246 empty, no dst, [2] TN 0x3x1 | ret=*eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1247 empty, dst eager, [2] TN 0x3x1 | ret=eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1248 empty, no dst, [2] TT 0x3x1 | ret=*eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1249 empty, dst eager, [2] TT 0x3x1 | ret=eager.Tensor shape=[2 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1250 empty, no dst, [2] NN 0x3x3 | ret=*eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1251 empty, dst eager, [2] NN 0x3x3 | ret=eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1252 empty, no dst, [2] NT 0x3x3 | ret=*eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1253 empty, dst eager, [2] NT 0x3x3 | ret=eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1254 empty, no dst, [2] TN 0x3x3 | ret=*eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1255 empty, dst eager, [2] TN 0x3x3 | ret=eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1256 empty, no dst, [2] TT 0x3x3 | ret=*eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1257 empty, dst eager, [2] TT 0x3x3 | ret=eager.Tensor shape=[2 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1258 empty, no dst, [2] NN 1x0x0 | ret=*eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1259 empty, dst eager, [2] NN 1x0x0 | ret=eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1260 empty, no dst, [2] NT 1x0x0 | ret=*eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1261 empty, dst eager, [2] NT 1x0x0 | ret=eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1262 empty, no dst, [2] TN 1x0x0 | ret=*eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1263 empty, dst eager, [2] TN 1x0x0 | ret=eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1264 empty, no dst, [2] TT 1x0x0 | ret=*eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1265 empty, dst eager, [2] TT 1x0x0 | ret=eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1266 empty, no dst, [2] NN 1x0x1 | ret=*eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=7dea362b3fac shares-dst=false dst=- inputs-unchanged=true
+1267 empty, dst eager, [2] NN 1x0x1 | ret=eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=6da03b5ccea3 shares-dst=true dst=6da03b5ccea3 inputs-unchanged=true
+1268 empty, no dst, [2] NT 1x0x1 | ret=*eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=7dea362b3fac shares-dst=false dst=- inputs-unchanged=true
+1269 empty, dst eager, [2] NT 1x0x1 | ret=eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=6da03b5ccea3 shares-dst=true dst=6da03b5ccea3 inputs-unchanged=true
+1270 empty, no dst, [2] TN 1x0x1 | ret=*eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=7dea362b3fac shares-dst=false dst=- inputs-unchanged=true
+1271 empty, dst eager, [2] TN 1x0x1 | ret=eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=6da03b5ccea3 shares-dst=true dst=6da03b5ccea3 inputs-unchanged=true
+1272 empty, no dst, [2] TT 1x0x1 | ret=*eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=7dea362b3fac shares-dst=false dst=- inputs-unchanged=true
+1273 empty, dst eager, [2] TT 1x0x1 | ret=eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=6da03b5ccea3 shares-dst=true dst=6da03b5ccea3 inputs-unchanged=true
+1274 empty, no dst, [2] NN 1x0x3 | ret=*eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=1681ffc6e046 shares-dst=false dst=- inputs-unchanged=true
+1275 empty, dst eager, [2] NN 1x0x3 | ret=eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=fe91da9582e9 shares-dst=true dst=fe91da9582e9 inputs-unchanged=true
+1276 empty, no dst, [2] NT 1x0x3 | ret=*eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=1681ffc6e046 shares-dst=false dst=- inputs-unchanged=true
+1277 empty, dst eager, [2] NT 1x0x3 | ret=eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=fe91da9582e9 shares-dst=true dst=fe91da9582e9 inputs-unchanged=true
+1278 empty, no dst, [2] TN 1x0x3 | ret=*eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=1681ffc6e046 shares-dst=false dst=- inputs-unchanged=true
+1279 empty, dst eager, [2] TN 1x0x3 | ret=eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=fe91da9582e9 shares-dst=true dst=fe91da9582e9 inputs-unchanged=true
+1280 empty, no dst, [2] TT 1x0x3 | ret=*eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=1681ffc6e046 shares-dst=false dst=- inputs-unchanged=true
+1281 empty, dst eager, [2] TT 1x0x3 | ret=eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=fe91da9582e9 shares-dst=true dst=fe91da9582e9 inputs-unchanged=true
+1282 empty, no dst, [2] NN 1x1x0 | ret=*eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1283 empty, dst eager, [2] NN 1x1x0 | ret=eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1284 empty, no dst, [2] NT 1x1x0 | ret=*eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1285 empty, dst eager, [2] NT 1x1x0 | ret=eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1286 empty, no dst, [2] TN 1x1x0 | ret=*eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1287 empty, dst eager, [2] TN 1x1x0 | ret=eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1288 empty, no dst, [2] TT 1x1x0 | ret=*eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1289 empty, dst eager, [2] TT 1x1x0 | ret=eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1290 empty, no dst, [2] NN 1x1x1 | ret=*eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=90a9b559aeb4 shares-dst=false dst=- inputs-unchanged=true
+1291 empty, dst eager, [2] NN 1x1x1 | ret=eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=90a9b559aeb4 shares-dst=true dst=90a9b559aeb4 inputs-unchanged=true
+1292 empty, no dst, [2] NT 1x1x1 | ret=*eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=75027bb6b0cf shares-dst=false dst=- inputs-unchanged=true
+1293 empty, dst eager, [2] NT 1x1x1 | ret=eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=75027bb6b0cf shares-dst=true dst=75027bb6b0cf inputs-unchanged=true
+1294 empty, no dst, [2] TN 1x1x1 | ret=*eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=7d1ea042315c shares-dst=false dst=- inputs-unchanged=true
+1295 empty, dst eager, [2] TN 1x1x1 | ret=eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=7d1ea042315c shares-dst=true dst=7d1ea042315c inputs-unchanged=true
+1296 empty, no dst, [2] TT 1x1x1 | ret=*eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=fbf299f03f6a shares-dst=false dst=- inputs-unchanged=true
+1297 empty, dst eager, [2] TT 1x1x1 | ret=eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=fbf299f03f6a shares-dst=true dst=fbf299f03f6a inputs-unchanged=true
+1298 empty, no dst, [2] NN 1x1x3 | ret=*eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=2256611a41ff shares-dst=false dst=- inputs-unchanged=true
+1299 empty, dst eager, [2] NN 1x1x3 | ret=eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=2256611a41ff shares-dst=true dst=2256611a41ff inputs-unchanged=true
+1300 empty, no dst, [2] NT 1x1x3 | ret=*eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=63409bf0e17f shares-dst=false dst=- inputs-unchanged=true
+1301 empty, dst eager, [2] NT 1x1x3 | ret=eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=63409bf0e17f shares-dst=true dst=63409bf0e17f inputs-unchanged=true
+1302 empty, no dst, [2] TN 1x1x3 | ret=*eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=f7d64d41fe2d shares-dst=false dst=- inputs-unchanged=true
+1303 empty, dst eager, [2] TN 1x1x3 | ret=eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=f7d64d41fe2d shares-dst=true dst=f7d64d41fe2d inputs-unchanged=true
+1304 empty, no dst, [2] TT 1x1x3 | ret=*eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=768982199a4f shares-dst=false dst=- inputs-unchanged=true
+1305 empty, dst eager, [2] TT 1x1x3 | ret=eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=768982199a4f shares-dst=true dst=768982199a4f inputs-unchanged=true
+1306 empty, no dst, [2] NN 1x3x0 | ret=*eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1307 empty, dst eager, [2] NN 1x3x0 | ret=eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1308 empty, no dst, [2] NT 1x3x0 | ret=*eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1309 empty, dst eager, [2] NT 1x3x0 | ret=eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1310 empty, no dst, [2] TN 1x3x0 | ret=*eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1311 empty, dst eager, [2] TN 1x3x0 | ret=eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1312 empty, no dst, [2] TT 1x3x0 | ret=*eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1313 empty, dst eager, [2] TT 1x3x0 | ret=eager.Tensor shape=[2 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1314 empty, no dst, [2] NN 1x3x1 | ret=*eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=65187a0ea100 shares-dst=false dst=- inputs-unchanged=true
+1315 empty, dst eager, [2] NN 1x3x1 | ret=eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=65187a0ea100 shares-dst=true dst=65187a0ea100 inputs-unchanged=true
+1316 empty, no dst, [2] NT 1x3x1 | ret=*eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=4938025aeb66 shares-dst=false dst=- inputs-unchanged=true
+1317 empty, dst eager, [2] NT 1x3x1 | ret=eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=4938025aeb66 shares-dst=true dst=4938025aeb66 inputs-unchanged=true
+1318 empty, no dst, [2] TN 1x3x1 | ret=*eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=984917c28989 shares-dst=false dst=- inputs-unchanged=true
+1319 empty, dst eager, [2] TN 1x3x1 | ret=eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=984917c28989 shares-dst=true dst=984917c28989 inputs-unchanged=true
+1320 empty, no dst, [2] TT 1x3x1 | ret=*eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=63cfa3393d03 shares-dst=false dst=- inputs-unchanged=true
+1321 empty, dst eager, [2] TT 1x3x1 | ret=eager.Tensor shape=[2 1 1] strides=[1 1 1] dtype=6 data=63cfa3393d03 shares-dst=true dst=63cfa3393d03 inputs-unchanged=true
+1322 empty, no dst, [2] NN 1x3x3 | ret=*eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=e5c09b658265 shares-dst=false dst=- inputs-unchanged=true
+1323 empty, dst eager, [2] NN 1x3x3 | ret=eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=e5c09b658265 shares-dst=true dst=e5c09b658265 inputs-unchanged=true
+1324 empty, no dst, [2] NT 1x3x3 | ret=*eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=847154c81e9a shares-dst=false dst=- inputs-unchanged=true
+1325 empty, dst eager, [2] NT 1x3x3 | ret=eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=847154c81e9a shares-dst=true dst=847154c81e9a inputs-unchanged=true
+1326 empty, no dst, [2] TN 1x3x3 | ret=*eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=6e016a52dce8 shares-dst=false dst=- inputs-unchanged=true
+1327 empty, dst eager, [2] TN 1x3x3 | ret=eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=6e016a52dce8 shares-dst=true dst=6e016a52dce8 inputs-unchanged=true
+1328 empty, no dst, [2] TT 1x3x3 | ret=*eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=09e73e2a391e shares-dst=false dst=- inputs-unchanged=true
+1329 empty, dst eager, [2] TT 1x3x3 | ret=eager.Tensor shape=[2 1 3] strides=[3 3 1] dtype=6 data=09e73e2a391e shares-dst=true dst=09e73e2a391e inputs-unchanged=true
+1330 empty, no dst, [2] NN 3x0x0 | ret=*eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1331 empty, dst eager, [2] NN 3x0x0 | ret=eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1332 empty, no dst, [2] NT 3x0x0 | ret=*eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1333 empty, dst eager, [2] NT 3x0x0 | ret=eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1334 empty, no dst, [2] TN 3x0x0 | ret=*eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1335 empty, dst eager, [2] TN 3x0x0 | ret=eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1336 empty, no dst, [2] TT 3x0x0 | ret=*eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1337 empty, dst eager, [2] TT 3x0x0 | ret=eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1338 empty, no dst, [2] NN 3x0x1 | ret=*eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=1681ffc6e046 shares-dst=false dst=- inputs-unchanged=true
+1339 empty, dst eager, [2] NN 3x0x1 | ret=eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=fe91da9582e9 shares-dst=true dst=fe91da9582e9 inputs-unchanged=true
+1340 empty, no dst, [2] NT 3x0x1 | ret=*eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=1681ffc6e046 shares-dst=false dst=- inputs-unchanged=true
+1341 empty, dst eager, [2] NT 3x0x1 | ret=eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=fe91da9582e9 shares-dst=true dst=fe91da9582e9 inputs-unchanged=true
+1342 empty, no dst, [2] TN 3x0x1 | ret=*eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=1681ffc6e046 shares-dst=false dst=- inputs-unchanged=true
+1343 empty, dst eager, [2] TN 3x0x1 | ret=eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=fe91da9582e9 shares-dst=true dst=fe91da9582e9 inputs-unchanged=true
+1344 empty, no dst, [2] TT 3x0x1 | ret=*eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=1681ffc6e046 shares-dst=false dst=- inputs-unchanged=true
+1345 empty, dst eager, [2] TT 3x0x1 | ret=eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=fe91da9582e9 shares-dst=true dst=fe91da9582e9 inputs-unchanged=true
+1346 empty, no dst, [2] NN 3x0x3 | ret=*eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=ac3b5a19643e shares-dst=false dst=- inputs-unchanged=true
+1347 empty, dst eager, [2] NN 3x0x3 | ret=eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=595708f4c88b shares-dst=true dst=595708f4c88b inputs-unchanged=true
+1348 empty, no dst, [2] NT 3x0x3 | ret=*eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=ac3b5a19643e shares-dst=false dst=- inputs-unchanged=true
+1349 empty, dst eager, [2] NT 3x0x3 | ret=eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=595708f4c88b shares-dst=true dst=595708f4c88b inputs-unchanged=true
+1350 empty, no dst, [2] TN 3x0x3 | ret=*eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=ac3b5a19643e shares-dst=false dst=- inputs-unchanged=true
+1351 empty, dst eager, [2] TN 3x0x3 | ret=eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=595708f4c88b shares-dst=true dst=595708f4c88b inputs-unchanged=true
+1352 empty, no dst, [2] TT 3x0x3 | ret=*eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=ac3b5a19643e shares-dst=false dst=- inputs-unchanged=true
+1353 empty, dst eager, [2] TT 3x0x3 | ret=eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=595708f4c88b shares-dst=true dst=595708f4c88b inputs-unchanged=true
+1354 empty, no dst, [2] NN 3x1x0 | ret=*eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1355 empty, dst eager, [2] NN 3x1x0 | ret=eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1356 empty, no dst, [2] NT 3x1x0 | ret=*eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1357 empty, dst eager, [2] NT 3x1x0 | ret=eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1358 empty, no dst, [2] TN 3x1x0 | ret=*eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1359 empty, dst eager, [2] TN 3x1x0 | ret=eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1360 empty, no dst, [2] TT 3x1x0 | ret=*eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1361 empty, dst eager, [2] TT 3x1x0 | ret=eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1362 empty, no dst, [2] NN 3x1x1 | ret=*eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=f7619d99cb2d shares-dst=false dst=- inputs-unchanged=true
+1363 empty, dst eager, [2] NN 3x1x1 | ret=eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=f7619d99cb2d shares-dst=true dst=f7619d99cb2d inputs-unchanged=true
+1364 empty, no dst, [2] NT 3x1x1 | ret=*eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=9c34e2024e70 shares-dst=false dst=- inputs-unchanged=true
+1365 empty, dst eager, [2] NT 3x1x1 | ret=eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=9c34e2024e70 shares-dst=true dst=9c34e2024e70 inputs-unchanged=true
+1366 empty, no dst, [2] TN 3x1x1 | ret=*eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=dfed9a6d4486 shares-dst=false dst=- inputs-unchanged=true
+1367 empty, dst eager, [2] TN 3x1x1 | ret=eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=dfed9a6d4486 shares-dst=true dst=dfed9a6d4486 inputs-unchanged=true
+1368 empty, no dst, [2] TT 3x1x1 | ret=*eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=ca17aa947486 shares-dst=false dst=- inputs-unchanged=true
+1369 empty, dst eager, [2] TT 3x1x1 | ret=eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=ca17aa947486 shares-dst=true dst=ca17aa947486 inputs-unchanged=true
+1370 empty, no dst, [2] NN 3x1x3 | ret=*eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=bfbef4a951cd shares-dst=false dst=- inputs-unchanged=true
+1371 empty, dst eager, [2] NN 3x1x3 | ret=eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=bfbef4a951cd shares-dst=true dst=bfbef4a951cd inputs-unchanged=true
+1372 empty, no dst, [2] NT 3x1x3 | ret=*eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=0cdff2d283b9 shares-dst=false dst=- inputs-unchanged=true
+1373 empty, dst eager, [2] NT 3x1x3 | ret=eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=0cdff2d283b9 shares-dst=true dst=0cdff2d283b9 inputs-unchanged=true
+1374 empty, no dst, [2] TN 3x1x3 | ret=*eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=7431ce41f656 shares-dst=false dst=- inputs-unchanged=true
+1375 empty, dst eager, [2] TN 3x1x3 | ret=eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=7431ce41f656 shares-dst=true dst=7431ce41f656 inputs-unchanged=true
+1376 empty, no dst, [2] TT 3x1x3 | ret=*eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=0e91d5e6a25b shares-dst=false dst=- inputs-unchanged=true
+1377 empty, dst eager, [2] TT 3x1x3 | ret=eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=0e91d5e6a25b shares-dst=true dst=0e91d5e6a25b inputs-unchanged=true
+1378 empty, no dst, [2] NN 3x3x0 | ret=*eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1379 empty, dst eager, [2] NN 3x3x0 | ret=eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1380 empty, no dst, [2] NT 3x3x0 | ret=*eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1381 empty, dst eager, [2] NT 3x3x0 | ret=eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1382 empty, no dst, [2] TN 3x3x0 | ret=*eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1383 empty, dst eager, [2] TN 3x3x0 | ret=eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1384 empty, no dst, [2] TT 3x3x0 | ret=*eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1385 empty, dst eager, [2] TT 3x3x0 | ret=eager.Tensor shape=[2 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1386 empty, no dst, [2] NN 3x3x1 | ret=*eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=b2dd9c2c434c shares-dst=false dst=- inputs-unchanged=true
+1387 empty, dst eager, [2] NN 3x3x1 | ret=eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=b2dd9c2c434c shares-dst=true dst=b2dd9c2c434c inputs-unchanged=true
+1388 empty, no dst, [2] NT 3x3x1 | ret=*eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=6af39abe70ff shares-dst=false dst=- inputs-unchanged=true
+1389 empty, dst eager, [2] NT 3x3x1 | ret=eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=6af39abe70ff shares-dst=true dst=6af39abe70ff inputs-unchanged=true
+1390 empty, no dst, [2] TN 3x3x1 | ret=*eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=176252a0ef78 shares-dst=false dst=- inputs-unchanged=true
+1391 empty, dst eager, [2] TN 3x3x1 | ret=eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=176252a0ef78 shares-dst=true dst=176252a0ef78 inputs-unchanged=true
+1392 empty, no dst, [2] TT 3x3x1 | ret=*eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=582967948a60 shares-dst=false dst=- inputs-unchanged=true
+1393 empty, dst eager, [2] TT 3x3x1 | ret=eager.Tensor shape=[2 3 1] strides=[3 1 1] dtype=6 data=582967948a60 shares-dst=true dst=582967948a60 inputs-unchanged=true
+1394 empty, no dst, [2] NN 3x3x3 | ret=*eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=fa2f485210bf shares-dst=false dst=- inputs-unchanged=true
+1395 empty, dst eager, [2] NN 3x3x3 | ret=eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=fa2f485210bf shares-dst=true dst=fa2f485210bf inputs-unchanged=true
+1396 empty, no dst, [2] NT 3x3x3 | ret=*eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=01bbe54505e3 shares-dst=false dst=- inputs-unchanged=true
+1397 empty, dst eager, [2] NT 3x3x3 | ret=eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=01bbe54505e3 shares-dst=true dst=01bbe54505e3 inputs-unchanged=true
+1398 empty, no dst, [2] TN 3x3x3 | ret=*eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=d702659ee54d shares-dst=false dst=- inputs-unchanged=true
+1399 empty, dst eager, [2] TN 3x3x3 | ret=eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=d702659ee54d shares-dst=true dst=d702659ee54d inputs-unchanged=true
+1400 empty, no dst, [2] TT 3x3x3 | ret=*eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=e7327c7caa2f shares-dst=false dst=- inputs-unchanged=true
+1401 empty, dst eager, [2] TT 3x3x3 | ret=eager.Tensor shape=[2 3 3] strides=[9 3 1] dtype=6 data=e7327c7caa2f shares-dst=true dst=e7327c7caa2f inputs-unchanged=true
+1402 empty, no dst, [0] NN 0x0x0 | ret=*eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1403 empty, dst eager, [0] NN 0x0x0 | ret=eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1404 empty, no dst, [0] NT 0x0x0 | ret=*eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1405 empty, dst eager, [0] NT 0x0x0 | ret=eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1406 empty, no dst, [0] TN 0x0x0 | ret=*eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1407 empty, dst eager, [0] TN 0x0x0 | ret=eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1408 empty, no dst, [0] TT 0x0x0 | ret=*eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1409 empty, dst eager, [0] TT 0x0x0 | ret=eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1410 empty, no dst, [0] NN 0x0x1 | ret=*eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1411 empty, dst eager, [0] NN 0x0x1 | ret=eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1412 empty, no dst, [0] NT 0x0x1 | ret=*eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1413 empty, dst eager, [0] NT 0x0x1 | ret=eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1414 empty, no dst, [0] TN 0x0x1 | ret=*eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1415 empty, dst eager, [0] TN 0x0x1 | ret=eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1416 empty, no dst, [0] TT 0x0x1 | ret=*eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1417 empty, dst eager, [0] TT 0x0x1 | ret=eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1418 empty, no dst, [0] NN 0x0x3 | ret=*eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1419 empty, dst eager, [0] NN 0x0x3 | ret=eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1420 empty, no dst, [0] NT 0x0x3 | ret=*eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1421 empty, dst eager, [0] NT 0x0x3 | ret=eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1422 empty, no dst, [0] TN 0x0x3 | ret=*eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1423 empty, dst eager, [0] TN 0x0x3 | ret=eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1424 empty, no dst, [0] TT 0x0x3 | ret=*eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1425 empty, dst eager, [0] TT 0x0x3 | ret=eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1426 empty, no dst, [0] NN 0x1x0 | ret=*eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1427 empty, dst eager, [0] NN 0x1x0 | ret=eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1428 empty, no dst, [0] NT 0x1x0 | ret=*eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1429 empty, dst eager, [0] NT 0x1x0 | ret=eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1430 empty, no dst, [0] TN 0x1x0 | ret=*eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1431 empty, dst eager, [0] TN 0x1x0 | ret=eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1432 empty, no dst, [0] TT 0x1x0 | ret=*eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1433 empty, dst eager, [0] TT 0x1x0 | ret=eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1434 empty, no dst, [0] NN 0x1x1 | ret=*eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1435 empty, dst eager, [0] NN 0x1x1 | ret=eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1436 empty, no dst, [0] NT 0x1x1 | ret=*eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1437 empty, dst eager, [0] NT 0x1x1 | ret=eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1438 empty, no dst, [0] TN 0x1x1 | ret=*eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1439 empty, dst eager, [0] TN 0x1x1 | ret=eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1440 empty, no dst, [0] TT 0x1x1 | ret=*eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1441 empty, dst eager, [0] TT 0x1x1 | ret=eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1442 empty, no dst, [0] NN 0x1x3 | ret=*eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1443 empty, dst eager, [0] NN 0x1x3 | ret=eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1444 empty, no dst, [0] NT 0x1x3 | ret=*eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1445 empty, dst eager, [0] NT 0x1x3 | ret=eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1446 empty, no dst, [0] TN 0x1x3 | ret=*eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1447 empty, dst eager, [0] TN 0x1x3 | ret=eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1448 empty, no dst, [0] TT 0x1x3 | ret=*eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1449 empty, dst eager, [0] TT 0x1x3 | ret=eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1450 empty, no dst, [0] NN 0x3x0 | ret=*eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1451 empty, dst eager, [0] NN 0x3x0 | ret=eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1452 empty, no dst, [0] NT 0x3x0 | ret=*eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1453 empty, dst eager, [0] NT 0x3x0 | ret=eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1454 empty, no dst, [0] TN 0x3x0 | ret=*eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1455 empty, dst eager, [0] TN 0x3x0 | ret=eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1456 empty, no dst, [0] TT 0x3x0 | ret=*eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1457 empty, dst eager, [0] TT 0x3x0 | ret=eager.Tensor shape=[0 0 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1458 empty, no dst, [0] NN 0x3x1 | ret=*eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1459 empty, dst eager, [0] NN 0x3x1 | ret=eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1460 empty, no dst, [0] NT 0x3x1 | ret=*eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1461 empty, dst eager, [0] NT 0x3x1 | ret=eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1462 empty, no dst, [0] TN 0x3x1 | ret=*eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1463 empty, dst eager, [0] TN 0x3x1 | ret=eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1464 empty, no dst, [0] TT 0x3x1 | ret=*eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1465 empty, dst eager, [0] TT 0x3x1 | ret=eager.Tensor shape=[0 0 1] strides=[0 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1466 empty, no dst, [0] NN 0x3x3 | ret=*eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1467 empty, dst eager, [0] NN 0x3x3 | ret=eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1468 empty, no dst, [0] NT 0x3x3 | ret=*eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1469 empty, dst eager, [0] NT 0x3x3 | ret=eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1470 empty, no dst, [0] TN 0x3x3 | ret=*eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1471 empty, dst eager, [0] TN 0x3x3 | ret=eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1472 empty, no dst, [0] TT 0x3x3 | ret=*eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1473 empty, dst eager, [0] TT 0x3x3 | ret=eager.Tensor shape=[0 0 3] strides=[0 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1474 empty, no dst, [0] NN 1x0x0 | ret=*eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1475 empty, dst eager, [0] NN 1x0x0 | ret=eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1476 empty, no dst, [0] NT 1x0x0 | ret=*eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1477 empty, dst eager, [0] NT 1x0x0 | ret=eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1478 empty, no dst, [0] TN 1x0x0 | ret=*eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1479 empty, dst eager, [0] TN 1x0x0 | ret=eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1480 empty, no dst, [0] TT 1x0x0 | ret=*eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1481 empty, dst eager, [0] TT 1x0x0 | ret=eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1482 empty, no dst, [0] NN 1x0x1 | ret=*eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1483 empty, dst eager, [0] NN 1x0x1 | ret=eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1484 empty, no dst, [0] NT 1x0x1 | ret=*eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1485 empty, dst eager, [0] NT 1x0x1 | ret=eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1486 empty, no dst, [0] TN 1x0x1 | ret=*eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1487 empty, dst eager, [0] TN 1x0x1 | ret=eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1488 empty, no dst, [0] TT 1x0x1 | ret=*eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1489 empty, dst eager, [0] TT 1x0x1 | ret=eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1490 empty, no dst, [0] NN 1x0x3 | ret=*eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1491 empty, dst eager, [0] NN 1x0x3 | ret=eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1492 empty, no dst, [0] NT 1x0x3 | ret=*eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1493 empty, dst eager, [0] NT 1x0x3 | ret=eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1494 empty, no dst, [0] TN 1x0x3 | ret=*eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1495 empty, dst eager, [0] TN 1x0x3 | ret=eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1496 empty, no dst, [0] TT 1x0x3 | ret=*eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1497 empty, dst eager, [0] TT 1x0x3 | ret=eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1498 empty, no dst, [0] NN 1x1x0 | ret=*eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1499 empty, dst eager, [0] NN 1x1x0 | ret=eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1500 empty, no dst, [0] NT 1x1x0 | ret=*eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1501 empty, dst eager, [0] NT 1x1x0 | ret=eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1502 empty, no dst, [0] TN 1x1x0 | ret=*eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1503 empty, dst eager, [0] TN 1x1x0 | ret=eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1504 empty, no dst, [0] TT 1x1x0 | ret=*eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1505 empty, dst eager, [0] TT 1x1x0 | ret=eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1506 empty, no dst, [0] NN 1x1x1 | ret=*eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1507 empty, dst eager, [0] NN 1x1x1 | ret=eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1508 empty, no dst, [0] NT 1x1x1 | ret=*eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1509 empty, dst eager, [0] NT 1x1x1 | ret=eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1510 empty, no dst, [0] TN 1x1x1 | ret=*eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1511 empty, dst eager, [0] TN 1x1x1 | ret=eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1512 empty, no dst, [0] TT 1x1x1 | ret=*eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1513 empty, dst eager, [0] TT 1x1x1 | ret=eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1514 empty, no dst, [0] NN 1x1x3 | ret=*eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1515 empty, dst eager, [0] NN 1x1x3 | ret=eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1516 empty, no dst, [0] NT 1x1x3 | ret=*eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1517 empty, dst eager, [0] NT 1x1x3 | ret=eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1518 empty, no dst, [0] TN 1x1x3 | ret=*eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1519 empty, dst eager, [0] TN 1x1x3 | ret=eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1520 empty, no dst, [0] TT 1x1x3 | ret=*eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1521 empty, dst eager, [0] TT 1x1x3 | ret=eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1522 empty, no dst, [0] NN 1x3x0 | ret=*eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1523 empty, dst eager, [0] NN 1x3x0 | ret=eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1524 empty, no dst, [0] NT 1x3x0 | ret=*eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1525 empty, dst eager, [0] NT 1x3x0 | ret=eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1526 empty, no dst, [0] TN 1x3x0 | ret=*eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1527 empty, dst eager, [0] TN 1x3x0 | ret=eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1528 empty, no dst, [0] TT 1x3x0 | ret=*eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1529 empty, dst eager, [0] TT 1x3x0 | ret=eager.Tensor shape=[0 1 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1530 empty, no dst, [0] NN 1x3x1 | ret=*eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1531 empty, dst eager, [0] NN 1x3x1 | ret=eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1532 empty, no dst, [0] NT 1x3x1 | ret=*eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1533 empty, dst eager, [0] NT 1x3x1 | ret=eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1534 empty, no dst, [0] TN 1x3x1 | ret=*eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1535 empty, dst eager, [0] TN 1x3x1 | ret=eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1536 empty, no dst, [0] TT 1x3x1 | ret=*eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1537 empty, dst eager, [0] TT 1x3x1 | ret=eager.Tensor shape=[0 1 1] strides=[1 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1538 empty, no dst, [0] NN 1x3x3 | ret=*eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1539 empty, dst eager, [0] NN 1x3x3 | ret=eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1540 empty, no dst, [0] NT 1x3x3 | ret=*eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1541 empty, dst eager, [0] NT 1x3x3 | ret=eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1542 empty, no dst, [0] TN 1x3x3 | ret=*eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1543 empty, dst eager, [0] TN 1x3x3 | ret=eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1544 empty, no dst, [0] TT 1x3x3 | ret=*eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1545 empty, dst eager, [0] TT 1x3x3 | ret=eager.Tensor shape=[0 1 3] strides=[3 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1546 empty, no dst, [0] NN 3x0x0 | ret=*eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1547 empty, dst eager, [0] NN 3x0x0 | ret=eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1548 empty, no dst, [0] NT 3x0x0 | ret=*eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1549 empty, dst eager, [0] NT 3x0x0 | ret=eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1550 empty, no dst, [0] TN 3x0x0 | ret=*eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1551 empty, dst eager, [0] TN 3x0x0 | ret=eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1552 empty, no dst, [0] TT 3x0x0 | ret=*eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1553 empty, dst eager, [0] TT 3x0x0 | ret=eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1554 empty, no dst, [0] NN 3x0x1 | ret=*eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1555 empty, dst eager, [0] NN 3x0x1 | ret=eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1556 empty, no dst, [0] NT 3x0x1 | ret=*eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1557 empty, dst eager, [0] NT 3x0x1 | ret=eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1558 empty, no dst, [0] TN 3x0x1 | ret=*eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1559 empty, dst eager, [0] TN 3x0x1 | ret=eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1560 empty, no dst, [0] TT 3x0x1 | ret=*eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1561 empty, dst eager, [0] TT 3x0x1 | ret=eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1562 empty, no dst, [0] NN 3x0x3 | ret=*eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1563 empty, dst eager, [0] NN 3x0x3 | ret=eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1564 empty, no dst, [0] NT 3x0x3 | ret=*eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1565 empty, dst eager, [0] NT 3x0x3 | ret=eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1566 empty, no dst, [0] TN 3x0x3 | ret=*eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1567 empty, dst eager, [0] TN 3x0x3 | ret=eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1568 empty, no dst, [0] TT 3x0x3 | ret=*eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1569 empty, dst eager, [0] TT 3x0x3 | ret=eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1570 empty, no dst, [0] NN 3x1x0 | ret=*eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1571 empty, dst eager, [0] NN 3x1x0 | ret=eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1572 empty, no dst, [0] NT 3x1x0 | ret=*eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1573 empty, dst eager, [0] NT 3x1x0 | ret=eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1574 empty, no dst, [0] TN 3x1x0 | ret=*eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1575 empty, dst eager, [0] TN 3x1x0 | ret=eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1576 empty, no dst, [0] TT 3x1x0 | ret=*eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1577 empty, dst eager, [0] TT 3x1x0 | ret=eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1578 empty, no dst, [0] NN 3x1x1 | ret=*eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1579 empty, dst eager, [0] NN 3x1x1 | ret=eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1580 empty, no dst, [0] NT 3x1x1 | ret=*eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1581 empty, dst eager, [0] NT 3x1x1 | ret=eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1582 empty, no dst, [0] TN 3x1x1 | ret=*eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1583 empty, dst eager, [0] TN 3x1x1 | ret=eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1584 empty, no dst, [0] TT 3x1x1 | ret=*eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1585 empty, dst eager, [0] TT 3x1x1 | ret=eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1586 empty, no dst, [0] NN 3x1x3 | ret=*eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1587 empty, dst eager, [0] NN 3x1x3 | ret=eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1588 empty, no dst, [0] NT 3x1x3 | ret=*eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1589 empty, dst eager, [0] NT 3x1x3 | ret=eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1590 empty, no dst, [0] TN 3x1x3 | ret=*eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1591 empty, dst eager, [0] TN 3x1x3 | ret=eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1592 empty, no dst, [0] TT 3x1x3 | ret=*eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1593 empty, dst eager, [0] TT 3x1x3 | ret=eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1594 empty, no dst, [0] NN 3x3x0 | ret=*eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1595 empty, dst eager, [0] NN 3x3x0 | ret=eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1596 empty, no dst, [0] NT 3x3x0 | ret=*eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1597 empty, dst eager, [0] NT 3x3x0 | ret=eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1598 empty, no dst, [0] TN 3x3x0 | ret=*eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1599 empty, dst eager, [0] TN 3x3x0 | ret=eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1600 empty, no dst, [0] TT 3x3x0 | ret=*eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1601 empty, dst eager, [0] TT 3x3x0 | ret=eager.Tensor shape=[0 3 0] strides=[0 0 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1602 empty, no dst, [0] NN 3x3x1 | ret=*eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1603 empty, dst eager, [0] NN 3x3x1 | ret=eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1604 empty, no dst, [0] NT 3x3x1 | ret=*eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1605 empty, dst eager, [0] NT 3x3x1 | ret=eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1606 empty, no dst, [0] TN 3x3x1 | ret=*eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1607 empty, dst eager, [0] TN 3x3x1 | ret=eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1608 empty, no dst, [0] TT 3x3x1 | ret=*eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1609 empty, dst eager, [0] TT 3x3x1 | ret=eager.Tensor shape=[0 3 1] strides=[3 1 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1610 empty, no dst, [0] NN 3x3x3 | ret=*eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1611 empty, dst eager, [0] NN 3x3x3 | ret=eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1612 empty, no dst, [0] NT 3x3x3 | ret=*eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1613 empty, dst eager, [0] NT 3x3x3 | ret=eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1614 empty, no dst, [0] TN 3x3x3 | ret=*eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1615 empty, dst eager, [0] TN 3x3x3 | ret=eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+1616 empty, no dst, [0] TT 3x3x3 | ret=*eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
+1617 empty, dst eager, [0] TT 3x3x3 | ret=eager.Tensor shape=[0 3 3] strides=[9 3 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
