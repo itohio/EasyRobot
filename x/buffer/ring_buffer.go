@@ -35,7 +35,6 @@ func NewRing[T any](backing []T) *Ring[T] {
 }
 
 // Write writes elements from p into the ring buffer.
-// Internally uses WriteView() and CommitWrite() for consistency.
 // Returns the number of elements written, which may be less than len(p) if the buffer is full.
 // Thread-safe: uses mutex for synchronization.
 func (rb *Ring[T]) Write(p []T) (n int, err error) {
@@ -88,7 +87,6 @@ func (rb *Ring[T]) Write(p []T) (n int, err error) {
 }
 
 // Read reads elements from the ring buffer into p.
-// Internally uses ReadView() and CommitRead() for consistency.
 // Returns the number of elements read, which may be less than len(p) if the buffer is empty.
 // Returns io.EOF when the buffer is empty or when fewer items are read than requested.
 // Thread-safe: uses mutex for synchronization.
