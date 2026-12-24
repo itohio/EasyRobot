@@ -8,21 +8,21 @@ import (
 )
 
 // xorshift adapts the integer xorshift32 of x/math/dsp/noise (Next, White: no
-// Float32) to the Source the noise generators take.
+// Float32) to the NoiseSource the noise generators take.
 type xorshift struct{ r noise.Rand }
 
 func (x *xorshift) Float32() float32 { return float32(x.r.Next()>>8) / (1 << 24) }
 
 type noiseCase struct {
 	name string
-	make func(src Source) Generator
+	make func(src NoiseSource) Generator
 }
 
 func noiseCases() []noiseCase {
 	return []noiseCase{
-		{"white", func(s Source) Generator { g := NewNoiseWhiteGeneratorWithSource(0.5, s); return &g }},
-		{"pink", func(s Source) Generator { g := NewNoisePinkGeneratorWithSource(0.5, s); return &g }},
-		{"brown", func(s Source) Generator { g := NewNoiseBrownGeneratorWithSource(0.5, s); return &g }},
+		{"white", func(s NoiseSource) Generator { g := NewNoiseWhiteGeneratorWithSource(0.5, s); return &g }},
+		{"pink", func(s NoiseSource) Generator { g := NewNoisePinkGeneratorWithSource(0.5, s); return &g }},
+		{"brown", func(s NoiseSource) Generator { g := NewNoiseBrownGeneratorWithSource(0.5, s); return &g }},
 	}
 }
 
