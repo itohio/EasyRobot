@@ -95,75 +95,37 @@ func (t Tensor) MatMulTransposed(dst types.Tensor, other types.Tensor, transpose
 		panic(fmt.Sprintf("tensor.MatMulTransposed: tensors must be at least 2D, got %v × %v", tShape, otherShape))
 	}
 
-	M, N, K1 := matMulDims(tShape, otherShape, transposeA, transposeB)
+	M, N, K := matMulDims(tShape, otherShape, transposeA, transposeB)
 	resultShape := matMulResultShape(tShape, M, N)
-
-	// Calculate leading dimensions
-	ldA := tShape[len(tShape)-1]         // columns of A (or rows if transposed)
-	ldB := otherShape[len(otherShape)-1] // columns of B (or rows if transposed)
-	ldC := N                             // columns of result
-
 	result, inDst := matMulTarget(dst, t.DataType(), resultShape)
 
-	switch t.Data().(type) {
-	case []float32:
-		gemm := gemmFor(transposeA, transposeB)
-
-		// Handle 2D case
-		tData := types.GetTensorData[[]float32](t)
-		otherData := types.GetTensorData[[]float32](other)
-		resultData := types.GetTensorData[[]float32](result)
-
-		if len(tShape) == 2 && len(otherShape) == 2 {
-			gemm(
-				resultData, tData, otherData,
-				ldC, ldA, ldB,
-				M, N, K1,
-				1.0, 0.0,
-			)
-			return matMulReturn(dst, result, inDst, false)
-		}
-
-		// Handle batched case (simplified - can be enhanced later)
-		// For now, handle same batch size case
-		if len(tShape) == len(otherShape) {
-			batchSize := 1
-			for i := 0; i < len(tShape)-2; i++ {
-				if tShape[i] != otherShape[i] {
-					panic(fmt.Sprintf("tensor.MatMulTransposed: batch dimension mismatch: %v vs %v", tShape, otherShape))
-				}
-				batchSize *= tShape[i]
-			}
-
-			tStride := M * K1
-			otherStride := K1 * N
-			resultStride := M * N
-
-			tData := types.GetTensorData[[]float32](t)
-			otherData := types.GetTensorData[[]float32](other)
-			resultData := types.GetTensorData[[]float32](result)
-
-			for b := 0; b < batchSize; b++ {
-				tOffset := b * tStride
-				otherOffset := b * otherStride
-				resultOffset := b * resultStride
-
-				gemm(
-					resultData[resultOffset:],
-					tData[tOffset:],
-					otherData[otherOffset:],
-					ldC, ldA, ldB,
-					M, N, K1,
-					1.0, 0.0,
-				)
-			}
-			return matMulReturn(dst, result, inDst, true)
-		}
-	default:
+	if _, ok := t.Data().([]float32); !ok {
 		panic(fmt.Sprintf("tensor.MatMulTransposed: unsupported data type: %T", t.Data()))
 	}
+	tData := types.GetTensorData[[]float32](t)
+	otherData := types.GetTensorData[[]float32](other)
+	resultData := types.GetTensorData[[]float32](result)
 
-	panic(fmt.Sprintf("tensor.MatMulTransposed: unsupported tensor shapes: %v × %v", tShape, otherShape))
+	batches := matMulBatches(tShape, otherShape)
+	gemm := gemmFor(transposeA, transposeB)
+
+	// Leading dimensions are the stored row lengths: A and B as they are, before any transposition.
+	ldA := tShape[len(tShape)-1]
+	ldB := otherShape[len(otherShape)-1]
+	ldC := N
+	tStep, otherStep, resultStep := M*K, K*N, M*N
+	for b := 0; b < batches; b++ {
+		gemm(
+			resultData[b*resultStep:],
+			tData[b*tStep:],
+			otherData[b*otherStep:],
+			ldC, ldA, ldB,
+			M, N, K,
+			1.0, 0.0,
+		)
+	}
+
+	return matMulReturn(dst, result, inDst, len(tShape) > 2)
 }
 
 // matMulDims returns M, N and K of C (M x N) = op(A) (M x K) @ op(B) (K x N) from the last two dimensions of
@@ -190,6 +152,22 @@ func matMulResultShape(aShape shape.Shape, M, N int) []int {
 	resultShape[len(resultShape)-2] = M
 	resultShape[len(resultShape)-1] = N
 	return resultShape
+}
+
+// matMulBatches returns the number of matrix products: the product of the batch dimensions, which A and B must
+// share. It panics when the ranks or a batch dimension differ.
+func matMulBatches(aShape, bShape shape.Shape) int {
+	if len(aShape) != len(bShape) {
+		panic(fmt.Sprintf("tensor.MatMulTransposed: unsupported tensor shapes: %v × %v", aShape, bShape))
+	}
+	batches := 1
+	for i := 0; i < len(aShape)-2; i++ {
+		if aShape[i] != bShape[i] {
+			panic(fmt.Sprintf("tensor.MatMulTransposed: batch dimension mismatch: %v vs %v", aShape, bShape))
+		}
+		batches *= aShape[i]
+	}
+	return batches
 }
 
 // matMulTarget returns the tensor the product is written to: dst itself (inDst) when it is an eager Tensor
