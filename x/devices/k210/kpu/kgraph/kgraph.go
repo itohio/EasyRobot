@@ -402,6 +402,25 @@ func encodeExtras(w *writer, t tableSpan, extras []Extra) {
 	}
 }
 
+// finishFile writes the header of the file h, which holds the tables of
+// spans, and returns h: the magic, version, length, the tables' counts and
+// offsets, and the checksum. A file of 4 GiB or more is refused.
+func finishFile(h []byte, spans [numTables]tableSpan) ([]byte, error) {
+	le := binary.LittleEndian
+	if int64(len(h)) > math.MaxUint32 {
+		return nil, fmt.Errorf("%w: %d bytes", ErrFormat, len(h))
+	}
+	copy(h, magic)
+	le.PutUint32(h[hdrVersion:], version)
+	le.PutUint32(h[hdrFileSize:], uint32(len(h)))
+	for k, s := range spans {
+		le.PutUint32(h[hdrTables+hdrTableStride*k:], uint32(s.n))
+		le.PutUint32(h[hdrTables+hdrTableStride*k+4:], uint32(s.off))
+	}
+	le.PutUint32(h[hdrCRC:], crc32.ChecksumIEEE(h[hdrTables:]))
+	return h, nil
+}
+
 // Encode writes g, compiled into segs, as one file. g must be valid with
 // its parameters bound; segs are ordered, disjoint runs of its layers. The
 // layers inside segments are written without parameters.
@@ -418,7 +437,6 @@ func Encode(g *qnet.Graph, segs []Segment, extras ...Extra) ([]byte, error) {
 	}
 	spans, end := layout([numTables]int{len(g.Layers), len(segs), len(g.Outputs), len(extras)})
 	w := writer{buf: make([]byte, end)}
-	le := binary.LittleEndian
 
 	for i := range g.Layers {
 		if err := encodeLayer(&w, spans[tabLayers].off+layerSize*i, i, &g.Layers[i], onKPU[i]); err != nil {
@@ -428,19 +446,7 @@ func Encode(g *qnet.Graph, segs []Segment, extras ...Extra) ([]byte, error) {
 	encodeSegments(&w, spans[tabSegments], segs)
 	encodeOutputs(&w, spans[tabOutputs], g.Outputs)
 	encodeExtras(&w, spans[tabExtras], extras)
-	if int64(len(w.buf)) > math.MaxUint32 {
-		return nil, fmt.Errorf("%w: %d bytes", ErrFormat, len(w.buf))
-	}
-	h := w.buf
-	copy(h, magic)
-	le.PutUint32(h[hdrVersion:], version)
-	le.PutUint32(h[hdrFileSize:], uint32(len(h)))
-	for k, s := range spans {
-		le.PutUint32(h[hdrTables+hdrTableStride*k:], uint32(s.n))
-		le.PutUint32(h[hdrTables+hdrTableStride*k+4:], uint32(s.off))
-	}
-	le.PutUint32(h[hdrCRC:], crc32.ChecksumIEEE(h[hdrTables:]))
-	return h, nil
+	return finishFile(w.buf, spans)
 }
 
 // writer appends aligned blocks to the file being built.
