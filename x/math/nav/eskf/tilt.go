@@ -2,14 +2,26 @@ package eskf
 
 import "github.com/chewxy/math32"
 
-// tiltConsider: the velocity, the position and the accelerometer's bias are
-// consider states in the tilt update. Gravity's direction says nothing of
+// tiltAlwaysConsider: the velocity, the position and the accelerometer's bias
+// are consider states in the tilt update. Gravity's direction says nothing of
 // the velocity or the position, which stay the integral of the corrected
 // acceleration (corrected through their correlation with the attitude, one
 // update moved the position by 9.9 m with exact samples); nor can it tell
 // the bias from a horizontal acceleration, so the bias stays the
 // calibration's: its columns are in H, the update doesn't move it.
-const tiltConsider uint16 = 0x1ff&^0x7 | 0x7<<iBa // δv, δp, δb_a
+const tiltAlwaysConsider uint16 = 0x1ff&^0x7 | 0x7<<iBa // δv, δp, δb_a
+
+// tiltConsider is the error states the tilt update leaves alone: those, and
+// the gyro's bias when Config.HoldGyroBias says the calibration's is to be
+// kept. Gravity's direction does tell the gyro's bias from the attitude over
+// a rest (the attitude it holds drifts at the bias), so by default the update
+// learns it.
+func (c *Config) tiltConsider() uint16 {
+	if c.HoldGyroBias {
+		return tiltAlwaysConsider | 0x7<<iBg // δb_g too
+	}
+	return tiltAlwaysConsider
+}
 
 // tiltModel is the tilt measurement: the force turned into the world,
 // u = R(f − b_a)/|·|, against ẑ, gravity's direction; to first order

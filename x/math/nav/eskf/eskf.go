@@ -18,8 +18,9 @@
 // δb_a: 15) is propagated as Φ·P·Φᵀ + Q·dt. Every TiltEvery samples the
 // force, turned into the world, is measured against ẑ: gravity's
 // direction, with a noise that grows with the force's distance from g;
-// it corrects the attitude and the biases, never the velocity or the
-// position. The first accepted sample sets roll and pitch from its force.
+// it corrects the attitude and the gyro's bias (not with
+// Config.HoldGyroBias), never the velocity, the position or the
+// accelerometer's bias. The first accepted sample sets roll and pitch from its force.
 //
 // Position has no measurement: an acceleration error δa (a tilt error δθ
 // gives g·δθ) moves it by ½·δa·t², smoothly, without bound.
@@ -66,6 +67,7 @@ type Config struct {
 	TiltEvery     int     // samples between tilt updates
 	AccelRange    float32 // m/s²: the accelerometer's full scale; a reading at it is clipped (Update) (0: no check)
 	GyroRange     float32 // rad/s: the gyro's full scale, likewise
+	HoldGyroBias  bool    // the tilt update leaves the gyro's bias at the prior's (Prior; zero without one), as it leaves the accelerometer's; false (the zero value): the tilt update also learns the gyro's bias
 }
 
 // DefaultConfig is the badge's MPU6050 at 100 Hz (white noise 0.016 m/s²
@@ -336,8 +338,9 @@ func (f *Filter) tiltUpdate(acc [3]float32) bool {
 	if !ok {
 		return false
 	}
+	consider := f.cfg.tiltConsider()
 	for k := range 2 {
-		f.cov.update(&rows[k], ys[k], rv, tiltConsider, &f.dx)
+		f.cov.update(&rows[k], ys[k], rv, consider, &f.dx)
 	}
 	return true
 }
