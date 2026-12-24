@@ -34,20 +34,14 @@ func (x *xs) next() uint32 {
 	return v
 }
 
-// values returns n float32 values from the seeded stream, with signs, fractions and a few large and tiny ones.
+// values returns n float32 values from the seeded stream: halves from -8 to 8. Their products and the sums of
+// up to a few thousand of them are exact in float32, so the results do not depend on whether the compiler fuses
+// a multiply and an add (arm64 does, amd64 does not) and the golden file is the same on both.
 func values(seed uint32, n int) []float32 {
 	x := xs(seed*2654435761 + 7)
 	out := make([]float32, n)
 	for i := range out {
-		r := x.next()
-		v := float32(int32(r%2001)-1000) / 37
-		switch r >> 28 {
-		case 0:
-			v *= 1e4
-		case 1:
-			v *= 1e-4
-		}
-		out[i] = v
+		out[i] = float32(int32(x.next()%33)-16) / 2
 	}
 	return out
 }
