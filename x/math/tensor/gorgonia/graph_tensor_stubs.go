@@ -9,6 +9,8 @@ import (
 // for GraphTensor. These will be implemented as needed.
 
 // Manipulation operations
+
+// Slice is a stub: it panics, GraphTensor does not implement it yet.
 func (gt *GraphTensor) Slice(dst types.Tensor, axis, start, end int) types.Tensor {
 	panic("gorgonia.GraphTensor.Slice: not yet implemented")
 }
@@ -34,6 +36,8 @@ func (gt *GraphTensor) Unpad(dst types.Tensor, padding []int) types.Tensor {
 }
 
 // Comparison operations
+
+// Equal is a stub: it panics, GraphTensor does not implement it yet.
 func (gt *GraphTensor) Equal(dst types.Tensor, other types.Tensor) types.Tensor {
 	panic("gorgonia.GraphTensor.Equal: not yet implemented")
 }
@@ -87,6 +91,8 @@ func (gt *GraphTensor) Where(condition, ifTrue, dst types.Tensor, ifFalse types.
 }
 
 // Unary operations
+
+// Sign is a stub: it panics, GraphTensor does not implement it yet.
 func (gt *GraphTensor) Sign(dst types.Tensor) types.Tensor {
 	panic("gorgonia.GraphTensor.Sign: not yet implemented")
 }
@@ -100,6 +106,8 @@ func (gt *GraphTensor) Sin(dst types.Tensor) types.Tensor {
 }
 
 // Reduction operations
+
+// ReduceSum is a stub: it panics, GraphTensor does not implement it yet.
 func (gt *GraphTensor) ReduceSum(dst types.Tensor, dims []int) types.Tensor {
 	return gt.Sum(dst, dims)
 }
@@ -137,6 +145,8 @@ func (gt *GraphTensor) ArgMin(dst types.Tensor, dim int) types.Tensor {
 }
 
 // Linear algebra
+
+// MatMulTransposed is a stub: it panics, GraphTensor does not implement it yet.
 func (gt *GraphTensor) MatMulTransposed(dst types.Tensor, other types.Tensor, transA, transB bool) types.Tensor {
 	panic("gorgonia.GraphTensor.MatMulTransposed: not yet implemented")
 }
@@ -174,6 +184,8 @@ func (gt *GraphTensor) ScatterAdd(dst types.Tensor, indices, updates types.Tenso
 }
 
 // Normalizations
+
+// BatchNormForward is a stub: it panics, GraphTensor does not implement it yet.
 func (gt *GraphTensor) BatchNormForward(gamma, beta, dst types.Tensor, epsilon float64) types.Tensor {
 	panic("gorgonia.GraphTensor.BatchNormForward: not yet implemented")
 }
@@ -215,6 +227,8 @@ func (gt *GraphTensor) GroupNormGrad(dout, input, gamma, mean, var_, dstDx types
 }
 
 // Activations
+
+// ReLU6 is a stub: it panics, GraphTensor does not implement it yet.
 func (gt *GraphTensor) ReLU6(dst types.Tensor) types.Tensor {
 	panic("gorgonia.GraphTensor.ReLU6: not yet implemented")
 }
@@ -252,6 +266,8 @@ func (gt *GraphTensor) SoftmaxGrad(grad, dst types.Tensor, dim int) types.Tensor
 }
 
 // Convolutions
+
+// Conv1D is a stub: it panics, GraphTensor does not implement it yet.
 func (gt *GraphTensor) Conv1D(dst, kernel, bias types.Tensor, stride, padding int) types.Tensor {
 	panic("gorgonia.GraphTensor.Conv1D: not yet implemented")
 }
@@ -277,6 +293,8 @@ func (gt *GraphTensor) Col2Im(dst types.Tensor, outputSize, kernelSize, stride, 
 }
 
 // Pooling
+
+// MaxPool2DWithIndices is a stub: it panics, GraphTensor does not implement it yet.
 func (gt *GraphTensor) MaxPool2DWithIndices(dst, indices types.Tensor, kernelSize, stride, padding []int) (types.Tensor, types.Tensor) {
 	panic("gorgonia.GraphTensor.MaxPool2DWithIndices: not yet implemented")
 }
@@ -302,6 +320,8 @@ func (gt *GraphTensor) AdaptiveAvgPool2D(dst types.Tensor, outputSize []int) typ
 }
 
 // Dropout
+
+// DropoutForward is a stub: it panics, GraphTensor does not implement it yet.
 func (gt *GraphTensor) DropoutForward(mask, dst types.Tensor) types.Tensor {
 	panic("gorgonia.GraphTensor.DropoutForward: not yet implemented")
 }
