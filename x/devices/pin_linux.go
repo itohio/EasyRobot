@@ -28,7 +28,7 @@ type LinuxPin struct {
 	pinNum int
 	value  *os.File
 
-	// Last I/O error of Get, Set, High and Low since Err was last called.
+	// Last I/O error of Get, Set, High, Low and the interrupt loop's read since Err was last called.
 	errMu sync.Mutex
 	err   error
 
@@ -100,8 +100,8 @@ func (p *LinuxPin) fail(op string, err error) {
 	p.errMu.Unlock()
 }
 
-// Err returns the most recent I/O error of Get, Set, High or Low since Err was last called, and clears it. It is nil
-// when all of them succeeded, so a program that drives the pin without checking each call looks at Err now and then.
+// Err returns the most recent I/O error of Get, Set, High, Low or the read that clears an interrupt's edge event since Err
+// was last called, and clears it. It is nil when all of them succeeded, so a program that drives the pin without checking each call looks at Err now and then.
 func (p *LinuxPin) Err() error {
 	p.errMu.Lock()
 	err := p.err
@@ -205,7 +205,9 @@ func (p *LinuxPin) interruptLoop() {
 
 			if n > 0 {
 				// Read value to clear the event
-				p.value.ReadAt(buf, 0)
+				if _, err := p.value.ReadAt(buf, 0); err != nil {
+					p.fail("read", err)
+				}
 
 				// Call callback
 				p.mu.Lock()

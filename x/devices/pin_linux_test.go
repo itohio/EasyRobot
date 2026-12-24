@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // pinOn is a LinuxPin whose value file is a regular file in a temporary directory holding content, opened with flag.
@@ -110,5 +111,42 @@ func TestLinuxPinErrIsTheLastFailureUntilRead(t *testing.T) {
 	}
 	if p.Err() != nil {
 		t.Error("Err() not cleared by being read")
+	}
+}
+
+// The interrupt loop clears an edge event by reading the value file; when that read fails, Err reports it. The value file
+// here is the read end of a pipe: epoll accepts it (it does not accept a regular file), and ReadAt on it fails with ESPIPE.
+func TestLinuxPinInterruptLoopReportsAFailedRead(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	p := &LinuxPin{pinNum: 7, value: r}
+	called := make(chan struct{}, 1)
+	p.callback = func(Pin) { called <- struct{}{} }
+	p.stopCh = make(chan struct{})
+	p.doneCh = make(chan struct{})
+	go p.interruptLoop()
+	defer func() {
+		close(p.stopCh)
+		<-p.doneCh
+	}()
+
+	if _, err := w.Write([]byte{'1'}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-called:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the callback was not called after an edge")
+	}
+	err = p.Err()
+	if err == nil || !strings.Contains(err.Error(), "GPIO 7 read") {
+		t.Errorf("Err after a failed clearing read = %v, want one naming GPIO 7 read", err)
+	}
+	if err := p.Err(); err != nil {
+		t.Errorf("second Err = %v, want nil (Err clears)", err)
 	}
 }
