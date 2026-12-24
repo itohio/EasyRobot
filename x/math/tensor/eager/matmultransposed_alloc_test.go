@@ -6,9 +6,9 @@ import (
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
 )
 
-// TestMatMulTransposedAllocations pins the allocations of one call: the numbers measured before the method was
-// split into steps, but for the batched calls, which allocate two fewer since the data of A and of the result
-// are no longer taken from their tensors a second time.
+// TestMatMulTransposedAllocations pins the allocations of one call. Before MatMulTransposed was split they were
+// 9, 5, 11, 10 and 7, in the order below; the data of t and of the result is now taken without converting each
+// Tensor to a types.Tensor (a copy on the heap), and the batched path no longer takes it twice.
 func TestMatMulTransposedAllocations(t *testing.T) {
 	a2, b2 := operands(1, nil, 16, 8, 12, false, true)
 	a3, b3 := operands(2, []int{3}, 16, 8, 12, true, false)
@@ -37,9 +37,9 @@ func TestMatMulTransposedAllocations(t *testing.T) {
 
 // Allocations of one call.
 const (
-	matMulAllocs2D         = 9
-	matMulAllocs2DDst      = 5
-	matMulAllocs2DWrapped  = 11
-	matMulAllocsBatched    = 8
-	matMulAllocsBatchedDst = 5
+	matMulAllocs2D         = 7
+	matMulAllocs2DDst      = 3
+	matMulAllocs2DWrapped  = 8
+	matMulAllocsBatched    = 6
+	matMulAllocsBatchedDst = 3
 )

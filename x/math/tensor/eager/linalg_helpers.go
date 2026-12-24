@@ -99,12 +99,14 @@ func (t Tensor) MatMulTransposed(dst types.Tensor, other types.Tensor, transpose
 	resultShape := matMulResultShape(tShape, M, N)
 	result, inDst := matMulTarget(dst, t.DataType(), resultShape)
 
-	if _, ok := t.Data().([]float32); !ok {
+	// The data is taken from t and result directly: GetTensorData takes a types.Tensor, and converting
+	// a Tensor to one allocates a copy of it.
+	tData, ok := t.Data().([]float32)
+	if !ok {
 		panic(fmt.Sprintf("tensor.MatMulTransposed: unsupported data type: %T", t.Data()))
 	}
-	tData := types.GetTensorData[[]float32](t)
 	otherData := types.GetTensorData[[]float32](other)
-	resultData := types.GetTensorData[[]float32](result)
+	resultData := result.Data().([]float32)
 
 	batches := matMulBatches(tShape, otherShape)
 	gemm := gemmFor(transposeA, transposeB)
@@ -203,7 +205,7 @@ func gemmFor(transposeA, transposeB bool) gemmKernel {
 func matMulReturn(dst types.Tensor, result Tensor, inDst, batched bool) types.Tensor {
 	if dst != nil {
 		if !inDst {
-			resultData := types.GetTensorData[[]float32](result)
+			resultData := result.Data().([]float32)
 			dstData := types.GetTensorData[[]float32](dst)
 			// Strides(nil) returns the stored strides without copying.
 			types1.CopyStridedShaped[float32](dstData, resultData, result.Shape().ToSlice(), dst.Strides(nil), result.Strides(nil))
