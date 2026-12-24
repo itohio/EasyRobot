@@ -2,6 +2,7 @@ package mat
 
 import (
 	"fmt"
+	"reflect"
 
 	"github.com/chewxy/math32"
 	matTypes "github.com/itohio/EasyRobot/x/math/mat/types"
@@ -16,9 +17,17 @@ var _ matTypes.Matrix = Matrix3x3{}
 // unsupportedMatrix is the panic text of the as<Type> helpers for an argument of another type. It is a function of its
 // own so that the helpers are small enough to be inlined into the methods.
 //
+// arg is only looked at for its type, by reflect.TypeOf, which does not make it escape: formatting it with %T would,
+// and then a caller that passes a matrix value would have it moved to the heap at every call, for a panic that
+// does not happen.
+//
 //go:noinline
 func unsupportedMatrix(op string, arg matTypes.Matrix) string {
-	return fmt.Sprintf("%s: unsupported matrix type %T", op, arg)
+	typ := "<nil>"
+	if arg != nil {
+		typ = reflect.TypeOf(arg).String()
+	}
+	return fmt.Sprintf("%s: unsupported matrix type %s", op, typ)
 }
 
 // asMatrix3x3 is arg as a Matrix3x3: the value or the pointer; op names the method for the panic that refuses another type.
