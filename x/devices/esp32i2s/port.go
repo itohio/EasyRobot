@@ -48,6 +48,9 @@ type stream interface {
 	RouteMCLK(pin uint8) error
 	// CPUHz is the CPU clock now, read-only (x/devices/sysfreq): the port checks it is one the rate table was checked for.
 	CPUHz() (uint32, error)
+	// Now is a monotonic clock in nanoseconds, from any fixed origin: Start takes it, and Take reads it to count the blocks the ring dropped
+	// (Overruns). It must not allocate.
+	Now() int64
 }
 
 // Port is i2s.Port over TinyGo's machine.I2S0 on the ESP32-S3 and ESP32-C6. The limits, as facts of TinyGo 0.43 (TG-I2S-READ.md):

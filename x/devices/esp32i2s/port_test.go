@@ -22,7 +22,8 @@ type fakeStream struct {
 	wrErr    error
 	cpuHz    uint32 // the CPU clock the fake reports; 0 means 240 MHz
 	routeErr error
-	quiet    bool // records nothing: to measure the port's own allocations, not the fake's
+	quiet    bool  // records nothing: to measure the port's own allocations, not the fake's
+	now      int64 // the clock Now reports, in ns: a test sets it before each Take
 
 	// SetMSBShift as the stream saw it: how many times, with what, and how many other calls came before it
 	msbCalls     int
@@ -75,6 +76,8 @@ func (f *fakeStream) WriteStereo(b []uint32) (int, error) {
 	}
 	return len(b), f.wrErr
 }
+
+func (f *fakeStream) Now() int64 { return f.now }
 
 func (f *fakeStream) RouteMCLK(pin uint8) error {
 	if !f.quiet {
