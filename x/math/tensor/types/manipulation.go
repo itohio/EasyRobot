@@ -33,7 +33,7 @@ type Manipulation interface {
 	// If dst is nil, creates a new tensor with copied data.
 	// If dst is provided, copies sliced data to dst and returns dst.
 	// Panics if dim is out of range, or if start+length exceeds the dimension size, or if dst shape doesn't match.
-	// Example: For tensor [2, 4, 3], Slice(1, 1, 2) returns [2, 2, 3] (slicing dimension 1 from index 1 to 3).
+	// Example: For tensor [2, 4, 3], Slice(nil, 1, 1, 2) returns [2, 2, 3] (slicing dimension 1 from index 1 to 3).
 	Slice(dst Tensor, dim int, start int, length int) Tensor
 
 	// Transpose transposes dimensions (matches tf.transpose).
@@ -46,7 +46,7 @@ type Manipulation interface {
 
 	// Permute permutes dimensions according to the provided permutation.
 	// dims: permutation of [0, 1, 2, ..., rank-1]
-	// Example: Permute([]int{1, 0, 2, 3}) swaps dimensions 0 and 1 in a 4D tensor.
+	// Example: Permute(nil, []int{1, 0, 2, 3}) swaps dimensions 0 and 1 in a 4D tensor.
 	// If dst is nil, creates a new tensor.
 	// If dst is provided, writes permuted result to dst and returns dst.
 	// Panics if permutation is invalid or if dst shape doesn't match permuted shape.
