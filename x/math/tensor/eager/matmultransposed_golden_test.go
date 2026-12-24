@@ -97,12 +97,7 @@ func ptr(d []float32) unsafe.Pointer {
 }
 
 // run calls the method and describes the outcome.
-func run(t, other types.Tensor, dst types.Tensor, ta, tb bool) string {
-	return runWith(Tensor.MatMulTransposed, t, other, dst, ta, tb)
-}
-
-// runWith does the same with any function that multiplies, as the method does.
-func runWith(matMul func(Tensor, types.Tensor, types.Tensor, bool, bool) types.Tensor, t, other types.Tensor, dst types.Tensor, ta, tb bool) (line string) {
+func run(t, other types.Tensor, dst types.Tensor, ta, tb bool) (line string) {
 	defer func() {
 		if r := recover(); r != nil {
 			line = fmt.Sprintf("panic: %v", r)
@@ -114,7 +109,7 @@ func runWith(matMul func(Tensor, types.Tensor, types.Tensor, bool, bool) types.T
 	}
 	before := bits(f32(a)) + "/" + bits(f32(other))
 	dstBefore := ptr(f32(dst))
-	res := matMul(a, dst, other, ta, tb)
+	res := a.MatMulTransposed(dst, other, ta, tb)
 	after := bits(f32(a)) + "/" + bits(f32(other))
 	if res == nil {
 		return fmt.Sprintf("ret=nil inputs-unchanged=%v", before == after)
@@ -271,6 +266,115 @@ func goldenCases() []mmCase {
 	add(mmCase{name: "K is 0", t: New(types.FP32, shape.NewShape(3, 0)), other: New(types.FP32, shape.NewShape(0, 2)), dst: garbage(3, 2)})
 	add(mmCase{name: "K is 0, batched", t: New(types.FP32, shape.NewShape(2, 3, 0)), other: New(types.FP32, shape.NewShape(2, 0, 2)), dst: garbage(2, 3, 2)})
 	add(mmCase{name: "no batches", t: New(types.FP32, shape.NewShape(0, 2, 3)), other: New(types.FP32, shape.NewShape(0, 3, 2))})
+	cs = append(cs, wrongInputCases(&seed)...)
+	cs = append(cs, emptyMatrixCases(&seed)...)
+	return cs
+}
+
+// dstKinds are the destinations a result can be asked to go to, for a result of shape rs.
+func dstKinds(rs []int) []struct {
+	name string
+	make func() types.Tensor
+} {
+	rank1 := append(append([]int{}, rs...), 1)
+	lastPlus := append([]int{}, rs...)
+	lastPlus[len(lastPlus)-1]++
+	return []struct {
+		name string
+		make func() types.Tensor
+	}{
+		{"no dst", func() types.Tensor { return nil }},
+		{"dst eager", func() types.Tensor { return garbage(rs...) }},
+		{"dst *Tensor", func() types.Tensor { g := garbage(rs...); return &g }},
+		{"dst other implementation", func() types.Tensor { return wrapped{garbage(rs...)} }},
+		{"dst rank+1", func() types.Tensor { return garbage(rank1...) }},
+		{"dst last dimension +1", func() types.Tensor { return garbage(lastPlus...) }},
+		{"dst empty", func() types.Tensor { return Tensor{} }},
+	}
+}
+
+// wrongInputCases pair every kind of input the method refuses (a batch dimension, K, a rank or a data type that
+// does not fit) and a good one with every kind of destination, batch depth and transposition: what is refused,
+// and with which text, does not depend on where the result would have gone.
+func wrongInputCases(seed *uint32) []mmCase {
+	var cs []mmCase
+	for _, batch := range [][]int{nil, {2}, {2, 2}} {
+		for _, c := range combos {
+			*seed++
+			a, b := operands(*seed, batch, 3, 4, 2, c.ta, c.tb)
+			rs := resultShape(batch, 3, 2)
+			bad := []struct {
+				name string
+				t    types.Tensor
+				o    types.Tensor
+			}{{"fits", a, b}}
+			sh := append([]int{}, b.shape...)
+			if len(batch) > 0 {
+				sh[0]++
+				bad = append(bad, struct {
+					name string
+					t    types.Tensor
+					o    types.Tensor
+				}{"batch +1", a, fill(*seed+7, sh...)})
+			}
+			sh = append([]int{}, b.shape...)
+			sh[len(sh)-2]++
+			bad = append(bad, struct {
+				name string
+				t    types.Tensor
+				o    types.Tensor
+			}{"K +1", a, fill(*seed+7, sh...)})
+			bad = append(bad, struct {
+				name string
+				t    types.Tensor
+				o    types.Tensor
+			}{"rank +1", a, fill(*seed+7, append([]int{2}, b.shape...)...)})
+			if len(b.shape) > 2 {
+				bad = append(bad, struct {
+					name string
+					t    types.Tensor
+					o    types.Tensor
+				}{"rank -1", a, fill(*seed+7, b.shape[1:]...)})
+			}
+			bad = append(bad, struct {
+				name string
+				t    types.Tensor
+				o    types.Tensor
+			}{"other FP64", a, New(types.FP64, b.shape)})
+			bad = append(bad, struct {
+				name string
+				t    types.Tensor
+				o    types.Tensor
+			}{"t FP64", New(types.FP64, a.shape), b})
+			for _, w := range bad {
+				for _, d := range dstKinds(rs) {
+					cs = append(cs, mmCase{name: fmt.Sprintf("%v %s, %s, %s", batch, c.name, w.name, d.name), t: w.t, other: w.o, dst: d.make(), ta: c.ta, tb: c.tb})
+				}
+			}
+		}
+	}
+	return cs
+}
+
+// emptyMatrixCases multiply matrices with a zero, one or several rows, K or columns, and batches of zero, with no
+// destination and with garbage in one: the result is empty, or dst is left as it was.
+func emptyMatrixCases(seed *uint32) []mmCase {
+	var cs []mmCase
+	for _, batch := range [][]int{nil, {2}, {0}} {
+		for _, M := range []int{0, 1, 3} {
+			for _, K := range []int{0, 1, 3} {
+				for _, N := range []int{0, 1, 3} {
+					for _, c := range combos {
+						*seed++
+						a, b := operands(*seed, batch, M, K, N, c.ta, c.tb)
+						name := fmt.Sprintf("%v %s %dx%dx%d", batch, c.name, M, K, N)
+						cs = append(cs, mmCase{name: "empty, no dst, " + name, t: a, other: b, ta: c.ta, tb: c.tb})
+						cs = append(cs, mmCase{name: "empty, dst eager, " + name, t: a, other: b, dst: garbage(resultShape(batch, M, N)...), ta: c.ta, tb: c.tb})
+					}
+				}
+			}
+		}
+	}
 	return cs
 }
 
