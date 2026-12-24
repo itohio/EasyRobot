@@ -168,91 +168,9 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 	}
 
 	energy := symbolEnergy(samples)
-
-	// Calculate threshold first (for detection logic)
-	baseThreshold := d.cfg.EnergyThresholdForSNR(d.targetSNR)
-	if baseThreshold <= 0 {
-		baseThreshold = d.cfg.EnergyThreshold
+	if !d.windowHasSignal(energy) {
+		return -1
 	}
-
-	// Use adaptive threshold based on state
-	var threshold float32
-	if baseThreshold <= 0 || baseThreshold == d.cfg.EnergyThreshold {
-		// Infinite SNR or using fixed threshold - use very lenient thresholds
-		if d.active {
-			threshold = d.cfg.EnergyThreshold * 0.01
-		} else if d.preambleProgress > 0 {
-			threshold = d.cfg.EnergyThreshold * 0.1
-		} else {
-			threshold = d.cfg.EnergyThreshold * 0.1
-		}
-	} else {
-		// SNR-based threshold
-		if d.active {
-			threshold = baseThreshold * 0.3
-		} else if d.preambleProgress > 0 {
-			threshold = baseThreshold * 0.5
-		} else {
-			threshold = baseThreshold
-		}
-	}
-
-	// Coarse detection: quick power check to avoid wasting CPU on noise
-	useCoarseDetection := !d.active && baseThreshold > 0 && baseThreshold != d.cfg.EnergyThreshold
-	if useCoarseDetection {
-		coarseThreshold := baseThreshold * 0.1
-		if energy < coarseThreshold {
-			// Track background power - update tracker and continue
-			d.powerTracker.UpdatePower(energy)
-			return -1
-		}
-	}
-
-	// Check if signal is detected (transitioning from silence to signal)
-	// Save background EMA snapshot BEFORE updating PowerTracker with signal sample
-	signalDetected := !d.active && energy >= threshold
-	if signalDetected && d.powerTracker.Count() > 0 {
-		// Save background EMA snapshot - this is the clean background measurement
-		d.backgroundEMASnapshot = d.powerTracker.EMA()
-	}
-
-	// Track raw sample energy for power measurement (single tracker, continuous EMA)
-	// This represents the actual received signal power (for SignalStrength and SNR)
-	d.powerTracker.UpdatePower(energy)
-
-	// After preamble is detected, always try to decode (ignore energy threshold)
-	// Lock is lost only when we get consecutive zero symbols
-	if d.preambleDetected && !d.lockLost {
-		// After preamble: always decode, don't check energy threshold
-		// We'll detect lock loss based on consecutive zero symbols
-		// Skip energy threshold check - decode all symbols
-	} else {
-		// Before preamble or after lock lost: use energy threshold
-		if energy < threshold {
-			// Only reset if we're NOT in active transmission
-			// During active transmission, low energy might be due to noise
-			if !d.active {
-				d.silenceCount++
-				if d.silenceCount >= d.cfg.TransmissionGap {
-					// Enough silence detected - reset for new transmission
-					d.resetLock()
-				}
-				return -1
-			}
-			// During active transmission, low energy might be due to noise
-			// Still try to decode - might still work
-		}
-	}
-
-	// Signal detected or continuing active transmission
-	if !d.active {
-		d.active = true
-		// Track transmission start
-		if d.transmissionStartIdx == 0 {
-			d.transmissionStartIdx = d.totalSamplesProcessed
-		}
-	}
-	d.silenceCount = 0
 
 	// Track raw signal strength (before any processing)
 	rawMag := math32.Sqrt(energy)
@@ -450,6 +368,100 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 	}
 
 	return symbol
+}
+
+// Energy gate: the window's mean power is compared with the power a signal at the target SNR would have; with no usable SNR-based threshold (the
+// configured fixed EnergyThreshold is all there is) the fixed threshold is used instead, scaled down.
+const (
+	// coarseEnergyScale scales the energy threshold into the level below which an idle receiver does not look at the window at all.
+	coarseEnergyScale = 0.1
+	// preambleEnergyScale scales it into the lower level used once a preamble has started, so that a weak signal that has been seen is not lost.
+	preambleEnergyScale = 0.5
+	// fixedEnergyScale scales the configured EnergyThreshold into the level used when it is the only threshold.
+	fixedEnergyScale = 0.1
+)
+
+// energyThreshold returns the mean power a window needs to carry a signal at the target SNR, or the configured EnergyThreshold if there is no such
+// threshold (an SNR of zero or less).
+func (d *Demodulator) energyThreshold() float32 {
+	base := d.cfg.EnergyThresholdForSNR(d.targetSNR)
+	if base <= 0 {
+		base = d.cfg.EnergyThreshold
+	}
+	return base
+}
+
+// windowHasSignal decides whether a symbol window carries signal. For silence it returns false, after counting it; for signal it returns true, after
+// marking the transmission active. An active transmission is never cut by a quiet window, and once the preamble has been detected every window is
+// taken for signal until the lock is lost.
+func (d *Demodulator) windowHasSignal(energy float32) bool {
+	if d.active {
+		d.trackPower(energy, false)
+		d.silenceCount = 0
+		return true
+	}
+	base := d.energyThreshold()
+	if d.belowCoarseThreshold(energy, base) {
+		return false
+	}
+	threshold := d.idleThreshold(base)
+	d.trackPower(energy, energy >= threshold)
+	if !(d.preambleDetected && !d.lockLost) && energy < threshold {
+		d.countSilence()
+		return false
+	}
+	d.startTransmission()
+	return true
+}
+
+// belowCoarseThreshold is the quick check that spares an idle receiver the rest of the work on noise: it reports whether the window is far below the
+// energy threshold base, after adding its power to the background tracker. With the fixed threshold there is no coarse check.
+func (d *Demodulator) belowCoarseThreshold(energy, base float32) bool {
+	if base == d.cfg.EnergyThreshold {
+		return false
+	}
+	if energy < base*coarseEnergyScale {
+		d.powerTracker.UpdatePower(energy)
+		return true
+	}
+	return false
+}
+
+// idleThreshold returns the power a window needs to start or continue a transmission that is not active yet, given the energy threshold base.
+func (d *Demodulator) idleThreshold(base float32) float32 {
+	if base == d.cfg.EnergyThreshold {
+		return d.cfg.EnergyThreshold * fixedEnergyScale
+	}
+	if d.preambleProgress > 0 {
+		return base * preambleEnergyScale
+	}
+	return base
+}
+
+// trackPower adds the window's power to the power tracker. When the window starts a transmission (signalStarts) the tracker still holds only the
+// background, and its average is kept first for the SNR reported by Quality.
+func (d *Demodulator) trackPower(energy float32, signalStarts bool) {
+	if signalStarts && d.powerTracker.Count() > 0 {
+		d.backgroundEMASnapshot = d.powerTracker.EMA()
+	}
+	d.powerTracker.UpdatePower(energy)
+}
+
+// countSilence counts a silent window of an idle receiver, and resets the lock state once TransmissionGap of them have passed.
+func (d *Demodulator) countSilence() {
+	d.silenceCount++
+	if d.silenceCount >= d.cfg.TransmissionGap {
+		d.resetLock()
+	}
+}
+
+// startTransmission marks the transmission active at the window with signal, and notes where it starts.
+func (d *Demodulator) startTransmission() {
+	d.active = true
+	if d.transmissionStartIdx == 0 {
+		d.transmissionStartIdx = d.totalSamplesProcessed
+	}
+	d.silenceCount = 0
 }
 
 func (d *Demodulator) coherentDetection(samples []float32) float32 {
