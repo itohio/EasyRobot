@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"testing"
 	"time"
@@ -166,3 +167,32 @@ var _ interface {
 	io.ReadWriter
 	SetReadTimeout(d time.Duration) error
 } = (*LinuxSerial)(nil)
+
+// ListSerialPorts lists character devices (every real /dev/tty* is one) and the plain files that stand in for them, and
+// leaves out directories, symlinks to directories, loops and sockets.
+func TestListSerialPortsListsCharacterDevices(t *testing.T) {
+	dir := t.TempDir()
+	mk := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	mk(os.Symlink("/dev/null", dir+"/ttyUSB0"))  // a character device, through a symlink as /dev/serial/by-id are
+	mk(os.WriteFile(dir+"/ttyUSB1", nil, 0o600)) // a plain file
+	mk(os.Mkdir(dir+"/ttyUSB2", 0o700))          // a directory
+	mk(os.Symlink(dir+"/ttyUSB2", dir+"/ttyUSB3"))
+	mk(os.Symlink(dir+"/ttyUSB4", dir+"/ttyUSB4")) // a loop
+	ln, err := net.Listen("unix", dir+"/ttyUSB5")  // a socket
+	mk(err)
+	defer ln.Close()
+
+	got, err := listSerialPorts([]string{dir + "/ttyUSB*", dir + "/ttyUSB[01]"}) // the second pattern repeats two matches
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{dir + "/ttyUSB0", dir + "/ttyUSB1"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("listSerialPorts = %v, want %v", got, want)
+	}
+}
