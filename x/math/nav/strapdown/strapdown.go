@@ -152,13 +152,15 @@ import (
 	"errors"
 
 	"github.com/chewxy/math32"
+
+	"github.com/itohio/EasyRobot/x/math/nav/estimator"
 )
 
 // ErrConfig is returned by New for an invalid Config.
 var ErrConfig = errors.New("strapdown: invalid configuration")
 
-// StandardGravity in m/s².
-const StandardGravity = 9.80665
+// StandardGravity in m/s²: estimator.StandardGravity, the same value.
+const StandardGravity = estimator.StandardGravity
 
 // offsetMax is the largest accelerometer offset assumed, m/s²: an MPU6050's
 // zero-g tolerance (±50 mg on x and y, ±80 mg on z: 1.04 m/s² as a vector).
