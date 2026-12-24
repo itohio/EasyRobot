@@ -467,66 +467,6 @@ func clampToInt16[U ClampableToInt16](dst []int16, src []U, n int) {
 	}
 }
 
-// clampToInt8Value clamps a single value to int8 range [-128, 127].
-// Used by stride-based copying where we process one element at a time.
-func clampToInt8Value[U ClampableToInt8](v U) int8 {
-	if v > U(math.MaxInt8) {
-		return math.MaxInt8
-	}
-	if v < U(math.MinInt8) {
-		return math.MinInt8
-	}
-	return int8(v)
-}
-
-// clampToInt16Value clamps a single value to int16 range [-32768, 32767].
-// Used by stride-based copying where we process one element at a time.
-func clampToInt16Value[U ClampableToInt16](v U) int16 {
-	if v > U(math.MaxInt16) {
-		return math.MaxInt16
-	}
-	if v < U(math.MinInt16) {
-		return math.MinInt16
-	}
-	return int16(v)
-}
-
-// clampToInt16Value clamps a single value to int16 range [-32768, 32767].
-// Used by stride-based copying where we process one element at a time.
-func clampToInt32Value[U ClampableToInt32](v U) int32 {
-	if v > U(math.MaxInt32) {
-		return math.MaxInt32
-	}
-	if v < U(math.MinInt32) {
-		return math.MinInt32
-	}
-	return int32(v)
-}
-
-// clampToInt16Value clamps a single value to int16 range [-32768, 32767].
-// Used by stride-based copying where we process one element at a time.
-func clampToInt64Value[U ClampableToInt64](v U) int64 {
-	if v > U(int64(math.MaxInt64)) {
-		return math.MaxInt64
-	}
-	if v < U(int64(math.MinInt64)) {
-		return math.MinInt64
-	}
-	return int64(v)
-}
-
-// clampToIntValue clamps a single value to int range.
-// Used by stride-based copying where we process one element at a time.
-func clampToIntValue[U ClampableToInt](v U) int {
-	if v > U(math.MaxInt) {
-		return math.MaxInt
-	}
-	if v < U(math.MinInt) {
-		return math.MinInt
-	}
-	return int(v)
-}
-
 // CastClampedStridedAny copies data from src to dst element-by-element respecting strides.
 // Supports data type conversion between different types.
 // If srcData and dstData have the same type, performs direct copy.
@@ -610,8 +550,8 @@ func copyWithStridesSameType[T any](dst, src []T, shape []int, dstStrides, srcSt
 		// Process current element if we've reached the leaf
 		if dim == ndims {
 			// Hot path: compute offsets and copy
-			sIdx := computeStrideOffset(indices, srcStrides)
-			dIdx := computeStrideOffset(indices, dstStrides)
+			sIdx := shp.ComputeStrideOffset(indices, srcStrides)
+			dIdx := shp.ComputeStrideOffset(indices, dstStrides)
 			dst[dIdx] = src[sIdx]
 
 			// Backtrack to previous dimension
@@ -822,8 +762,8 @@ func copyWithStridesGeneric[T, U NumberReal](dst []T, src []U, shape []int, srcS
 	for {
 		// Process current element if we've reached the leaf
 		if dim == ndims {
-			sIdx := computeStrideOffset(indices, srcStrides)
-			dIdx := computeStrideOffset(indices, dstStrides)
+			sIdx := shp.ComputeStrideOffset(indices, srcStrides)
+			dIdx := shp.ComputeStrideOffset(indices, dstStrides)
 			// Hot path: direct conversion, no type switches
 			dst[dIdx] = T(src[sIdx])
 
@@ -852,15 +792,6 @@ func copyWithStridesGeneric[T, U NumberReal](dst []T, src []U, shape []int, srcS
 	}
 }
 
-// Helper to compute linear offset from multi-dimensional indices
-func computeStrideOffset(indices []int, strides []int) int {
-	offset := 0
-	for i := range indices {
-		offset += indices[i] * strides[i]
-	}
-	return offset
-}
-
 // clampToInt8Strided implements the hot path for strided copying with clamping to int8.
 // The entire iteration is implemented inside this function to avoid function call overhead.
 // Uses iterative approach instead of recursion for better performance.
@@ -878,8 +809,8 @@ func clampToInt8Strided[U ClampableToInt8](dst []int8, src []U, shape []int, src
 		// Process current element if we've reached the leaf
 		if dim == ndims {
 			// Hot path: compute offsets and clamp
-			sIdx := computeStrideOffset(indices, srcStrides)
-			dIdx := computeStrideOffset(indices, dstStrides)
+			sIdx := shp.ComputeStrideOffset(indices, srcStrides)
+			dIdx := shp.ComputeStrideOffset(indices, dstStrides)
 			val := src[sIdx]
 			if val > U(math.MaxInt8) {
 				dst[dIdx] = math.MaxInt8
@@ -931,8 +862,8 @@ func clampToInt16Strided[U ClampableToInt16](dst []int16, src []U, shape []int, 
 		// Process current element if we've reached the leaf
 		if dim == ndims {
 			// Hot path: compute offsets and clamp
-			sIdx := computeStrideOffset(indices, srcStrides)
-			dIdx := computeStrideOffset(indices, dstStrides)
+			sIdx := shp.ComputeStrideOffset(indices, srcStrides)
+			dIdx := shp.ComputeStrideOffset(indices, dstStrides)
 			val := src[sIdx]
 			if val > U(math.MaxInt16) {
 				dst[dIdx] = math.MaxInt16
@@ -980,8 +911,8 @@ func clampToInt64Strided[U ClampableToInt64](dst []int64, src []U, shape []int, 
 
 	for {
 		if dim == ndims {
-			sIdx := computeStrideOffset(indices, srcStrides)
-			dIdx := computeStrideOffset(indices, dstStrides)
+			sIdx := shp.ComputeStrideOffset(indices, srcStrides)
+			dIdx := shp.ComputeStrideOffset(indices, dstStrides)
 			val := src[sIdx]
 			if val > U(int64(math.MaxInt64)) {
 				dst[dIdx] = math.MaxInt64
@@ -1026,8 +957,8 @@ func clampToIntStrided[U ClampableToInt](dst []int, src []U, shape []int, srcStr
 
 	for {
 		if dim == ndims {
-			sIdx := computeStrideOffset(indices, srcStrides)
-			dIdx := computeStrideOffset(indices, dstStrides)
+			sIdx := shp.ComputeStrideOffset(indices, srcStrides)
+			dIdx := shp.ComputeStrideOffset(indices, dstStrides)
 			val := src[sIdx]
 			if val > U(math.MaxInt) {
 				dst[dIdx] = math.MaxInt
@@ -1072,8 +1003,8 @@ func clampToInt32Strided[U ClampableToInt32](dst []int32, src []U, shape []int, 
 
 	for {
 		if dim == ndims {
-			sIdx := computeStrideOffset(indices, srcStrides)
-			dIdx := computeStrideOffset(indices, dstStrides)
+			sIdx := shp.ComputeStrideOffset(indices, srcStrides)
+			dIdx := shp.ComputeStrideOffset(indices, dstStrides)
 			val := src[sIdx]
 			if val > U(math.MaxInt32) {
 				dst[dIdx] = math.MaxInt32
