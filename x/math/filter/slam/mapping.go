@@ -15,6 +15,68 @@ const (
 	defaultBeta      = float32(0.05) // Sensor model parameter (occupied)
 )
 
+const (
+	// logOddsClamp bounds the log-odds of a cell to [-logOddsClamp, logOddsClamp],
+	// so that a cell hit many times can still be revised.
+	logOddsClamp = float32(10.0)
+	// probFloor and probCeil keep the log-odds of an initial map finite: a
+	// probability of 0 or 1 is read as 0.01 or 0.99.
+	probFloor = float32(0.01)
+	probCeil  = float32(0.99)
+)
+
+// Log-odds added to a cell relative to the prior: a cell on the ray before the
+// measurement is evidence of free space, the cell at the measurement of an
+// occupied one.
+var (
+	freeDelta     = logOdds(defaultPFree) - logOdds(defaultPPrior)
+	occupiedDelta = logOdds(defaultPOccupied) - logOdds(defaultPPrior)
+)
+
+// logOdds returns log(p / (1 - p)).
+func logOdds(p float32) float32 {
+	return math32.Log(p / (1.0 - p))
+}
+
+// addLogOdds adds delta to the cell and clamps the result to the log-odds bounds.
+func addLogOdds(cell *float32, delta float32) {
+	*cell += delta
+	if *cell > logOddsClamp {
+		*cell = logOddsClamp
+	}
+	if *cell < -logOddsClamp {
+		*cell = -logOddsClamp
+	}
+}
+
+// logOddsFromMap returns the log-odds of every cell of an occupancy grid, with
+// probabilities limited to [probFloor, probCeil].
+func logOddsFromMap(mapGrid mat.Matrix) mat.Matrix {
+	lo := mat.New(len(mapGrid), len(mapGrid[0]))
+	for i := range mapGrid {
+		for j := range mapGrid[i] {
+			p := mapGrid[i][j]
+			if p < probFloor {
+				p = probFloor
+			}
+			if p > probCeil {
+				p = probCeil
+			}
+			lo[i][j] = logOdds(p)
+		}
+	}
+	return lo
+}
+
+// ensureLogOdds returns logOddsMap if it has the shape of mapGrid, else a new
+// log-odds map made from mapGrid.
+func ensureLogOdds(mapGrid, logOddsMap mat.Matrix) mat.Matrix {
+	if logOddsMap == nil || len(logOddsMap) != len(mapGrid) || len(logOddsMap[0]) != len(mapGrid[0]) {
+		return logOddsFromMap(mapGrid)
+	}
+	return logOddsMap
+}
+
 // InverseSensorModel applies inverse sensor model to update occupancy grid.
 // Uses log-odds representation for numerical stability and efficiency.
 //
@@ -64,23 +126,7 @@ func InverseSensorModel(
 	dirX := math32.Cos(rayAngleAbs)
 	dirY := math32.Sin(rayAngleAbs)
 
-	// Initialize log-odds map if needed
-	if logOddsMap == nil || len(logOddsMap) != mapRows || len(logOddsMap[0]) != mapCols {
-		logOddsMap = mat.New(mapRows, mapCols)
-		// Initialize from current map
-		for i := 0; i < mapRows; i++ {
-			for j := 0; j < mapCols; j++ {
-				p := mapGrid[i][j]
-				if p < 0.01 {
-					p = 0.01 // Avoid log(0)
-				}
-				if p > 0.99 {
-					p = 0.99 // Avoid log(inf)
-				}
-				logOddsMap[i][j] = math32.Log(p / (1.0 - p))
-			}
-		}
-	}
+	logOddsMap = ensureLogOdds(mapGrid, logOddsMap)
 
 	// Clamp measurement to max range
 	if measurement > maxRange {
@@ -112,11 +158,6 @@ func InverseSensorModel(
 
 	measurementGrid := measurement / mapResolution
 
-	// Log-odds update values
-	logOddsFree := math32.Log(defaultPFree / (1.0 - defaultPFree))
-	logOddsOccupied := math32.Log(defaultPOccupied / (1.0 - defaultPOccupied))
-	logOddsPrior := math32.Log(defaultPPrior / (1.0 - defaultPPrior))
-
 	distanceGrid := float32(0)
 
 	for {
@@ -129,28 +170,13 @@ func InverseSensorModel(
 		if distanceGrid >= measurementGrid {
 			// At or beyond measurement - mark as occupied if at measurement point
 			if distanceGrid <= measurementGrid+defaultBeta {
-				logOddsMap[y][x] += logOddsOccupied - logOddsPrior
-				// Clamp log-odds
-				if logOddsMap[y][x] > 10.0 {
-					logOddsMap[y][x] = 10.0
-				}
-				if logOddsMap[y][x] < -10.0 {
-					logOddsMap[y][x] = -10.0
-				}
+				addLogOdds(&logOddsMap[y][x], occupiedDelta)
 			}
 			break
 		}
 
 		// Free space along ray (before measurement point)
-		logOddsMap[y][x] += logOddsFree - logOddsPrior
-
-		// Clamp log-odds to avoid numerical issues
-		if logOddsMap[y][x] > 10.0 {
-			logOddsMap[y][x] = 10.0
-		}
-		if logOddsMap[y][x] < -10.0 {
-			logOddsMap[y][x] = -10.0
-		}
+		addLogOdds(&logOddsMap[y][x], freeDelta)
 
 		// Check if we've reached the end
 		if x == endX && y == endY {
@@ -217,23 +243,7 @@ func InverseSensorModelAll(
 
 	numRays := len(rayAngles)
 
-	// Initialize log-odds map if needed
-	if logOddsMap == nil || len(logOddsMap) != len(mapGrid) || len(logOddsMap[0]) != len(mapGrid[0]) {
-		logOddsMap = mat.New(len(mapGrid), len(mapGrid[0]))
-		// Initialize from current map
-		for i := 0; i < len(mapGrid); i++ {
-			for j := 0; j < len(mapGrid[0]); j++ {
-				p := mapGrid[i][j]
-				if p < 0.01 {
-					p = 0.01
-				}
-				if p > 0.99 {
-					p = 0.99
-				}
-				logOddsMap[i][j] = math32.Log(p / (1.0 - p))
-			}
-		}
-	}
+	logOddsMap = ensureLogOdds(mapGrid, logOddsMap)
 
 	// Update map from each ray
 	for i := 0; i < numRays; i++ {
