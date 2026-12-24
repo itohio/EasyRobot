@@ -7,7 +7,7 @@ import (
 	"github.com/itohio/EasyRobot/x/chain"
 )
 
-// ScramblerDecoder implements LFSR-based descrambling.
+// Decoder implements LFSR-based descrambling.
 // It implements the chain.Processor[byte, byte] interface for composability.
 // Descrambling XORs scrambled data with the same pseudo-random sequence to recover original.
 // Decodes data by XORing with pseudo-random sequence (1:1 mapping, no size change).
@@ -18,7 +18,7 @@ type Decoder struct {
 	width      int    // LFSR width in bits
 }
 
-// NewScramblerDecoder creates a new scrambler decoder with default 7-bit polynomial.
+// NewDecoder creates a new scrambler decoder with default 7-bit polynomial.
 func NewDecoder() *Decoder {
 	return NewDecoderWithPolynomial(Scrambler7Polynomial, Scrambler7Width)
 }

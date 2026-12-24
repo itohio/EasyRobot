@@ -7,7 +7,7 @@ import (
 	"github.com/itohio/EasyRobot/x/chain"
 )
 
-// ScramblerEncoder implements LFSR-based scrambling.
+// Encoder implements LFSR-based scrambling.
 // It implements the chain.Processor[byte, byte] interface for composability.
 // Scrambling pseudo-randomizes data using linear feedback shift registers.
 // This reduces long runs of zeros/ones, spreads spectrum, and reduces EMI.
