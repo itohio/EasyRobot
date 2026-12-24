@@ -1,8 +1,8 @@
 package types
 
 // CopyClampedAny copies src into dst for contiguous arrays, accepting any numeric types.
-// If src and dst have the same type, uses ElemCopy for optimal performance.
-// If types differ, uses ElemConvert to perform type conversion.
+// If src and dst have the same type, uses Copy for optimal performance.
+// If types differ, uses CastClamped to perform type conversion.
 // This is a convenience wrapper when both src and dst are of type any.
 func CopyClampedAny(dst, src any, n int) {
 	if n == 0 {
@@ -173,8 +173,8 @@ func CopyClampedAny(dst, src any, n int) {
 }
 
 // CopyClampedStridedAny copies src into dst respecting the supplied shape/strides, accepting any numeric types.
-// If src and dst have the same type, uses ElemCopyStrided for optimal performance.
-// If types differ, uses ElemConvertStrided to perform type conversion.
+// If src and dst have the same type, uses CopyStridedShaped for optimal performance.
+// If types differ, uses CastClampedStrided to perform type conversion.
 // This is a convenience wrapper when both src and dst are of type any.
 func CopyClampedStridedAny(dst, src any, shape []int, stridesDst, stridesSrc []int) {
 	if len(shape) == 0 {

@@ -18,9 +18,9 @@ func ClampToIntValue[U ClampableToInt](v U) int {
 	return int(v)
 }
 
-// ClampToIntComplex clamps a complex value's real part to int range (32-bit platform).
+// ClampToIntComplex clamps a complex value's real part to int range (64-bit platform).
 // Only the real component is considered for clamping.
-// On 32-bit platforms, int64 and float32/float64 real parts need clamping.
+// The real part is a float32, which is clamped to the int range on every platform.
 func ClampToIntComplex(v complex64) int {
 	realPart := real(v)
 	if realPart > float32(math.MaxInt) {
