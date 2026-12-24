@@ -10,17 +10,47 @@ var sink float32
 // sweepN is the number of points of the accuracy sweep; the points are the ones the thresholds were measured on.
 const sweepN = 1 << 22
 
-// thresholds are the SPEC section 4 maxima: the measured maximum of the sweep, rounded up in the third digit.
+// fmaFuses reports whether this build rounds x*y+z once (a fused multiply-add: arm64, and amd64 built with GOAMD64=v3)
+// rather than twice. The Lerp and Exp evaluators are written as x*y+z, so their float32 error differs between the two.
+var fmaFuses = fusesMulAdd(1+1.0/4096, -(1 + 1.0/2048))
+
+// fusesMulAdd is a*a+c for values a*a = 1 + 2^-11 + 2^-24 exactly: one rounding keeps the 2^-24, two round it away. The
+// arguments are parameters, so the compiler cannot fold the expression into an exact constant.
+//
+//go:noinline
+func fusesMulAdd(a, c float32) bool { return a*a+c != 0 }
+
+// thresholds are the SPEC section 4 maxima: the measured maximum of the sweep, rounded up in the third digit. They hold
+// where fmaFuses; see thresholdsUnfused.
 // The SPEC's section 2 lists the sin rows; the cos rows differ only for Lerp at 4096 (6.058e-7).
-var thresholds = []struct {
-	n                Size
-	tabSin, tabCos   float64
-	lerpSin, lerpCos float64
-}{
+var thresholds = []accuracyBound{
 	{Size64, 4.91e-2, 4.91e-2, 1.21e-3, 1.21e-3},
 	{Size256, 1.23e-2, 1.23e-2, 7.54e-5, 7.54e-5},
 	{Size1024, 3.07e-3, 3.07e-3, 4.79e-6, 4.79e-6},
 	{Size4096, 7.68e-4, 7.68e-4, 5.57e-7, 6.06e-7},
+}
+
+// thresholdsUnfused are the same bounds where the multiply-add is not fused (amd64 without GOAMD64=v3): only Lerp at 1024
+// and 4096 differ, each the measured amd64 maximum rounded up in the third digit (measured: 1024 sin 4.811e-6, cos 4.818e-6;
+// 4096 sin 8.791e-7, cos 9.098e-7). The Table rows and the small sizes measure the same on both.
+var thresholdsUnfused = []accuracyBound{
+	{Size64, 4.91e-2, 4.91e-2, 1.21e-3, 1.21e-3},
+	{Size256, 1.23e-2, 1.23e-2, 7.54e-5, 7.54e-5},
+	{Size1024, 3.07e-3, 3.07e-3, 4.82e-6, 4.82e-6},
+	{Size4096, 7.68e-4, 7.68e-4, 8.80e-7, 9.10e-7},
+}
+
+type accuracyBound struct {
+	n                Size
+	tabSin, tabCos   float64
+	lerpSin, lerpCos float64
+}
+
+func accuracyThresholds() []accuracyBound {
+	if fmaFuses {
+		return thresholds
+	}
+	return thresholdsUnfused
 }
 
 func TestAccuracy(t *testing.T) {
@@ -31,7 +61,7 @@ func TestAccuracy(t *testing.T) {
 		name     string
 	}
 	var os []*obj
-	for _, th := range thresholds {
+	for _, th := range accuracyThresholds() {
 		tb, lp := NewTable(th.n), NewLerp(th.n)
 		os = append(os,
 			&obj{tb.Sin, tb.Cos, [2]float64{}, [2]float64{th.tabSin, th.tabCos}, "Table"},
