@@ -178,10 +178,6 @@ func (d *drive) steeringFor(v, omega float32) (float32, float32) {
 	return -outer, -inner
 }
 
-func (d *drive) positions() []vec.Vector2D {
-	return d.posV
-}
-
 func ensureColumn(m mattype.Matrix, rows int) error {
 	if m == nil {
 		return kintypes.ErrInvalidDimensions
