@@ -8,7 +8,7 @@ import (
 	"github.com/itohio/EasyRobot/x/chain"
 )
 
-// RSDecoder implements Reed-Solomon decoding at the byte level.
+// Decoder implements Reed-Solomon decoding at the byte level.
 // It implements the chain.Processor[byte, byte] interface for composability.
 // The decoder handles streaming data with unknown boundaries.
 // Note: Decoder doesn't expect padding - it only decodes complete blocks (no padding).
