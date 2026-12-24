@@ -74,8 +74,10 @@ func New[T any, BUF Streamer[T]](
 // Process processes samples through all chained processors in sequence.
 // Processing flow: src -> processor1 -> processor2 -> ... -> processorN -> dst
 //
-// If dst is nil, calculates the theoretical maximum output size by propagating
-// size calculations through all processors. This is useful for buffer sizing.
+// If dst is nil, calculates the theoretical maximum output size. The estimate
+// starts at src.Len() (or, for a nil src, at the first processor's own estimate)
+// and is propagated through the remaining processors. This is useful for buffer
+// sizing.
 //
 // If dst is not nil, performs actual processing:
 //   - First processor reads from src and writes to first intermediate buffer
