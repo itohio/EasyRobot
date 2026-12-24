@@ -16,28 +16,28 @@ const (
 	PinToggle = PinFalling | PinRising
 )
 
-// stubPin is a stub implementation that conforms to the Pin interface.
+// stubPin is the Pin of a platform without GPIO (macOS, Windows). It drives
+// nothing: Get reads false, Set, High and Low do nothing, and SetInterrupt
+// reports ErrNotSupported, so host code can hold it where a Pin is wanted.
 type stubPin struct {
 	num uint8
 }
+
+var _ Pin = (*stubPin)(nil)
 
 // NewPin creates a stub Pin that conforms to the Pin interface.
 func NewPin(num uint8) *stubPin {
 	return &stubPin{num: num}
 }
 
-func (p *stubPin) High() error {
-	return nil
-}
+func (p *stubPin) Get() bool { return false }
 
-func (p *stubPin) Low() error {
-	return nil
-}
+func (p *stubPin) Set(value bool) {}
 
-func (p *stubPin) Read() (bool, error) {
-	return false, nil
-}
+func (p *stubPin) High() {}
 
-func (p *stubPin) SetInterrupt(change PinChange, callback func()) error {
-	return nil
+func (p *stubPin) Low() {}
+
+func (p *stubPin) SetInterrupt(change PinChange, callback func(Pin)) error {
+	return ErrNotSupported
 }
