@@ -186,35 +186,9 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 
 	symbol := d.decodePayload(amplitude, energy)
 
-	// Check for lock loss: consecutive zero symbols
-	if d.preambleDetected && !d.lockLost {
-		if symbol == 0 {
-			d.zeroSymbolCount++
-			if d.zeroSymbolCount >= d.cfg.LockLossThreshold {
-				// Lock lost: too many consecutive zero symbols
-				d.lockLost = true
-				// Track lock loss
-				if d.lockAcquiredIdx > 0 {
-					d.lockLostIdx = d.totalSamplesProcessed
-					d.unlockCount++
-				}
-				d.resetLock()
-				return -1
-			}
-		} else {
-			// Non-zero symbol: reset counter
-			d.zeroSymbolCount = 0
-		}
-	} else if !d.preambleDetected {
-		// Not in lock yet: reset zero counter
-		d.zeroSymbolCount = 0
-	}
-
-	// If lock is lost, don't return symbols
-	if d.lockLost {
+	if d.lockLost || d.zeroRunLosesLock(symbol) {
 		return -1
 	}
-
 	return symbol
 }
 
@@ -450,6 +424,26 @@ func (d *Demodulator) decodePayload(amplitude, energy float32) int {
 // expected minimum.
 func (d *Demodulator) applyAGC(amplitude float32) float32 {
 	return (amplitude-d.agcMinLevel)*d.agcGain + d.agcReference
+}
+
+// zeroRunLosesLock counts the zero symbols that follow one another, and reports whether LockLossThreshold of them have: the transmission has ended or the
+// lock has slipped, and the lock state is reset to acquire the next transmission afresh. Any other symbol starts the count over.
+func (d *Demodulator) zeroRunLosesLock(symbol int) bool {
+	if symbol != 0 {
+		d.zeroSymbolCount = 0
+		return false
+	}
+	d.zeroSymbolCount++
+	if d.zeroSymbolCount < d.cfg.LockLossThreshold {
+		return false
+	}
+	d.lockLost = true
+	if d.lockAcquiredIdx > 0 {
+		d.lockLostIdx = d.totalSamplesProcessed
+		d.unlockCount++
+	}
+	d.resetLock()
+	return true
 }
 
 func (d *Demodulator) coherentDetection(samples []float32) float32 {
