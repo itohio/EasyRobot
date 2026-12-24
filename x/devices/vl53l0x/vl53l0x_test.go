@@ -35,6 +35,7 @@ type fakeBus struct {
 	// The measurement model (all in terms of register traffic, no time).
 	startClearsAfter int  // reads of 0x00 that still see the start bit before it clears
 	readyAfter       int  // reads of 0x13 that see no result before the interrupt status is set; <0 never
+	readyStatus      byte // the value of 0x13 once ready; 0 means 0x01
 	started          bool // a range start was written on page 0
 	startReads       int
 	statusReads      int
@@ -101,6 +102,9 @@ func (f *fakeBus) Tx(addr uint16, w, r []byte) error {
 			f.statusReads++
 			if f.readyAfter >= 0 && f.statusReads > f.readyAfter {
 				f.regs[0x13] = 0x01 // new sample ready
+				if f.readyStatus != 0 {
+					f.regs[0x13] = f.readyStatus
+				}
 			}
 		}
 		r[i] = f.regs[reg]
@@ -381,19 +385,51 @@ func TestReadRangeSingleStartBitNeverClears(t *testing.T) {
 	}
 }
 
-// DEFECT (not fixed here; see the ticket report): when the result never becomes ready,
-// ReadRangeSingle ends its 100 ms wait and carries on, reading a stale range and returning no
-// error. The continuous path and the start-bit wait do return ErrTimeout, and the Pololu library
-// returns a timeout here too.
+// When the result never becomes ready, ReadRangeSingle ends its 100 ms wait with ErrTimeout, as the
+// continuous path and the start-bit wait do, and neither reads the stale range nor clears the interrupt.
+// The Pololu library does the same: readRangeContinuousMillimeters (which readRangeSingleMillimeters
+// ends in) returns 65535 from inside its polling loop, before readReg16Bit and the interrupt clear.
 func TestReadRangeSingleResultNeverReady(t *testing.T) {
-	t.Skip("known defect: ReadRangeSingle returns (stale range, nil) when RESULT_INTERRUPT_STATUS never sets")
 	f, d := newDevice(t)
 	if err := d.Reset(); err != nil {
 		t.Fatal(err)
 	}
-	f.readyAfter = -1
+	f.reset()
+	f.setRange(500)
+	f.startClearsAfter, f.readyAfter = 0, -1
+	begin := time.Now()
+	mm, err := d.ReadRangeSingle()
+	if err != devices.ErrTimeout || mm != 0 {
+		t.Fatalf("ReadRangeSingle() = %d, %v, want 0, ErrTimeout", mm, err)
+	}
+	if took := time.Since(begin); took < 90*time.Millisecond || took > 2*time.Second {
+		t.Errorf("timed out after %v, want about the driver's 100 ms", took)
+	}
+	for _, l := range f.log {
+		if l == "R 1E x2" || l == "W 0B 01" {
+			t.Errorf("a timed-out wait still did %q", l)
+		}
+	}
+}
+
+// Every value with a bit of 0x07 set is a finished measurement; the other bits (here 0x18) are not.
+func TestReadRangeSingleReadyStatusMask(t *testing.T) {
+	f, d := newDevice(t)
+	if err := d.Reset(); err != nil {
+		t.Fatal(err)
+	}
+	for _, status := range []byte{0x01, 0x02, 0x04, 0x05, 0x07, 0x1C} {
+		f.reset()
+		f.setRange(321)
+		f.startClearsAfter, f.readyAfter, f.readyStatus = 0, 0, status
+		if mm, err := d.ReadRangeSingle(); err != nil || mm != 321 {
+			t.Errorf("status %02X: ReadRangeSingle() = %d, %v, want 321, nil", status, mm, err)
+		}
+	}
+	f.reset()
+	f.startClearsAfter, f.readyAfter, f.readyStatus = 0, 0, 0x18
 	if _, err := d.ReadRangeSingle(); err != devices.ErrTimeout {
-		t.Fatalf("err = %v, want ErrTimeout", err)
+		t.Errorf("status 18 (no bit of 0x07): err = %v, want ErrTimeout", err)
 	}
 }
 

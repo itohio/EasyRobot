@@ -142,15 +142,20 @@ func (d *Device) ReadRangeSingle() (uint16, error) {
 		return 0, err
 	}
 
-	// Wait for measurement to complete
+	// Wait for measurement to complete. On a timeout the stale result is not
+	// read and the interrupt is not cleared, as in Pololu's
+	// readRangeContinuousMillimeters.
 	timeout := time.Now().Add(100 * time.Millisecond)
-	for time.Now().Before(timeout) {
+	for {
 		status, err := d.read8(ResultInterruptStatus)
 		if err != nil {
 			return 0, err
 		}
 		if (status & 0x07) != 0 {
 			break
+		}
+		if !time.Now().Before(timeout) {
+			return 0, devices.ErrTimeout
 		}
 		time.Sleep(1 * time.Millisecond)
 	}
