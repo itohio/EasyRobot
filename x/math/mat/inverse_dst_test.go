@@ -52,7 +52,7 @@ func inverseCases() []inverseCase {
 		},
 		{
 			n:        3,
-			good:     [][]float32{{2, 1, 0}, {1, 3, 1}, {0, 1, 4}},
+			good:     [][]float32{{2, 1, 0}, {1, 3, 1}, {0, 2, 4}},
 			singular: [][]float32{{1, 2, 3}, {1, 2, 3}, {4, 5, 6}},
 			own: func(r [][]float32) ([]float32, error) {
 				var m, d Matrix3x3
@@ -69,7 +69,7 @@ func inverseCases() []inverseCase {
 		},
 		{
 			n:        4,
-			good:     [][]float32{{4, 1, 0, 0}, {1, 3, 1, 0}, {0, 1, 2, 1}, {0, 0, 1, 5}},
+			good:     [][]float32{{4, 1, 0, 0}, {1, 3, 1, 0}, {0, 2, 2, 1}, {0, 0, 1, 5}},
 			singular: [][]float32{{1, 2, 3, 4}, {1, 2, 3, 4}, {0, 1, 0, 1}, {2, 0, 0, 1}},
 			own: func(r [][]float32) ([]float32, error) {
 				var m, d Matrix4x4
@@ -305,9 +305,9 @@ func TestInverseUnsupportedDstIsAnError(t *testing.T) {
 	}
 	fixed := map[string]func(matTypes.Matrix) error{
 		"Matrix2x2": func(d matTypes.Matrix) error { return New2x2(4, 7, 2, 6).Inverse(d) },
-		"Matrix3x3": func(d matTypes.Matrix) error { return Matrix3x3{{2, 1, 0}, {1, 3, 1}, {0, 1, 4}}.Inverse(d) },
+		"Matrix3x3": func(d matTypes.Matrix) error { return Matrix3x3{{2, 1, 0}, {1, 3, 1}, {0, 2, 4}}.Inverse(d) },
 		"Matrix4x4": func(d matTypes.Matrix) error {
-			return Matrix4x4{{4, 1, 0, 0}, {1, 3, 1, 0}, {0, 1, 2, 1}, {0, 0, 1, 5}}.Inverse(d)
+			return Matrix4x4{{4, 1, 0, 0}, {1, 3, 1, 0}, {0, 2, 2, 1}, {0, 0, 1, 5}}.Inverse(d)
 		},
 	}
 	for tn, inv := range fixed {
@@ -317,6 +317,28 @@ func TestInverseUnsupportedDstIsAnError(t *testing.T) {
 					t.Errorf("got %v, want %v", err, wantFor(name))
 				}
 			})
+		}
+	}
+}
+
+// No fixed-size type holds a matrix of order 5: a fixed dst is a size mismatch, a slice dst receives it.
+func TestMatrixInverseOfOrderFive(t *testing.T) {
+	m := New(5, 5)
+	for i := range m {
+		m[i][i] = float32(i + 1)
+	}
+	for _, dst := range []matTypes.Matrix{&Matrix2x2{}, &Matrix3x3{}, &Matrix4x4{}, &Matrix3x4{}, &Matrix4x3{}} {
+		if err := call(func() error { return m.Inverse(dst) }); !errors.Is(err, ErrSizeMismatch) {
+			t.Errorf("into %T: %v, want ErrSizeMismatch", dst, err)
+		}
+	}
+	got := New(5, 5)
+	if err := m.Inverse(got); err != nil {
+		t.Fatal(err)
+	}
+	for i := range got {
+		if want := 1 / float32(i+1); got[i][i] != want {
+			t.Errorf("[%d][%d] = %v, want %v", i, i, got[i][i], want)
 		}
 	}
 }
