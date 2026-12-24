@@ -17,7 +17,7 @@ type refCount struct {
 //
 // Example usage:
 //
-//	sharedA := tensor.NewShared(tensor.DTFP32, tensor.Shape{2, 3})  // Same signature as tensor.New()
+//	sharedA := tensor.NewShared(tensor.DTFP32, tensor.NewShape(2, 3))  // Same signature as tensor.New()
 //	// Or: sharedA := tensor.NewShared(tensor.DTFP32, []int{2, 3})
 //	a1 := sharedA.View()
 //	a2 := sharedA.View()
