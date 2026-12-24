@@ -141,6 +141,7 @@ Each fixed-size type only implements the methods that are meaningful for its dim
 - `Matrix` delegates to fp32 primitives (`ElemAdd`, `ElemSub`, `Scal`, `Gemv`, `Gemm`, `ElemMul`) on flattened data. Contiguous matrices reuse backing storage; non-contiguous matrices incur an intermediate copy.
 - Fixed-size matrices compute inline with explicit summations; this preserves stack allocation and minimises interface dispatch.
 - `MulDiag` scales rows by a vector; column-major variants are not provided.
+- `Matrix3x4.Mul(a, b)` is a 3x4 `a` times a 4x4 `b`, a `Matrix3x4`; `Matrix4x3.Mul(a, b)` is a 4x3 `a` times a 3x3 `b`, a `Matrix4x3`. The receiver of a fixed-size `Mul` is not used.
 - A matrix argument of a fixed-size method (`Transpose`, `Add`, `Sub`, `SetSubmatrix`, `Mul`, `MulDiag`) is the fixed type itself or a pointer to it; another type panics with `<Type>.<Method>: unsupported matrix type <T>`.
 
 ### Transform Constructors
