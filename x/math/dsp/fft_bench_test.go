@@ -9,7 +9,7 @@ import (
 	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
-// BenchmarkFFTForward times FFT.Forward with the twiddle LUT: Warm calls it on an FFT whose LUT and temp buffer exist
+// BenchmarkFFTForward times FFT.Forward (and Backward, WarmBackward) with the twiddle LUT: Warm calls it on an FFT whose LUT and temp buffer exist
 // already; First builds the FFT, calls it once and releases it, so it includes making the LUT.
 func BenchmarkFFTForward(b *testing.B) {
 	for _, dt := range []types.DataType{types.FP32, types.C64} {
@@ -18,8 +18,10 @@ func BenchmarkFFTForward(b *testing.B) {
 			if dt == types.FP32 {
 				outN = 2 * n
 			}
-			src := tensor.New(dt, shape.NewShape(n))
-			dst := tensor.New(dt, shape.NewShape(outN))
+			// Interface-typed: tensor.New returns a struct, and passing one to Forward converts it to types.Tensor, which
+			// allocates on every call; a caller that holds the interface does not pay that.
+			var src types.Tensor = tensor.New(dt, shape.NewShape(n))
+			var dst types.Tensor = tensor.New(dt, shape.NewShape(outN))
 			if dt == types.FP32 {
 				s := types.GetTensorData[[]float32](src)
 				for i := range s {
@@ -38,6 +40,16 @@ func BenchmarkFFTForward(b *testing.B) {
 				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
 					f.Forward(dst, src)
+				}
+			})
+			b.Run(fmt.Sprintf("WarmBackward/%v/%d", dt, n), func(b *testing.B) {
+				f := NewFFT(shape.NewShape(n), true)
+				f.Forward(dst, src)
+				f.Backward(src, dst)
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					f.Backward(src, dst)
 				}
 			})
 			b.Run(fmt.Sprintf("First/%v/%d", dt, n), func(b *testing.B) {

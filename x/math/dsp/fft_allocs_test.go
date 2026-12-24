@@ -1,0 +1,36 @@
+package dsp
+
+import (
+	"testing"
+
+	"github.com/itohio/EasyRobot/x/math/tensor"
+	"github.com/itohio/EasyRobot/x/math/tensor/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
+)
+
+// A warm FFT (its LUT and temp buffer exist) allocates nothing per Forward or Backward, with and without the LUT, for a caller
+// that holds its tensors as types.Tensor (a concrete eager.Tensor passed in is converted to the interface by the caller).
+func TestFFTWarmCallsAllocateNothing(t *testing.T) {
+	for _, dt := range []types.DataType{types.FP32, types.C64} {
+		for _, withLUT := range []bool{false, true} {
+			for _, n := range []int{64, 256, 1024, 4096} {
+				outN := n
+				if dt == types.FP32 {
+					outN = 2 * n
+				}
+				var src types.Tensor = tensor.New(dt, shape.NewShape(n))
+				var dst types.Tensor = tensor.New(dt, shape.NewShape(outN))
+				f := NewFFT(shape.NewShape(n), withLUT)
+				f.Forward(dst, src)
+				f.Backward(src, dst)
+				if a := testing.AllocsPerRun(20, func() { f.Forward(dst, src) }); a != 0 {
+					t.Errorf("%v n=%d lut=%v: warm Forward allocates %v times per call, want 0", dt, n, withLUT, a)
+				}
+				if a := testing.AllocsPerRun(20, func() { f.Backward(src, dst) }); a != 0 {
+					t.Errorf("%v n=%d lut=%v: warm Backward allocates %v times per call, want 0", dt, n, withLUT, a)
+				}
+				f.Release()
+			}
+		}
+	}
+}
