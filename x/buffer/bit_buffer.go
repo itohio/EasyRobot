@@ -66,12 +66,12 @@ func NewBits(bitLength int, data ...byte) (*Bits, error) {
 	return bb, nil
 }
 
-// Bits returns the number of bits per value.
+// BitsLength returns the number of bits per value.
 func (bb *Bits) BitsLength() int {
 	return bb.bitLength
 }
 
-// Length returns the number of bits written.
+// Bits returns the number of bits written.
 func (bb *Bits) Bits() int {
 	return bb.writtenBits
 }

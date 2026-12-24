@@ -156,7 +156,7 @@ func copyConvertToInt32(dst []int32, src any) []int32 {
 	return dst
 }
 
-// ConvertValue converts a value from type T to type U with appropriate clamping.
+// CastClampedValue converts a value from type T to type U with appropriate clamping.
 // This is a naive implementation for single value conversion.
 // Handles all conversions including clamping for down-conversions (e.g., float64 -> int8).
 func CastClampedValue[T, U NumberReal](value T) (zeroU U) {

@@ -158,7 +158,7 @@ func NewButterworthLowPass(order int, cutoffHz, sampleRate float32) *IIR {
 	return New(b0, b1, b2, a1, a2)
 }
 
-// ButterworthHighPass creates a Butterworth high-pass IIR filter.
+// NewButterworthHighPass creates a Butterworth high-pass IIR filter.
 func NewButterworthHighPass(order int, cutoffHz, sampleRate float32) *IIR {
 	if order < 1 {
 		panic("filter order must be >= 1")
@@ -178,7 +178,7 @@ func NewButterworthHighPass(order int, cutoffHz, sampleRate float32) *IIR {
 	return New(b[0], b[1], a[1])
 }
 
-// ButterworthBandPass creates a Butterworth band-pass IIR filter.
+// NewButterworthBandPass creates a Butterworth band-pass IIR filter.
 func NewButterworthBandPass(order int, lowCutoffHz, highCutoffHz, sampleRate float32) *IIR {
 	if order < 2 || order%2 != 0 {
 		panic("band-pass filter order must be even and >= 2")
@@ -210,7 +210,7 @@ func NewButterworthBandPass(order int, lowCutoffHz, highCutoffHz, sampleRate flo
 	return New(b[0], b[1], b[2], a[1], a[2])
 }
 
-// ButterworthBandStop creates a Butterworth band-stop IIR filter.
+// NewButterworthBandStop creates a Butterworth band-stop IIR filter.
 func NewButterworthBandStop(order int, lowCutoffHz, highCutoffHz, sampleRate float32) *IIR {
 	if order < 2 || order%2 != 0 {
 		panic("band-stop filter order must be even and >= 2")
@@ -242,29 +242,29 @@ func NewButterworthBandStop(order int, lowCutoffHz, highCutoffHz, sampleRate flo
 	return New(b[0], b[1], b[2], a[1], a[2])
 }
 
-// ChebyshevILowPass creates a Chebyshev I low-pass IIR filter.
-// For now, falls back to Butterworth (Chebyshev implementation is complex)
+// NewChebyshevLowPass creates a Chebyshev I low-pass IIR filter.
+// For now it returns the Butterworth design of the same order and ignores rippleDb (the Chebyshev design is not implemented).
 func NewChebyshevLowPass(order int, cutoffHz, sampleRate, rippleDb float32) *IIR {
 	// TODO: Implement proper Chebyshev I design
 	return NewButterworthLowPass(order, cutoffHz, sampleRate)
 }
 
-// ChebyshevIHighPass creates a Chebyshev I high-pass IIR filter.
-// For now, falls back to Butterworth (Chebyshev implementation is complex)
+// NewChebyshevHighPass creates a Chebyshev I high-pass IIR filter.
+// For now it returns the Butterworth design of the same order and ignores rippleDb (the Chebyshev design is not implemented).
 func NewChebyshevHighPass(order int, cutoffHz, sampleRate, rippleDb float32) *IIR {
 	// TODO: Implement proper Chebyshev I design
 	return NewButterworthHighPass(order, cutoffHz, sampleRate)
 }
 
-// ChebyshevIBandPass creates a Chebyshev I band-pass IIR filter.
-// For now, falls back to Butterworth (Chebyshev implementation is complex)
+// NewChebyshevBandPass creates a Chebyshev I band-pass IIR filter.
+// For now it returns the Butterworth design of the same order and ignores rippleDb (the Chebyshev design is not implemented).
 func NewChebyshevBandPass(order int, lowCutoffHz, highCutoffHz, sampleRate, rippleDb float32) *IIR {
 	// TODO: Implement proper Chebyshev I design
 	return NewButterworthBandPass(order, lowCutoffHz, highCutoffHz, sampleRate)
 }
 
-// ChebyshevIBandStop creates a Chebyshev I band-stop IIR filter.
-// For now, falls back to Butterworth (Chebyshev implementation is complex)
+// NewChebyshevBandStop creates a Chebyshev I band-stop IIR filter.
+// For now it returns the Butterworth design of the same order and ignores rippleDb (the Chebyshev design is not implemented).
 func NewChebyshevBandStop(order int, lowCutoffHz, highCutoffHz, sampleRate, rippleDb float32) *IIR {
 	// TODO: Implement proper Chebyshev I design
 	return NewButterworthBandStop(order, lowCutoffHz, highCutoffHz, sampleRate)
