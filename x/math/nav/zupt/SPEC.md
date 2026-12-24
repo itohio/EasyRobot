@@ -54,6 +54,10 @@ Let vE and pE be the wrapped `Velocity()` and `Position()` after this sample. zu
 
 Nothing of this goes back into inner: inner's own velocity and position keep drifting inside it.
 
+## Code
+
+`Filter.Update` reads as detect, then correct. The rest test is `restDetector` (rest.go: the low-passes, the hold, the quiet and steady tests and the verdict); the window test and the last `Window` seconds of the wrapped estimator's output are `window` (window.go); the output rule above is `Filter.endRest`, `Filter.follow` and the held branch in zupt.go. All three are unexported; the interface above is the only API.
+
 ## Constants (named, with doc comments in the code)
 
 | Name | Default | Meaning |
