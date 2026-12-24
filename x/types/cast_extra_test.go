@@ -130,7 +130,7 @@ func TestCopyClampedAny_Uint8AndComplex64(t *testing.T) {
 }
 
 func TestStridedAny_Uint8AndComplex64(t *testing.T) {
-	// Transpose a 2x3 into a 3x2: dst strides {1,2}, src strides {3,1}.
+	// dst strides {1,2}, src strides {3,1} over shape 2x3: the first pass is the transpose [1 4 2 5 3 6]; applying it to its own output walks the same offsets again.
 	shape := []int{2, 3}
 	dstStr, srcStr := []int{1, 2}, []int{3, 1}
 	src := []float32{1, 2, 3, 4, 5, 6}
@@ -147,7 +147,7 @@ func TestStridedAny_Uint8AndComplex64(t *testing.T) {
 		}
 		f := make([]float32, 6)
 		fn(f, u)
-		if wf := []float32{1, 3, 5, 2, 4, 6}; !reflect.DeepEqual(f, wf) {
+		if wf := []float32{1, 5, 4, 3, 2, 6}; !reflect.DeepEqual(f, wf) {
 			t.Errorf("%s uint8 -> float32 = %v, want %v", name, f, wf)
 		}
 		c := make([]complex64, 6)
@@ -157,12 +157,12 @@ func TestStridedAny_Uint8AndComplex64(t *testing.T) {
 		}
 		back := make([]int16, 6)
 		fn(back, c)
-		if wb := []int16{1, 3, 5, 2, 4, 6}; !reflect.DeepEqual(back, wb) {
+		if wb := []int16{1, 5, 4, 3, 2, 6}; !reflect.DeepEqual(back, wb) {
 			t.Errorf("%s complex64 -> int16 = %v, want %v", name, back, wb)
 		}
 		same := make([]uint8, 6)
 		fn(same, u)
-		if ws := []uint8{1, 3, 5, 2, 4, 6}; !reflect.DeepEqual(same, ws) {
+		if ws := []uint8{1, 5, 4, 3, 2, 6}; !reflect.DeepEqual(same, ws) {
 			t.Errorf("%s uint8 -> uint8 = %v, want %v", name, same, ws)
 		}
 	}

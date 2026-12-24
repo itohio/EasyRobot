@@ -51,7 +51,9 @@ func ClampToInt64Value[U ClampableToInt64](v U) int64 {
 }
 
 // CastClampedAny copies data from src to dst with type conversion.
-// Supports conversion between float32, float64, int64, int32, int16, and int8.
+// Supports conversion between float32, float64, int64, int, int32, int16, int8,
+// uint8 and complex64 (complex to real keeps the real part; anything to uint8
+// clamps to [0, 255]). Any other type returns nil.
 // If srcData and dstData have the same type, performs direct copy.
 // Both slices must have the same length.
 // Returns dstData on success, nil on error.
@@ -97,6 +99,11 @@ func CastClampedAny(dstData, srcData any) any {
 			copy(dst, src)
 			return dst
 		}
+	}
+
+	// uint8 and complex64 are not NumberReal: they have their own conversions.
+	if hasExtra(dstData) || hasExtra(srcData) {
+		return castExtra(dstData, srcData, layout{n: -1})
 	}
 
 	// Different types: perform conversion
@@ -576,6 +583,12 @@ func CastClampedStridedAny(dstData, srcData any, shape []int, dstStrides, srcStr
 			copyWithStridesSameType(dst, src, shape, dstStrides, srcStrides)
 			return
 		}
+	}
+
+	// uint8 and complex64 are not NumberReal: they have their own conversions.
+	if hasExtra(dstData) || hasExtra(srcData) {
+		castExtra(dstData, srcData, layout{strided: true, shape: shape, dstStrides: dstStrides, srcStrides: srcStrides})
+		return
 	}
 
 	// Different types: use CopyWithConversion for conversion with strides
