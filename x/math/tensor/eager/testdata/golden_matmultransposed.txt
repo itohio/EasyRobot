@@ -1,0 +1,439 @@
+# Tensor.MatMulTransposed on seeded inputs (MATMUL_GOLDEN_UPDATE=1 rewrites it)
+000 2D NN 1x1x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=38fc9331271e shares-dst=false dst=- inputs-unchanged=true
+001 2D NT 1x1x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=7d15c8b10fa2 shares-dst=false dst=- inputs-unchanged=true
+002 2D TN 1x1x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=d6e1ef4ab41f shares-dst=false dst=- inputs-unchanged=true
+003 2D TT 1x1x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=b0313964ed64 shares-dst=false dst=- inputs-unchanged=true
+004 2D NN 1x5x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=9529e9659190 shares-dst=false dst=- inputs-unchanged=true
+005 2D NT 1x5x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=7d15c8b10fa2 shares-dst=false dst=- inputs-unchanged=true
+006 2D TN 1x5x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=c849bce9840c shares-dst=false dst=- inputs-unchanged=true
+007 2D TT 1x5x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=b5246024107f shares-dst=false dst=- inputs-unchanged=true
+008 2D NN 1x1x7 | ret=eager.Tensor shape=[1 7] strides=[7 1] dtype=6 data=0dd769ad6d66 shares-dst=false dst=- inputs-unchanged=true
+009 2D NT 1x1x7 | ret=eager.Tensor shape=[1 7] strides=[7 1] dtype=6 data=70c891284f6c shares-dst=false dst=- inputs-unchanged=true
+010 2D TN 1x1x7 | ret=eager.Tensor shape=[1 7] strides=[7 1] dtype=6 data=b2c01f8396a7 shares-dst=false dst=- inputs-unchanged=true
+011 2D TT 1x1x7 | ret=eager.Tensor shape=[1 7] strides=[7 1] dtype=6 data=31d226c2f820 shares-dst=false dst=- inputs-unchanged=true
+012 2D NN 5x1x1 | ret=eager.Tensor shape=[5 1] strides=[1 1] dtype=6 data=76fa97462c7c shares-dst=false dst=- inputs-unchanged=true
+013 2D NT 5x1x1 | ret=eager.Tensor shape=[5 1] strides=[1 1] dtype=6 data=c8cd2dfde390 shares-dst=false dst=- inputs-unchanged=true
+014 2D TN 5x1x1 | ret=eager.Tensor shape=[5 1] strides=[1 1] dtype=6 data=98fb0430f512 shares-dst=false dst=- inputs-unchanged=true
+015 2D TT 5x1x1 | ret=eager.Tensor shape=[5 1] strides=[1 1] dtype=6 data=3e6123df3bc4 shares-dst=false dst=- inputs-unchanged=true
+016 2D NN 1x9x6 | ret=eager.Tensor shape=[1 6] strides=[6 1] dtype=6 data=19b40e39a49d shares-dst=false dst=- inputs-unchanged=true
+017 2D NT 1x9x6 | ret=eager.Tensor shape=[1 6] strides=[6 1] dtype=6 data=6aa36ef33ebb shares-dst=false dst=- inputs-unchanged=true
+018 2D TN 1x9x6 | ret=eager.Tensor shape=[1 6] strides=[6 1] dtype=6 data=8ef6ba42eea3 shares-dst=false dst=- inputs-unchanged=true
+019 2D TT 1x9x6 | ret=eager.Tensor shape=[1 6] strides=[6 1] dtype=6 data=dbe880776f70 shares-dst=false dst=- inputs-unchanged=true
+020 2D NN 6x9x1 | ret=eager.Tensor shape=[6 1] strides=[1 1] dtype=6 data=224c23eaaa44 shares-dst=false dst=- inputs-unchanged=true
+021 2D NT 6x9x1 | ret=eager.Tensor shape=[6 1] strides=[1 1] dtype=6 data=f149760e563a shares-dst=false dst=- inputs-unchanged=true
+022 2D TN 6x9x1 | ret=eager.Tensor shape=[6 1] strides=[1 1] dtype=6 data=8a57360c35d0 shares-dst=false dst=- inputs-unchanged=true
+023 2D TT 6x9x1 | ret=eager.Tensor shape=[6 1] strides=[1 1] dtype=6 data=ca4bb4ee4ea4 shares-dst=false dst=- inputs-unchanged=true
+024 2D NN 4x4x4 | ret=eager.Tensor shape=[4 4] strides=[4 1] dtype=6 data=04fc67d780fa shares-dst=false dst=- inputs-unchanged=true
+025 2D NT 4x4x4 | ret=eager.Tensor shape=[4 4] strides=[4 1] dtype=6 data=49d643ecfecc shares-dst=false dst=- inputs-unchanged=true
+026 2D TN 4x4x4 | ret=eager.Tensor shape=[4 4] strides=[4 1] dtype=6 data=e73d7d5a6792 shares-dst=false dst=- inputs-unchanged=true
+027 2D TT 4x4x4 | ret=eager.Tensor shape=[4 4] strides=[4 1] dtype=6 data=f75cedc10258 shares-dst=false dst=- inputs-unchanged=true
+028 2D NN 3x8x5 | ret=eager.Tensor shape=[3 5] strides=[5 1] dtype=6 data=23b2effe43a4 shares-dst=false dst=- inputs-unchanged=true
+029 2D NT 3x8x5 | ret=eager.Tensor shape=[3 5] strides=[5 1] dtype=6 data=58abe5fcad34 shares-dst=false dst=- inputs-unchanged=true
+030 2D TN 3x8x5 | ret=eager.Tensor shape=[3 5] strides=[5 1] dtype=6 data=02c8718e4ca7 shares-dst=false dst=- inputs-unchanged=true
+031 2D TT 3x8x5 | ret=eager.Tensor shape=[3 5] strides=[5 1] dtype=6 data=fa71720e6987 shares-dst=false dst=- inputs-unchanged=true
+032 2D NN 3x4x4 | ret=eager.Tensor shape=[3 4] strides=[4 1] dtype=6 data=d65724a8884c shares-dst=false dst=- inputs-unchanged=true
+033 2D NT 3x4x4 | ret=eager.Tensor shape=[3 4] strides=[4 1] dtype=6 data=fdc03ac28f29 shares-dst=false dst=- inputs-unchanged=true
+034 2D TN 3x4x4 | ret=eager.Tensor shape=[3 4] strides=[4 1] dtype=6 data=727d5d30b0e9 shares-dst=false dst=- inputs-unchanged=true
+035 2D TT 3x4x4 | ret=eager.Tensor shape=[3 4] strides=[4 1] dtype=6 data=3f576972c4ee shares-dst=false dst=- inputs-unchanged=true
+036 2D NN 3x5x4 | ret=eager.Tensor shape=[3 4] strides=[4 1] dtype=6 data=cc4622ddd740 shares-dst=false dst=- inputs-unchanged=true
+037 2D NT 3x5x4 | ret=eager.Tensor shape=[3 4] strides=[4 1] dtype=6 data=7eb86486ebfb shares-dst=false dst=- inputs-unchanged=true
+038 2D TN 3x5x4 | ret=eager.Tensor shape=[3 4] strides=[4 1] dtype=6 data=6133ab7e7b35 shares-dst=false dst=- inputs-unchanged=true
+039 2D TT 3x5x4 | ret=eager.Tensor shape=[3 4] strides=[4 1] dtype=6 data=caf948d884fb shares-dst=false dst=- inputs-unchanged=true
+040 2D NN 9x3x2 | ret=eager.Tensor shape=[9 2] strides=[2 1] dtype=6 data=83f2c41f2621 shares-dst=false dst=- inputs-unchanged=true
+041 2D NT 9x3x2 | ret=eager.Tensor shape=[9 2] strides=[2 1] dtype=6 data=c2157fbc83f7 shares-dst=false dst=- inputs-unchanged=true
+042 2D TN 9x3x2 | ret=eager.Tensor shape=[9 2] strides=[2 1] dtype=6 data=7ef8ddc51448 shares-dst=false dst=- inputs-unchanged=true
+043 2D TT 9x3x2 | ret=eager.Tensor shape=[9 2] strides=[2 1] dtype=6 data=31bf36239efb shares-dst=false dst=- inputs-unchanged=true
+044 2D NN 2x3x9 | ret=eager.Tensor shape=[2 9] strides=[9 1] dtype=6 data=f1375d7a84ab shares-dst=false dst=- inputs-unchanged=true
+045 2D NT 2x3x9 | ret=eager.Tensor shape=[2 9] strides=[9 1] dtype=6 data=7992de140627 shares-dst=false dst=- inputs-unchanged=true
+046 2D TN 2x3x9 | ret=eager.Tensor shape=[2 9] strides=[9 1] dtype=6 data=2ee502c20925 shares-dst=false dst=- inputs-unchanged=true
+047 2D TT 2x3x9 | ret=eager.Tensor shape=[2 9] strides=[9 1] dtype=6 data=d8001f26a574 shares-dst=false dst=- inputs-unchanged=true
+048 2D NN 5x7x11 | ret=eager.Tensor shape=[5 11] strides=[11 1] dtype=6 data=901a47fc8eb8 shares-dst=false dst=- inputs-unchanged=true
+049 2D NT 5x7x11 | ret=eager.Tensor shape=[5 11] strides=[11 1] dtype=6 data=2c47b0ad99c0 shares-dst=false dst=- inputs-unchanged=true
+050 2D TN 5x7x11 | ret=eager.Tensor shape=[5 11] strides=[11 1] dtype=6 data=0dde79e7ed7f shares-dst=false dst=- inputs-unchanged=true
+051 2D TT 5x7x11 | ret=eager.Tensor shape=[5 11] strides=[11 1] dtype=6 data=51aa7958fa6c shares-dst=false dst=- inputs-unchanged=true
+052 2D NN 8x16x8 | ret=eager.Tensor shape=[8 8] strides=[8 1] dtype=6 data=24a23cdb3e45 shares-dst=false dst=- inputs-unchanged=true
+053 2D NT 8x16x8 | ret=eager.Tensor shape=[8 8] strides=[8 1] dtype=6 data=a824acd2e768 shares-dst=false dst=- inputs-unchanged=true
+054 2D TN 8x16x8 | ret=eager.Tensor shape=[8 8] strides=[8 1] dtype=6 data=f7641b7f8dae shares-dst=false dst=- inputs-unchanged=true
+055 2D TT 8x16x8 | ret=eager.Tensor shape=[8 8] strides=[8 1] dtype=6 data=5003923ce207 shares-dst=false dst=- inputs-unchanged=true
+056 2D NN 13x6x17 | ret=eager.Tensor shape=[13 17] strides=[17 1] dtype=6 data=a5445c3ca7e8 shares-dst=false dst=- inputs-unchanged=true
+057 2D NT 13x6x17 | ret=eager.Tensor shape=[13 17] strides=[17 1] dtype=6 data=8c6eeeac5e18 shares-dst=false dst=- inputs-unchanged=true
+058 2D TN 13x6x17 | ret=eager.Tensor shape=[13 17] strides=[17 1] dtype=6 data=459cb1951151 shares-dst=false dst=- inputs-unchanged=true
+059 2D TT 13x6x17 | ret=eager.Tensor shape=[13 17] strides=[17 1] dtype=6 data=a5cd8ffe83d6 shares-dst=false dst=- inputs-unchanged=true
+060 2D NN 33x17x29 | ret=eager.Tensor shape=[33 29] strides=[29 1] dtype=6 data=41c9d0b20e78 shares-dst=false dst=- inputs-unchanged=true
+061 2D NT 33x17x29 | ret=eager.Tensor shape=[33 29] strides=[29 1] dtype=6 data=bae661ba63ff shares-dst=false dst=- inputs-unchanged=true
+062 2D TN 33x17x29 | ret=eager.Tensor shape=[33 29] strides=[29 1] dtype=6 data=52638db7b666 shares-dst=false dst=- inputs-unchanged=true
+063 2D TT 33x17x29 | ret=eager.Tensor shape=[33 29] strides=[29 1] dtype=6 data=4dd514eb6882 shares-dst=false dst=- inputs-unchanged=true
+064 2D NN 70x65x66 | ret=eager.Tensor shape=[70 66] strides=[66 1] dtype=6 data=bcab8f17b08d shares-dst=false dst=- inputs-unchanged=true
+065 2D NT 70x65x66 | ret=eager.Tensor shape=[70 66] strides=[66 1] dtype=6 data=01120708236d shares-dst=false dst=- inputs-unchanged=true
+066 2D TN 70x65x66 | ret=eager.Tensor shape=[70 66] strides=[66 1] dtype=6 data=b0e213c52b68 shares-dst=false dst=- inputs-unchanged=true
+067 2D TT 70x65x66 | ret=eager.Tensor shape=[70 66] strides=[66 1] dtype=6 data=129e67b02534 shares-dst=false dst=- inputs-unchanged=true
+068 2D NN 2x100x2 | ret=eager.Tensor shape=[2 2] strides=[2 1] dtype=6 data=e7721d8ff2f3 shares-dst=false dst=- inputs-unchanged=true
+069 2D NT 2x100x2 | ret=eager.Tensor shape=[2 2] strides=[2 1] dtype=6 data=ac66f7bd175e shares-dst=false dst=- inputs-unchanged=true
+070 2D TN 2x100x2 | ret=eager.Tensor shape=[2 2] strides=[2 1] dtype=6 data=2de007455efb shares-dst=false dst=- inputs-unchanged=true
+071 2D TT 2x100x2 | ret=eager.Tensor shape=[2 2] strides=[2 1] dtype=6 data=9f927df757ce shares-dst=false dst=- inputs-unchanged=true
+072 batched [1] NN 2x3x4 | ret=*eager.Tensor shape=[1 2 4] strides=[8 4 1] dtype=6 data=51b3348ed7de shares-dst=false dst=- inputs-unchanged=true
+073 batched [1] NT 2x3x4 | ret=*eager.Tensor shape=[1 2 4] strides=[8 4 1] dtype=6 data=24aaf2cedc3d shares-dst=false dst=- inputs-unchanged=true
+074 batched [1] TN 2x3x4 | ret=*eager.Tensor shape=[1 2 4] strides=[8 4 1] dtype=6 data=65a86690bf9c shares-dst=false dst=- inputs-unchanged=true
+075 batched [1] TT 2x3x4 | ret=*eager.Tensor shape=[1 2 4] strides=[8 4 1] dtype=6 data=d12da03e03d7 shares-dst=false dst=- inputs-unchanged=true
+076 batched [1] NN 1x7x2 | ret=*eager.Tensor shape=[1 1 2] strides=[2 2 1] dtype=6 data=72922a59abe6 shares-dst=false dst=- inputs-unchanged=true
+077 batched [1] NT 1x7x2 | ret=*eager.Tensor shape=[1 1 2] strides=[2 2 1] dtype=6 data=6eecff3ace8d shares-dst=false dst=- inputs-unchanged=true
+078 batched [1] TN 1x7x2 | ret=*eager.Tensor shape=[1 1 2] strides=[2 2 1] dtype=6 data=89d408df46ad shares-dst=false dst=- inputs-unchanged=true
+079 batched [1] TT 1x7x2 | ret=*eager.Tensor shape=[1 1 2] strides=[2 2 1] dtype=6 data=60f746328f56 shares-dst=false dst=- inputs-unchanged=true
+080 batched [1] NN 3x4x3 | ret=*eager.Tensor shape=[1 3 3] strides=[9 3 1] dtype=6 data=7cb80daedc39 shares-dst=false dst=- inputs-unchanged=true
+081 batched [1] NT 3x4x3 | ret=*eager.Tensor shape=[1 3 3] strides=[9 3 1] dtype=6 data=0679318202de shares-dst=false dst=- inputs-unchanged=true
+082 batched [1] TN 3x4x3 | ret=*eager.Tensor shape=[1 3 3] strides=[9 3 1] dtype=6 data=d2406da9c53c shares-dst=false dst=- inputs-unchanged=true
+083 batched [1] TT 3x4x3 | ret=*eager.Tensor shape=[1 3 3] strides=[9 3 1] dtype=6 data=fdf00f00947f shares-dst=false dst=- inputs-unchanged=true
+084 batched [3] NN 5x5x5 | ret=*eager.Tensor shape=[3 5 5] strides=[25 5 1] dtype=6 data=08885a3857c6 shares-dst=false dst=- inputs-unchanged=true
+085 batched [3] NT 5x5x5 | ret=*eager.Tensor shape=[3 5 5] strides=[25 5 1] dtype=6 data=f88fcadac955 shares-dst=false dst=- inputs-unchanged=true
+086 batched [3] TN 5x5x5 | ret=*eager.Tensor shape=[3 5 5] strides=[25 5 1] dtype=6 data=0f13023b76ad shares-dst=false dst=- inputs-unchanged=true
+087 batched [3] TT 5x5x5 | ret=*eager.Tensor shape=[3 5 5] strides=[25 5 1] dtype=6 data=0b8706a059bb shares-dst=false dst=- inputs-unchanged=true
+088 batched [3] NN 6x4x1 | ret=*eager.Tensor shape=[3 6 1] strides=[6 1 1] dtype=6 data=54894f7f1403 shares-dst=false dst=- inputs-unchanged=true
+089 batched [3] NT 6x4x1 | ret=*eager.Tensor shape=[3 6 1] strides=[6 1 1] dtype=6 data=637b951ec2ad shares-dst=false dst=- inputs-unchanged=true
+090 batched [3] TN 6x4x1 | ret=*eager.Tensor shape=[3 6 1] strides=[6 1 1] dtype=6 data=9a416e295011 shares-dst=false dst=- inputs-unchanged=true
+091 batched [3] TT 6x4x1 | ret=*eager.Tensor shape=[3 6 1] strides=[6 1 1] dtype=6 data=7adf58876d60 shares-dst=false dst=- inputs-unchanged=true
+092 batched [2 3] NN 2x3x4 | ret=*eager.Tensor shape=[2 3 2 4] strides=[24 8 4 1] dtype=6 data=9c47e44a89b6 shares-dst=false dst=- inputs-unchanged=true
+093 batched [2 3] NT 2x3x4 | ret=*eager.Tensor shape=[2 3 2 4] strides=[24 8 4 1] dtype=6 data=c884293a0adb shares-dst=false dst=- inputs-unchanged=true
+094 batched [2 3] TN 2x3x4 | ret=*eager.Tensor shape=[2 3 2 4] strides=[24 8 4 1] dtype=6 data=4fc570d595f1 shares-dst=false dst=- inputs-unchanged=true
+095 batched [2 3] TT 2x3x4 | ret=*eager.Tensor shape=[2 3 2 4] strides=[24 8 4 1] dtype=6 data=2b7e53d8119a shares-dst=false dst=- inputs-unchanged=true
+096 batched [2 3] NN 1x7x2 | ret=*eager.Tensor shape=[2 3 1 2] strides=[6 2 2 1] dtype=6 data=26116c3c7166 shares-dst=false dst=- inputs-unchanged=true
+097 batched [2 3] NT 1x7x2 | ret=*eager.Tensor shape=[2 3 1 2] strides=[6 2 2 1] dtype=6 data=a07b8fcfaefc shares-dst=false dst=- inputs-unchanged=true
+098 batched [2 3] TN 1x7x2 | ret=*eager.Tensor shape=[2 3 1 2] strides=[6 2 2 1] dtype=6 data=61c1501a683e shares-dst=false dst=- inputs-unchanged=true
+099 batched [2 3] TT 1x7x2 | ret=*eager.Tensor shape=[2 3 1 2] strides=[6 2 2 1] dtype=6 data=08d913d386c9 shares-dst=false dst=- inputs-unchanged=true
+100 batched [2 3] NN 3x4x3 | ret=*eager.Tensor shape=[2 3 3 3] strides=[27 9 3 1] dtype=6 data=70203395c4b2 shares-dst=false dst=- inputs-unchanged=true
+101 batched [2 3] NT 3x4x3 | ret=*eager.Tensor shape=[2 3 3 3] strides=[27 9 3 1] dtype=6 data=8b32e9b71880 shares-dst=false dst=- inputs-unchanged=true
+102 batched [2 3] TN 3x4x3 | ret=*eager.Tensor shape=[2 3 3 3] strides=[27 9 3 1] dtype=6 data=7ede97b05e88 shares-dst=false dst=- inputs-unchanged=true
+103 batched [2 3] TT 3x4x3 | ret=*eager.Tensor shape=[2 3 3 3] strides=[27 9 3 1] dtype=6 data=c9e4cc45bf04 shares-dst=false dst=- inputs-unchanged=true
+104 batched [4] NN 5x5x5 | ret=*eager.Tensor shape=[4 5 5] strides=[25 5 1] dtype=6 data=2ad50a6ad202 shares-dst=false dst=- inputs-unchanged=true
+105 batched [4] NT 5x5x5 | ret=*eager.Tensor shape=[4 5 5] strides=[25 5 1] dtype=6 data=2d2b78cfba11 shares-dst=false dst=- inputs-unchanged=true
+106 batched [4] TN 5x5x5 | ret=*eager.Tensor shape=[4 5 5] strides=[25 5 1] dtype=6 data=dcf2e6a55c67 shares-dst=false dst=- inputs-unchanged=true
+107 batched [4] TT 5x5x5 | ret=*eager.Tensor shape=[4 5 5] strides=[25 5 1] dtype=6 data=8b662bdbf906 shares-dst=false dst=- inputs-unchanged=true
+108 batched [4] NN 6x4x1 | ret=*eager.Tensor shape=[4 6 1] strides=[6 1 1] dtype=6 data=c3afba05bf49 shares-dst=false dst=- inputs-unchanged=true
+109 batched [4] NT 6x4x1 | ret=*eager.Tensor shape=[4 6 1] strides=[6 1 1] dtype=6 data=1a8cd19f6967 shares-dst=false dst=- inputs-unchanged=true
+110 batched [4] TN 6x4x1 | ret=*eager.Tensor shape=[4 6 1] strides=[6 1 1] dtype=6 data=68a1e8e9ba44 shares-dst=false dst=- inputs-unchanged=true
+111 batched [4] TT 6x4x1 | ret=*eager.Tensor shape=[4 6 1] strides=[6 1 1] dtype=6 data=21922e2f1271 shares-dst=false dst=- inputs-unchanged=true
+112 batched [2 2 2] NN 2x3x4 | ret=*eager.Tensor shape=[2 2 2 2 4] strides=[32 16 8 4 1] dtype=6 data=82301e169c6b shares-dst=false dst=- inputs-unchanged=true
+113 batched [2 2 2] NT 2x3x4 | ret=*eager.Tensor shape=[2 2 2 2 4] strides=[32 16 8 4 1] dtype=6 data=948b519f9b70 shares-dst=false dst=- inputs-unchanged=true
+114 batched [2 2 2] TN 2x3x4 | ret=*eager.Tensor shape=[2 2 2 2 4] strides=[32 16 8 4 1] dtype=6 data=4a053c638471 shares-dst=false dst=- inputs-unchanged=true
+115 batched [2 2 2] TT 2x3x4 | ret=*eager.Tensor shape=[2 2 2 2 4] strides=[32 16 8 4 1] dtype=6 data=02e19e43fcb2 shares-dst=false dst=- inputs-unchanged=true
+116 batched [2 2 2] NN 1x7x2 | ret=*eager.Tensor shape=[2 2 2 1 2] strides=[8 4 2 2 1] dtype=6 data=fe2fb09f9469 shares-dst=false dst=- inputs-unchanged=true
+117 batched [2 2 2] NT 1x7x2 | ret=*eager.Tensor shape=[2 2 2 1 2] strides=[8 4 2 2 1] dtype=6 data=140bd8825ec7 shares-dst=false dst=- inputs-unchanged=true
+118 batched [2 2 2] TN 1x7x2 | ret=*eager.Tensor shape=[2 2 2 1 2] strides=[8 4 2 2 1] dtype=6 data=be7a3fecac5e shares-dst=false dst=- inputs-unchanged=true
+119 batched [2 2 2] TT 1x7x2 | ret=*eager.Tensor shape=[2 2 2 1 2] strides=[8 4 2 2 1] dtype=6 data=bb023b6f8b60 shares-dst=false dst=- inputs-unchanged=true
+120 batched [2 2 2] NN 3x4x3 | ret=*eager.Tensor shape=[2 2 2 3 3] strides=[36 18 9 3 1] dtype=6 data=a46f2d1606f9 shares-dst=false dst=- inputs-unchanged=true
+121 batched [2 2 2] NT 3x4x3 | ret=*eager.Tensor shape=[2 2 2 3 3] strides=[36 18 9 3 1] dtype=6 data=d5ff73b1e153 shares-dst=false dst=- inputs-unchanged=true
+122 batched [2 2 2] TN 3x4x3 | ret=*eager.Tensor shape=[2 2 2 3 3] strides=[36 18 9 3 1] dtype=6 data=27a60d16e5aa shares-dst=false dst=- inputs-unchanged=true
+123 batched [2 2 2] TT 3x4x3 | ret=*eager.Tensor shape=[2 2 2 3 3] strides=[36 18 9 3 1] dtype=6 data=20c4a1c0263f shares-dst=false dst=- inputs-unchanged=true
+124 dst same shape, garbage, [] NN 4x4x4 | ret=eager.Tensor shape=[4 4] strides=[4 1] dtype=6 data=6698e67a7a1f shares-dst=true dst=6698e67a7a1f inputs-unchanged=true
+125 dst *Tensor, [] NN 4x4x4 | ret=*eager.Tensor shape=[4 4] strides=[4 1] dtype=6 data=6698e67a7a1f shares-dst=true dst=6698e67a7a1f inputs-unchanged=true
+126 dst other implementation, [] NN 4x4x4 | ret=eager.wrapped shape=[4 4] strides=[4 1] dtype=6 data=6698e67a7a1f shares-dst=true dst=6698e67a7a1f inputs-unchanged=true
+127 dst of one more dimension, [] NN 4x4x4 | ret=eager.Tensor shape=[4 4 1] strides=[4 1 1] dtype=6 data=6698e67a7a1f shares-dst=true dst=6698e67a7a1f inputs-unchanged=true
+128 dst last dimension +1, [] NN 4x4x4 | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=4b9a0fbaaa37 shares-dst=true dst=4b9a0fbaaa37 inputs-unchanged=true
+129 dst with the last two dimensions swapped, [] NN 4x4x4 | ret=eager.Tensor shape=[4 4] strides=[4 1] dtype=6 data=6698e67a7a1f shares-dst=true dst=6698e67a7a1f inputs-unchanged=true
+130 dst empty, [] NN 4x4x4 | panic: runtime error: slice bounds out of range [:16] with capacity 0
+131 dst strided view, [] NN 4x4x4 | ret=eager.Tensor shape=[4 4] strides=[1 4] dtype=6 data=6698e67a7a1f shares-dst=true dst=6698e67a7a1f inputs-unchanged=true
+132 dst same shape, garbage, [] NT 4x4x4 | ret=eager.Tensor shape=[4 4] strides=[4 1] dtype=6 data=a594333b4854 shares-dst=true dst=a594333b4854 inputs-unchanged=true
+133 dst *Tensor, [] NT 4x4x4 | ret=*eager.Tensor shape=[4 4] strides=[4 1] dtype=6 data=a594333b4854 shares-dst=true dst=a594333b4854 inputs-unchanged=true
+134 dst other implementation, [] NT 4x4x4 | ret=eager.wrapped shape=[4 4] strides=[4 1] dtype=6 data=a594333b4854 shares-dst=true dst=a594333b4854 inputs-unchanged=true
+135 dst of one more dimension, [] NT 4x4x4 | ret=eager.Tensor shape=[4 4 1] strides=[4 1 1] dtype=6 data=a594333b4854 shares-dst=true dst=a594333b4854 inputs-unchanged=true
+136 dst last dimension +1, [] NT 4x4x4 | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=38c5a116e557 shares-dst=true dst=38c5a116e557 inputs-unchanged=true
+137 dst with the last two dimensions swapped, [] NT 4x4x4 | ret=eager.Tensor shape=[4 4] strides=[4 1] dtype=6 data=a594333b4854 shares-dst=true dst=a594333b4854 inputs-unchanged=true
+138 dst empty, [] NT 4x4x4 | panic: runtime error: slice bounds out of range [:16] with capacity 0
+139 dst strided view, [] NT 4x4x4 | ret=eager.Tensor shape=[4 4] strides=[1 4] dtype=6 data=a594333b4854 shares-dst=true dst=a594333b4854 inputs-unchanged=true
+140 dst same shape, garbage, [] TN 4x4x4 | ret=eager.Tensor shape=[4 4] strides=[4 1] dtype=6 data=f151a9be4738 shares-dst=true dst=f151a9be4738 inputs-unchanged=true
+141 dst *Tensor, [] TN 4x4x4 | ret=*eager.Tensor shape=[4 4] strides=[4 1] dtype=6 data=f151a9be4738 shares-dst=true dst=f151a9be4738 inputs-unchanged=true
+142 dst other implementation, [] TN 4x4x4 | ret=eager.wrapped shape=[4 4] strides=[4 1] dtype=6 data=f151a9be4738 shares-dst=true dst=f151a9be4738 inputs-unchanged=true
+143 dst of one more dimension, [] TN 4x4x4 | ret=eager.Tensor shape=[4 4 1] strides=[4 1 1] dtype=6 data=f151a9be4738 shares-dst=true dst=f151a9be4738 inputs-unchanged=true
+144 dst last dimension +1, [] TN 4x4x4 | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=5202ac086181 shares-dst=true dst=5202ac086181 inputs-unchanged=true
+145 dst with the last two dimensions swapped, [] TN 4x4x4 | ret=eager.Tensor shape=[4 4] strides=[4 1] dtype=6 data=f151a9be4738 shares-dst=true dst=f151a9be4738 inputs-unchanged=true
+146 dst empty, [] TN 4x4x4 | panic: runtime error: slice bounds out of range [:16] with capacity 0
+147 dst strided view, [] TN 4x4x4 | ret=eager.Tensor shape=[4 4] strides=[1 4] dtype=6 data=f151a9be4738 shares-dst=true dst=f151a9be4738 inputs-unchanged=true
+148 dst same shape, garbage, [] TT 4x4x4 | ret=eager.Tensor shape=[4 4] strides=[4 1] dtype=6 data=4097b816369b shares-dst=true dst=4097b816369b inputs-unchanged=true
+149 dst *Tensor, [] TT 4x4x4 | ret=*eager.Tensor shape=[4 4] strides=[4 1] dtype=6 data=4097b816369b shares-dst=true dst=4097b816369b inputs-unchanged=true
+150 dst other implementation, [] TT 4x4x4 | ret=eager.wrapped shape=[4 4] strides=[4 1] dtype=6 data=4097b816369b shares-dst=true dst=4097b816369b inputs-unchanged=true
+151 dst of one more dimension, [] TT 4x4x4 | ret=eager.Tensor shape=[4 4 1] strides=[4 1 1] dtype=6 data=4097b816369b shares-dst=true dst=4097b816369b inputs-unchanged=true
+152 dst last dimension +1, [] TT 4x4x4 | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=e76a04bee088 shares-dst=true dst=e76a04bee088 inputs-unchanged=true
+153 dst with the last two dimensions swapped, [] TT 4x4x4 | ret=eager.Tensor shape=[4 4] strides=[4 1] dtype=6 data=4097b816369b shares-dst=true dst=4097b816369b inputs-unchanged=true
+154 dst empty, [] TT 4x4x4 | panic: runtime error: slice bounds out of range [:16] with capacity 0
+155 dst strided view, [] TT 4x4x4 | ret=eager.Tensor shape=[4 4] strides=[1 4] dtype=6 data=4097b816369b shares-dst=true dst=4097b816369b inputs-unchanged=true
+156 dst same shape, garbage, [] NN 3x8x5 | ret=eager.Tensor shape=[3 5] strides=[5 1] dtype=6 data=12af7c8da8ac shares-dst=true dst=12af7c8da8ac inputs-unchanged=true
+157 dst *Tensor, [] NN 3x8x5 | ret=*eager.Tensor shape=[3 5] strides=[5 1] dtype=6 data=12af7c8da8ac shares-dst=true dst=12af7c8da8ac inputs-unchanged=true
+158 dst other implementation, [] NN 3x8x5 | ret=eager.wrapped shape=[3 5] strides=[5 1] dtype=6 data=12af7c8da8ac shares-dst=true dst=12af7c8da8ac inputs-unchanged=true
+159 dst of one more dimension, [] NN 3x8x5 | ret=eager.Tensor shape=[3 5 1] strides=[5 1 1] dtype=6 data=12af7c8da8ac shares-dst=true dst=12af7c8da8ac inputs-unchanged=true
+160 dst last dimension +1, [] NN 3x8x5 | ret=eager.Tensor shape=[3 6] strides=[6 1] dtype=6 data=360446bb5bae shares-dst=true dst=360446bb5bae inputs-unchanged=true
+161 dst with the last two dimensions swapped, [] NN 3x8x5 | ret=eager.Tensor shape=[5 3] strides=[3 1] dtype=6 data=ec2fb26097fd shares-dst=true dst=ec2fb26097fd inputs-unchanged=true
+162 dst empty, [] NN 3x8x5 | panic: runtime error: slice bounds out of range [:15] with capacity 0
+163 dst strided view, [] NN 3x8x5 | ret=eager.Tensor shape=[3 5] strides=[1 3] dtype=6 data=12af7c8da8ac shares-dst=true dst=12af7c8da8ac inputs-unchanged=true
+164 dst same shape, garbage, [] NT 3x8x5 | ret=eager.Tensor shape=[3 5] strides=[5 1] dtype=6 data=10442a881456 shares-dst=true dst=10442a881456 inputs-unchanged=true
+165 dst *Tensor, [] NT 3x8x5 | ret=*eager.Tensor shape=[3 5] strides=[5 1] dtype=6 data=10442a881456 shares-dst=true dst=10442a881456 inputs-unchanged=true
+166 dst other implementation, [] NT 3x8x5 | ret=eager.wrapped shape=[3 5] strides=[5 1] dtype=6 data=10442a881456 shares-dst=true dst=10442a881456 inputs-unchanged=true
+167 dst of one more dimension, [] NT 3x8x5 | ret=eager.Tensor shape=[3 5 1] strides=[5 1 1] dtype=6 data=10442a881456 shares-dst=true dst=10442a881456 inputs-unchanged=true
+168 dst last dimension +1, [] NT 3x8x5 | ret=eager.Tensor shape=[3 6] strides=[6 1] dtype=6 data=469fe6896657 shares-dst=true dst=469fe6896657 inputs-unchanged=true
+169 dst with the last two dimensions swapped, [] NT 3x8x5 | ret=eager.Tensor shape=[5 3] strides=[3 1] dtype=6 data=d1cae4f9e648 shares-dst=true dst=d1cae4f9e648 inputs-unchanged=true
+170 dst empty, [] NT 3x8x5 | panic: runtime error: slice bounds out of range [:15] with capacity 0
+171 dst strided view, [] NT 3x8x5 | ret=eager.Tensor shape=[3 5] strides=[1 3] dtype=6 data=10442a881456 shares-dst=true dst=10442a881456 inputs-unchanged=true
+172 dst same shape, garbage, [] TN 3x8x5 | ret=eager.Tensor shape=[3 5] strides=[5 1] dtype=6 data=ababd344d66d shares-dst=true dst=ababd344d66d inputs-unchanged=true
+173 dst *Tensor, [] TN 3x8x5 | ret=*eager.Tensor shape=[3 5] strides=[5 1] dtype=6 data=ababd344d66d shares-dst=true dst=ababd344d66d inputs-unchanged=true
+174 dst other implementation, [] TN 3x8x5 | ret=eager.wrapped shape=[3 5] strides=[5 1] dtype=6 data=ababd344d66d shares-dst=true dst=ababd344d66d inputs-unchanged=true
+175 dst of one more dimension, [] TN 3x8x5 | ret=eager.Tensor shape=[3 5 1] strides=[5 1 1] dtype=6 data=ababd344d66d shares-dst=true dst=ababd344d66d inputs-unchanged=true
+176 dst last dimension +1, [] TN 3x8x5 | ret=eager.Tensor shape=[3 6] strides=[6 1] dtype=6 data=8f2a8eeab7b3 shares-dst=true dst=8f2a8eeab7b3 inputs-unchanged=true
+177 dst with the last two dimensions swapped, [] TN 3x8x5 | ret=eager.Tensor shape=[5 3] strides=[3 1] dtype=6 data=b60b1351c2d5 shares-dst=true dst=b60b1351c2d5 inputs-unchanged=true
+178 dst empty, [] TN 3x8x5 | panic: runtime error: slice bounds out of range [:15] with capacity 0
+179 dst strided view, [] TN 3x8x5 | ret=eager.Tensor shape=[3 5] strides=[1 3] dtype=6 data=ababd344d66d shares-dst=true dst=ababd344d66d inputs-unchanged=true
+180 dst same shape, garbage, [] TT 3x8x5 | ret=eager.Tensor shape=[3 5] strides=[5 1] dtype=6 data=827c0cc21eb0 shares-dst=true dst=827c0cc21eb0 inputs-unchanged=true
+181 dst *Tensor, [] TT 3x8x5 | ret=*eager.Tensor shape=[3 5] strides=[5 1] dtype=6 data=827c0cc21eb0 shares-dst=true dst=827c0cc21eb0 inputs-unchanged=true
+182 dst other implementation, [] TT 3x8x5 | ret=eager.wrapped shape=[3 5] strides=[5 1] dtype=6 data=827c0cc21eb0 shares-dst=true dst=827c0cc21eb0 inputs-unchanged=true
+183 dst of one more dimension, [] TT 3x8x5 | ret=eager.Tensor shape=[3 5 1] strides=[5 1 1] dtype=6 data=827c0cc21eb0 shares-dst=true dst=827c0cc21eb0 inputs-unchanged=true
+184 dst last dimension +1, [] TT 3x8x5 | ret=eager.Tensor shape=[3 6] strides=[6 1] dtype=6 data=6444d9bdab90 shares-dst=true dst=6444d9bdab90 inputs-unchanged=true
+185 dst with the last two dimensions swapped, [] TT 3x8x5 | ret=eager.Tensor shape=[5 3] strides=[3 1] dtype=6 data=4308555b0e07 shares-dst=true dst=4308555b0e07 inputs-unchanged=true
+186 dst empty, [] TT 3x8x5 | panic: runtime error: slice bounds out of range [:15] with capacity 0
+187 dst strided view, [] TT 3x8x5 | ret=eager.Tensor shape=[3 5] strides=[1 3] dtype=6 data=827c0cc21eb0 shares-dst=true dst=827c0cc21eb0 inputs-unchanged=true
+188 dst same shape, garbage, [] NN 1x5x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=a568d7cd2043 shares-dst=true dst=a568d7cd2043 inputs-unchanged=true
+189 dst *Tensor, [] NN 1x5x1 | ret=*eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=a568d7cd2043 shares-dst=true dst=a568d7cd2043 inputs-unchanged=true
+190 dst other implementation, [] NN 1x5x1 | ret=eager.wrapped shape=[1 1] strides=[1 1] dtype=6 data=a568d7cd2043 shares-dst=true dst=a568d7cd2043 inputs-unchanged=true
+191 dst of one more dimension, [] NN 1x5x1 | ret=eager.Tensor shape=[1 1 1] strides=[1 1 1] dtype=6 data=a568d7cd2043 shares-dst=true dst=a568d7cd2043 inputs-unchanged=true
+192 dst last dimension +1, [] NN 1x5x1 | ret=eager.Tensor shape=[1 2] strides=[2 1] dtype=6 data=8b5367c3b7d4 shares-dst=true dst=8b5367c3b7d4 inputs-unchanged=true
+193 dst with the last two dimensions swapped, [] NN 1x5x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=a568d7cd2043 shares-dst=true dst=a568d7cd2043 inputs-unchanged=true
+194 dst empty, [] NN 1x5x1 | panic: runtime error: slice bounds out of range [:1] with capacity 0
+195 dst same shape, garbage, [] NT 1x5x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=f73ee9b7086f shares-dst=true dst=f73ee9b7086f inputs-unchanged=true
+196 dst *Tensor, [] NT 1x5x1 | ret=*eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=f73ee9b7086f shares-dst=true dst=f73ee9b7086f inputs-unchanged=true
+197 dst other implementation, [] NT 1x5x1 | ret=eager.wrapped shape=[1 1] strides=[1 1] dtype=6 data=f73ee9b7086f shares-dst=true dst=f73ee9b7086f inputs-unchanged=true
+198 dst of one more dimension, [] NT 1x5x1 | ret=eager.Tensor shape=[1 1 1] strides=[1 1 1] dtype=6 data=f73ee9b7086f shares-dst=true dst=f73ee9b7086f inputs-unchanged=true
+199 dst last dimension +1, [] NT 1x5x1 | ret=eager.Tensor shape=[1 2] strides=[2 1] dtype=6 data=4c5f30e76a82 shares-dst=true dst=4c5f30e76a82 inputs-unchanged=true
+200 dst with the last two dimensions swapped, [] NT 1x5x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=f73ee9b7086f shares-dst=true dst=f73ee9b7086f inputs-unchanged=true
+201 dst empty, [] NT 1x5x1 | panic: runtime error: slice bounds out of range [:1] with capacity 0
+202 dst same shape, garbage, [] TN 1x5x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=3e4b3e52fd1a shares-dst=true dst=3e4b3e52fd1a inputs-unchanged=true
+203 dst *Tensor, [] TN 1x5x1 | ret=*eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=3e4b3e52fd1a shares-dst=true dst=3e4b3e52fd1a inputs-unchanged=true
+204 dst other implementation, [] TN 1x5x1 | ret=eager.wrapped shape=[1 1] strides=[1 1] dtype=6 data=3e4b3e52fd1a shares-dst=true dst=3e4b3e52fd1a inputs-unchanged=true
+205 dst of one more dimension, [] TN 1x5x1 | ret=eager.Tensor shape=[1 1 1] strides=[1 1 1] dtype=6 data=3e4b3e52fd1a shares-dst=true dst=3e4b3e52fd1a inputs-unchanged=true
+206 dst last dimension +1, [] TN 1x5x1 | ret=eager.Tensor shape=[1 2] strides=[2 1] dtype=6 data=889ba466f3a5 shares-dst=true dst=889ba466f3a5 inputs-unchanged=true
+207 dst with the last two dimensions swapped, [] TN 1x5x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=3e4b3e52fd1a shares-dst=true dst=3e4b3e52fd1a inputs-unchanged=true
+208 dst empty, [] TN 1x5x1 | panic: runtime error: slice bounds out of range [:1] with capacity 0
+209 dst same shape, garbage, [] TT 1x5x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=e07de95593b9 shares-dst=true dst=e07de95593b9 inputs-unchanged=true
+210 dst *Tensor, [] TT 1x5x1 | ret=*eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=e07de95593b9 shares-dst=true dst=e07de95593b9 inputs-unchanged=true
+211 dst other implementation, [] TT 1x5x1 | ret=eager.wrapped shape=[1 1] strides=[1 1] dtype=6 data=e07de95593b9 shares-dst=true dst=e07de95593b9 inputs-unchanged=true
+212 dst of one more dimension, [] TT 1x5x1 | ret=eager.Tensor shape=[1 1 1] strides=[1 1 1] dtype=6 data=e07de95593b9 shares-dst=true dst=e07de95593b9 inputs-unchanged=true
+213 dst last dimension +1, [] TT 1x5x1 | ret=eager.Tensor shape=[1 2] strides=[2 1] dtype=6 data=b5bfd6a99669 shares-dst=true dst=b5bfd6a99669 inputs-unchanged=true
+214 dst with the last two dimensions swapped, [] TT 1x5x1 | ret=eager.Tensor shape=[1 1] strides=[1 1] dtype=6 data=e07de95593b9 shares-dst=true dst=e07de95593b9 inputs-unchanged=true
+215 dst empty, [] TT 1x5x1 | panic: runtime error: slice bounds out of range [:1] with capacity 0
+216 dst same shape, garbage, [3] NN 4x4x4 | ret=eager.Tensor shape=[3 4 4] strides=[16 4 1] dtype=6 data=be32b8b2dcff shares-dst=true dst=be32b8b2dcff inputs-unchanged=true
+217 dst *Tensor, [3] NN 4x4x4 | ret=*eager.Tensor shape=[3 4 4] strides=[16 4 1] dtype=6 data=be32b8b2dcff shares-dst=true dst=be32b8b2dcff inputs-unchanged=true
+218 dst other implementation, [3] NN 4x4x4 | ret=eager.wrapped shape=[3 4 4] strides=[16 4 1] dtype=6 data=be32b8b2dcff shares-dst=true dst=be32b8b2dcff inputs-unchanged=true
+219 dst of one more dimension, [3] NN 4x4x4 | ret=eager.Tensor shape=[3 4 4 1] strides=[16 4 1 1] dtype=6 data=be32b8b2dcff shares-dst=true dst=be32b8b2dcff inputs-unchanged=true
+220 dst last dimension +1, [3] NN 4x4x4 | ret=eager.Tensor shape=[3 4 5] strides=[20 5 1] dtype=6 data=7b2b078d8130 shares-dst=true dst=7b2b078d8130 inputs-unchanged=true
+221 dst with the last two dimensions swapped, [3] NN 4x4x4 | ret=eager.Tensor shape=[3 4 4] strides=[16 4 1] dtype=6 data=be32b8b2dcff shares-dst=true dst=be32b8b2dcff inputs-unchanged=true
+222 dst empty, [3] NN 4x4x4 | panic: runtime error: slice bounds out of range [:48] with capacity 0
+223 dst same shape, garbage, [3] NT 4x4x4 | ret=eager.Tensor shape=[3 4 4] strides=[16 4 1] dtype=6 data=2dab0bfe65d3 shares-dst=true dst=2dab0bfe65d3 inputs-unchanged=true
+224 dst *Tensor, [3] NT 4x4x4 | ret=*eager.Tensor shape=[3 4 4] strides=[16 4 1] dtype=6 data=2dab0bfe65d3 shares-dst=true dst=2dab0bfe65d3 inputs-unchanged=true
+225 dst other implementation, [3] NT 4x4x4 | ret=eager.wrapped shape=[3 4 4] strides=[16 4 1] dtype=6 data=2dab0bfe65d3 shares-dst=true dst=2dab0bfe65d3 inputs-unchanged=true
+226 dst of one more dimension, [3] NT 4x4x4 | ret=eager.Tensor shape=[3 4 4 1] strides=[16 4 1 1] dtype=6 data=2dab0bfe65d3 shares-dst=true dst=2dab0bfe65d3 inputs-unchanged=true
+227 dst last dimension +1, [3] NT 4x4x4 | ret=eager.Tensor shape=[3 4 5] strides=[20 5 1] dtype=6 data=5c5b95e73d2a shares-dst=true dst=5c5b95e73d2a inputs-unchanged=true
+228 dst with the last two dimensions swapped, [3] NT 4x4x4 | ret=eager.Tensor shape=[3 4 4] strides=[16 4 1] dtype=6 data=2dab0bfe65d3 shares-dst=true dst=2dab0bfe65d3 inputs-unchanged=true
+229 dst empty, [3] NT 4x4x4 | panic: runtime error: slice bounds out of range [:48] with capacity 0
+230 dst same shape, garbage, [3] TN 4x4x4 | ret=eager.Tensor shape=[3 4 4] strides=[16 4 1] dtype=6 data=6b169be692bb shares-dst=true dst=6b169be692bb inputs-unchanged=true
+231 dst *Tensor, [3] TN 4x4x4 | ret=*eager.Tensor shape=[3 4 4] strides=[16 4 1] dtype=6 data=6b169be692bb shares-dst=true dst=6b169be692bb inputs-unchanged=true
+232 dst other implementation, [3] TN 4x4x4 | ret=eager.wrapped shape=[3 4 4] strides=[16 4 1] dtype=6 data=6b169be692bb shares-dst=true dst=6b169be692bb inputs-unchanged=true
+233 dst of one more dimension, [3] TN 4x4x4 | ret=eager.Tensor shape=[3 4 4 1] strides=[16 4 1 1] dtype=6 data=6b169be692bb shares-dst=true dst=6b169be692bb inputs-unchanged=true
+234 dst last dimension +1, [3] TN 4x4x4 | ret=eager.Tensor shape=[3 4 5] strides=[20 5 1] dtype=6 data=53c2f4af4a99 shares-dst=true dst=53c2f4af4a99 inputs-unchanged=true
+235 dst with the last two dimensions swapped, [3] TN 4x4x4 | ret=eager.Tensor shape=[3 4 4] strides=[16 4 1] dtype=6 data=6b169be692bb shares-dst=true dst=6b169be692bb inputs-unchanged=true
+236 dst empty, [3] TN 4x4x4 | panic: runtime error: slice bounds out of range [:48] with capacity 0
+237 dst same shape, garbage, [3] TT 4x4x4 | ret=eager.Tensor shape=[3 4 4] strides=[16 4 1] dtype=6 data=b16363c4dd6b shares-dst=true dst=b16363c4dd6b inputs-unchanged=true
+238 dst *Tensor, [3] TT 4x4x4 | ret=*eager.Tensor shape=[3 4 4] strides=[16 4 1] dtype=6 data=b16363c4dd6b shares-dst=true dst=b16363c4dd6b inputs-unchanged=true
+239 dst other implementation, [3] TT 4x4x4 | ret=eager.wrapped shape=[3 4 4] strides=[16 4 1] dtype=6 data=b16363c4dd6b shares-dst=true dst=b16363c4dd6b inputs-unchanged=true
+240 dst of one more dimension, [3] TT 4x4x4 | ret=eager.Tensor shape=[3 4 4 1] strides=[16 4 1 1] dtype=6 data=b16363c4dd6b shares-dst=true dst=b16363c4dd6b inputs-unchanged=true
+241 dst last dimension +1, [3] TT 4x4x4 | ret=eager.Tensor shape=[3 4 5] strides=[20 5 1] dtype=6 data=8c52e86f1fcd shares-dst=true dst=8c52e86f1fcd inputs-unchanged=true
+242 dst with the last two dimensions swapped, [3] TT 4x4x4 | ret=eager.Tensor shape=[3 4 4] strides=[16 4 1] dtype=6 data=b16363c4dd6b shares-dst=true dst=b16363c4dd6b inputs-unchanged=true
+243 dst empty, [3] TT 4x4x4 | panic: runtime error: slice bounds out of range [:48] with capacity 0
+244 dst same shape, garbage, [3] NN 3x8x5 | ret=eager.Tensor shape=[3 3 5] strides=[15 5 1] dtype=6 data=50b81de00eee shares-dst=true dst=50b81de00eee inputs-unchanged=true
+245 dst *Tensor, [3] NN 3x8x5 | ret=*eager.Tensor shape=[3 3 5] strides=[15 5 1] dtype=6 data=50b81de00eee shares-dst=true dst=50b81de00eee inputs-unchanged=true
+246 dst other implementation, [3] NN 3x8x5 | ret=eager.wrapped shape=[3 3 5] strides=[15 5 1] dtype=6 data=50b81de00eee shares-dst=true dst=50b81de00eee inputs-unchanged=true
+247 dst of one more dimension, [3] NN 3x8x5 | ret=eager.Tensor shape=[3 3 5 1] strides=[15 5 1 1] dtype=6 data=50b81de00eee shares-dst=true dst=50b81de00eee inputs-unchanged=true
+248 dst last dimension +1, [3] NN 3x8x5 | ret=eager.Tensor shape=[3 3 6] strides=[18 6 1] dtype=6 data=791818709ae6 shares-dst=true dst=791818709ae6 inputs-unchanged=true
+249 dst with the last two dimensions swapped, [3] NN 3x8x5 | ret=eager.Tensor shape=[3 5 3] strides=[15 3 1] dtype=6 data=b4e9bf383992 shares-dst=true dst=b4e9bf383992 inputs-unchanged=true
+250 dst empty, [3] NN 3x8x5 | panic: runtime error: slice bounds out of range [:45] with capacity 0
+251 dst same shape, garbage, [3] NT 3x8x5 | ret=eager.Tensor shape=[3 3 5] strides=[15 5 1] dtype=6 data=24013b45f60a shares-dst=true dst=24013b45f60a inputs-unchanged=true
+252 dst *Tensor, [3] NT 3x8x5 | ret=*eager.Tensor shape=[3 3 5] strides=[15 5 1] dtype=6 data=24013b45f60a shares-dst=true dst=24013b45f60a inputs-unchanged=true
+253 dst other implementation, [3] NT 3x8x5 | ret=eager.wrapped shape=[3 3 5] strides=[15 5 1] dtype=6 data=24013b45f60a shares-dst=true dst=24013b45f60a inputs-unchanged=true
+254 dst of one more dimension, [3] NT 3x8x5 | ret=eager.Tensor shape=[3 3 5 1] strides=[15 5 1 1] dtype=6 data=24013b45f60a shares-dst=true dst=24013b45f60a inputs-unchanged=true
+255 dst last dimension +1, [3] NT 3x8x5 | ret=eager.Tensor shape=[3 3 6] strides=[18 6 1] dtype=6 data=5a3f99e684ac shares-dst=true dst=5a3f99e684ac inputs-unchanged=true
+256 dst with the last two dimensions swapped, [3] NT 3x8x5 | ret=eager.Tensor shape=[3 5 3] strides=[15 3 1] dtype=6 data=a13592930fa8 shares-dst=true dst=a13592930fa8 inputs-unchanged=true
+257 dst empty, [3] NT 3x8x5 | panic: runtime error: slice bounds out of range [:45] with capacity 0
+258 dst same shape, garbage, [3] TN 3x8x5 | ret=eager.Tensor shape=[3 3 5] strides=[15 5 1] dtype=6 data=060d171ef6d6 shares-dst=true dst=060d171ef6d6 inputs-unchanged=true
+259 dst *Tensor, [3] TN 3x8x5 | ret=*eager.Tensor shape=[3 3 5] strides=[15 5 1] dtype=6 data=060d171ef6d6 shares-dst=true dst=060d171ef6d6 inputs-unchanged=true
+260 dst other implementation, [3] TN 3x8x5 | ret=eager.wrapped shape=[3 3 5] strides=[15 5 1] dtype=6 data=060d171ef6d6 shares-dst=true dst=060d171ef6d6 inputs-unchanged=true
+261 dst of one more dimension, [3] TN 3x8x5 | ret=eager.Tensor shape=[3 3 5 1] strides=[15 5 1 1] dtype=6 data=060d171ef6d6 shares-dst=true dst=060d171ef6d6 inputs-unchanged=true
+262 dst last dimension +1, [3] TN 3x8x5 | ret=eager.Tensor shape=[3 3 6] strides=[18 6 1] dtype=6 data=c24b98d6e3cb shares-dst=true dst=c24b98d6e3cb inputs-unchanged=true
+263 dst with the last two dimensions swapped, [3] TN 3x8x5 | ret=eager.Tensor shape=[3 5 3] strides=[15 3 1] dtype=6 data=135f36e38ff0 shares-dst=true dst=135f36e38ff0 inputs-unchanged=true
+264 dst empty, [3] TN 3x8x5 | panic: runtime error: slice bounds out of range [:45] with capacity 0
+265 dst same shape, garbage, [3] TT 3x8x5 | ret=eager.Tensor shape=[3 3 5] strides=[15 5 1] dtype=6 data=660f99d57ee3 shares-dst=true dst=660f99d57ee3 inputs-unchanged=true
+266 dst *Tensor, [3] TT 3x8x5 | ret=*eager.Tensor shape=[3 3 5] strides=[15 5 1] dtype=6 data=660f99d57ee3 shares-dst=true dst=660f99d57ee3 inputs-unchanged=true
+267 dst other implementation, [3] TT 3x8x5 | ret=eager.wrapped shape=[3 3 5] strides=[15 5 1] dtype=6 data=660f99d57ee3 shares-dst=true dst=660f99d57ee3 inputs-unchanged=true
+268 dst of one more dimension, [3] TT 3x8x5 | ret=eager.Tensor shape=[3 3 5 1] strides=[15 5 1 1] dtype=6 data=660f99d57ee3 shares-dst=true dst=660f99d57ee3 inputs-unchanged=true
+269 dst last dimension +1, [3] TT 3x8x5 | ret=eager.Tensor shape=[3 3 6] strides=[18 6 1] dtype=6 data=d98071f65c42 shares-dst=true dst=d98071f65c42 inputs-unchanged=true
+270 dst with the last two dimensions swapped, [3] TT 3x8x5 | ret=eager.Tensor shape=[3 5 3] strides=[15 3 1] dtype=6 data=a29d5da1fc8b shares-dst=true dst=a29d5da1fc8b inputs-unchanged=true
+271 dst empty, [3] TT 3x8x5 | panic: runtime error: slice bounds out of range [:45] with capacity 0
+272 dst same shape, garbage, [3] NN 1x5x1 | ret=eager.Tensor shape=[3 1 1] strides=[1 1 1] dtype=6 data=a048dd115aea shares-dst=true dst=a048dd115aea inputs-unchanged=true
+273 dst *Tensor, [3] NN 1x5x1 | ret=*eager.Tensor shape=[3 1 1] strides=[1 1 1] dtype=6 data=a048dd115aea shares-dst=true dst=a048dd115aea inputs-unchanged=true
+274 dst other implementation, [3] NN 1x5x1 | ret=eager.wrapped shape=[3 1 1] strides=[1 1 1] dtype=6 data=a048dd115aea shares-dst=true dst=a048dd115aea inputs-unchanged=true
+275 dst of one more dimension, [3] NN 1x5x1 | ret=eager.Tensor shape=[3 1 1 1] strides=[1 1 1 1] dtype=6 data=a048dd115aea shares-dst=true dst=a048dd115aea inputs-unchanged=true
+276 dst last dimension +1, [3] NN 1x5x1 | ret=eager.Tensor shape=[3 1 2] strides=[2 2 1] dtype=6 data=457fc7ec1e22 shares-dst=true dst=457fc7ec1e22 inputs-unchanged=true
+277 dst with the last two dimensions swapped, [3] NN 1x5x1 | ret=eager.Tensor shape=[3 1 1] strides=[1 1 1] dtype=6 data=a048dd115aea shares-dst=true dst=a048dd115aea inputs-unchanged=true
+278 dst empty, [3] NN 1x5x1 | panic: runtime error: slice bounds out of range [:3] with capacity 0
+279 dst same shape, garbage, [3] NT 1x5x1 | ret=eager.Tensor shape=[3 1 1] strides=[1 1 1] dtype=6 data=1a57c88327c6 shares-dst=true dst=1a57c88327c6 inputs-unchanged=true
+280 dst *Tensor, [3] NT 1x5x1 | ret=*eager.Tensor shape=[3 1 1] strides=[1 1 1] dtype=6 data=1a57c88327c6 shares-dst=true dst=1a57c88327c6 inputs-unchanged=true
+281 dst other implementation, [3] NT 1x5x1 | ret=eager.wrapped shape=[3 1 1] strides=[1 1 1] dtype=6 data=1a57c88327c6 shares-dst=true dst=1a57c88327c6 inputs-unchanged=true
+282 dst of one more dimension, [3] NT 1x5x1 | ret=eager.Tensor shape=[3 1 1 1] strides=[1 1 1 1] dtype=6 data=1a57c88327c6 shares-dst=true dst=1a57c88327c6 inputs-unchanged=true
+283 dst last dimension +1, [3] NT 1x5x1 | ret=eager.Tensor shape=[3 1 2] strides=[2 2 1] dtype=6 data=ee3370d6b629 shares-dst=true dst=ee3370d6b629 inputs-unchanged=true
+284 dst with the last two dimensions swapped, [3] NT 1x5x1 | ret=eager.Tensor shape=[3 1 1] strides=[1 1 1] dtype=6 data=1a57c88327c6 shares-dst=true dst=1a57c88327c6 inputs-unchanged=true
+285 dst empty, [3] NT 1x5x1 | panic: runtime error: slice bounds out of range [:3] with capacity 0
+286 dst same shape, garbage, [3] TN 1x5x1 | ret=eager.Tensor shape=[3 1 1] strides=[1 1 1] dtype=6 data=6e793d5ff533 shares-dst=true dst=6e793d5ff533 inputs-unchanged=true
+287 dst *Tensor, [3] TN 1x5x1 | ret=*eager.Tensor shape=[3 1 1] strides=[1 1 1] dtype=6 data=6e793d5ff533 shares-dst=true dst=6e793d5ff533 inputs-unchanged=true
+288 dst other implementation, [3] TN 1x5x1 | ret=eager.wrapped shape=[3 1 1] strides=[1 1 1] dtype=6 data=6e793d5ff533 shares-dst=true dst=6e793d5ff533 inputs-unchanged=true
+289 dst of one more dimension, [3] TN 1x5x1 | ret=eager.Tensor shape=[3 1 1 1] strides=[1 1 1 1] dtype=6 data=6e793d5ff533 shares-dst=true dst=6e793d5ff533 inputs-unchanged=true
+290 dst last dimension +1, [3] TN 1x5x1 | ret=eager.Tensor shape=[3 1 2] strides=[2 2 1] dtype=6 data=89aad4101bfa shares-dst=true dst=89aad4101bfa inputs-unchanged=true
+291 dst with the last two dimensions swapped, [3] TN 1x5x1 | ret=eager.Tensor shape=[3 1 1] strides=[1 1 1] dtype=6 data=6e793d5ff533 shares-dst=true dst=6e793d5ff533 inputs-unchanged=true
+292 dst empty, [3] TN 1x5x1 | panic: runtime error: slice bounds out of range [:3] with capacity 0
+293 dst same shape, garbage, [3] TT 1x5x1 | ret=eager.Tensor shape=[3 1 1] strides=[1 1 1] dtype=6 data=f4e7073d1bef shares-dst=true dst=f4e7073d1bef inputs-unchanged=true
+294 dst *Tensor, [3] TT 1x5x1 | ret=*eager.Tensor shape=[3 1 1] strides=[1 1 1] dtype=6 data=f4e7073d1bef shares-dst=true dst=f4e7073d1bef inputs-unchanged=true
+295 dst other implementation, [3] TT 1x5x1 | ret=eager.wrapped shape=[3 1 1] strides=[1 1 1] dtype=6 data=f4e7073d1bef shares-dst=true dst=f4e7073d1bef inputs-unchanged=true
+296 dst of one more dimension, [3] TT 1x5x1 | ret=eager.Tensor shape=[3 1 1 1] strides=[1 1 1 1] dtype=6 data=f4e7073d1bef shares-dst=true dst=f4e7073d1bef inputs-unchanged=true
+297 dst last dimension +1, [3] TT 1x5x1 | ret=eager.Tensor shape=[3 1 2] strides=[2 2 1] dtype=6 data=450c547c96f4 shares-dst=true dst=450c547c96f4 inputs-unchanged=true
+298 dst with the last two dimensions swapped, [3] TT 1x5x1 | ret=eager.Tensor shape=[3 1 1] strides=[1 1 1] dtype=6 data=f4e7073d1bef shares-dst=true dst=f4e7073d1bef inputs-unchanged=true
+299 dst empty, [3] TT 1x5x1 | panic: runtime error: slice bounds out of range [:3] with capacity 0
+300 dst same shape, garbage, [2 2] NN 4x4x4 | ret=eager.Tensor shape=[2 2 4 4] strides=[32 16 4 1] dtype=6 data=927d1eb677e1 shares-dst=true dst=927d1eb677e1 inputs-unchanged=true
+301 dst *Tensor, [2 2] NN 4x4x4 | ret=*eager.Tensor shape=[2 2 4 4] strides=[32 16 4 1] dtype=6 data=927d1eb677e1 shares-dst=true dst=927d1eb677e1 inputs-unchanged=true
+302 dst other implementation, [2 2] NN 4x4x4 | ret=eager.wrapped shape=[2 2 4 4] strides=[32 16 4 1] dtype=6 data=927d1eb677e1 shares-dst=true dst=927d1eb677e1 inputs-unchanged=true
+303 dst of one more dimension, [2 2] NN 4x4x4 | ret=eager.Tensor shape=[2 2 4 4 1] strides=[32 16 4 1 1] dtype=6 data=927d1eb677e1 shares-dst=true dst=927d1eb677e1 inputs-unchanged=true
+304 dst last dimension +1, [2 2] NN 4x4x4 | ret=eager.Tensor shape=[2 2 4 5] strides=[40 20 5 1] dtype=6 data=fa21602a1013 shares-dst=true dst=fa21602a1013 inputs-unchanged=true
+305 dst with the last two dimensions swapped, [2 2] NN 4x4x4 | ret=eager.Tensor shape=[2 2 4 4] strides=[32 16 4 1] dtype=6 data=927d1eb677e1 shares-dst=true dst=927d1eb677e1 inputs-unchanged=true
+306 dst empty, [2 2] NN 4x4x4 | panic: runtime error: slice bounds out of range [:64] with capacity 0
+307 dst same shape, garbage, [2 2] NT 4x4x4 | ret=eager.Tensor shape=[2 2 4 4] strides=[32 16 4 1] dtype=6 data=7eae610f6e61 shares-dst=true dst=7eae610f6e61 inputs-unchanged=true
+308 dst *Tensor, [2 2] NT 4x4x4 | ret=*eager.Tensor shape=[2 2 4 4] strides=[32 16 4 1] dtype=6 data=7eae610f6e61 shares-dst=true dst=7eae610f6e61 inputs-unchanged=true
+309 dst other implementation, [2 2] NT 4x4x4 | ret=eager.wrapped shape=[2 2 4 4] strides=[32 16 4 1] dtype=6 data=7eae610f6e61 shares-dst=true dst=7eae610f6e61 inputs-unchanged=true
+310 dst of one more dimension, [2 2] NT 4x4x4 | ret=eager.Tensor shape=[2 2 4 4 1] strides=[32 16 4 1 1] dtype=6 data=7eae610f6e61 shares-dst=true dst=7eae610f6e61 inputs-unchanged=true
+311 dst last dimension +1, [2 2] NT 4x4x4 | ret=eager.Tensor shape=[2 2 4 5] strides=[40 20 5 1] dtype=6 data=c9b224e309b4 shares-dst=true dst=c9b224e309b4 inputs-unchanged=true
+312 dst with the last two dimensions swapped, [2 2] NT 4x4x4 | ret=eager.Tensor shape=[2 2 4 4] strides=[32 16 4 1] dtype=6 data=7eae610f6e61 shares-dst=true dst=7eae610f6e61 inputs-unchanged=true
+313 dst empty, [2 2] NT 4x4x4 | panic: runtime error: slice bounds out of range [:64] with capacity 0
+314 dst same shape, garbage, [2 2] TN 4x4x4 | ret=eager.Tensor shape=[2 2 4 4] strides=[32 16 4 1] dtype=6 data=be9dd104a160 shares-dst=true dst=be9dd104a160 inputs-unchanged=true
+315 dst *Tensor, [2 2] TN 4x4x4 | ret=*eager.Tensor shape=[2 2 4 4] strides=[32 16 4 1] dtype=6 data=be9dd104a160 shares-dst=true dst=be9dd104a160 inputs-unchanged=true
+316 dst other implementation, [2 2] TN 4x4x4 | ret=eager.wrapped shape=[2 2 4 4] strides=[32 16 4 1] dtype=6 data=be9dd104a160 shares-dst=true dst=be9dd104a160 inputs-unchanged=true
+317 dst of one more dimension, [2 2] TN 4x4x4 | ret=eager.Tensor shape=[2 2 4 4 1] strides=[32 16 4 1 1] dtype=6 data=be9dd104a160 shares-dst=true dst=be9dd104a160 inputs-unchanged=true
+318 dst last dimension +1, [2 2] TN 4x4x4 | ret=eager.Tensor shape=[2 2 4 5] strides=[40 20 5 1] dtype=6 data=88a3914eccff shares-dst=true dst=88a3914eccff inputs-unchanged=true
+319 dst with the last two dimensions swapped, [2 2] TN 4x4x4 | ret=eager.Tensor shape=[2 2 4 4] strides=[32 16 4 1] dtype=6 data=be9dd104a160 shares-dst=true dst=be9dd104a160 inputs-unchanged=true
+320 dst empty, [2 2] TN 4x4x4 | panic: runtime error: slice bounds out of range [:64] with capacity 0
+321 dst same shape, garbage, [2 2] TT 4x4x4 | ret=eager.Tensor shape=[2 2 4 4] strides=[32 16 4 1] dtype=6 data=dcb35c5779ac shares-dst=true dst=dcb35c5779ac inputs-unchanged=true
+322 dst *Tensor, [2 2] TT 4x4x4 | ret=*eager.Tensor shape=[2 2 4 4] strides=[32 16 4 1] dtype=6 data=dcb35c5779ac shares-dst=true dst=dcb35c5779ac inputs-unchanged=true
+323 dst other implementation, [2 2] TT 4x4x4 | ret=eager.wrapped shape=[2 2 4 4] strides=[32 16 4 1] dtype=6 data=dcb35c5779ac shares-dst=true dst=dcb35c5779ac inputs-unchanged=true
+324 dst of one more dimension, [2 2] TT 4x4x4 | ret=eager.Tensor shape=[2 2 4 4 1] strides=[32 16 4 1 1] dtype=6 data=dcb35c5779ac shares-dst=true dst=dcb35c5779ac inputs-unchanged=true
+325 dst last dimension +1, [2 2] TT 4x4x4 | ret=eager.Tensor shape=[2 2 4 5] strides=[40 20 5 1] dtype=6 data=dfaef6beb3ab shares-dst=true dst=dfaef6beb3ab inputs-unchanged=true
+326 dst with the last two dimensions swapped, [2 2] TT 4x4x4 | ret=eager.Tensor shape=[2 2 4 4] strides=[32 16 4 1] dtype=6 data=dcb35c5779ac shares-dst=true dst=dcb35c5779ac inputs-unchanged=true
+327 dst empty, [2 2] TT 4x4x4 | panic: runtime error: slice bounds out of range [:64] with capacity 0
+328 dst same shape, garbage, [2 2] NN 3x8x5 | ret=eager.Tensor shape=[2 2 3 5] strides=[30 15 5 1] dtype=6 data=616eba37acb6 shares-dst=true dst=616eba37acb6 inputs-unchanged=true
+329 dst *Tensor, [2 2] NN 3x8x5 | ret=*eager.Tensor shape=[2 2 3 5] strides=[30 15 5 1] dtype=6 data=616eba37acb6 shares-dst=true dst=616eba37acb6 inputs-unchanged=true
+330 dst other implementation, [2 2] NN 3x8x5 | ret=eager.wrapped shape=[2 2 3 5] strides=[30 15 5 1] dtype=6 data=616eba37acb6 shares-dst=true dst=616eba37acb6 inputs-unchanged=true
+331 dst of one more dimension, [2 2] NN 3x8x5 | ret=eager.Tensor shape=[2 2 3 5 1] strides=[30 15 5 1 1] dtype=6 data=616eba37acb6 shares-dst=true dst=616eba37acb6 inputs-unchanged=true
+332 dst last dimension +1, [2 2] NN 3x8x5 | ret=eager.Tensor shape=[2 2 3 6] strides=[36 18 6 1] dtype=6 data=9d6a61ebbb4e shares-dst=true dst=9d6a61ebbb4e inputs-unchanged=true
+333 dst with the last two dimensions swapped, [2 2] NN 3x8x5 | ret=eager.Tensor shape=[2 2 5 3] strides=[30 15 3 1] dtype=6 data=870bf04173f4 shares-dst=true dst=870bf04173f4 inputs-unchanged=true
+334 dst empty, [2 2] NN 3x8x5 | panic: runtime error: slice bounds out of range [:60] with capacity 0
+335 dst same shape, garbage, [2 2] NT 3x8x5 | ret=eager.Tensor shape=[2 2 3 5] strides=[30 15 5 1] dtype=6 data=d92b03591327 shares-dst=true dst=d92b03591327 inputs-unchanged=true
+336 dst *Tensor, [2 2] NT 3x8x5 | ret=*eager.Tensor shape=[2 2 3 5] strides=[30 15 5 1] dtype=6 data=d92b03591327 shares-dst=true dst=d92b03591327 inputs-unchanged=true
+337 dst other implementation, [2 2] NT 3x8x5 | ret=eager.wrapped shape=[2 2 3 5] strides=[30 15 5 1] dtype=6 data=d92b03591327 shares-dst=true dst=d92b03591327 inputs-unchanged=true
+338 dst of one more dimension, [2 2] NT 3x8x5 | ret=eager.Tensor shape=[2 2 3 5 1] strides=[30 15 5 1 1] dtype=6 data=d92b03591327 shares-dst=true dst=d92b03591327 inputs-unchanged=true
+339 dst last dimension +1, [2 2] NT 3x8x5 | ret=eager.Tensor shape=[2 2 3 6] strides=[36 18 6 1] dtype=6 data=9cbb1efe4d36 shares-dst=true dst=9cbb1efe4d36 inputs-unchanged=true
+340 dst with the last two dimensions swapped, [2 2] NT 3x8x5 | ret=eager.Tensor shape=[2 2 5 3] strides=[30 15 3 1] dtype=6 data=c187432262cc shares-dst=true dst=c187432262cc inputs-unchanged=true
+341 dst empty, [2 2] NT 3x8x5 | panic: runtime error: slice bounds out of range [:60] with capacity 0
+342 dst same shape, garbage, [2 2] TN 3x8x5 | ret=eager.Tensor shape=[2 2 3 5] strides=[30 15 5 1] dtype=6 data=b737ca8ed636 shares-dst=true dst=b737ca8ed636 inputs-unchanged=true
+343 dst *Tensor, [2 2] TN 3x8x5 | ret=*eager.Tensor shape=[2 2 3 5] strides=[30 15 5 1] dtype=6 data=b737ca8ed636 shares-dst=true dst=b737ca8ed636 inputs-unchanged=true
+344 dst other implementation, [2 2] TN 3x8x5 | ret=eager.wrapped shape=[2 2 3 5] strides=[30 15 5 1] dtype=6 data=b737ca8ed636 shares-dst=true dst=b737ca8ed636 inputs-unchanged=true
+345 dst of one more dimension, [2 2] TN 3x8x5 | ret=eager.Tensor shape=[2 2 3 5 1] strides=[30 15 5 1 1] dtype=6 data=b737ca8ed636 shares-dst=true dst=b737ca8ed636 inputs-unchanged=true
+346 dst last dimension +1, [2 2] TN 3x8x5 | ret=eager.Tensor shape=[2 2 3 6] strides=[36 18 6 1] dtype=6 data=100ba07d2e73 shares-dst=true dst=100ba07d2e73 inputs-unchanged=true
+347 dst with the last two dimensions swapped, [2 2] TN 3x8x5 | ret=eager.Tensor shape=[2 2 5 3] strides=[30 15 3 1] dtype=6 data=f98c9616b4de shares-dst=true dst=f98c9616b4de inputs-unchanged=true
+348 dst empty, [2 2] TN 3x8x5 | panic: runtime error: slice bounds out of range [:60] with capacity 0
+349 dst same shape, garbage, [2 2] TT 3x8x5 | ret=eager.Tensor shape=[2 2 3 5] strides=[30 15 5 1] dtype=6 data=0e8c5acc6297 shares-dst=true dst=0e8c5acc6297 inputs-unchanged=true
+350 dst *Tensor, [2 2] TT 3x8x5 | ret=*eager.Tensor shape=[2 2 3 5] strides=[30 15 5 1] dtype=6 data=0e8c5acc6297 shares-dst=true dst=0e8c5acc6297 inputs-unchanged=true
+351 dst other implementation, [2 2] TT 3x8x5 | ret=eager.wrapped shape=[2 2 3 5] strides=[30 15 5 1] dtype=6 data=0e8c5acc6297 shares-dst=true dst=0e8c5acc6297 inputs-unchanged=true
+352 dst of one more dimension, [2 2] TT 3x8x5 | ret=eager.Tensor shape=[2 2 3 5 1] strides=[30 15 5 1 1] dtype=6 data=0e8c5acc6297 shares-dst=true dst=0e8c5acc6297 inputs-unchanged=true
+353 dst last dimension +1, [2 2] TT 3x8x5 | ret=eager.Tensor shape=[2 2 3 6] strides=[36 18 6 1] dtype=6 data=9cf12cea214a shares-dst=true dst=9cf12cea214a inputs-unchanged=true
+354 dst with the last two dimensions swapped, [2 2] TT 3x8x5 | ret=eager.Tensor shape=[2 2 5 3] strides=[30 15 3 1] dtype=6 data=97e5e3c6984f shares-dst=true dst=97e5e3c6984f inputs-unchanged=true
+355 dst empty, [2 2] TT 3x8x5 | panic: runtime error: slice bounds out of range [:60] with capacity 0
+356 dst same shape, garbage, [2 2] NN 1x5x1 | ret=eager.Tensor shape=[2 2 1 1] strides=[2 1 1 1] dtype=6 data=aa832c9547f3 shares-dst=true dst=aa832c9547f3 inputs-unchanged=true
+357 dst *Tensor, [2 2] NN 1x5x1 | ret=*eager.Tensor shape=[2 2 1 1] strides=[2 1 1 1] dtype=6 data=aa832c9547f3 shares-dst=true dst=aa832c9547f3 inputs-unchanged=true
+358 dst other implementation, [2 2] NN 1x5x1 | ret=eager.wrapped shape=[2 2 1 1] strides=[2 1 1 1] dtype=6 data=aa832c9547f3 shares-dst=true dst=aa832c9547f3 inputs-unchanged=true
+359 dst of one more dimension, [2 2] NN 1x5x1 | ret=eager.Tensor shape=[2 2 1 1 1] strides=[2 1 1 1 1] dtype=6 data=aa832c9547f3 shares-dst=true dst=aa832c9547f3 inputs-unchanged=true
+360 dst last dimension +1, [2 2] NN 1x5x1 | ret=eager.Tensor shape=[2 2 1 2] strides=[4 2 2 1] dtype=6 data=66cbdffa8449 shares-dst=true dst=66cbdffa8449 inputs-unchanged=true
+361 dst with the last two dimensions swapped, [2 2] NN 1x5x1 | ret=eager.Tensor shape=[2 2 1 1] strides=[2 1 1 1] dtype=6 data=aa832c9547f3 shares-dst=true dst=aa832c9547f3 inputs-unchanged=true
+362 dst empty, [2 2] NN 1x5x1 | panic: runtime error: slice bounds out of range [:4] with capacity 0
+363 dst same shape, garbage, [2 2] NT 1x5x1 | ret=eager.Tensor shape=[2 2 1 1] strides=[2 1 1 1] dtype=6 data=e267e90729b6 shares-dst=true dst=e267e90729b6 inputs-unchanged=true
+364 dst *Tensor, [2 2] NT 1x5x1 | ret=*eager.Tensor shape=[2 2 1 1] strides=[2 1 1 1] dtype=6 data=e267e90729b6 shares-dst=true dst=e267e90729b6 inputs-unchanged=true
+365 dst other implementation, [2 2] NT 1x5x1 | ret=eager.wrapped shape=[2 2 1 1] strides=[2 1 1 1] dtype=6 data=e267e90729b6 shares-dst=true dst=e267e90729b6 inputs-unchanged=true
+366 dst of one more dimension, [2 2] NT 1x5x1 | ret=eager.Tensor shape=[2 2 1 1 1] strides=[2 1 1 1 1] dtype=6 data=e267e90729b6 shares-dst=true dst=e267e90729b6 inputs-unchanged=true
+367 dst last dimension +1, [2 2] NT 1x5x1 | ret=eager.Tensor shape=[2 2 1 2] strides=[4 2 2 1] dtype=6 data=dc5912c7407a shares-dst=true dst=dc5912c7407a inputs-unchanged=true
+368 dst with the last two dimensions swapped, [2 2] NT 1x5x1 | ret=eager.Tensor shape=[2 2 1 1] strides=[2 1 1 1] dtype=6 data=e267e90729b6 shares-dst=true dst=e267e90729b6 inputs-unchanged=true
+369 dst empty, [2 2] NT 1x5x1 | panic: runtime error: slice bounds out of range [:4] with capacity 0
+370 dst same shape, garbage, [2 2] TN 1x5x1 | ret=eager.Tensor shape=[2 2 1 1] strides=[2 1 1 1] dtype=6 data=673f34121cf4 shares-dst=true dst=673f34121cf4 inputs-unchanged=true
+371 dst *Tensor, [2 2] TN 1x5x1 | ret=*eager.Tensor shape=[2 2 1 1] strides=[2 1 1 1] dtype=6 data=673f34121cf4 shares-dst=true dst=673f34121cf4 inputs-unchanged=true
+372 dst other implementation, [2 2] TN 1x5x1 | ret=eager.wrapped shape=[2 2 1 1] strides=[2 1 1 1] dtype=6 data=673f34121cf4 shares-dst=true dst=673f34121cf4 inputs-unchanged=true
+373 dst of one more dimension, [2 2] TN 1x5x1 | ret=eager.Tensor shape=[2 2 1 1 1] strides=[2 1 1 1 1] dtype=6 data=673f34121cf4 shares-dst=true dst=673f34121cf4 inputs-unchanged=true
+374 dst last dimension +1, [2 2] TN 1x5x1 | ret=eager.Tensor shape=[2 2 1 2] strides=[4 2 2 1] dtype=6 data=6813f27fa647 shares-dst=true dst=6813f27fa647 inputs-unchanged=true
+375 dst with the last two dimensions swapped, [2 2] TN 1x5x1 | ret=eager.Tensor shape=[2 2 1 1] strides=[2 1 1 1] dtype=6 data=673f34121cf4 shares-dst=true dst=673f34121cf4 inputs-unchanged=true
+376 dst empty, [2 2] TN 1x5x1 | panic: runtime error: slice bounds out of range [:4] with capacity 0
+377 dst same shape, garbage, [2 2] TT 1x5x1 | ret=eager.Tensor shape=[2 2 1 1] strides=[2 1 1 1] dtype=6 data=d166f2a10e30 shares-dst=true dst=d166f2a10e30 inputs-unchanged=true
+378 dst *Tensor, [2 2] TT 1x5x1 | ret=*eager.Tensor shape=[2 2 1 1] strides=[2 1 1 1] dtype=6 data=d166f2a10e30 shares-dst=true dst=d166f2a10e30 inputs-unchanged=true
+379 dst other implementation, [2 2] TT 1x5x1 | ret=eager.wrapped shape=[2 2 1 1] strides=[2 1 1 1] dtype=6 data=d166f2a10e30 shares-dst=true dst=d166f2a10e30 inputs-unchanged=true
+380 dst of one more dimension, [2 2] TT 1x5x1 | ret=eager.Tensor shape=[2 2 1 1 1] strides=[2 1 1 1 1] dtype=6 data=d166f2a10e30 shares-dst=true dst=d166f2a10e30 inputs-unchanged=true
+381 dst last dimension +1, [2 2] TT 1x5x1 | ret=eager.Tensor shape=[2 2 1 2] strides=[4 2 2 1] dtype=6 data=ebbeda1c4c13 shares-dst=true dst=ebbeda1c4c13 inputs-unchanged=true
+382 dst with the last two dimensions swapped, [2 2] TT 1x5x1 | ret=eager.Tensor shape=[2 2 1 1] strides=[2 1 1 1] dtype=6 data=d166f2a10e30 shares-dst=true dst=d166f2a10e30 inputs-unchanged=true
+383 dst empty, [2 2] TT 1x5x1 | panic: runtime error: slice bounds out of range [:4] with capacity 0
+384 A with strides NN | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=54239a2798c6 shares-dst=false dst=- inputs-unchanged=true
+385 B with strides NN | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=54239a2798c6 shares-dst=false dst=- inputs-unchanged=true
+386 A with an offset NN | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=aae3949f1758 shares-dst=false dst=- inputs-unchanged=true
+387 A with strides NT | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=c2c9976a87a8 shares-dst=false dst=- inputs-unchanged=true
+388 B with strides NT | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=c2c9976a87a8 shares-dst=false dst=- inputs-unchanged=true
+389 A with an offset NT | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=e5be587ba40a shares-dst=false dst=- inputs-unchanged=true
+390 A with strides TN | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=4f4598efbdbc shares-dst=false dst=- inputs-unchanged=true
+391 B with strides TN | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=4f4598efbdbc shares-dst=false dst=- inputs-unchanged=true
+392 A with an offset TN | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=0a0f203d74e7 shares-dst=false dst=- inputs-unchanged=true
+393 A with strides TT | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=53af7b6a07d1 shares-dst=false dst=- inputs-unchanged=true
+394 B with strides TT | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=53af7b6a07d1 shares-dst=false dst=- inputs-unchanged=true
+395 A with an offset TT | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=5bef1aefc568 shares-dst=false dst=- inputs-unchanged=true
+396 1D x 2D | panic: tensor.MatMulTransposed: tensors must be at least 2D, got [5] × [3 4]
+397 2D x 1D | panic: tensor.MatMulTransposed: tensors must be at least 2D, got [3 4] × [5]
+398 1D x 1D | panic: tensor.MatMulTransposed: tensors must be at least 2D, got [5] × [5]
+399 3D x 2D | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [4 5]
+400 2D x 3D | panic: tensor.MatMulTransposed: unsupported tensor shapes: [3 4] × [2 4 5]
+401 4D x 3D | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 2 3 4] × [2 4 5]
+402 batch mismatch | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 3 4] vs [3 4 5]
+403 batch mismatch, second dimension | panic: tensor.MatMulTransposed: batch dimension mismatch: [2 3 3 4] vs [2 2 4 5]
+404 K mismatch NN | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+405 K mismatch batched NN | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=5
+406 K mismatch NT | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=6
+407 K mismatch batched NT | panic: tensor.MatMulTransposed: dimension mismatch: K=4 vs K2=6
+408 K mismatch TN | panic: tensor.MatMulTransposed: dimension mismatch: K=3 vs K2=5
+409 K mismatch batched TN | panic: tensor.MatMulTransposed: dimension mismatch: K=3 vs K2=5
+410 K mismatch TT | panic: tensor.MatMulTransposed: dimension mismatch: K=3 vs K2=6
+411 K mismatch batched TT | panic: tensor.MatMulTransposed: dimension mismatch: K=3 vs K2=6
+412 nil other | ret=nil inputs-unchanged=true
+413 empty other | ret=nil inputs-unchanged=true
+414 empty t | ret=nil inputs-unchanged=true
+415 t of 4 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+416 other of 4 | panic: interface conversion: interface {} is []float64, not []float32
+417 batched t of 4 | panic: tensor.MatMulTransposed: unsupported data type: []float64
+418 t of 4, shapes that do not fit | panic: tensor.MatMulTransposed: unsupported data type: []float64
+419 t of 5 | panic: tensor.MatMulTransposed: unsupported data type: []int32
+420 other of 5 | panic: interface conversion: interface {} is []int32, not []float32
+421 batched t of 5 | panic: tensor.MatMulTransposed: unsupported data type: []int32
+422 t of 5, shapes that do not fit | panic: tensor.MatMulTransposed: unsupported data type: []int32
+423 t of 10 | panic: tensor.MatMulTransposed: unsupported data type: []int8
+424 other of 10 | panic: interface conversion: interface {} is []int8, not []float32
+425 batched t of 10 | panic: tensor.MatMulTransposed: unsupported data type: []int8
+426 t of 10, shapes that do not fit | panic: tensor.MatMulTransposed: unsupported data type: []int8
+427 3D x 2D, float32 (shapes that do not fit) | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [4 2]
+428 other of FP64, shapes that do not fit | panic: interface conversion: interface {} is []float64, not []float32
+429 other of FP64, batch mismatch | panic: interface conversion: interface {} is []float64, not []float32
+430 dst of FP64, same shape | panic: interface conversion: interface {} is []float64, not []float32
+431 dst of FP64, batched, same shape | panic: interface conversion: interface {} is []float64, not []float32
+432 dst of FP64, other shape | panic: interface conversion: interface {} is []float64, not []float32
+433 dst a nil *Tensor | panic: value method github.com/itohio/EasyRobot/x/math/tensor/eager.Tensor.Data called using nil *Tensor pointer
+434 no rows | ret=eager.Tensor shape=[0 2] strides=[2 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+435 K is 0 | ret=eager.Tensor shape=[3 2] strides=[2 1] dtype=6 data=fe91da9582e9 shares-dst=true dst=fe91da9582e9 inputs-unchanged=true
+436 K is 0, batched | ret=eager.Tensor shape=[2 3 2] strides=[6 2 1] dtype=6 data=29053da346b2 shares-dst=true dst=29053da346b2 inputs-unchanged=true
+437 no batches | ret=*eager.Tensor shape=[0 2 2] strides=[4 2 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true

@@ -95,238 +95,127 @@ func (t Tensor) MatMulTransposed(dst types.Tensor, other types.Tensor, transpose
 		panic(fmt.Sprintf("tensor.MatMulTransposed: tensors must be at least 2D, got %v × %v", tShape, otherShape))
 	}
 
-	// Extract last 2 dimensions for matrix multiplication
-	M := tShape[len(tShape)-2]
-	K1 := tShape[len(tShape)-1]
-	K2 := otherShape[len(otherShape)-2]
-	N := otherShape[len(otherShape)-1]
+	M, N, K := matMulDims(tShape, otherShape, transposeA, transposeB)
+	resultShape := matMulResultShape(tShape, M, N)
+	result, inDst := matMulTarget(dst, t.DataType(), resultShape)
 
-	if transposeA {
-		M, K1 = K1, M // Swap when transposing A
-	}
-	if transposeB {
-		K2, N = N, K2 // Swap when transposing B
-	}
-
-	if K1 != K2 {
-		panic(fmt.Sprintf("tensor.MatMulTransposed: dimension mismatch: K=%d vs K2=%d", K1, K2))
-	}
-
-	// Determine output shape (same batch dimensions as t)
-	resultShape := make([]int, len(tShape))
-	copy(resultShape, tShape)
-	resultShape[len(resultShape)-2] = M
-	resultShape[len(resultShape)-1] = N
-
-	// Calculate leading dimensions
-	ldA := tShape[len(tShape)-1]         // columns of A (or rows if transposed)
-	ldB := otherShape[len(otherShape)-1] // columns of B (or rows if transposed)
-	ldC := N                             // columns of result
-
-	// Calculate output size
-	outputSize := 1
-	for _, d := range resultShape {
-		outputSize *= d
-	}
-
-	// Prepare result tensor - try to use dst directly if it's an eager tensor and shape matches
-	var result Tensor
-	usedDst := false
-	if dst != nil {
-		dstShape := dst.Shape()
-		// Check if dst has correct shape
-		if len(dstShape) == len(resultShape) {
-			match := true
-			for i := range dstShape {
-				if dstShape[i] != resultShape[i] {
-					match = false
-					break
-				}
-			}
-			if match {
-				// Try to use dst directly if it's an eager tensor
-				if dstTensor, ok := dst.(Tensor); ok {
-					result = dstTensor
-					usedDst = true
-				} else {
-					// Not an eager tensor, need to create new and copy
-					result = New(t.DataType(), shape.NewShape(resultShape...))
-				}
-			} else {
-				result = New(t.DataType(), shape.NewShape(resultShape...))
-			}
-		} else {
-			result = New(t.DataType(), shape.NewShape(resultShape...))
-		}
-	} else {
-		result = New(t.DataType(), shape.NewShape(resultShape...))
-	}
-
-	switch t.Data().(type) {
-	case []float32:
-		// Handle 2D case
-		tData := types.GetTensorData[[]float32](t)
-		otherData := types.GetTensorData[[]float32](other)
-		resultData := types.GetTensorData[[]float32](result)
-
-		if len(tShape) == 2 && len(otherShape) == 2 {
-			switch {
-			case !transposeA && !transposeB:
-				// Gemm_NN: C = A @ B
-				fp32.Gemm_NN(
-					resultData, tData, otherData,
-					ldC, ldA, ldB,
-					M, N, K1,
-					1.0, 0.0,
-				)
-			case !transposeA && transposeB:
-				// Gemm_NT: C = A @ B^T
-				fp32.Gemm_NT(
-					resultData, tData, otherData,
-					ldC, ldA, ldB,
-					M, N, K1,
-					1.0, 0.0,
-				)
-			case transposeA && !transposeB:
-				// Gemm_TN: C = A^T @ B
-				fp32.Gemm_TN(
-					resultData, tData, otherData,
-					ldC, ldA, ldB,
-					M, N, K1,
-					1.0, 0.0,
-				)
-			case transposeA && transposeB:
-				// Gemm_TT: C = A^T @ B^T
-				fp32.Gemm_TT(
-					resultData, tData, otherData,
-					ldC, ldA, ldB,
-					M, N, K1,
-					1.0, 0.0,
-				)
-			}
-			// If dst was provided and we used it directly, return it
-			// Otherwise, if dst was provided but we created a new tensor, copy result to dst
-			if dst != nil {
-				if usedDst {
-					return dst
-				}
-				// Need to copy result to dst
-				resultData := types.GetTensorData[[]float32](result)
-				dstData := types.GetTensorData[[]float32](dst)
-				shapeSlice := result.Shape().ToSlice()
-				// Use Strides(nil) for read-only operations - returns stored strides directly without copy
-				dstStrides := dst.Strides(nil)
-				resultStrides := result.Strides(nil)
-				types1.CopyStridedShaped[float32](dstData, resultData, shapeSlice, dstStrides, resultStrides)
-				return dst
-			}
-			return result
-		}
-
-		// Handle batched case (simplified - can be enhanced later)
-		// For now, handle same batch size case
-		if len(tShape) == len(otherShape) {
-			batchSize := 1
-			for i := 0; i < len(tShape)-2; i++ {
-				if tShape[i] != otherShape[i] {
-					panic(fmt.Sprintf("tensor.MatMulTransposed: batch dimension mismatch: %v vs %v", tShape, otherShape))
-				}
-				batchSize *= tShape[i]
-			}
-
-			tStride := M * K1
-			otherStride := K2 * N
-			resultStride := M * N
-
-			// Use dst directly if it was provided and matches shape (for batched case)
-			if !usedDst && dst != nil {
-				if dstTensor, ok := dst.(Tensor); ok {
-					dstShape := dstTensor.Shape()
-					if len(dstShape) == len(resultShape) {
-						match := true
-						for i := range dstShape {
-							if dstShape[i] != resultShape[i] {
-								match = false
-								break
-							}
-						}
-						if match {
-							result = dstTensor
-							usedDst = true
-						}
-					}
-				}
-			}
-			tData := types.GetTensorData[[]float32](t)
-			otherData := types.GetTensorData[[]float32](other)
-			resultData := types.GetTensorData[[]float32](result)
-
-			for b := 0; b < batchSize; b++ {
-				tOffset := b * tStride
-				otherOffset := b * otherStride
-				resultOffset := b * resultStride
-
-				switch {
-				case !transposeA && !transposeB:
-					fp32.Gemm_NN(
-						resultData[resultOffset:],
-						tData[tOffset:],
-						otherData[otherOffset:],
-						ldC, ldA, ldB,
-						M, N, K1,
-						1.0, 0.0,
-					)
-				case !transposeA && transposeB:
-					fp32.Gemm_NT(
-						resultData[resultOffset:],
-						tData[tOffset:],
-						otherData[otherOffset:],
-						ldC, ldA, ldB,
-						M, N, K1,
-						1.0, 0.0,
-					)
-				case transposeA && !transposeB:
-					fp32.Gemm_TN(
-						resultData[resultOffset:],
-						tData[tOffset:],
-						otherData[otherOffset:],
-						ldC, ldA, ldB,
-						M, N, K1,
-						1.0, 0.0,
-					)
-				case transposeA && transposeB:
-					fp32.Gemm_TT(
-						resultData[resultOffset:],
-						tData[tOffset:],
-						otherData[otherOffset:],
-						ldC, ldA, ldB,
-						M, N, K1,
-						1.0, 0.0,
-					)
-				}
-			}
-			// If dst was provided and we used it directly, return it
-			// Otherwise, if dst was provided but we created a new tensor, copy result to dst
-			if dst != nil {
-				if usedDst {
-					return dst
-				}
-				// Need to copy result to dst
-				resultData := types.GetTensorData[[]float32](result)
-				dstData := types.GetTensorData[[]float32](dst)
-				shapeSlice := result.Shape().ToSlice()
-				dstStrides := dst.Strides(nil)
-				resultStrides := result.Strides(nil)
-				types1.CopyStridedShaped[float32](dstData, resultData, shapeSlice, dstStrides, resultStrides)
-				return dst
-			}
-			return &result
-		}
-	default:
+	// The data is taken from t and result directly: GetTensorData takes a types.Tensor, and converting
+	// a Tensor to one allocates a copy of it.
+	tData, ok := t.Data().([]float32)
+	if !ok {
 		panic(fmt.Sprintf("tensor.MatMulTransposed: unsupported data type: %T", t.Data()))
 	}
+	otherData := types.GetTensorData[[]float32](other)
+	resultData := result.Data().([]float32)
 
-	panic(fmt.Sprintf("tensor.MatMulTransposed: unsupported tensor shapes: %v × %v", tShape, otherShape))
+	batches := matMulBatches(tShape, otherShape)
+	gemm := gemmFor(transposeA, transposeB)
+
+	// Leading dimensions are the stored row lengths: A and B as they are, before any transposition.
+	ldA := tShape[len(tShape)-1]
+	ldB := otherShape[len(otherShape)-1]
+	ldC := N
+	tStep, otherStep, resultStep := M*K, K*N, M*N
+	for b := 0; b < batches; b++ {
+		gemm(
+			resultData[b*resultStep:],
+			tData[b*tStep:],
+			otherData[b*otherStep:],
+			ldC, ldA, ldB,
+			M, N, K,
+			1.0, 0.0,
+		)
+	}
+
+	return matMulReturn(dst, result, inDst, len(tShape) > 2)
+}
+
+// matMulDims returns M, N and K of C (M x N) = op(A) (M x K) @ op(B) (K x N) from the last two dimensions of
+// the stored A and B, where op transposes when asked. It panics when K of A and of B differ.
+func matMulDims(aShape, bShape shape.Shape, transposeA, transposeB bool) (M, N, K int) {
+	M, K = aShape[len(aShape)-2], aShape[len(aShape)-1]
+	K2, N := bShape[len(bShape)-2], bShape[len(bShape)-1]
+	if transposeA {
+		M, K = K, M
+	}
+	if transposeB {
+		K2, N = N, K2
+	}
+	if K != K2 {
+		panic(fmt.Sprintf("tensor.MatMulTransposed: dimension mismatch: K=%d vs K2=%d", K, K2))
+	}
+	return M, N, K
+}
+
+// matMulResultShape is A's shape (its batch dimensions) with the last two dimensions replaced by M and N.
+func matMulResultShape(aShape shape.Shape, M, N int) []int {
+	resultShape := make([]int, len(aShape))
+	copy(resultShape, aShape)
+	resultShape[len(resultShape)-2] = M
+	resultShape[len(resultShape)-1] = N
+	return resultShape
+}
+
+// matMulBatches returns the number of matrix products: the product of the batch dimensions, which A and B must
+// share. It panics when the ranks or a batch dimension differ.
+func matMulBatches(aShape, bShape shape.Shape) int {
+	if len(aShape) != len(bShape) {
+		panic(fmt.Sprintf("tensor.MatMulTransposed: unsupported tensor shapes: %v × %v", aShape, bShape))
+	}
+	batches := 1
+	for i := 0; i < len(aShape)-2; i++ {
+		if aShape[i] != bShape[i] {
+			panic(fmt.Sprintf("tensor.MatMulTransposed: batch dimension mismatch: %v vs %v", aShape, bShape))
+		}
+		batches *= aShape[i]
+	}
+	return batches
+}
+
+// matMulTarget returns the tensor the product is written to: dst itself (inDst) when it is an eager Tensor
+// of the result's shape, so nothing is copied; else a new tensor of dtype.
+func matMulTarget(dst types.Tensor, dtype types.DataType, resultShape []int) (result Tensor, inDst bool) {
+	if dstTensor, ok := dst.(Tensor); ok && dstTensor.Shape().Equal(resultShape) {
+		return dstTensor, true
+	}
+	return New(dtype, shape.NewShape(resultShape...)), false
+}
+
+// gemmKernel is the shape of the fp32 Gemm_NN, Gemm_NT, Gemm_TN and Gemm_TT kernels.
+type gemmKernel func(c, a, b []float32, ldC, ldA, ldB, M, N, K int, alpha, beta float32)
+
+// gemmFor returns the kernel that multiplies with A and B transposed as asked, so the operands are
+// never copied into transposed form.
+func gemmFor(transposeA, transposeB bool) gemmKernel {
+	switch {
+	case transposeA && transposeB:
+		return fp32.Gemm_TT
+	case transposeA:
+		return fp32.Gemm_TN
+	case transposeB:
+		return fp32.Gemm_NT
+	default:
+		return fp32.Gemm_NN
+	}
+}
+
+// matMulReturn returns what MatMulTransposed returns. With a dst that was not written to directly, the
+// product is copied into it first (dst's strides are respected). Without dst, the result is returned: as a
+// Tensor for 2D operands, as a *Tensor for batched ones.
+func matMulReturn(dst types.Tensor, result Tensor, inDst, batched bool) types.Tensor {
+	if dst != nil {
+		if !inDst {
+			resultData := result.Data().([]float32)
+			dstData := types.GetTensorData[[]float32](dst)
+			// Strides(nil) returns the stored strides without copying.
+			types1.CopyStridedShaped[float32](dstData, resultData, result.Shape().ToSlice(), dst.Strides(nil), result.Strides(nil))
+		}
+		return dst
+	}
+	if batched {
+		return &result
+	}
+	return result
 }
 
 // AddScaled adds a scaled tensor to this tensor in-place: t = t + alpha * other
