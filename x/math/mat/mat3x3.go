@@ -15,7 +15,7 @@ type Matrix3x3 [3][3]float32
 var _ matTypes.Matrix = Matrix3x3{}
 
 // unsupportedMatrix is the panic text of the as<Type> helpers for an argument of another type. It is a function of its
-// own so that the helpers are small enough to be inlined into the methods.
+// own so that the as<Type> helpers stay small; they are marked noinline so as not to weigh on the methods that call them.
 //
 // arg is only looked at for its type, by reflect.TypeOf, which does not make it escape: formatting it with %T would,
 // and then a caller that passes a matrix value would have it moved to the heap at every call, for a panic that
