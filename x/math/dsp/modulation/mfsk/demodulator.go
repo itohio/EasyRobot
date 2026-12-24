@@ -134,102 +134,15 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 		return -1
 	}
 
-	// Coarse detection: quick energy check to avoid wasting CPU on noise
-	// When no lock on a signal - coarse detection avoids calculations
-	// When coarse detection triggers and lock is achieved - disable coarse detection until lock is lost
-	// Coarse detection should NOT be active during active lock
 	energy := symbolEnergy(samples)
-	coarseThreshold := d.cfg.EnergyThresholdForSNR(d.targetSNR) * 0.1 // Very lenient for coarse check
-
-	// Coarse detection should NOT be active during active lock
-	// Only use coarse detection when not active (no lock yet)
-	useCoarseDetection := !d.active
-	if useCoarseDetection && energy < coarseThreshold {
-		// Not active and energy too low - likely noise, skip expensive processing
+	if !d.windowHasSignal(energy) {
 		return -1
 	}
 
-	// Full energy check with SNR-based adaptive threshold
-	baseThreshold := d.cfg.EnergyThresholdForSNR(d.targetSNR)
-
-	// Use adaptive threshold based on state
-	var threshold float32
-	if d.active {
-		// During active transmission: be lenient (noise might reduce energy)
-		threshold = baseThreshold * 0.3
-	} else if d.preambleCount > 0 {
-		// During preamble: moderate threshold
-		threshold = baseThreshold * 0.5
-	} else {
-		// Initial detection: use full SNR-based threshold
-		threshold = baseThreshold
-		// Fallback to fixed threshold if SNR-based calculation fails
-		if threshold <= 0 {
-			threshold = d.cfg.EnergyThreshold
-		}
-	}
-
-	if energy < threshold {
-		// Only reset if we're NOT in active transmission
-		// During active transmission, low energy might be due to noise
-		if !d.active {
-			d.silenceCount++
-			if d.silenceCount >= d.cfg.TransmissionGap {
-				// Enough silence detected - reset for new transmission
-				// Track transmission end
-				if d.active && d.transmissionEndIdx == 0 {
-					d.transmissionEndIdx = d.totalSamplesProcessed
-				}
-				// Track lock loss
-				if d.lockAcquiredIdx > 0 {
-					d.lockLostIdx = d.totalSamplesProcessed
-					d.unlockCount++
-				}
-				d.active = false
-				d.preambleCount = 0
-				d.preambleErrors = 0
-				d.silenceCount = 0
-				if d.pllLoop != nil {
-					d.pllLoop.Reset()
-				}
-			}
-			return -1
-		}
-		// During active transmission, low energy might be due to noise
-		// Still try to decode - PLL might correct it
-	}
-
-	// Signal detected or continuing active transmission
-	if !d.active {
-		d.active = true
-		// Track transmission start
-		if d.transmissionStartIdx == 0 {
-			d.transmissionStartIdx = d.totalSamplesProcessed
-		}
-	}
-	d.silenceCount = 0
-
-	// Track raw signal strength (before any processing)
-	rawMag := math32.Sqrt(energy)
-	d.rawSignalSum += rawMag
-	d.rawSignalCount++
-
+	d.recordRawSignal(energy)
 	toneIdx, phase, magnitude, secondBestMag := d.detectTone(samples)
-	if toneIdx < 0 {
-		// Invalid detection (noise or ambiguous)
-		return -1
-	}
-	// Use energy threshold scaled by magnitude for better noise resilience
-	// For high M-FSK, we need to be more lenient due to frequency resolution limits
-	minMagnitudeFactor := float32(0.5)
-	if d.cfg.BitsPerSymbol >= 8 {
-		// For 8-FSK, be more lenient due to close tone spacing and noise sensitivity
-		minMagnitudeFactor = 0.3
-	} else if d.cfg.BitsPerSymbol > 4 {
-		minMagnitudeFactor = 0.6
-	}
-	minMagnitude := d.cfg.EnergyThreshold * minMagnitudeFactor
-	if magnitude < minMagnitude {
+	if toneIdx < 0 || magnitude < d.minMagnitude() {
+		// Invalid detection (noise or ambiguous), or a tone too weak to trust
 		return -1
 	}
 
@@ -335,6 +248,109 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 	}
 
 	return toneIdx
+}
+
+// Energy gate: the window's mean power is compared with the power a signal at the target SNR would have.
+const (
+	// coarseEnergyScale scales the energy threshold into the level below which an idle receiver does not look at the window at all.
+	coarseEnergyScale = 0.1
+	// preambleEnergyScale scales it into the lower level used once a preamble has started, so that a weak signal that has been seen is not lost.
+	preambleEnergyScale = 0.5
+)
+
+// energyThreshold returns the mean power a window needs to carry a signal at the target SNR.
+func (d *Demodulator) energyThreshold() float32 {
+	return d.cfg.EnergyThresholdForSNR(d.targetSNR)
+}
+
+// windowHasSignal decides whether a symbol window carries signal. For silence it returns false, after counting it; for signal it returns true, after
+// marking the transmission active. An active transmission is never cut by a quiet window: the loops may still recover it.
+func (d *Demodulator) windowHasSignal(energy float32) bool {
+	if d.active {
+		d.silenceCount = 0
+		return true
+	}
+	base := d.energyThreshold()
+	if energy < base*coarseEnergyScale {
+		// The quick check that spares an idle receiver the rest of the work on noise; such a window is not counted as silence.
+		return false
+	}
+	if energy < d.idleThreshold(base) {
+		d.countSilence()
+		return false
+	}
+	d.startTransmission()
+	return true
+}
+
+// idleThreshold returns the power a window needs to start a transmission, or to go on with a preamble that has started, given the energy threshold
+// base. Without a usable threshold at the target SNR the configured EnergyThreshold is used.
+func (d *Demodulator) idleThreshold(base float32) float32 {
+	if d.preambleCount > 0 {
+		return base * preambleEnergyScale
+	}
+	if base <= 0 {
+		return d.cfg.EnergyThreshold
+	}
+	return base
+}
+
+// countSilence counts a silent window of an idle receiver, and resets the state once TransmissionGap of them have passed.
+func (d *Demodulator) countSilence() {
+	d.silenceCount++
+	if d.silenceCount >= d.cfg.TransmissionGap {
+		d.resetForNextTransmission()
+	}
+}
+
+// resetForNextTransmission forgets the preamble and the loop state, counting the lock as lost if one was acquired, to look for the next transmission.
+func (d *Demodulator) resetForNextTransmission() {
+	if d.lockAcquiredIdx > 0 {
+		d.lockLostIdx = d.totalSamplesProcessed
+		d.unlockCount++
+	}
+	d.preambleCount = 0
+	d.preambleErrors = 0
+	d.silenceCount = 0
+	if d.pllLoop != nil {
+		d.pllLoop.Reset()
+	}
+}
+
+// startTransmission marks the transmission active at the window with signal, and notes where it starts.
+func (d *Demodulator) startTransmission() {
+	d.active = true
+	if d.transmissionStartIdx == 0 {
+		d.transmissionStartIdx = d.totalSamplesProcessed
+	}
+	d.silenceCount = 0
+}
+
+// recordRawSignal adds the magnitude of the window to the raw signal strength, the fallback of the signal strength reported by Quality.
+func (d *Demodulator) recordRawSignal(energy float32) {
+	d.rawSignalSum += math32.Sqrt(energy)
+	d.rawSignalCount++
+}
+
+// The weakest tone accepted, as a fraction of the configured EnergyThreshold. The more tones, the closer they are and the more noise they take.
+const (
+	// minMagnitudeScale is the fraction for up to 4 bits per symbol.
+	minMagnitudeScale = 0.5
+	// minMagnitudeScaleWide is the fraction for 5 to 7 bits per symbol.
+	minMagnitudeScaleWide = 0.6
+	// minMagnitudeScaleDense is the fraction for 8 bits per symbol, where the tone spacing is the closest.
+	minMagnitudeScaleDense = 0.3
+)
+
+// minMagnitude returns the weakest tone magnitude the receiver accepts: weaker ones are noise.
+func (d *Demodulator) minMagnitude() float32 {
+	scale := float32(minMagnitudeScale)
+	if d.cfg.BitsPerSymbol >= 8 {
+		scale = minMagnitudeScaleDense
+	} else if d.cfg.BitsPerSymbol > 4 {
+		scale = minMagnitudeScaleWide
+	}
+	return d.cfg.EnergyThreshold * scale
 }
 
 func (d *Demodulator) detectTone(samples []float32) (idx int, phase float32, magnitude float32, secondBestMag float32) {
