@@ -392,7 +392,9 @@ const (
 // one thing about it; the order is the order of the decisions.
 func (n *Nav) update(dt float32, q [4]float32, f, w [3]float32) {
 	c := &n.cfg
-	s := n.measure(dt, f, w, n.observe(dt, q, f, w))
+	s := reading{dt: dt}
+	n.observe(&s, q, f, w)
+	n.measure(&s, f, w)
 	if !n.calibrated {
 		n.firstRest(&s, w)
 		return
@@ -424,15 +426,15 @@ func (n *Nav) update(dt float32, q [4]float32, f, w [3]float32) {
 }
 
 // observe takes the attitude and the world acceleration of the sample into the
-// Nav and returns the world acceleration r. The attitude is the filter's
+// Nav and into s (the world acceleration r). The attitude is the filter's
 // until the bias is learned; then the gyro's (less its bias), levelled to
 // gravity only at rest (see atRest). The filter leans its attitude into any
 // acceleration it sees (a slow stroke reads as tilt and cancels itself) and
 // lags a turn; the gyro does neither.
-func (n *Nav) observe(dt float32, q [4]float32, f, w [3]float32) [3]float32 {
+func (n *Nav) observe(s *reading, q [4]float32, f, w [3]float32) {
 	c := &n.cfg
 	if n.calibrated && !c.ExternalAttitude {
-		n.att = turn(n.att, [3]float32{w[0] - n.gBias[0], w[1] - n.gBias[1], w[2] - n.gBias[2]}, dt)
+		n.att = turn(n.att, [3]float32{w[0] - n.gBias[0], w[1] - n.gBias[1], w[2] - n.gBias[2]}, s.dt)
 	} else {
 		n.att = q
 	}
@@ -451,7 +453,7 @@ func (n *Nav) observe(dt float32, q [4]float32, f, w [3]float32) [3]float32 {
 	for i := range 3 {
 		n.A[i] = r[i] - b[i]
 	}
-	return r
+	s.r = r
 }
 
 // measure judges the sample: a quiet gyro; a specific force steady at its
@@ -467,8 +469,9 @@ func (n *Nav) observe(dt float32, q [4]float32, f, w [3]float32) [3]float32 {
 // StillAccel on about 30 % of samples in a shaky hand, and with it the
 // unbroken StillTime+AvgTime the first rest needs; a stroke's
 // acceleration passes the short average.
-func (n *Nav) measure(dt float32, f, w, r [3]float32) reading {
+func (n *Nav) measure(s *reading, f, w [3]float32) {
 	c := &n.cfg
+	dt, r := s.dt, s.r
 	spin2 := w[0]*w[0] + w[1]*w[1] + w[2]*w[2]
 	if !n.primed {
 		n.avg, n.fHeld, n.rFast, n.rSlow, n.primed = f, f, r, r, true
@@ -494,7 +497,7 @@ func (n *Nav) measure(dt float32, f, w, r [3]float32) reading {
 		left2 += e * e
 	}
 	lim2 := c.StillAccel * c.StillAccel
-	s := reading{dt: dt, r: r, quiet: spin2 < c.StillGyro*c.StillGyro}
+	s.quiet = spin2 < c.StillGyro*c.StillGyro
 	s.steady, s.calm = steady2 < lim2, left2 < lim2
 	s.held = held2 < lim2
 	var trend2 float32
@@ -509,7 +512,6 @@ func (n *Nav) measure(dt float32, f, w, r [3]float32) reading {
 		}
 	}
 	s.settled = trend2 < lim2*settledTrend
-	return s
 }
 
 // firstRest is one sample before the first rest has been learned. There is no
