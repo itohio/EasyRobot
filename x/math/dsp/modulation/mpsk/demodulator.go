@@ -370,46 +370,9 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 		return -1
 	}
 
-	// Only decode payload if preamble is complete
-	// Allow decoding even if lock detection hasn't triggered, as long as we've processed enough preamble
-	if d.cfg.PreambleLength > 0 && d.preambleCount < d.cfg.PreambleLength {
+	if !d.payloadReady() {
 		return -1
 	}
-	// Track packet start (after preamble completion)
-	if d.cfg.PreambleLength > 0 && d.packetStartIdx == 0 && d.preambleCount >= d.cfg.PreambleLength {
-		d.packetStartIdx = d.totalSamplesProcessed + d.cfg.SamplesPerSymbol*2
-	}
-	// If we have a preamble but PLL isn't locked yet, check if we can safely start decoding
-	// Don't force lock if PLL hasn't converged - this causes phase errors
-	if d.cfg.PreambleLength > 0 && !d.pllLocked && d.preambleCount >= d.cfg.PreambleLength {
-		// Check if PLL has reasonable phase error before forcing lock
-		// Use the last integrated symbol to check phase alignment
-		// If phase error is too large, don't force lock - PLL needs more time
-		if d.phaseErrorCount > 0 {
-			avgPhaseError := d.phaseErrorSum / float32(d.phaseErrorCount)
-			maxAllowedError := twoPi / float32(d.cfg.constellationSize()) * 0.8
-			// Only force lock if average phase error is reasonable
-			// Be more strict - don't force lock if error is too large
-			// This prevents decoding with wrong phase
-			if avgPhaseError < maxAllowedError {
-				d.pllLocked = true
-				d.setTrackingBandwidth()
-				if d.lockAcquiredIdx == 0 {
-					d.lockAcquiredIdx = d.totalSamplesProcessed
-					d.lockCount++
-				}
-			} else {
-				// PLL not converged yet - don't decode payload
-				// At 25dB SNR, PLL should converge, but if it doesn't, don't force it
-				return -1
-			}
-		} else {
-			// No phase error data - don't force lock
-			return -1
-		}
-	}
-	// If no preamble, allow decoding immediately (like QAM)
-	// PLL will track during payload decoding
 
 	// For payload symbols, AGC has already been applied to iAccum, qAccum
 	// Now apply PLL correction to AGC-normalized samples
@@ -569,6 +532,58 @@ func (d *Demodulator) normalizeAmplitude(i, q float32) (float32, float32) {
 		return d.applyAGC(i, q)
 	}
 	return i, q
+}
+
+// forcedLockErrorStep scales the symbol step into the mean phase error under which the end of the preamble locks the PLL that never validated its own lock.
+const forcedLockErrorStep = 0.8
+
+// phaseStep returns the angle between neighbouring points of the constellation.
+func (d *Demodulator) phaseStep() float32 {
+	return twoPi / float32(d.cfg.constellationSize())
+}
+
+// payloadReady decides whether the window is a payload symbol to decode: the preamble must be complete and, if the PLL is not locked, the preamble's
+// phase errors must allow locking it now. It also notes where the packet starts.
+func (d *Demodulator) payloadReady() bool {
+	if d.cfg.PreambleLength > 0 && d.preambleCount < d.cfg.PreambleLength {
+		return false
+	}
+	if d.cfg.PreambleLength > 0 && d.packetStartIdx == 0 && d.preambleCount >= d.cfg.PreambleLength {
+		d.packetStartIdx = d.totalSamplesProcessed + d.cfg.SamplesPerSymbol*2
+	}
+	if d.cfg.PreambleLength > 0 && !d.pllLocked && d.preambleCount >= d.cfg.PreambleLength {
+		return d.lockAfterPreamble()
+	}
+	return true
+}
+
+// lockAfterPreamble locks the PLL at the end of a preamble that never validated the lock, if the mean phase error over it is small enough; with no
+// phase error data, or too large an error, the PLL has not converged and the payload is not decoded.
+func (d *Demodulator) lockAfterPreamble() bool {
+	if d.phaseErrorCount <= 0 {
+		return false
+	}
+	avgPhaseError := d.phaseErrorSum / float32(d.phaseErrorCount)
+	if avgPhaseError < d.phaseStep()*forcedLockErrorStep {
+		d.acquireLock()
+		return true
+	}
+	return false
+}
+
+// lockPLL declares the PLL locked and narrows its bandwidth to tracking.
+func (d *Demodulator) lockPLL() {
+	d.pllLocked = true
+	d.setTrackingBandwidth()
+}
+
+// acquireLock locks the PLL and, the first time since the last unlock, notes when and counts the lock.
+func (d *Demodulator) acquireLock() {
+	d.lockPLL()
+	if d.lockAcquiredIdx == 0 {
+		d.lockAcquiredIdx = d.totalSamplesProcessed
+		d.lockCount++
+	}
 }
 
 func (d *Demodulator) integrateSymbol(samples []float32) (float32, float32) {
