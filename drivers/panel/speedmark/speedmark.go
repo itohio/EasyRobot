@@ -26,7 +26,7 @@ const (
 	HoldS        = 3
 )
 
-// A Step is one UpdateChanged: the mark goes from X to X+StepPx.
+// Step is one UpdateChanged: the mark goes from X to X+StepPx.
 type Step struct {
 	N    int // 1 to 20
 	Mode uc8179.Mode
