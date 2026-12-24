@@ -17,6 +17,7 @@ type Exp struct {
 }
 
 // NewExp builds an Exp of n entries; n must be a power of two of 4 or more (SizeError otherwise).
+// With -tags fasttables n must also be one of the generated sizes (Size64, Size256, Size1024, Size4096): any other panics with a flashSizeError.
 func NewExp(n Size) *Exp {
 	check(n)
 	return &Exp{expSource(n), float32(n), int32(n - 1)}
@@ -66,6 +67,7 @@ type Log struct {
 }
 
 // NewLog builds a Log of n entries; n must be a power of two of 4 or more and at most 2^23, the mantissa (SizeError otherwise).
+// With -tags fasttables n must also be one of the generated sizes (Size64, Size256, Size1024, Size4096): any other panics with a flashSizeError.
 func NewLog(n Size) *Log {
 	check(n)
 	if n > 1<<23 {

@@ -23,12 +23,16 @@ var ErrSample = errors.New("estimator: sample refused (not finite, or dt not abo
 type Attitude interface {
 	// Update takes one sample: dt (s), acc (m/s², the specific force, +g
 	// up at rest) and gyro (rad/s) in the sensor frame; ErrSample when it
-	// is refused.
+	// is refused. A nil error does not mean Ready: a brick may accept
+	// samples for a while before it has an attitude (see Ready).
 	Update(dt float32, acc, gyro [3]float32) error
 	// Attitude is the quaternion [w,x,y,z] from the sensor frame to the
 	// world (z up).
 	Attitude() [4]float32
-	// Ready is true once a sample has set the attitude.
+	// Ready is true once a sample has set the attitude. It is the only
+	// readiness signal: a nil error from Update does not mean Ready, and an
+	// attitude, velocity or position read before it is true is not an
+	// estimate.
 	Ready() bool
 }
 

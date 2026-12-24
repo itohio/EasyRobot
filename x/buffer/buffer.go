@@ -14,15 +14,51 @@ func (e *InitError) Error() string {
 	return "buffer.Init: " + e.Message
 }
 
+// Writer is a buffer that takes elements. What Write does when the buffer is
+// full is the implementation's, and the implementations differ; n counts
+// elements except where noted:
+//
+//   - Values grows and never fails: n is len(p), err nil.
+//   - Ring takes what fits. Full (or zero capacity): n 0, err io.ErrShortWrite.
+//     Room for only some of p: n is less than len(p) and err is nil, so a
+//     caller must compare n with len(p); io.Writer asks for a non-nil error
+//     there.
+//   - Bits grows and never fails; n is bits, len(p)*BitsLength(), err nil.
+//   - BitRing writes bytes until it is full, then stops: n is bits written so
+//     far (a multiple of BitsLength()), err io.ErrShortWrite. A write that
+//     fits whole returns err nil.
 type Writer[T any] interface {
+	// Write stores p; see Writer for what a full buffer does.
 	Write(p []T) (n int, err error)
+	// Len is the number of elements held. BitRing counts values of
+	// BitsLength() bits; Bits counts the bytes of its packed storage.
 	Len() int
+	// Cap is the number of elements the buffer holds without growing, in the
+	// same unit as Len.
 	Cap() int
 }
 
+// Reader is a buffer that gives elements back. What Read does when the buffer
+// holds fewer than len(p) elements is the same for every implementation
+// except in what n counts:
+//
+//   - len(p) is 0: n 0, err nil.
+//   - Empty: n 0, err io.EOF.
+//   - Fewer than len(p) held: the held ones are copied and n counts them with
+//     err io.EOF (not a nil error), so a short read also means "drained".
+//   - Enough held: n counts len(p) elements and err is nil.
+//
+// n is elements for Values and Ring, and bits (elements times BitsLength())
+// for Bits and BitRing. Bits counts a value only when all BitsLength() of its
+// bits are held.
 type Reader[T any] interface {
+	// Read fills p; see Reader for what an empty or short buffer does.
 	Read(p []T) (n int, err error)
+	// Len is the number of elements held. BitRing counts values of
+	// BitsLength() bits; Bits counts the bytes of its packed storage.
 	Len() int
+	// Cap is the number of elements the buffer holds without growing, in the
+	// same unit as Len.
 	Cap() int
 }
 
