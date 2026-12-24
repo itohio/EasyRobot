@@ -36,7 +36,8 @@ import "github.com/itohio/EasyRobot/x/buffer"
 type Adapter[DST, MID, SRC any, BUF Streamer[MID]] struct {
 	src           Processor[MID, SRC] // First processor: SRC -> MID
 	dst           Processor[DST, MID] // Second processor: MID -> DST
-	buf           BUF                 // Intermediate buffer (user-specified type)
+	buf           BUF                 // Intermediate buffer (user-specified type), valid once ready
+	ready         bool                // buf has been made by bufferFactory; a pointer BUF is nil until then
 	bufferFactory func(int) BUF       // Factory function to create new buffer with given capacity
 }
 
@@ -108,8 +109,7 @@ func (c *Adapter[DST, MID, SRC, BUF]) Process(dst buffer.Writer[DST], src buffer
 
 	// Normal operation: process through both processors
 	// Initialize intermediate buffer if needed
-	// Check if buffer is initialized by checking if it has capacity
-	if c.buf.Cap() == 0 {
+	if !c.ready {
 		// Calculate intermediate buffer size
 		midSize := c.src.Process(nil, src)
 		// Add 20% overhead for safety
@@ -118,6 +118,7 @@ func (c *Adapter[DST, MID, SRC, BUF]) Process(dst buffer.Writer[DST], src buffer
 			bufSize = 64 // Minimum size
 		}
 		c.buf = c.bufferFactory(bufSize)
+		c.ready = true
 	}
 
 	// Reset intermediate buffer for new processing
@@ -136,7 +137,7 @@ func (c *Adapter[DST, MID, SRC, BUF]) Process(dst buffer.Writer[DST], src buffer
 func (c *Adapter[DST, MID, SRC, BUF]) Reset() {
 	c.dst.Reset()
 	c.src.Reset()
-	if c.buf.Cap() > 0 {
+	if c.ready {
 		c.buf.Reset()
 	}
 }

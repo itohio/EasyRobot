@@ -14,13 +14,15 @@ func (incr) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
 	if dst == nil {
 		return src.Len()
 	}
+	// Read and Write return bits for a BitRing and values for a Values buffer, so
+	// the count of samples comes from Len, not from their results.
 	in := make([]byte, src.Len())
-	n, _ := src.Read(in)
-	for i := 0; i < n; i++ {
+	src.Read(in)
+	for i := range in {
 		in[i]++
 	}
-	w, _ := dst.Write(in[:n])
-	return w
+	dst.Write(in)
+	return len(in)
 }
 func (incr) Reset() {}
 
@@ -32,13 +34,13 @@ func (double) Process(dst buffer.Writer[float32], src buffer.Reader[byte]) int {
 		return src.Len()
 	}
 	in := make([]byte, src.Len())
-	n, _ := src.Read(in)
-	out := make([]float32, n)
+	src.Read(in)
+	out := make([]float32, len(in))
 	for i := range out {
 		out[i] = 2 * float32(in[i])
 	}
-	w, _ := dst.Write(out)
-	return w
+	dst.Write(out)
+	return len(out)
 }
 func (double) Reset() {}
 
