@@ -32,8 +32,8 @@ type Motor struct {
 
 	// Control
 	enabled bool
-	ticker  *time.Ticker
-	stopCh  chan struct{}
+	stop    chan struct{} // closed by Disable to stop the running control loop
+	done    chan struct{} // closed by the control loop when it has returned
 }
 
 // New creates a new motor with the specified configuration.
@@ -56,7 +56,6 @@ func New(pwm devices.PWMDevice, config Config) (*Motor, error) {
 	m := &Motor{
 		config: config,
 		pwm:    pwm,
-		stopCh: make(chan struct{}),
 	}
 
 	// Initialize PID controller
@@ -214,8 +213,9 @@ func (m *Motor) Enable() error {
 
 	// Start control loop
 	period := time.Duration(m.config.SamplePeriod * float32(time.Second))
-	m.ticker = time.NewTicker(period)
-	go m.controlLoop()
+	m.stop = make(chan struct{})
+	m.done = make(chan struct{})
+	go controlLoop(m, time.NewTicker(period), m.stop, m.done)
 
 	return nil
 }
@@ -231,35 +231,36 @@ func (m *Motor) Disable() error {
 
 	m.enabled = false
 
-	// Stop ticker
-	if m.ticker != nil {
-		m.ticker.Stop()
-		m.ticker = nil
-	}
-
 	// Stop motor
 	m.setPWM(0, 0)
 
 	m.targetSpeed = 0
 	m.direction = 0
 
-	// Signal control loop to stop (unlock before closing channel)
-	stopCh := m.stopCh
-	m.stopCh = make(chan struct{})
+	// Stop the control loop and wait for it with the lock released: the loop's
+	// update takes the lock.
+	stop, done := m.stop, m.done
 	m.mu.Unlock()
 
-	close(stopCh)
+	if stop != nil { // nil when enabled was set without Enable, as the tests do to drive update by hand
+		close(stop)
+		<-done
+	}
 
 	return nil
 }
 
-// controlLoop runs the PID control loop.
-func (m *Motor) controlLoop() {
+// controlLoop runs the PID control loop until stop is closed, then stops the
+// ticker and closes done. It owns the ticker and both channels, so it reads
+// no Motor field without the lock.
+func controlLoop(m *Motor, ticker *time.Ticker, stop <-chan struct{}, done chan<- struct{}) {
+	defer close(done)
+	defer ticker.Stop()
 	for {
 		select {
-		case <-m.stopCh:
+		case <-stop:
 			return
-		case <-m.ticker.C:
+		case <-ticker.C:
 			m.update()
 		}
 	}

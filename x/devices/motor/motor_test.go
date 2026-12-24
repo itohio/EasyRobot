@@ -3,6 +3,7 @@ package motor
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -258,7 +259,7 @@ func TestNewReturnsPWMErrors(t *testing.T) {
 func TestSetSpeedClampsToMaxRPM(t *testing.T) {
 	m := newRig(TypeDirPWM).motor(t)
 	for _, c := range []struct{ in, want float32 }{
-		{50, 50}, {-50, -50}, {100, 100}, {250, 100}, {-250, -100}, {0, 0},
+		{50, 50}, {-50, -50}, {100, 100}, {250, 100}, {-150, -100}, {-250, -100}, {0, 0},
 	} {
 		if err := m.SetSpeed(c.in); err != nil {
 			t.Fatal(err)
@@ -383,8 +384,7 @@ func TestDisableStopsTheOutputs(t *testing.T) {
 	for _, typ := range []Type{TypeDirPWM, TypeABPWM, TypeABDirPWM} {
 		r := newRig(typ)
 		m := r.motor(t)
-		// Enable would start the control loop, whose Disable race is a known defect (below), so the
-		// enabled state is set directly and the test drives update itself.
+		// The enabled state is set directly, without a control loop, and the test drives update itself.
 		m.enabled = true
 		_ = m.SetSpeed(60)
 		m.update()
@@ -439,12 +439,9 @@ func TestControlLoopDrivesTheOutputs(t *testing.T) {
 	// The motor is not Disabled here: see TestDisableWhileTheControlLoopRuns.
 }
 
-// DEFECT (not fixed, see the ticket report): controlLoop reads m.ticker and m.stopCh without the lock,
-// and Disable sets m.ticker to nil and replaces m.stopCh. A loop that is between two ticks when
-// Disable runs evaluates m.ticker.C on a nil ticker and panics, which kills the program. Run unskipped:
-// "panic: runtime error: invalid memory address or nil pointer dereference ... motor.go:262 (*Motor).controlLoop".
+// Disable while the loop is ticking must stop it cleanly: the loop used to read m.ticker and m.stopCh
+// without the lock while Disable set the ticker to nil, a data race and a nil dereference at motor.go:262.
 func TestDisableWhileTheControlLoopRuns(t *testing.T) {
-	t.Skip("known defect: Disable while the control loop is ticking panics in controlLoop (nil ticker)")
 	r := newRig(TypeDirPWM)
 	r.cfg.SamplePeriod = 0.002
 	m := r.motor(t)
@@ -458,6 +455,40 @@ func TestDisableWhileTheControlLoopRuns(t *testing.T) {
 	}
 	if r.duty("pwm") != 0 || r.dir.level {
 		t.Errorf("after Disable: duty %v Dir %v, want 0 and low", r.duty("pwm"), r.dir.level)
+	}
+}
+
+// Enable, Disable, Enable, Close must leave no control loop behind: Disable returns only once the
+// loop has stopped, and the second Enable starts a fresh one.
+func TestEnableDisableEnableCloseLeavesNoGoroutine(t *testing.T) {
+	before := runtime.NumGoroutine()
+	r := newRig(TypeDirPWM)
+	r.cfg.SamplePeriod = 0.002
+	m := r.motor(t)
+	for round := 0; round < 3; round++ {
+		if err := m.Enable(); err != nil {
+			t.Fatal(err)
+		}
+		_ = m.SetSpeed(50)
+		if !r.log.waitFor("pwm(pwm)=0.500", 5*time.Second) {
+			t.Fatalf("round %d: the loop never ran", round)
+		}
+		if err := m.Disable(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := m.Enable(); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Close(); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for runtime.NumGoroutine() > before && time.Now().Before(deadline) {
+		runtime.Gosched()
+	}
+	if got := runtime.NumGoroutine(); got > before {
+		t.Errorf("%d goroutines after Close, %d before: a control loop is still running", got, before)
 	}
 }
 
@@ -524,7 +555,7 @@ func TestMotorArraySetsEachMotorsSpeed(t *testing.T) {
 
 func TestMotorArrayCloseStopsEveryMotor(t *testing.T) {
 	a, rigs := newArray(t)
-	for _, m := range a.motors { // not Enable: that starts the control loop, see the defect test above
+	for _, m := range a.motors { // not Enable: no control loop, the test drives update itself
 		m.enabled = true
 	}
 	_ = a.SetSpeeds([]float32{50, 50})
