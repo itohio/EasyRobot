@@ -1,6 +1,7 @@
 package mat
 
 import (
+	"fmt"
 	"testing"
 
 	matTypes "github.com/itohio/EasyRobot/x/math/mat/types"
@@ -30,5 +31,24 @@ func TestFixedOperandsDoNotEscape(t *testing.T) {
 		if n := testing.AllocsPerRun(100, func() { hotSink = c.f() }); n > 1 {
 			t.Errorf("%s: %v allocations per call, want 1 (the result)", c.name, n)
 		}
+	}
+}
+
+// The text of the panic for an argument of another type is what formatting it with %T gives, nil included, which
+// the helpers produce without making the argument escape.
+func TestUnsupportedMatrixTextIsTheTypeAsFormattedByPercentT(t *testing.T) {
+	for _, arg := range []matTypes.Matrix{nil, Matrix{{1}}, &Matrix2x2{}, Matrix2x2{}, (*Matrix4x4)(nil), foreignMatrix{}} {
+		want := fmt.Sprintf("Matrix4x4.Add: unsupported matrix type %T", arg)
+		if got := unsupportedMatrix("Matrix4x4.Add", arg); got != want {
+			t.Errorf("%T: got %q, want %q", arg, got, want)
+		}
+	}
+	var p any
+	func() {
+		defer func() { p = recover() }()
+		Matrix4x4{}.Add(nil)
+	}()
+	if p != "Matrix4x4.Add: unsupported matrix type <nil>" {
+		t.Errorf("Matrix4x4{}.Add(nil) panicked with %v", p)
 	}
 }
