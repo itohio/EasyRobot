@@ -7,7 +7,7 @@ import (
 	"github.com/itohio/EasyRobot/x/chain"
 )
 
-// MillerEncoder implements Miller (Delay) encoding.
+// Encoder implements Miller (Delay) encoding.
 // It implements the chain.Processor[byte, byte] interface for composability.
 // Miller encoding: '1' = transition in middle of bit period, '0' = no transition (or transition at start if previous was '0').
 // Better spectral efficiency than Manchester while maintaining clock recovery.
