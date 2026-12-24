@@ -7,7 +7,7 @@ import (
 	"github.com/itohio/EasyRobot/x/chain"
 )
 
-// EightB10BEncoder implements 8b/10b encoding.
+// Encoder implements 8b/10b encoding.
 // It implements the chain.Processor[byte, byte] interface for composability.
 // 8b/10b maps 8-bit bytes to 10-bit symbols for DC balance and clock recovery.
 // Each input byte produces 2 output bytes (10 bits stored in 2 bytes, 6 bits unused in second byte).

@@ -7,7 +7,7 @@ import (
 	"github.com/itohio/EasyRobot/x/chain"
 )
 
-// EightB10BDecoder implements 8b/10b decoding.
+// Decoder implements 8b/10b decoding.
 // It implements the chain.Processor[byte, byte] interface for composability.
 // 8b/10b decodes 10-bit symbols back to 8-bit bytes.
 // Each 2 input bytes (10 bits) produce 1 output byte.
@@ -17,7 +17,7 @@ type Decoder struct {
 	buffer      []byte     // Buffer for partial symbols
 }
 
-// NewEightB10BDecoder creates a new 8b/10b decoder.
+// NewDecoder creates a new 8b/10b decoder.
 func NewDecoder() *Decoder {
 	return &Decoder{
 		decodeTable: eightB10BDecodeTable,
