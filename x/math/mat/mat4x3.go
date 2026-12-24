@@ -9,6 +9,13 @@ import (
 	vecTypes "github.com/itohio/EasyRobot/x/math/vec/types"
 )
 
+// Matrix4x3 is a 4x3 matrix of float32, held by value.
+//
+// A method that returns a matTypes.Matrix or a vecTypes.Vector returns the value boxed in the interface: one heap
+// allocation when the caller keeps the result as an interface, which the signature forces, and none when the caller
+// asserts it back to the concrete type at once: Add, Sub, Transpose, Mul, MulDiag, MulC, DivC, MulVec, MulVecT, Row,
+// Col, Diagonal and Clone are inlined (Mul and MulDiag through a kernel that returns the concrete type), so the box
+// stays on the caller's stack. None of them keeps its operands, whether a value, a pointer or a Matrix.
 type Matrix4x3 [4][3]float32
 
 var _ matTypes.Matrix = Matrix4x3{}
