@@ -66,6 +66,16 @@ func castExtra(dstData, srcData any, l layout) any {
 	return nil
 }
 
+// castExtraAll and castExtraStrided build the layout here rather than in the
+// callers, so the hot dispatch functions keep a small frame.
+func castExtraAll(dstData, srcData any) any {
+	return castExtra(dstData, srcData, layout{n: -1})
+}
+
+func castExtraStrided(dstData, srcData any, shape, dstStrides, srcStrides []int) {
+	castExtra(dstData, srcData, layout{strided: true, shape: shape, dstStrides: dstStrides, srcStrides: srcStrides})
+}
+
 // uint8Clampable are the sources that can exceed [0, 255]; int8 only goes below.
 type uint8Clampable interface {
 	~float64 | ~float32 | ~int64 | ~int | ~int32 | ~int16

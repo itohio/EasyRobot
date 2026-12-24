@@ -103,7 +103,7 @@ func CastClampedAny(dstData, srcData any) any {
 
 	// uint8 and complex64 are not NumberReal: they have their own conversions.
 	if hasExtra(dstData) || hasExtra(srcData) {
-		return castExtra(dstData, srcData, layout{n: -1})
+		return castExtraAll(dstData, srcData)
 	}
 
 	// Different types: perform conversion
@@ -587,7 +587,7 @@ func CastClampedStridedAny(dstData, srcData any, shape []int, dstStrides, srcStr
 
 	// uint8 and complex64 are not NumberReal: they have their own conversions.
 	if hasExtra(dstData) || hasExtra(srcData) {
-		castExtra(dstData, srcData, layout{strided: true, shape: shape, dstStrides: dstStrides, srcStrides: srcStrides})
+		castExtraStrided(dstData, srcData, shape, dstStrides, srcStrides)
 		return
 	}
 
