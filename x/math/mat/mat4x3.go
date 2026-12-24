@@ -195,9 +195,14 @@ func (m Matrix4x3) SetSubmatrixRaw(row, col, rows1, cols1 int, m1 ...float32) ma
 func (m Matrix4x3) Clone() matTypes.Matrix { return m }
 
 func (m Matrix4x3) Transpose(m1 matTypes.Matrix) matTypes.Matrix {
-	src, ok := m1.(Matrix4x3)
-	if !ok {
-		src = asMatrix4x3(m1, "Matrix4x3.Transpose")
+	var src Matrix4x3
+	switch v := m1.(type) {
+	case Matrix4x3:
+		src = v
+	case *Matrix4x3:
+		src = *v
+	default:
+		panic("mat: Matrix4x3.Transpose: operand must be Matrix4x3 or *Matrix4x3")
 	}
 	var res Matrix3x4
 	for i := 0; i < 4; i++ {
@@ -209,9 +214,14 @@ func (m Matrix4x3) Transpose(m1 matTypes.Matrix) matTypes.Matrix {
 }
 
 func (m Matrix4x3) Add(m1 matTypes.Matrix) matTypes.Matrix {
-	other, ok := m1.(Matrix4x3)
-	if !ok {
-		other = asMatrix4x3(m1, "Matrix4x3.Add")
+	var other Matrix4x3
+	switch v := m1.(type) {
+	case Matrix4x3:
+		other = v
+	case *Matrix4x3:
+		other = *v
+	default:
+		panic("mat: Matrix4x3.Add: operand must be Matrix4x3 or *Matrix4x3")
 	}
 	res := m
 	for i := 0; i < 4; i++ {
@@ -223,9 +233,14 @@ func (m Matrix4x3) Add(m1 matTypes.Matrix) matTypes.Matrix {
 }
 
 func (m Matrix4x3) Sub(m1 matTypes.Matrix) matTypes.Matrix {
-	other, ok := m1.(Matrix4x3)
-	if !ok {
-		other = asMatrix4x3(m1, "Matrix4x3.Sub")
+	var other Matrix4x3
+	switch v := m1.(type) {
+	case Matrix4x3:
+		other = v
+	case *Matrix4x3:
+		other = *v
+	default:
+		panic("mat: Matrix4x3.Sub: operand must be Matrix4x3 or *Matrix4x3")
 	}
 	res := m
 	for i := 0; i < 4; i++ {

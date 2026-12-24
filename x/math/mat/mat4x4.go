@@ -222,9 +222,14 @@ func (m Matrix4x4) Transpose(m1 matTypes.Matrix) matTypes.Matrix {
 }
 
 func (m Matrix4x4) Add(m1 matTypes.Matrix) matTypes.Matrix {
-	other, ok := m1.(Matrix4x4)
-	if !ok {
-		other = asMatrix4x4(m1, "Matrix4x4.Add")
+	var other Matrix4x4
+	switch v := m1.(type) {
+	case Matrix4x4:
+		other = v
+	case *Matrix4x4:
+		other = *v
+	default:
+		panic("mat: Matrix4x4.Add: operand must be Matrix4x4 or *Matrix4x4")
 	}
 	res := m
 	for i := 0; i < 4; i++ {
@@ -236,9 +241,14 @@ func (m Matrix4x4) Add(m1 matTypes.Matrix) matTypes.Matrix {
 }
 
 func (m Matrix4x4) Sub(m1 matTypes.Matrix) matTypes.Matrix {
-	other, ok := m1.(Matrix4x4)
-	if !ok {
-		other = asMatrix4x4(m1, "Matrix4x4.Sub")
+	var other Matrix4x4
+	switch v := m1.(type) {
+	case Matrix4x4:
+		other = v
+	case *Matrix4x4:
+		other = *v
+	default:
+		panic("mat: Matrix4x4.Sub: operand must be Matrix4x4 or *Matrix4x4")
 	}
 	res := m
 	for i := 0; i < 4; i++ {

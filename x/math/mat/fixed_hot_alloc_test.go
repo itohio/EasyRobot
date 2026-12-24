@@ -46,9 +46,9 @@ func TestUnsupportedMatrixTextIsTheTypeAsFormattedByPercentT(t *testing.T) {
 	var p any
 	func() {
 		defer func() { p = recover() }()
-		Matrix4x4{}.Add(nil)
+		Matrix3x3{}.Add(nil)
 	}()
-	if p != "Matrix4x4.Add: unsupported matrix type <nil>" {
-		t.Errorf("Matrix4x4{}.Add(nil) panicked with %v", p)
+	if p != "Matrix3x3.Add: unsupported matrix type <nil>" {
+		t.Errorf("Matrix3x3{}.Add(nil) panicked with %v", p)
 	}
 }
