@@ -85,7 +85,7 @@ func (m Matrix) Flat() []float32 {
 	return result
 }
 
-// Returns a Matrix view of this matrix.
+// View returns a Matrix view of this matrix.
 // The view actually contains slices of original matrix rows.
 // This way original matrix can be modified.
 func (m Matrix) View() matTypes.Matrix {
@@ -543,7 +543,7 @@ func (m Matrix) MulVecT(v vecTypes.Vector, dst vecTypes.Vector) vecTypes.Vector 
 	return dstVec
 }
 
-// Determinant only valid for square matrix
+// Det returns the determinant. It is only valid for a square matrix.
 // Undefined behavior for non square matrices
 func (m Matrix) Det() float32 {
 	tmp := m.Clone().(Matrix)
@@ -612,8 +612,9 @@ func (m Matrix) LU(L, U matTypes.Matrix) {
 	}
 }
 
-// / https://math.stackexchange.com/questions/893984/conversion-of-rotation-matrix-to-quaternion
-// / Must be at least 3x3 matrix
+// Quaternion converts the rotation in the matrix to a quaternion, see
+// https://math.stackexchange.com/questions/893984/conversion-of-rotation-matrix-to-quaternion
+// The matrix must be at least 3x3.
 func (m Matrix) Quaternion() vecTypes.Quaternion {
 	var t float32
 	var q vec.Quaternion
