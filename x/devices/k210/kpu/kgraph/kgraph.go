@@ -219,6 +219,21 @@ func checkExtras(extras []Extra) error {
 	return nil
 }
 
+// tableSpan is a table of the file: its number of records and its offset.
+type tableSpan struct{ n, off int }
+
+// layout places the four tables one after the other behind the header, given
+// their record counts, and returns them with the length of the file up to
+// the end of the last table.
+func layout(counts [numTables]int) (spans [numTables]tableSpan, end int) {
+	end = headerSize
+	for k, n := range counts {
+		spans[k] = tableSpan{n, end}
+		end += recordSize[k] * n
+	}
+	return spans, end
+}
+
 // Encode writes g, compiled into segs, as one file. g must be valid with
 // its parameters bound; segs are ordered, disjoint runs of its layers. The
 // layers inside segments are written without parameters.
@@ -233,12 +248,8 @@ func Encode(g *qnet.Graph, segs []Segment, extras ...Extra) ([]byte, error) {
 	if err := checkExtras(extras); err != nil {
 		return nil, err
 	}
-	outs := g.Outputs
-	layersOff := headerSize
-	segsOff := layersOff + layerSize*len(g.Layers)
-	outsOff := segsOff + segSize*len(segs)
-	extrasOff := outsOff + 4*len(outs)
-	w := writer{buf: make([]byte, extrasOff+extraSize*len(extras))}
+	spans, end := layout([numTables]int{len(g.Layers), len(segs), len(g.Outputs), len(extras)})
+	w := writer{buf: make([]byte, end)}
 	le := binary.LittleEndian
 
 	for i := range g.Layers {
@@ -331,22 +342,22 @@ func Encode(g *qnet.Graph, segs []Segment, extras ...Extra) ([]byte, error) {
 			}
 			le.PutUint32(r[recTable:], w.add(offs, tableAlign))
 		}
-		copy(w.buf[layersOff+layerSize*i:], r)
+		copy(w.buf[spans[tabLayers].off+layerSize*i:], r)
 	}
 	for k, s := range segs {
 		off := w.add(s.Kmodel, Align)
-		r := w.buf[segsOff+segSize*k:]
+		r := w.buf[spans[tabSegments].off+segSize*k:]
 		le.PutUint32(r[segFirst:], uint32(s.First))
 		le.PutUint32(r[segCount:], uint32(s.Count))
 		le.PutUint32(r[segKmodel:], off)
 		le.PutUint32(r[segKmodelLn:], uint32(len(s.Kmodel)))
 	}
-	for k, v := range outs {
-		le.PutUint32(w.buf[outsOff+4*k:], uint32(v))
+	for k, v := range g.Outputs {
+		le.PutUint32(w.buf[spans[tabOutputs].off+outputSize*k:], uint32(v))
 	}
 	for k, e := range extras {
 		off := w.add(e.Data, tableAlign)
-		r := w.buf[extrasOff+extraSize*k:]
+		r := w.buf[spans[tabExtras].off+extraSize*k:]
 		copy(r[extTag:extTag+tagSize], e.Tag)
 		le.PutUint32(r[extData:], off)
 		le.PutUint32(r[extLen:], uint32(len(e.Data)))
@@ -358,8 +369,9 @@ func Encode(g *qnet.Graph, segs []Segment, extras ...Extra) ([]byte, error) {
 	copy(h, magic)
 	le.PutUint32(h[hdrVersion:], version)
 	le.PutUint32(h[hdrFileSize:], uint32(len(h)))
-	for k, v := range [...]int{len(g.Layers), layersOff, len(segs), segsOff, len(outs), outsOff, len(extras), extrasOff} {
-		le.PutUint32(h[hdrTables+4*k:], uint32(v))
+	for k, s := range spans {
+		le.PutUint32(h[hdrTables+hdrTableStride*k:], uint32(s.n))
+		le.PutUint32(h[hdrTables+hdrTableStride*k+4:], uint32(s.off))
 	}
 	le.PutUint32(h[hdrCRC:], crc32.ChecksumIEEE(h[hdrTables:]))
 	return h, nil
