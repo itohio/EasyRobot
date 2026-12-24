@@ -1,4 +1,5 @@
-# written by MPSK_GOLDEN_UPDATE=1 go test -run TestDemodulatorGolden (see demodulator_golden_test.go); one line per scenario: windows and the state hash up to every 32nd window and the last
+# written by MPSK_GOLDEN_UPDATE=1 go test -run TestDemodulatorGolden (see demodulator_golden_test.go)
+# one line per scenario: windows, then the hash of the discrete state up to every 32nd window and the last
 default_qpsk_clean windows=38 c7446351d16d a4a672893479
 bpsk_clean windows=50 a7ba5b8e4eee 33c380ec2833
 qpsk_clean windows=66 e63e7f8a022d 0366e78e2c0c c2c5538f7f18

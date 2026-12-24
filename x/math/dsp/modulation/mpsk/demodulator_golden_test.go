@@ -8,8 +8,8 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -24,15 +24,24 @@ import (
 // it returned and the whole state it touches are recorded. The record is compared with testdata/, which was written by the code before decodeSymbol was
 // split into steps: the split is a refactor, so the record must not change.
 //
-// Two goldens, because floating-point arithmetic is not the same on every architecture (a compiler may fuse a multiply and an add where the hardware has
-// a fused instruction):
-//   - golden_discrete.txt: the returned symbols and every integer and boolean of the state: the same on every architecture.
-//   - golden_float_<GOARCH>.txt: the floating-point state to the bit, for the architecture it was recorded on; another architecture skips that half
-//     (with a log line) until its file is recorded.
+// Two goldens:
+//   - golden_discrete.txt: the returned symbols and every integer and boolean of the state, hashed: exact, and the same on every architecture.
+//   - golden_float.txt: the floating-point state, every goldenFloatEvery-th window and the last, within a tolerance. Floating-point results are not
+//     bit-for-bit the same across compilers' choices: a compiler may fuse a multiply and an add (arm64 does), and which operations it fuses depends on
+//     what it inlines, so a refactor can move a result by one unit in the last place; the loops amplify that: a PLL phase near zero differs in the ninth
+//     digit on the same architecture and in the third between arm64 and amd64, so the tolerance is the latter's.
 //
-// Each line is "scenario windows=N sha256 checkpoints", the checkpoints being the hash up to every 32nd window, so a mismatch names the first window
-// that changed. MPSK_GOLDEN_UPDATE=1 rewrites the files for this architecture (and the discrete one) from the current code; MPSK_GOLDEN_DUMP=dir writes
-// the full per-window text of every scenario there, for diffing two versions of the code.
+// MPSK_GOLDEN_UPDATE=1 rewrites both files from the current code; MPSK_GOLDEN_DUMP=dir writes the full per-window text of every scenario there, for
+// diffing two versions of the code.
+
+// goldenCheckpointEvery is the number of windows between the checkpoints of the discrete hash: a mismatch names the first window range that changed.
+// goldenFloatEvery is the number of windows between the recorded rows of the floating-point state.
+const (
+	goldenFloatEvery = 4
+	// goldenFloatRelTol and goldenFloatAbsTol bound the difference allowed between a recorded floating-point value and the run's: |a-b| <= abs + rel*|b|.
+	goldenFloatRelTol = 1e-3
+	goldenFloatAbsTol = 1e-4
+)
 
 const goldenCheckpointEvery = 32
 
@@ -270,8 +279,11 @@ func goldenStream(t testing.TB, sc goldenScenario) (cfg Config, samples []float3
 	return cfg, samples, lead
 }
 
-// goldenState writes the demodulator's whole state, the integers and booleans to ints, the floats (as their bits) to floats.
-type goldenState struct{ ints, floats []byte }
+// goldenState holds the demodulator's whole state: the integers and booleans as bytes (to hash), the floats as they are.
+type goldenState struct {
+	ints   []byte
+	floats []float32
+}
 
 func (g *goldenState) i(v int) { g.ints = binary.LittleEndian.AppendUint64(g.ints, uint64(int64(v))) }
 func (g *goldenState) b(v bool) {
@@ -281,9 +293,7 @@ func (g *goldenState) b(v bool) {
 		g.i(0)
 	}
 }
-func (g *goldenState) f(v float32) {
-	g.floats = binary.LittleEndian.AppendUint32(g.floats, math.Float32bits(v))
-}
+func (g *goldenState) f(v float32) { g.floats = append(g.floats, v) }
 
 // snapshot records everything decodeSymbol can change, plus what the PLL and the AGC hold (read through their methods and, for the AGC, through a copy
 // that processes one sample, which shows the gain it holds).
@@ -329,17 +339,18 @@ func snapshot(d *Demodulator, symbol int) goldenState {
 	return g
 }
 
-type goldenTrace struct {
-	windows            int
-	discrete, floating []string // hash up to each checkpoint, and the last
-	text               *strings.Builder
+// goldenFloatFieldNames names the floating-point values of snapshot, in order.
+var goldenFloatFieldNames = []string{
+	"phaseErrorSum", "phaseErrorSumSq", "phaseErrorMin", "phaseErrorMax",
+	"constellationErrorSum", "constellationErrorMin", "constellationErrorMax", "constellationErrorSumSq",
+	"signalStrengthSum", "silenceStrengthSum", "pllPhase", "pllFrequencyOffset", "pllCos", "pllMinusSin", "agcGain",
 }
 
-func (tr *goldenTrace) final(h []string) string {
-	if len(h) == 0 {
-		return ""
-	}
-	return h[len(h)-1]
+type goldenTrace struct {
+	windows  int
+	discrete []string    // hash up to each checkpoint, and the last
+	floating [][]float32 // each row: the window number, then the floating-point state, for every goldenFloatEvery-th window and the last
+	text     *strings.Builder
 }
 
 // runGolden feeds the scenario to decodeSymbol window by window, as Process does, and returns the traces.
@@ -348,7 +359,7 @@ func runGolden(t testing.TB, sc goldenScenario, dump bool) goldenTrace {
 	d, err := NewDemodulator(cfg)
 	require.NoError(t, err)
 	win := cfg.SamplesPerSymbol * 2
-	hd, hf := sha256.New(), sha256.New()
+	hd := sha256.New()
 	tr := goldenTrace{}
 	if dump {
 		tr.text = &strings.Builder{}
@@ -361,18 +372,18 @@ func runGolden(t testing.TB, sc goldenScenario, dump bool) goldenTrace {
 		sym := d.decodeSymbol(samples[off : off+win])
 		st := snapshot(d, sym)
 		hd.Write(st.ints)
-		hf.Write(st.floats)
 		tr.windows++
 		if tr.windows%goldenCheckpointEvery == 0 {
 			tr.discrete = append(tr.discrete, hex.EncodeToString(hd.Sum(nil))[:12])
-			tr.floating = append(tr.floating, hex.EncodeToString(hf.Sum(nil))[:12])
+		}
+		if tr.windows%goldenFloatEvery == 0 || off+2*win > len(samples) {
+			tr.floating = append(tr.floating, append([]float32{float32(tr.windows)}, st.floats...))
 		}
 		if dump {
-			fmt.Fprintf(tr.text, "%d sym=%d ints=%x floats=%x\n", tr.windows, sym, st.ints, st.floats)
+			fmt.Fprintf(tr.text, "%d sym=%d ints=%x floats=%v\n", tr.windows, sym, st.ints, st.floats)
 		}
 	}
 	tr.discrete = append(tr.discrete, hex.EncodeToString(hd.Sum(nil))[:12])
-	tr.floating = append(tr.floating, hex.EncodeToString(hf.Sum(nil))[:12])
 	return tr
 }
 
@@ -380,6 +391,19 @@ func goldenLine(name string, windows int, hashes []string) string {
 	return fmt.Sprintf("%s windows=%d %s", name, windows, strings.Join(hashes, " "))
 }
 
+func goldenFloatLines(name string, rows [][]float32) []string {
+	var out []string
+	for _, r := range rows {
+		s := []string{name, fmt.Sprint(int(r[0]))}
+		for _, v := range r[1:] {
+			s = append(s, strconv.FormatFloat(float64(v), 'g', 9, 32))
+		}
+		out = append(out, strings.Join(s, " "))
+	}
+	return out
+}
+
+// readGolden returns the lines of a golden file by scenario, each without the scenario name.
 func readGolden(t *testing.T, path string) map[string][]string {
 	t.Helper()
 	b, err := os.ReadFile(path)
@@ -389,19 +413,46 @@ func readGolden(t *testing.T, path string) map[string][]string {
 	out := map[string][]string{}
 	for _, ln := range strings.Split(strings.TrimSpace(string(b)), "\n") {
 		if f := strings.Fields(ln); len(f) > 2 && !strings.HasPrefix(ln, "#") {
-			out[f[0]] = f[1:]
+			out[f[0]] = append(out[f[0]], strings.Join(f[1:], " "))
 		}
 	}
 	return out
 }
 
+// compareFloatGolden checks a scenario's recorded floating-point rows against the run's.
+func compareFloatGolden(t *testing.T, want map[string][]string, name string, rows [][]float32) {
+	t.Helper()
+	w := want[name]
+	if len(w) != len(rows) {
+		t.Errorf("%s: %d floating-point rows, golden has %d", name, len(rows), len(w))
+		return
+	}
+	for i, r := range rows {
+		f := strings.Fields(w[i])
+		if len(f) != len(r) || f[0] != fmt.Sprint(int(r[0])) {
+			t.Errorf("%s: row %d is window %v with %d values, golden has %q", name, i, r[0], len(r)-1, w[i])
+			return
+		}
+		for j := 1; j < len(r); j++ {
+			g, err := strconv.ParseFloat(f[j], 32)
+			require.NoError(t, err)
+			diff := math.Abs(float64(r[j]) - g)
+			if !(diff <= goldenFloatAbsTol+goldenFloatRelTol*math.Abs(g)) {
+				t.Errorf("%s: window %v: %s = %v, golden %v", name, r[0], goldenFloatFieldNames[j-1], r[j], g)
+				return
+			}
+		}
+	}
+}
+
 func compareGolden(t *testing.T, kind string, want map[string][]string, name string, windows int, got []string) {
 	t.Helper()
-	w, ok := want[name]
+	rows, ok := want[name]
 	if !ok {
 		t.Errorf("%s: no %s golden for this scenario", name, kind)
 		return
 	}
+	w := strings.Fields(rows[0])
 	if w[0] != fmt.Sprintf("windows=%d", windows) {
 		t.Errorf("%s: %s golden has %s, the run has windows=%d", name, kind, w[0], windows)
 		return
@@ -428,19 +479,16 @@ func TestDemodulatorGolden(t *testing.T) {
 	update := os.Getenv("MPSK_GOLDEN_UPDATE") != ""
 	dumpDir := os.Getenv("MPSK_GOLDEN_DUMP")
 	discretePath := filepath.Join("testdata", "golden_discrete.txt")
-	floatPath := filepath.Join("testdata", "golden_float_"+runtime.GOARCH+".txt")
+	floatPath := filepath.Join("testdata", "golden_float.txt")
 	wantDiscrete := readGolden(t, discretePath)
 	wantFloat := readGolden(t, floatPath)
-	if wantFloat == nil && !update {
-		t.Logf("no %s: the floating-point state is not compared on %s", floatPath, runtime.GOARCH)
-	}
 	scenarios := goldenScenarios()
 	var discreteLines, floatLines []string
 	for _, sc := range scenarios {
 		tr := runGolden(t, sc, dumpDir != "")
 		require.Greater(t, tr.windows, 0, sc.name)
 		discreteLines = append(discreteLines, goldenLine(sc.name, tr.windows, tr.discrete))
-		floatLines = append(floatLines, goldenLine(sc.name, tr.windows, tr.floating))
+		floatLines = append(floatLines, goldenFloatLines(sc.name, tr.floating)...)
 		if dumpDir != "" {
 			require.NoError(t, os.MkdirAll(dumpDir, 0o755))
 			require.NoError(t, os.WriteFile(filepath.Join(dumpDir, sc.name+".txt"), []byte(tr.text.String()), 0o644))
@@ -449,15 +497,13 @@ func TestDemodulatorGolden(t *testing.T) {
 			continue
 		}
 		compareGolden(t, "discrete", wantDiscrete, sc.name, tr.windows, tr.discrete)
-		if wantFloat != nil {
-			compareGolden(t, "floating-point", wantFloat, sc.name, tr.windows, tr.floating)
-		}
+		compareFloatGolden(t, wantFloat, sc.name, tr.floating)
 	}
 	if update {
 		require.NoError(t, os.MkdirAll("testdata", 0o755))
-		hdr := "# written by MPSK_GOLDEN_UPDATE=1 go test -run TestDemodulatorGolden (see demodulator_golden_test.go); one line per scenario: windows and the state hash up to every 32nd window and the last\n"
-		require.NoError(t, os.WriteFile(discretePath, []byte(hdr+strings.Join(discreteLines, "\n")+"\n"), 0o644))
-		require.NoError(t, os.WriteFile(floatPath, []byte(hdr+strings.Join(floatLines, "\n")+"\n"), 0o644))
+		hdr := "# written by MPSK_GOLDEN_UPDATE=1 go test -run TestDemodulatorGolden (see demodulator_golden_test.go)\n"
+		require.NoError(t, os.WriteFile(discretePath, []byte(hdr+"# one line per scenario: windows, then the hash of the discrete state up to every 32nd window and the last\n"+strings.Join(discreteLines, "\n")+"\n"), 0o644))
+		require.NoError(t, os.WriteFile(floatPath, []byte(hdr+"# one line per recorded window: scenario, window, then the floating-point state in the order of goldenFloatFieldNames\n"+strings.Join(floatLines, "\n")+"\n"), 0o644))
 		return
 	}
 	var names []string
