@@ -246,14 +246,14 @@ const (
 	minMagnitudeScale = 0.5
 	// minMagnitudeScaleWide is the fraction for 5 to 7 bits per symbol.
 	minMagnitudeScaleWide = 0.6
-	// minMagnitudeScaleDense is the fraction for 8 bits per symbol, where the tone spacing is the closest.
+	// minMagnitudeScaleDense is the fraction for a dense constellation (denseBitsPerSymbol), where the tone spacing is the closest.
 	minMagnitudeScaleDense = 0.3
 )
 
 // minMagnitude returns the weakest tone magnitude the receiver accepts: weaker ones are noise.
 func (d *Demodulator) minMagnitude() float32 {
 	scale := float32(minMagnitudeScale)
-	if d.cfg.BitsPerSymbol >= 8 {
+	if d.cfg.BitsPerSymbol >= denseBitsPerSymbol {
 		scale = minMagnitudeScaleDense
 	} else if d.cfg.BitsPerSymbol > 4 {
 		scale = minMagnitudeScaleWide
@@ -373,6 +373,18 @@ func (d *Demodulator) recordPayloadSymbol(magnitude, secondBestMag float32) {
 	d.transmissionEndIdx = d.totalSamplesProcessed
 }
 
+// The tone detection rejects a window whose two strongest tones are close, when there are more than minRatioCheckTones and up to maxRatioCheckTones tones.
+const (
+	// minToneRatio is the least ratio of the strongest tone's magnitude to the second strongest's.
+	minToneRatio = 1.15
+	// minRatioCheckTones is the number of tones above which the ratio is checked.
+	minRatioCheckTones = 4
+	// maxRatioCheckTones is the number of tones up to which the ratio is checked.
+	maxRatioCheckTones = 16
+)
+
+// detectTone measures every tone of the constellation in the window with the Goertzel algorithm and returns the strongest, with its phase and
+// magnitude and the second strongest's magnitude, or -1 if the window is ambiguous.
 func (d *Demodulator) detectTone(samples []float32) (idx int, phase float32, magnitude float32, secondBestMag float32) {
 	count := d.cfg.toneCount()
 	bestMag := float32(0)
@@ -393,17 +405,14 @@ func (d *Demodulator) detectTone(samples []float32) (idx int, phase float32, mag
 		}
 	}
 
-	// Require best tone to be significantly stronger than second best (helps reject noise)
-	// For high M-FSK, this check can be too strict due to frequency resolution limits
-	// Only apply for moderate M-FSK (4-FSK, 8-FSK), skip for very high M-FSK
-	if count > 4 && count <= 16 && bestMag > 0 && secondBestMagVal > 0 {
-		ratio := bestMag / secondBestMagVal
-		if ratio < 1.15 {
+	// Require best tone to be significantly stronger than second best (helps reject noise). With more tones the check is too strict, because of the
+	// frequency resolution limits, and with fewer it is not needed.
+	if count > minRatioCheckTones && count <= maxRatioCheckTones && bestMag > 0 && secondBestMagVal > 0 {
+		if bestMag/secondBestMagVal < minToneRatio {
 			// Too close, likely noise - return invalid
 			return -1, 0, 0, 0
 		}
 	}
-	// For 8-FSK and above, skip this check as frequency resolution limits make it unreliable
 
 	return bestIdx, bestPhase, bestMag, secondBestMagVal
 }
