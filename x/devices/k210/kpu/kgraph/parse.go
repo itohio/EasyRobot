@@ -114,6 +114,93 @@ func readTables(r reader) (tables [numTables]table, err error) {
 	return tables, nil
 }
 
+// parseLayer decodes the layer record rec into l, resolving the blocks it
+// points at inside the file.
+func parseLayer(r reader, rec []byte, l *qnet.Layer) error {
+	le := binary.LittleEndian
+	u := func(off int) uint64 { return uint64(le.Uint32(rec[off:])) }
+	l.Kind, l.Padding, l.Round, l.TiesUp = qnet.Kind(rec[recKind]), qi8.Padding(rec[recPadding]), qi8.Rounding(rec[recRound]), rec[recFlags]&flagTiesUp != 0
+	if !supported(l.Kind) {
+		return ErrFormat
+	}
+	l.In = qi8.Shape{H: int(u(recIn)), W: int(u(recIn + 4)), C: int(u(recIn + 8))}
+	l.Out = qi8.Shape{H: int(u(recOut)), W: int(u(recOut + 4)), C: int(u(recOut + 8))}
+	for _, s := range [...]qi8.Shape{l.In, l.Out} {
+		// Sizes far beyond any tensor would overflow the planner's sums.
+		if max(s.H, s.W, s.C) > maxDim || uint64(s.H)*uint64(s.W)*uint64(s.C) > maxLen {
+			return ErrFormat
+		}
+	}
+	l.InQ = qnet.Quant{Scale: math.Float32frombits(uint32(u(recInScale))), ZP: int8(rec[recInZP])}
+	l.OutQ = qnet.Quant{Scale: math.Float32frombits(uint32(u(recOutScale))), ZP: int8(rec[recOutZP])}
+	l.ActMin, l.ActMax = int8(rec[recActMin]), int8(rec[recActMax])
+	l.KH, l.KW, l.StrideH, l.StrideW = int(rec[recKH]), int(rec[recKW]), int(rec[recStrideH]), int(rec[recStrideW])
+	l.WZP, l.PadValue, l.Axis = int8(rec[recWZP]), int8(rec[recPadValue]), int(rec[recAxis])
+	for k := range l.Pads {
+		l.Pads[k] = int(le.Uint16(rec[recPads+2*k:]))
+	}
+	if n := uint64(rec[recFromCount]); n > 0 {
+		b, ok := r.at(u(recFrom), 4*n, 4)
+		if !ok {
+			return ErrFormat
+		}
+		l.From = make([]int, n)
+		for k := range l.From {
+			l.From[k] = int(int32(le.Uint32(b[4*k:])))
+		}
+	}
+	if n := u(recWeightsLen); n > 0 {
+		b, ok := r.at(u(recWeights), n, 1)
+		if !ok {
+			return ErrFormat
+		}
+		l.Weights = unsafe.Slice((*int8)(unsafe.Pointer(unsafe.SliceData(b))), len(b))
+	}
+	if n := u(recBiasLen); n > 0 {
+		b, ok := r.at(u(recBias), 4*n, 4)
+		if !ok {
+			return ErrFormat
+		}
+		l.Bias = unsafe.Slice((*int32)(unsafe.Pointer(unsafe.SliceData(b))), n)
+	}
+	if n := u(recRequantLen); n > 0 {
+		b, ok := r.at(u(recRequant), 8*n, 4)
+		if !ok {
+			return ErrFormat
+		}
+		l.Requant = unsafe.Slice((*qi8.Requant)(unsafe.Pointer(unsafe.SliceData(b))), n)
+	}
+	switch off := u(recTable); {
+	case off == 0:
+	case l.Kind == qnet.Logistic:
+		b, ok := r.at(off, 256, 1)
+		if !ok {
+			return ErrFormat
+		}
+		l.LogisticParams = (*qi8.LogisticParams)(unsafe.Pointer(unsafe.SliceData(b)))
+	case l.Kind == qnet.Concat:
+		offs, ok := r.at(off, 4*uint64(len(l.From)), 4)
+		if !ok || len(l.From) == 0 {
+			return ErrFormat
+		}
+		l.Rescale = make([]*[256]int8, len(l.From))
+		for k := range l.Rescale {
+			mo := uint64(le.Uint32(offs[4*k:]))
+			if mo == 0 {
+				continue
+			}
+			b, ok := r.at(mo, 256, 1)
+			if !ok {
+				return ErrFormat
+			}
+			l.Rescale[k] = (*[256]int8)(unsafe.Pointer(unsafe.SliceData(b)))
+		}
+	default:
+		return ErrFormat
+	}
+	return nil
+}
+
 // Parse reads a kgraph file in place: data must lie at a 128-byte-aligned
 // address (ErrAlign) on a little-endian machine, and may be longer than the
 // file. It checks the checksum and every table against the file's bounds;
@@ -139,86 +226,8 @@ func Parse(data []byte) (*File, error) {
 	f := &File{Graph: qnet.Graph{Layers: make([]qnet.Layer, nLayers)}}
 	for i := range f.Graph.Layers {
 		rec := lt[i*layerSize:][:layerSize]
-		u := func(off int) uint64 { return uint64(le.Uint32(rec[off:])) }
-		l := &f.Graph.Layers[i]
-		l.Kind, l.Padding, l.Round, l.TiesUp = qnet.Kind(rec[recKind]), qi8.Padding(rec[recPadding]), qi8.Rounding(rec[recRound]), rec[recFlags]&flagTiesUp != 0
-		if !supported(l.Kind) {
-			return nil, ErrFormat
-		}
-		l.In = qi8.Shape{H: int(u(recIn)), W: int(u(recIn + 4)), C: int(u(recIn + 8))}
-		l.Out = qi8.Shape{H: int(u(recOut)), W: int(u(recOut + 4)), C: int(u(recOut + 8))}
-		for _, s := range [...]qi8.Shape{l.In, l.Out} {
-			// Sizes far beyond any tensor would overflow the planner's sums.
-			if max(s.H, s.W, s.C) > maxDim || uint64(s.H)*uint64(s.W)*uint64(s.C) > maxLen {
-				return nil, ErrFormat
-			}
-		}
-		l.InQ = qnet.Quant{Scale: math.Float32frombits(uint32(u(recInScale))), ZP: int8(rec[recInZP])}
-		l.OutQ = qnet.Quant{Scale: math.Float32frombits(uint32(u(recOutScale))), ZP: int8(rec[recOutZP])}
-		l.ActMin, l.ActMax = int8(rec[recActMin]), int8(rec[recActMax])
-		l.KH, l.KW, l.StrideH, l.StrideW = int(rec[recKH]), int(rec[recKW]), int(rec[recStrideH]), int(rec[recStrideW])
-		l.WZP, l.PadValue, l.Axis = int8(rec[recWZP]), int8(rec[recPadValue]), int(rec[recAxis])
-		for k := range l.Pads {
-			l.Pads[k] = int(le.Uint16(rec[recPads+2*k:]))
-		}
-		if n := uint64(rec[recFromCount]); n > 0 {
-			b, ok := r.at(u(recFrom), 4*n, 4)
-			if !ok {
-				return nil, ErrFormat
-			}
-			l.From = make([]int, n)
-			for k := range l.From {
-				l.From[k] = int(int32(le.Uint32(b[4*k:])))
-			}
-		}
-		if n := u(recWeightsLen); n > 0 {
-			b, ok := r.at(u(recWeights), n, 1)
-			if !ok {
-				return nil, ErrFormat
-			}
-			l.Weights = unsafe.Slice((*int8)(unsafe.Pointer(unsafe.SliceData(b))), len(b))
-		}
-		if n := u(recBiasLen); n > 0 {
-			b, ok := r.at(u(recBias), 4*n, 4)
-			if !ok {
-				return nil, ErrFormat
-			}
-			l.Bias = unsafe.Slice((*int32)(unsafe.Pointer(unsafe.SliceData(b))), n)
-		}
-		if n := u(recRequantLen); n > 0 {
-			b, ok := r.at(u(recRequant), 8*n, 4)
-			if !ok {
-				return nil, ErrFormat
-			}
-			l.Requant = unsafe.Slice((*qi8.Requant)(unsafe.Pointer(unsafe.SliceData(b))), n)
-		}
-		switch off := u(recTable); {
-		case off == 0:
-		case l.Kind == qnet.Logistic:
-			b, ok := r.at(off, 256, 1)
-			if !ok {
-				return nil, ErrFormat
-			}
-			l.LogisticParams = (*qi8.LogisticParams)(unsafe.Pointer(unsafe.SliceData(b)))
-		case l.Kind == qnet.Concat:
-			offs, ok := r.at(off, 4*uint64(len(l.From)), 4)
-			if !ok || len(l.From) == 0 {
-				return nil, ErrFormat
-			}
-			l.Rescale = make([]*[256]int8, len(l.From))
-			for k := range l.Rescale {
-				mo := uint64(le.Uint32(offs[4*k:]))
-				if mo == 0 {
-					continue
-				}
-				b, ok := r.at(mo, 256, 1)
-				if !ok {
-					return nil, ErrFormat
-				}
-				l.Rescale[k] = (*[256]int8)(unsafe.Pointer(unsafe.SliceData(b)))
-			}
-		default:
-			return nil, ErrFormat
+		if err := parseLayer(r, rec, &f.Graph.Layers[i]); err != nil {
+			return nil, err
 		}
 	}
 
