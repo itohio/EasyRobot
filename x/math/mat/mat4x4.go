@@ -362,22 +362,20 @@ func mulDiag4x4(a matTypes.Matrix, b vecTypes.Vector) Matrix4x4 {
 
 func (m Matrix4x4) MulVec(v vecTypes.Vector, _ vecTypes.Vector) vecTypes.Vector {
 	vecVal := v.(vec.Vector4D)
-	return vec.Vector4D{
-		m[0][0]*vecVal[0] + m[0][1]*vecVal[1] + m[0][2]*vecVal[2] + m[0][3]*vecVal[3],
-		m[1][0]*vecVal[0] + m[1][1]*vecVal[1] + m[1][2]*vecVal[2] + m[1][3]*vecVal[3],
-		m[2][0]*vecVal[0] + m[2][1]*vecVal[1] + m[2][2]*vecVal[2] + m[2][3]*vecVal[3],
-		m[3][0]*vecVal[0] + m[3][1]*vecVal[1] + m[3][2]*vecVal[2] + m[3][3]*vecVal[3],
+	var res vec.Vector4D
+	for i := 0; i < 4; i++ {
+		res[i] = m[i][0]*vecVal[0] + m[i][1]*vecVal[1] + m[i][2]*vecVal[2] + m[i][3]*vecVal[3]
 	}
+	return res
 }
 
 func (m Matrix4x4) MulVecT(v vecTypes.Vector, _ vecTypes.Vector) vecTypes.Vector {
 	vecVal := v.(vec.Vector4D)
-	return vec.Vector4D{
-		m[0][0]*vecVal[0] + m[1][0]*vecVal[1] + m[2][0]*vecVal[2] + m[3][0]*vecVal[3],
-		m[0][1]*vecVal[0] + m[1][1]*vecVal[1] + m[2][1]*vecVal[2] + m[3][1]*vecVal[3],
-		m[0][2]*vecVal[0] + m[1][2]*vecVal[1] + m[2][2]*vecVal[2] + m[3][2]*vecVal[3],
-		m[0][3]*vecVal[0] + m[1][3]*vecVal[1] + m[2][3]*vecVal[2] + m[3][3]*vecVal[3],
+	var res vec.Vector4D
+	for j := 0; j < 4; j++ {
+		res[j] = m[0][j]*vecVal[0] + m[1][j]*vecVal[1] + m[2][j]*vecVal[2] + m[3][j]*vecVal[3]
 	}
+	return res
 }
 
 func (m Matrix4x4) Det() float32 {

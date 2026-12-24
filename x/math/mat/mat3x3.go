@@ -315,11 +315,13 @@ func (m Matrix3x3) DivC(c float32) matTypes.Matrix {
 		panic("Matrix3x3.DivC: divide by zero")
 	}
 	inv := 1 / c
-	return Matrix3x3{
-		{m[0][0] * inv, m[0][1] * inv, m[0][2] * inv},
-		{m[1][0] * inv, m[1][1] * inv, m[1][2] * inv},
-		{m[2][0] * inv, m[2][1] * inv, m[2][2] * inv},
+	res := m
+	for i := 0; i < 3; i++ {
+		res[i][0] *= inv
+		res[i][1] *= inv
+		res[i][2] *= inv
 	}
+	return res
 }
 
 func (m Matrix3x3) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
@@ -373,20 +375,20 @@ func mulDiag3x3(a matTypes.Matrix, b vecTypes.Vector) Matrix3x3 {
 
 func (m Matrix3x3) MulVec(v vecTypes.Vector, _ vecTypes.Vector) vecTypes.Vector {
 	vecVal := v.(vec.Vector3D)
-	return vec.Vector3D{
-		m[0][0]*vecVal[0] + m[0][1]*vecVal[1] + m[0][2]*vecVal[2],
-		m[1][0]*vecVal[0] + m[1][1]*vecVal[1] + m[1][2]*vecVal[2],
-		m[2][0]*vecVal[0] + m[2][1]*vecVal[1] + m[2][2]*vecVal[2],
+	var res vec.Vector3D
+	for i := 0; i < 3; i++ {
+		res[i] = m[i][0]*vecVal[0] + m[i][1]*vecVal[1] + m[i][2]*vecVal[2]
 	}
+	return res
 }
 
 func (m Matrix3x3) MulVecT(v vecTypes.Vector, _ vecTypes.Vector) vecTypes.Vector {
 	vecVal := v.(vec.Vector3D)
-	return vec.Vector3D{
-		m[0][0]*vecVal[0] + m[1][0]*vecVal[1] + m[2][0]*vecVal[2],
-		m[0][1]*vecVal[0] + m[1][1]*vecVal[1] + m[2][1]*vecVal[2],
-		m[0][2]*vecVal[0] + m[1][2]*vecVal[1] + m[2][2]*vecVal[2],
+	var res vec.Vector3D
+	for j := 0; j < 3; j++ {
+		res[j] = m[0][j]*vecVal[0] + m[1][j]*vecVal[1] + m[2][j]*vecVal[2]
 	}
+	return res
 }
 
 func (m Matrix3x3) Det() float32 {

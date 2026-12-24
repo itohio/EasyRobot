@@ -84,3 +84,27 @@ func TestFixedMulAndMulDiagAllocateNothingWhenTheResultStaysLocal(t *testing.T) 
 		"Matrix4x3.MulDiag (value)": func() { zeroAllocAcc += m43.MulDiag(o43, vec.Vector3D{1, 2, 3}).(Matrix4x3)[0][0] },
 	})
 }
+
+func TestFixedVectorProductsAndDivCAllocateNothingWhenTheResultStaysLocal(t *testing.T) {
+	m3, m4 := invFill3x3(1), invFill4x4(1)
+	m34, m43 := invFill3x4(1), invFill4x3(1)
+	requireNoAllocations(t, map[string]func(){
+		"Matrix3x3.DivC":   func() { zeroAllocAcc += m3.DivC(2).(Matrix3x3)[0][0] },
+		"Matrix3x3.MulVec": func() { zeroAllocAcc += m3.MulVec(vec.Vector3D{1, 2, 3}, nil).(vec.Vector3D)[0] },
+		"Matrix3x3.MulVecT": func() {
+			zeroAllocAcc += m3.MulVecT(vec.Vector3D{1, 2, 3}, nil).(vec.Vector3D)[0]
+		},
+		"Matrix4x4.MulVec": func() { zeroAllocAcc += m4.MulVec(vec.Vector4D{1, 2, 3, 4}, nil).(vec.Vector4D)[0] },
+		"Matrix4x4.MulVecT": func() {
+			zeroAllocAcc += m4.MulVecT(vec.Vector4D{1, 2, 3, 4}, nil).(vec.Vector4D)[0]
+		},
+		"Matrix3x4.MulVec": func() { zeroAllocAcc += m34.MulVec(vec.Vector4D{1, 2, 3, 4}, nil).(vec.Vector3D)[0] },
+		"Matrix3x4.MulVecT": func() {
+			zeroAllocAcc += m34.MulVecT(vec.Vector3D{1, 2, 3}, nil).(vec.Vector4D)[0]
+		},
+		"Matrix4x3.MulVec": func() { zeroAllocAcc += m43.MulVec(vec.Vector3D{1, 2, 3}, nil).(vec.Vector4D)[0] },
+		"Matrix4x3.MulVecT": func() {
+			zeroAllocAcc += m43.MulVecT(vec.Vector4D{1, 2, 3, 4}, nil).(vec.Vector3D)[0]
+		},
+	})
+}
