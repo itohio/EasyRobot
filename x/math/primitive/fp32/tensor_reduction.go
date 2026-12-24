@@ -192,7 +192,7 @@ func Argmax(dst []float32, dstShape []int, dstStrides []int, src []float32, srcS
 }
 
 // Argmin finds index of minimum element along specified axis.
-// dst stores the indices as float32 values (can be cast to int32 if needed).
+// dst stores the indices as int32 values.
 func Argmin(dst []int32, dstShape, dstStrides []int, src []float32, srcShape, srcStrides []int, axis int) {
 	sizeDst := shape.SizeFromShape(dstShape)
 	if len(srcShape) == 0 || len(src) == 0 || sizeDst == 0 {

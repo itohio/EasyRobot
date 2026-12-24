@@ -30,7 +30,7 @@ func GemmBatched(c, a, b []float32, ldC, ldA, ldB, M, N, K int, alpha, beta floa
 // B[k]: K × N matrix (row-major, ldB ≥ N), stored at offset k*strideb
 // C[k]: M × N matrix (row-major, ldC ≥ N), stored at offset k*stridec
 // batchCount: number of matrices in the batch
-// Note: This is similar to GemmBatched but optimized for strided access patterns
+// Note: this does exactly what GemmBatched does (same signature, same loop); it is not specialised for strided access
 func GemmStrided(c, a, b []float32, ldC, ldA, ldB, M, N, K int, alpha, beta float32, batchCount int, stridea, strideb, stridec int) {
 	if batchCount == 0 || M == 0 || N == 0 || K == 0 {
 		return

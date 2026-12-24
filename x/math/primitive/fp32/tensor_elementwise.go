@@ -120,32 +120,32 @@ func ElemScaleInPlace(dst []float32, scalar float32, sh []int, stridesDst []int)
 // ElemWhere writes elements from a where condition is true, otherwise from b.
 // condition, a, b must have compatible shapes/strides.
 //
-// Deprecated: Use generics.ElemWhere[float32] directly instead.
-// This function is a thin wrapper that just passes all parameters to generics.
+// Deprecated: Use iter.ElemWhere[float32] directly instead.
+// This function is a thin wrapper that just passes all parameters to iter.
 func ElemWhere(dst, condition, a, b []float32, shape []int, stridesDst, stridesCond, stridesA, stridesB []int) {
 	iter.ElemWhere[float32](dst, condition, a, b, shape, stridesDst, stridesCond, stridesA, stridesB)
 }
 
 // ElemGreaterThan writes 1.0 where a > b, 0.0 otherwise.
 //
-// Deprecated: Use generics.ElemGreaterThanStrided[float32] directly instead.
-// This function is a thin wrapper that just passes all parameters to generics.
+// Deprecated: Use iter.ElemGreaterThanStrided[float32] directly instead.
+// This function is a thin wrapper that just passes all parameters to iter.
 func ElemGreaterThan(dst, a, b []float32, shape []int, stridesDst, stridesA, stridesB []int) {
 	iter.ElemGreaterThanStrided[float32](dst, a, b, shape, stridesDst, stridesA, stridesB)
 }
 
 // ElemEqual writes 1.0 where a == b, 0.0 otherwise.
 //
-// Deprecated: Use generics.ElemEqualStrided[float32] directly instead.
-// This function is a thin wrapper that just passes all parameters to generics.
+// Deprecated: Use iter.ElemEqualStrided[float32] directly instead.
+// This function is a thin wrapper that just passes all parameters to iter.
 func ElemEqual(dst, a, b []float32, shape []int, stridesDst, stridesA, stridesB []int) {
 	iter.ElemEqualStrided[float32](dst, a, b, shape, stridesDst, stridesA, stridesB)
 }
 
 // ElemLess writes 1.0 where a < b, 0.0 otherwise.
 //
-// Deprecated: Use generics.ElemLessStrided[float32] directly instead.
-// This function is a thin wrapper that just passes all parameters to generics.
+// Deprecated: Use iter.ElemLessStrided[float32] directly instead.
+// This function is a thin wrapper that just passes all parameters to iter.
 func ElemLess(dst, a, b []float32, shape []int, stridesDst, stridesA, stridesB []int) {
 	iter.ElemLessStrided[float32](dst, a, b, shape, stridesDst, stridesA, stridesB)
 }
@@ -213,8 +213,8 @@ func ElemAbs(dst, src []float32, shape []int, stridesDst, stridesSrc []int) {
 
 // ElemSign writes element-wise sign of src into dst: dst[i] = sign(src[i]) (-1, 0, or 1)
 //
-// Deprecated: Use generics.ElemSignStrided[float32] directly instead.
-// This function is a thin wrapper that just passes all parameters to generics.
+// Deprecated: Use iter.ElemSignStrided[float32] directly instead.
+// This function is a thin wrapper that just passes all parameters to iter.
 func ElemSign(dst, src []float32, shape []int, stridesDst, stridesSrc []int) {
 	iter.ElemSignStrided[float32](dst, src, shape, stridesDst, stridesSrc)
 }
@@ -242,16 +242,16 @@ func ElemTanh(dst, src []float32, shape []int, stridesDst, stridesSrc []int) {
 
 // ElemNegative writes element-wise negation of src into dst: dst[i] = -src[i]
 //
-// Deprecated: Use generics.ElemNegativeStrided[float32] directly instead.
-// This function is a thin wrapper that just passes all parameters to generics.
+// Deprecated: Use iter.ElemNegativeStrided[float32] directly instead.
+// This function is a thin wrapper that just passes all parameters to iter.
 func ElemNegative(dst, src []float32, shape []int, stridesDst, stridesSrc []int) {
 	iter.ElemNegativeStrided[float32](dst, src, shape, stridesDst, stridesSrc)
 }
 
 // ElemFill writes constant value to dst: dst[i] = value
 //
-// Deprecated: Use generics.ElemFillStrided[float32] directly instead.
-// This function is a thin wrapper that just passes all parameters to generics.
+// Deprecated: Use iter.ElemFillStrided[float32] directly instead.
+// This function is a thin wrapper that just passes all parameters to iter.
 func ElemFill(dst []float32, value float32, shape []int, stridesDst []int) {
 	iter.ElemFillStrided[float32](dst, value, shape, stridesDst)
 }
@@ -324,24 +324,24 @@ func ElemDivScalar(dst, src []float32, scalar float32, sh []int, stridesDst, str
 
 // ElemNotEqual writes 1.0 where a != b, 0.0 otherwise
 //
-// Deprecated: Use generics.ElemNotEqualStrided[float32] directly instead.
-// This function is a thin wrapper that just passes all parameters to generics.
+// Deprecated: Use iter.ElemNotEqualStrided[float32] directly instead.
+// This function is a thin wrapper that just passes all parameters to iter.
 func ElemNotEqual(dst, a, b []float32, shape []int, stridesDst, stridesA, stridesB []int) {
 	iter.ElemNotEqualStrided[float32](dst, a, b, shape, stridesDst, stridesA, stridesB)
 }
 
 // ElemLessEqual writes 1.0 where a <= b, 0.0 otherwise
 //
-// Deprecated: Use generics.ElemLessEqualStrided[float32] directly instead.
-// This function is a thin wrapper that just passes all parameters to generics.
+// Deprecated: Use iter.ElemLessEqualStrided[float32] directly instead.
+// This function is a thin wrapper that just passes all parameters to iter.
 func ElemLessEqual(dst, a, b []float32, shape []int, stridesDst, stridesA, stridesB []int) {
 	iter.ElemLessEqualStrided[float32](dst, a, b, shape, stridesDst, stridesA, stridesB)
 }
 
 // ElemGreaterEqual writes 1.0 where a >= b, 0.0 otherwise
 //
-// Deprecated: Use generics.ElemGreaterEqualStrided[float32] directly instead.
-// This function is a thin wrapper that just passes all parameters to generics.
+// Deprecated: Use iter.ElemGreaterEqualStrided[float32] directly instead.
+// This function is a thin wrapper that just passes all parameters to iter.
 func ElemGreaterEqual(dst, a, b []float32, shape []int, stridesDst, stridesA, stridesB []int) {
 	iter.ElemGreaterEqualStrided[float32](dst, a, b, shape, stridesDst, stridesA, stridesB)
 }

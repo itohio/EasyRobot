@@ -178,8 +178,7 @@ func Col2Im(
 	}
 }
 
-// Conv2D performs 2D convolution with batched input using Im2Col + GEMM
-// This is optimized for neural networks using matrix multiplication
+// Conv2D performs 2D convolution with batched input by direct nested loops (no Im2Col, no GEMM)
 // output: [batchSize, outChannels, outHeight, outWidth]
 // input: [batchSize, inChannels, inHeight, inWidth]
 // weights: [outChannels, inChannels, kernelH, kernelW]
@@ -764,7 +763,8 @@ func AvgPool2D(
 // batchSize, channels, inHeight, inWidth: input dimensions
 // outHeight, outWidth: output dimensions
 // kernelH, kernelW, strideH, strideW, padH, padW: pooling parameters
-// Routes gradient equally to all input positions in each pooling window, divided by kernel area.
+// Routes gradient equally to all in-bounds input positions in each pooling window, divided by their count
+// (the kernel area when the window does not reach into the padding).
 func AvgPool2DBackward(
 	gradInput, gradOutput []float32,
 	batchSize, channels, inHeight, inWidth int,
