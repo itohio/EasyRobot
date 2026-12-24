@@ -35,7 +35,7 @@ import (
 //   - golden_float.txt: the floating-point state, every goldenFloatEvery-th window and the last, within a tolerance. Floating-point results are not
 //     bit-for-bit the same across compilers' choices: a compiler may fuse a multiply and an add (arm64 does), and which operations it fuses depends on
 //     what it inlines, so a refactor can move a result by one unit in the last place. The tolerance is ten times the worst relative difference between
-//     arm64 and amd64 over all 16268 windows (8.6e-5, on a sum of 101). Recorded on darwin/arm64; also passes on amd64.
+//     arm64 and amd64 over all 17094 windows (8.6e-5, on a sum of 101; the values below 0.01 differ by less than 4e-7). Recorded on darwin/arm64; also passes on amd64.
 //
 // MASK_GOLDEN_UPDATE=1 rewrites both files from the current code; MASK_GOLDEN_DUMP=dir writes the full per-window text of every scenario there, for
 // diffing two versions of the code; MASK_GOLDEN_SEED_SHIFT=n adds n to every seed, so that two versions can be compared on streams the golden does not hold.
