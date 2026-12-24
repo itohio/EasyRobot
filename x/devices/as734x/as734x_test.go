@@ -385,8 +385,8 @@ func TestConfigureWithNoChipFailsCleanly(t *testing.T) {
 	if d.Variant() != VariantUnknown {
 		t.Errorf("Variant = %v", d.Variant())
 	}
-	// It tried the AS7343 ID too: bank 0 read, switch to bank 1, read again.
-	equalLog(t, f.log, []string{"W 80 01", "R 92 x1", "R 5A x1", "R BF x1", "W BF 10", "R 5A x1"})
+	// It tried the AS7343 ID too: switch to bank 1, read it, switch back.
+	equalLog(t, f.log, []string{"W 80 01", "R 92 x1", "R BF x1", "W BF 10", "R 5A x1", "R BF x1", "W BF 00"})
 	if _, err := d.Read(); err != errUnknownDevice {
 		t.Errorf("Read of an unconfigured device: %v", err)
 	}
@@ -644,7 +644,30 @@ func TestAS7343RegisterBankSwitching(t *testing.T) {
 	e := New(g, 0)
 	e.variant = VariantAS7341
 	_, _ = e.readReg(0x5A)
+	if err := e.setRegisterBank(0x5A); err != nil {
+		t.Fatal(err)
+	}
 	equalLog(t, g.log, []string{"R 5A x1"})
+}
+
+// The bank of each register: everything below 0x80 is bank 1, 0x80 and above is bank 0.
+func TestAS7343BankOfARegister(t *testing.T) {
+	for _, c := range []struct {
+		reg  byte
+		bank uint8
+	}{{0x00, 1}, {0x5A, 1}, {0x7F, 1}, {0x80, 0}, {0x81, 0}, {0xBF, 0}, {0xFF, 0}} {
+		f := new7343()
+		d := New(f, 0)
+		d.variant = VariantAS7343
+		d.bank = 1 - c.bank // the other bank, so that a switch is needed
+		f.space0[0xBF] = byte(d.bank) << 4
+		if err := d.setRegisterBank(c.reg); err != nil {
+			t.Fatal(err)
+		}
+		if d.bank != c.bank || chipBank(f) != c.bank {
+			t.Errorf("register %#02x: driver bank %d, chip bank %d, want %d", c.reg, d.bank, chipBank(f), c.bank)
+		}
+	}
 }
 
 func TestAS7343DetectionReadsTheIDFromBank1(t *testing.T) {
@@ -654,7 +677,7 @@ func TestAS7343DetectionReadsTheIDFromBank1(t *testing.T) {
 	if err != nil || v != VariantAS7343 {
 		t.Fatalf("detectVariant = %v, %v", v, err)
 	}
-	equalLog(t, f.log, []string{"R 92 x1", "R 5A x1", "R BF x1", "W BF 10", "R 5A x1"})
+	equalLog(t, f.log, []string{"R 92 x1", "R BF x1", "W BF 10", "R 5A x1", "R BF x1", "W BF 00"}) // to bank 1, ID, back
 }
 
 func dev7343(f *fakeChip, cfg Config) *Device {
@@ -677,7 +700,7 @@ func TestConfigureAS7343WritesInOrder(t *testing.T) {
 		"W D5 02",            // ASTEP high
 		"W C6 05",            // CFG1 AGAIN
 		"R D6 x1", "W D6 7F", // CFG20: auto-SMUX = 3 (18 channels) in bits 6:5
-		"R 80 x1", "W 80 43", // flicker detection off: FDEN cleared
+		"R 80 x1", "W 80 23", // flicker detection off: FDEN (bit 6) cleared, the reserved bit 5 as it was
 	})
 	_ = f
 }
@@ -791,7 +814,6 @@ func TestReadAS7343Errors(t *testing.T) {
 // record the bank, so the driver believes it is in bank 0 and never switches back. The configuration
 // writes to 0x81, 0xD4, ... then go to the wrong bank.
 func TestConfigureAS7343ReachesTheConfigRegisters(t *testing.T) {
-	t.Skip("known defect: after variant detection the AS7343 stays in bank 1 and the driver does not know")
 	f := new7343()
 	d := New(f, 0)
 	if err := d.Configure(noFlicker()); err != nil {
@@ -808,17 +830,134 @@ func TestConfigureAS7343ReachesTheConfigRegisters(t *testing.T) {
 	}
 }
 
-// DEFECT (not fixed): AS7343 flicker detection is ENABLE bit 6 (FDEN, 0x40) in Adafruit_AS7343
-// (enableFlickerDetection: enable_reg bit 6), as it is on the AS7341; the driver sets 0x20.
-func TestAS7343FlickerEnableIsBit6(t *testing.T) {
-	t.Skip("known defect: configureFlickerAS7343 sets ENABLE bit 5 (0x20); the reference driver uses bit 6 (0x40)")
+// chipBank is the bank the fake AS7343 is in, from its REG_BANK bit.
+func chipBank(f *fakeChip) uint8 {
+	if f.bank1() {
+		return 1
+	}
+	return 0
+}
+
+// The driver's record of the bank is the chip's bank after every operation, and no access goes to
+// a bank that does not hold its register: detection, Configure, Read, Connected and Configure again.
+func TestAS7343BankRecordFollowsTheChip(t *testing.T) {
 	f := new7343()
-	d := dev7343(f, DefaultConfig())
-	if err := d.configureFlickerAS7343(); err != nil {
+	d := New(f, 0)
+	check := func(step string) {
+		t.Helper()
+		if d.bank != chipBank(f) {
+			t.Errorf("after %s: the driver records bank %d, the chip is in bank %d", step, d.bank, chipBank(f))
+		}
+		if len(f.misrouted) != 0 {
+			t.Errorf("after %s: misrouted accesses: %v", step, f.misrouted)
+		}
+	}
+	if err := d.Configure(noFlicker()); err != nil {
 		t.Fatal(err)
 	}
-	if f.space0[0x80]&0x40 == 0 {
-		t.Errorf("ENABLE = %#02x: FDEN (bit 6) not set", f.space0[0x80])
+	check("Configure")
+	if _, err := d.Read(); err != nil {
+		t.Fatal(err)
+	}
+	check("Read")
+	if !d.Connected() {
+		t.Fatal("Connected() = false")
+	}
+	check("Connected")
+	if err := d.Configure(noFlicker()); err != nil {
+		t.Fatal(err)
+	}
+	check("Configure again")
+	if f.space0[0x81] != 29 || f.space0[0xC6] != 5 {
+		t.Errorf("ATIME %d AGAIN %d after Configure again, want 29 and 5", f.space0[0x81], f.space0[0xC6])
+	}
+}
+
+// Reading the ID while the chip is in bank 1 already switches nothing and leaves it there.
+func TestAS7343IDReadFromBank1KeepsBank1(t *testing.T) {
+	f := new7343()
+	d := New(f, 0)
+	d.variant = VariantAS7343
+	if _, err := d.readReg(0x5A); err != nil { // bank 1
+		t.Fatal(err)
+	}
+	f.log = nil
+	id, err := d.readAS7343ID()
+	if err != nil || id != as7343ChipID {
+		t.Fatalf("readAS7343ID = %#x, %v", id, err)
+	}
+	equalLog(t, f.log, []string{"R 5A x1"})
+	if d.bank != 1 || chipBank(f) != 1 || len(f.misrouted) != 0 {
+		t.Errorf("driver bank %d, chip bank %d, misrouted %v", d.bank, chipBank(f), f.misrouted)
+	}
+}
+
+// A fault while the ID read switches back is reported, with the driver's record true to the chip.
+func TestAS7343IDReadReportsAFaultInSwitchingBack(t *testing.T) {
+	for _, at := range []int{4, 5} { // R BF, W BF 00 of the switch back
+		f := new7343()
+		d := New(f, 0)
+		f.err, f.failAt = errBus, at
+		if _, err := d.readAS7343ID(); !errors.Is(err, errBus) {
+			t.Errorf("fault at transaction %d: %v, want the bus error", at, err)
+		}
+		if d.bank != chipBank(f) {
+			t.Errorf("fault at transaction %d: the driver records bank %d, the chip is in bank %d", at, d.bank, chipBank(f))
+		}
+	}
+}
+
+// A bus fault anywhere in Configure leaves the driver's record of the bank equal to the chip's.
+func TestAS7343BankRecordSurvivesBusFaults(t *testing.T) {
+	probe := new7343()
+	if err := New(probe, 0).Configure(noFlicker()); err != nil {
+		t.Fatal(err)
+	}
+	for at := 1; at <= len(probe.log); at++ {
+		f := new7343()
+		d := New(f, 0)
+		f.err, f.failAt = errBus, at
+		if err := d.Configure(noFlicker()); err == nil { // detection reports a fault as an unknown device
+			t.Errorf("fault at transaction %d: Configure succeeded", at)
+		}
+		if d.bank != chipBank(f) {
+			t.Errorf("fault at transaction %d: the driver records bank %d, the chip is in bank %d", at, d.bank, chipBank(f))
+		}
+	}
+}
+
+// Flicker detection is FDEN, bit 6 (0x40) of ENABLE (0x80), on the AS7343 as on the AS7341; bit 5 is
+// reserved and must not be touched. Sources, all three agreeing: the AS7343 datasheet DS001046 v6-00,
+// section 10.2.1, Figure 21 "ENABLE Register (Address 0x80)" (7 reserved, 6 FDEN, 5 reserved,
+// 4 SMUXEN, 3 WEN, 2 reserved, 1 SP_EN, 0 PON); Adafruit_AS7343 enableFlickerDetection
+// (RegisterBits(enable_reg, 1, 6)); SparkFun's AS7343 library (qwiic_as7343.py kShiftEnableFden = 6,
+// sfDevAS7343.h sfe_as7343_reg_enable_t: fden is the 7th bit field).
+func TestAS7343FlickerEnableIsBit6(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		enable bool
+		before byte // ENABLE before
+		after  byte // ENABLE after
+	}{
+		{"on", true, 0x03, 0x43},
+		{"on, bit 5 as it was", true, 0x23, 0x63},
+		{"on, already on", true, 0x43, 0x43},
+		{"off", false, 0x43, 0x03},
+		{"off, bit 5 as it was", false, 0x63, 0x23},
+		{"off, already off", false, 0x03, 0x03},
+	} {
+		f := new7343()
+		cfg := DefaultConfig()
+		cfg.FlickerEnable = c.enable
+		d := dev7343(f, cfg)
+		f.space0[0x80] = c.before
+		if err := d.configureFlickerAS7343(); err != nil {
+			t.Fatal(err)
+		}
+		if f.space0[0x80] != c.after {
+			t.Errorf("%s: ENABLE %#02x -> %#02x, want %#02x", c.name, c.before, f.space0[0x80], c.after)
+		}
+		equalLog(t, f.log, []string{"R 80 x1", fmt.Sprintf("W 80 %02X", c.after)})
 	}
 }
 

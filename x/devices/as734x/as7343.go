@@ -46,9 +46,9 @@ func (d *Device) configureFlickerAS7343() error {
 		return err
 	}
 	if d.cfg.FlickerEnable {
-		reg |= 0x20
+		reg |= regFlickerEnableAS7343
 	} else {
-		reg &^= 0x20
+		reg &^= regFlickerEnableAS7343
 	}
 	return d.writeReg(regEnable, reg)
 }
@@ -123,4 +123,3 @@ func decodeAS7343Flicker(status byte) uint16 {
 		return 0
 	}
 }
-
