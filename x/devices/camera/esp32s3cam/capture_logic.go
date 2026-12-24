@@ -147,6 +147,11 @@ func waitDMA(rx RXChannel, yield func(), now func() time.Time, deadline time.Tim
 	return st
 }
 
+// waitLevel RED STUB (ER-ESP32I2S-OVERRUN-1).
+func waitLevel[P interface{ Get() bool }](p P, level bool, yield func(), now func() time.Time, deadline time.Time) bool {
+	return false
+}
+
 // CacheSync is the D-cache maintenance Capture needs for buffers in PSRAM:
 // the GDMA writes PSRAM behind the cache. x/devices/esp32s3/psram.Device
 // implements it. Both methods take cache-line (32 B) aligned slices and

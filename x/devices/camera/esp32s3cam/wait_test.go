@@ -43,3 +43,40 @@ func TestWaitDMAStopsAtTheDeadlineWithoutPollingAgain(t *testing.T) {
 		t.Fatalf("expired at once: returned %#x after %d polls, want 0 and none", uint32(w), fresh.polls)
 	}
 }
+
+// pinScript is a VSYNC pin that reads low for lows reads and high after.
+type pinScript struct{ lows, reads int }
+
+func (p *pinScript) Get() bool { p.reads++; return p.reads > p.lows }
+
+func TestWaitLevelYieldsWhileTheLevelIsNotThereAndOnlyThen(t *testing.T) {
+	p, yields := &pinScript{lows: 5}, 0
+	if !waitLevel(p, true, func() { yields++ }, func() time.Time { return time.Unix(0, 0) }, time.Unix(1, 0)) {
+		t.Fatal("the level came, waitLevel said it did not")
+	}
+	if yields != 5 {
+		t.Fatalf("%d yields for 5 polls that found the wrong level, want 5 (one between two polls, none once the level is there)", yields)
+	}
+	if p, yields := (&pinScript{}), 0; !waitLevel(p, true, func() { yields++ }, func() time.Time { return time.Unix(0, 0) }, time.Unix(1, 0)) || yields != 0 {
+		t.Fatalf("a level already there: %d yields, want 0", yields)
+	}
+}
+
+func TestWaitLevelWithNoYieldIsTight(t *testing.T) {
+	p := &pinScript{lows: 3}
+	if !waitLevel(p, true, nil, func() time.Time { return time.Unix(0, 0) }, time.Unix(1, 0)) || p.reads != 4 {
+		t.Fatalf("a nil yield: reads %d, want 4 and the level found", p.reads)
+	}
+}
+
+func TestWaitLevelGivesUpAtTheDeadline(t *testing.T) {
+	p, yields := &pinScript{lows: 1 << 30}, 0
+	secs := int64(0)
+	clock := func() time.Time { secs++; return time.Unix(secs, 0) }
+	if waitLevel(p, true, func() { yields++ }, clock, time.Unix(3, 0)) {
+		t.Fatal("no level ever came but waitLevel said it did")
+	}
+	if yields == 0 || yields > 3 {
+		t.Fatalf("%d yields before the deadline, want 1 to 3", yields)
+	}
+}
