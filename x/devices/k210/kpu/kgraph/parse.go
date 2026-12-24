@@ -286,6 +286,42 @@ func parseSegments(r reader, t table, nLayers int) ([]Segment, error) {
 	return segs, nil
 }
 
+// parseOutputs reads the outputs table: layer indices below nLayers. A graph
+// with none has nil Outputs.
+func parseOutputs(t table, nLayers int) ([]int, error) {
+	if t.n == 0 {
+		return nil, nil
+	}
+	outs := make([]int, t.n)
+	for k := range outs {
+		v := binary.LittleEndian.Uint32(t.b[outputSize*k:])
+		if uint64(v) >= uint64(nLayers) {
+			return nil, ErrFormat
+		}
+		outs[k] = int(v)
+	}
+	return outs, nil
+}
+
+// parseExtras reads the extras table: tagged blocks aligned to tableAlign,
+// each tag without the zeros that pad it to tagSize bytes.
+func parseExtras(r reader, t table) ([]Extra, error) {
+	extras := make([]Extra, t.n)
+	for k := range extras {
+		rec := t.b[k*extraSize:]
+		b, ok := r.at(word(rec, extData), word(rec, extLen), tableAlign)
+		if !ok {
+			return nil, ErrFormat
+		}
+		tag := rec[extTag : extTag+tagSize]
+		for len(tag) > 0 && tag[len(tag)-1] == 0 {
+			tag = tag[:len(tag)-1]
+		}
+		extras[k] = Extra{Tag: string(tag), Data: b}
+	}
+	return extras, nil
+}
+
 // Parse reads a kgraph file in place: data must lie at a 128-byte-aligned
 // address (ErrAlign) on a little-endian machine, and may be longer than the
 // file. It checks the checksum and every table against the file's bounds;
@@ -298,44 +334,23 @@ func Parse(data []byte) (*File, error) {
 		return nil, err
 	}
 	r := reader{data}
-	le := binary.LittleEndian
 	tables, err := readTables(r)
 	if err != nil {
 		return nil, err
 	}
-	ot, nOuts := tables[tabOutputs].b, tables[tabOutputs].n
-	et, nExtras := tables[tabExtras].b, tables[tabExtras].n
-	nLayers := tables[tabLayers].n
-
 	f := &File{}
+	nLayers := tables[tabLayers].n
 	if f.Graph.Layers, err = parseLayers(r, tables[tabLayers]); err != nil {
 		return nil, err
 	}
 	if f.Segments, err = parseSegments(r, tables[tabSegments], nLayers); err != nil {
 		return nil, err
 	}
-	if nOuts > 0 {
-		f.Graph.Outputs = make([]int, nOuts)
-		for k := range f.Graph.Outputs {
-			v := le.Uint32(ot[4*k:])
-			if uint64(v) >= uint64(nLayers) {
-				return nil, ErrFormat
-			}
-			f.Graph.Outputs[k] = int(v)
-		}
+	if f.Graph.Outputs, err = parseOutputs(tables[tabOutputs], nLayers); err != nil {
+		return nil, err
 	}
-	f.extras = make([]Extra, nExtras)
-	for k := range f.extras {
-		rec := et[k*extraSize:]
-		b, ok := r.at(uint64(le.Uint32(rec[extData:])), uint64(le.Uint32(rec[extLen:])), tableAlign)
-		if !ok {
-			return nil, ErrFormat
-		}
-		tag := rec[extTag : extTag+tagSize]
-		for len(tag) > 0 && tag[len(tag)-1] == 0 {
-			tag = tag[:len(tag)-1]
-		}
-		f.extras[k] = Extra{Tag: string(tag), Data: b}
+	if f.extras, err = parseExtras(r, tables[tabExtras]); err != nil {
+		return nil, err
 	}
 	return f, nil
 }
