@@ -19,11 +19,11 @@ const (
 const (
 	cmdPanelSetting = 0x00
 	cmdPowerSetting = 0x01
-	cmdPowerOn      = 0x04 // `pon` only
+	cmdPowerOn      = 0x04 // `pon` and the fast/partial-update power-up
 	cmdBoosterStart = 0x06
 	cmdDeepSleep    = 0x07
 	cmdDataOld      = 0x10
-	cmdRefresh      = 0x12 // `probe` and `soft` only
+	cmdRefresh      = 0x12 // `probe`, `soft` and the fast/window updates
 	cmdDataNew      = 0x13
 	cmdAutoSequence = 0x17
 	cmdLUTVCOM      = 0x20 // first of the five tables, 0x20–0x24
