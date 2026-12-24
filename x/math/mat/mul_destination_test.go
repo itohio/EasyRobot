@@ -144,25 +144,49 @@ func rowsCopy(m Matrix) [][]float32 {
 	return out
 }
 
-// A receiver larger than the product takes it in its top-left corner and keeps the rest as it was.
+// A receiver larger than the product takes it in its top-left corner and keeps the rest as it was: more rows, more
+// columns, or both.
 func TestMatrixMulIntoALargerReceiverWritesTheTopLeftBlock(t *testing.T) {
 	rng := rand.New(rand.NewSource(3))
 	for _, l := range layouts {
-		t.Run(l.name, func(t *testing.T) {
-			av, bv := smallInts(rng, 2, 3), smallInts(rng, 3, 2)
-			want := mulRef(av, bv)
-			fill := [][]float32{{9, 9, 9, 9}, {9, 9, 9, 9}, {9, 9, 9, 9}}
-			m := l.new(3, 4, fill)
-			m.Mul(layouts[0].new(2, 3, av), layouts[0].new(3, 2, bv))
-			for i := range fill {
-				for j := range fill[i] {
-					w := float32(9)
-					if i < 2 && j < 2 {
-						w = want[i][j]
+		for _, size := range [][2]int{{3, 4}, {2, 4}, {3, 2}} {
+			t.Run(fmt.Sprintf("%s/%dx%d", l.name, size[0], size[1]), func(t *testing.T) {
+				av, bv := smallInts(rng, 2, 3), smallInts(rng, 3, 2)
+				want := mulRef(av, bv)
+				fill := make([][]float32, size[0])
+				for i := range fill {
+					fill[i] = make([]float32, size[1])
+					for j := range fill[i] {
+						fill[i][j] = 9
 					}
-					require.Equal(t, w, m[i][j], "m[%d][%d]", i, j)
 				}
-			}
-		})
+				m := l.new(size[0], size[1], fill)
+				m.Mul(layouts[0].new(2, 3, av), layouts[0].new(3, 2, bv))
+				for i := range fill {
+					for j := range fill[i] {
+						w := float32(9)
+						if i < 2 && j < 2 {
+							w = want[i][j]
+						}
+						require.Equal(t, w, m[i][j], "m[%d][%d]", i, j)
+					}
+				}
+			})
+		}
 	}
+}
+
+// An operand that shares only one element with the receiver (its first element is the receiver's last) is still read
+// before the receiver is written.
+func TestMatrixMulOperandSharingOneElementWithTheReceiver(t *testing.T) {
+	rng := rand.New(rand.NewSource(6))
+	av, bv := smallInts(rng, 2, 2), smallInts(rng, 2, 2)
+	back := make([]float32, 7)
+	m := Matrix{back[0:2], back[2:4]}
+	a := Matrix{back[3:5], back[5:7]} // a[0][0] is m[1][1]
+	fillFrom(a, av)
+	b := layouts[0].new(2, 2, bv)
+	want := mulRef(rowsCopy(a), bv)
+	require.Equal(t, want, rowsOf(m.Mul(a, b).(Matrix)))
+	require.Equal(t, want, rowsOf(m))
 }
