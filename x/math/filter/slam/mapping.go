@@ -102,104 +102,102 @@ func InverseSensorModel(
 		return logOddsMap
 	}
 
-	px := pose[0]
-	py := pose[1]
-	heading := pose[2]
-
-	// Convert world coordinates to grid coordinates
-	gridX := (px - mapOriginX) / mapResolution
-	gridY := (py - mapOriginY) / mapResolution
-
 	mapRows := len(mapGrid)
 	mapCols := len(mapGrid[0])
 
-	startX := int(gridX)
-	startY := int(gridY)
-
-	// Check bounds
-	if startX < 0 || startX >= mapCols || startY < 0 || startY >= mapRows {
+	gridX := (pose[0] - mapOriginX) / mapResolution
+	gridY := (pose[1] - mapOriginY) / mapResolution
+	if !inGrid(int(gridX), int(gridY), mapRows, mapCols) {
 		return logOddsMap
 	}
 
-	// Compute ray direction
-	rayAngleAbs := heading + rayAngle
-	dirX := math32.Cos(rayAngleAbs)
-	dirY := math32.Sin(rayAngleAbs)
-
 	logOddsMap = ensureLogOdds(mapGrid, logOddsMap)
 
-	// Clamp measurement to max range
+	ray := newRay(gridX, gridY, pose[2]+rayAngle, maxRange/mapResolution)
 	if measurement > maxRange {
 		measurement = maxRange
 	}
-
-	// Compute cells along ray using Bresenham
-	maxRangeGrid := maxRange / mapResolution
-	endGridX := gridX + dirX*maxRangeGrid
-	endGridY := gridY + dirY*maxRangeGrid
-	endX := int(endGridX)
-	endY := int(endGridY)
-
-	dx := absInt(endX - startX)
-	dy := absInt(endY - startY)
-	sx := 1
-	sy := 1
-
-	if endX < startX {
-		sx = -1
-	}
-	if endY < startY {
-		sy = -1
-	}
-
-	err := dx - dy
-	x := startX
-	y := startY
-
-	measurementGrid := measurement / mapResolution
-
-	distanceGrid := float32(0)
-
-	for {
-		// Check bounds
-		if x < 0 || x >= mapCols || y < 0 || y >= mapRows {
-			break
-		}
-
-		// Check if we've reached measurement distance
-		if distanceGrid >= measurementGrid {
-			// At or beyond measurement - mark as occupied if at measurement point
-			if distanceGrid <= measurementGrid+defaultBeta {
-				addLogOdds(&logOddsMap[y][x], occupiedDelta)
-			}
-			break
-		}
-
-		// Free space along ray (before measurement point)
-		addLogOdds(&logOddsMap[y][x], freeDelta)
-
-		// Check if we've reached the end
-		if x == endX && y == endY {
-			break
-		}
-
-		e2 := 2 * err
-
-		if e2 > -dy {
-			err -= dy
-			x += sx
-		}
-
-		if e2 < dx {
-			err += dx
-			y += sy
-		}
-
-		// Update distance (approximate: one cell step)
-		distanceGrid += 1.0
-	}
+	traceRay(logOddsMap, ray, measurement/mapResolution)
 
 	return logOddsMap
+}
+
+// inGrid reports whether cell (x, y) is on a map of rows x cols cells.
+func inGrid(x, y, rows, cols int) bool {
+	return x >= 0 && x < cols && y >= 0 && y < rows
+}
+
+// ray walks the cells from a start cell to an end cell with Bresenham's line
+// algorithm.
+type ray struct {
+	x, y       int // current cell
+	endX, endY int
+	dx, dy     int // absolute cell distance to the end
+	sx, sy     int // step direction, +1 or -1
+	err        int // Bresenham error term
+}
+
+// newRay returns the ray that starts at grid position (gridX, gridY) and goes
+// lengthGrid cells in direction angle (radians, absolute).
+func newRay(gridX, gridY, angle, lengthGrid float32) ray {
+	r := ray{
+		x:    int(gridX),
+		y:    int(gridY),
+		endX: int(gridX + math32.Cos(angle)*lengthGrid),
+		endY: int(gridY + math32.Sin(angle)*lengthGrid),
+		sx:   1,
+		sy:   1,
+	}
+	r.dx = absInt(r.endX - r.x)
+	r.dy = absInt(r.endY - r.y)
+	if r.endX < r.x {
+		r.sx = -1
+	}
+	if r.endY < r.y {
+		r.sy = -1
+	}
+	r.err = r.dx - r.dy
+	return r
+}
+
+// atEnd reports whether the ray is on its end cell.
+func (r *ray) atEnd() bool {
+	return r.x == r.endX && r.y == r.endY
+}
+
+// advance moves the ray to the next cell.
+func (r *ray) advance() {
+	e2 := 2 * r.err
+	if e2 > -r.dy {
+		r.err -= r.dy
+		r.x += r.sx
+	}
+	if e2 < r.dx {
+		r.err += r.dx
+		r.y += r.sy
+	}
+}
+
+// traceRay marks the cells of the ray as free until it reaches measurementGrid
+// (in cells, one per step), the end of the ray or the edge of the map. If it
+// stops on the measurement, within defaultBeta of it, it marks that cell as occupied.
+func traceRay(logOddsMap mat.Matrix, r ray, measurementGrid float32) {
+	rows := len(logOddsMap)
+	cols := len(logOddsMap[0])
+	for distanceGrid := float32(0); inGrid(r.x, r.y, rows, cols); distanceGrid++ {
+		cell := &logOddsMap[r.y][r.x]
+		if distanceGrid >= measurementGrid {
+			if distanceGrid <= measurementGrid+defaultBeta {
+				addLogOdds(cell, occupiedDelta)
+			}
+			return
+		}
+		addLogOdds(cell, freeDelta)
+		if r.atEnd() {
+			return
+		}
+		r.advance()
+	}
 }
 
 // absInt returns absolute value of an integer.
