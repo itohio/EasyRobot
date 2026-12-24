@@ -256,6 +256,36 @@ func parseLayer(r reader, rec []byte, l *qnet.Layer) error {
 	return parseLayerTable(r, rec, l)
 }
 
+// parseLayers decodes the records of the layers table.
+func parseLayers(r reader, t table) ([]qnet.Layer, error) {
+	layers := make([]qnet.Layer, t.n)
+	for i := range layers {
+		rec := t.b[i*layerSize:][:layerSize]
+		if err := parseLayer(r, rec, &layers[i]); err != nil {
+			return nil, err
+		}
+	}
+	return layers, nil
+}
+
+// parseSegments reads the segments table: ordered, disjoint, non-empty runs
+// of the nLayers layers, each with a kmodel aligned to Align.
+func parseSegments(r reader, t table, nLayers int) ([]Segment, error) {
+	segs := make([]Segment, t.n)
+	next := 0
+	for k := range segs {
+		rec := t.b[k*segSize:]
+		first, count := word(rec, segFirst), word(rec, segCount)
+		b, ok := r.at(word(rec, segKmodel), word(rec, segKmodelLn), Align)
+		if !ok || len(b) == 0 || count == 0 || first < uint64(next) || first+count > uint64(nLayers) {
+			return nil, ErrFormat
+		}
+		segs[k] = Segment{First: int(first), Count: int(count), Kmodel: b}
+		next = int(first + count)
+	}
+	return segs, nil
+}
+
 // Parse reads a kgraph file in place: data must lie at a 128-byte-aligned
 // address (ErrAlign) on a little-endian machine, and may be longer than the
 // file. It checks the checksum and every table against the file's bounds;
@@ -273,30 +303,16 @@ func Parse(data []byte) (*File, error) {
 	if err != nil {
 		return nil, err
 	}
-	lt, nLayers := tables[tabLayers].b, tables[tabLayers].n
-	st, nSegs := tables[tabSegments].b, tables[tabSegments].n
 	ot, nOuts := tables[tabOutputs].b, tables[tabOutputs].n
 	et, nExtras := tables[tabExtras].b, tables[tabExtras].n
+	nLayers := tables[tabLayers].n
 
-	f := &File{Graph: qnet.Graph{Layers: make([]qnet.Layer, nLayers)}}
-	for i := range f.Graph.Layers {
-		rec := lt[i*layerSize:][:layerSize]
-		if err := parseLayer(r, rec, &f.Graph.Layers[i]); err != nil {
-			return nil, err
-		}
+	f := &File{}
+	if f.Graph.Layers, err = parseLayers(r, tables[tabLayers]); err != nil {
+		return nil, err
 	}
-
-	f.Segments = make([]Segment, nSegs)
-	next := 0
-	for k := range f.Segments {
-		rec := st[k*segSize:]
-		first, count := uint64(le.Uint32(rec[segFirst:])), uint64(le.Uint32(rec[segCount:]))
-		b, ok := r.at(uint64(le.Uint32(rec[segKmodel:])), uint64(le.Uint32(rec[segKmodelLn:])), Align)
-		if !ok || len(b) == 0 || count == 0 || first < uint64(next) || first+count > uint64(nLayers) {
-			return nil, ErrFormat
-		}
-		f.Segments[k] = Segment{First: int(first), Count: int(count), Kmodel: b}
-		next = int(first + count)
+	if f.Segments, err = parseSegments(r, tables[tabSegments], nLayers); err != nil {
+		return nil, err
 	}
 	if nOuts > 0 {
 		f.Graph.Outputs = make([]int, nOuts)
