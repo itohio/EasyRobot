@@ -149,11 +149,95 @@ func parseGeometry(rec []byte, l *qnet.Layer) {
 	}
 }
 
+// parseFrom reads the From list of a layer record.
+func parseFrom(r reader, rec []byte, l *qnet.Layer) error {
+	n := uint64(rec[recFromCount])
+	if n == 0 {
+		return nil
+	}
+	b, ok := r.at(word(rec, recFrom), 4*n, 4)
+	if !ok {
+		return ErrFormat
+	}
+	l.From = make([]int, n)
+	for k := range l.From {
+		l.From[k] = int(int32(binary.LittleEndian.Uint32(b[4*k:])))
+	}
+	return nil
+}
+
+// parseTensors points a layer's weights, bias and requant entries at their
+// blocks inside the file; the file's int32 tables are used in place.
+func parseTensors(r reader, rec []byte, l *qnet.Layer) error {
+	if n := word(rec, recWeightsLen); n > 0 {
+		b, ok := r.at(word(rec, recWeights), n, 1)
+		if !ok {
+			return ErrFormat
+		}
+		l.Weights = unsafe.Slice((*int8)(unsafe.Pointer(unsafe.SliceData(b))), len(b))
+	}
+	if n := word(rec, recBiasLen); n > 0 {
+		b, ok := r.at(word(rec, recBias), 4*n, 4)
+		if !ok {
+			return ErrFormat
+		}
+		l.Bias = unsafe.Slice((*int32)(unsafe.Pointer(unsafe.SliceData(b))), n)
+	}
+	if n := word(rec, recRequantLen); n > 0 {
+		b, ok := r.at(word(rec, recRequant), 8*n, 4)
+		if !ok {
+			return ErrFormat
+		}
+		l.Requant = unsafe.Slice((*qi8.Requant)(unsafe.Pointer(unsafe.SliceData(b))), n)
+	}
+	return nil
+}
+
+// parseLayerTable reads the table a layer record points at: a Logistic
+// layer's 256-byte table, or a Concat layer's rescale maps. Any other kind
+// has none.
+func parseLayerTable(r reader, rec []byte, l *qnet.Layer) error {
+	switch off := word(rec, recTable); {
+	case off == 0:
+	case l.Kind == qnet.Logistic:
+		b, ok := r.at(off, mapSize, 1)
+		if !ok {
+			return ErrFormat
+		}
+		l.LogisticParams = (*qi8.LogisticParams)(unsafe.Pointer(unsafe.SliceData(b)))
+	case l.Kind == qnet.Concat:
+		return parseRescale(r, off, l)
+	default:
+		return ErrFormat
+	}
+	return nil
+}
+
+// parseRescale reads the rescale maps of a Concat layer: a u32 offset per
+// input at off, zero for an input that needs no map.
+func parseRescale(r reader, off uint64, l *qnet.Layer) error {
+	offs, ok := r.at(off, 4*uint64(len(l.From)), 4)
+	if !ok || len(l.From) == 0 {
+		return ErrFormat
+	}
+	l.Rescale = make([]*[256]int8, len(l.From))
+	for k := range l.Rescale {
+		mo := uint64(binary.LittleEndian.Uint32(offs[4*k:]))
+		if mo == 0 {
+			continue
+		}
+		b, ok := r.at(mo, mapSize, 1)
+		if !ok {
+			return ErrFormat
+		}
+		l.Rescale[k] = (*[256]int8)(unsafe.Pointer(unsafe.SliceData(b)))
+	}
+	return nil
+}
+
 // parseLayer decodes the layer record rec into l, resolving the blocks it
 // points at inside the file.
 func parseLayer(r reader, rec []byte, l *qnet.Layer) error {
-	le := binary.LittleEndian
-	u := func(off int) uint64 { return uint64(le.Uint32(rec[off:])) }
 	l.Kind, l.Padding, l.Round, l.TiesUp = qnet.Kind(rec[recKind]), qi8.Padding(rec[recPadding]), qi8.Rounding(rec[recRound]), rec[recFlags]&flagTiesUp != 0
 	if !supported(l.Kind) {
 		return ErrFormat
@@ -163,66 +247,13 @@ func parseLayer(r reader, rec []byte, l *qnet.Layer) error {
 	}
 	parseQuant(rec, l)
 	parseGeometry(rec, l)
-	if n := uint64(rec[recFromCount]); n > 0 {
-		b, ok := r.at(u(recFrom), 4*n, 4)
-		if !ok {
-			return ErrFormat
-		}
-		l.From = make([]int, n)
-		for k := range l.From {
-			l.From[k] = int(int32(le.Uint32(b[4*k:])))
-		}
+	if err := parseFrom(r, rec, l); err != nil {
+		return err
 	}
-	if n := u(recWeightsLen); n > 0 {
-		b, ok := r.at(u(recWeights), n, 1)
-		if !ok {
-			return ErrFormat
-		}
-		l.Weights = unsafe.Slice((*int8)(unsafe.Pointer(unsafe.SliceData(b))), len(b))
+	if err := parseTensors(r, rec, l); err != nil {
+		return err
 	}
-	if n := u(recBiasLen); n > 0 {
-		b, ok := r.at(u(recBias), 4*n, 4)
-		if !ok {
-			return ErrFormat
-		}
-		l.Bias = unsafe.Slice((*int32)(unsafe.Pointer(unsafe.SliceData(b))), n)
-	}
-	if n := u(recRequantLen); n > 0 {
-		b, ok := r.at(u(recRequant), 8*n, 4)
-		if !ok {
-			return ErrFormat
-		}
-		l.Requant = unsafe.Slice((*qi8.Requant)(unsafe.Pointer(unsafe.SliceData(b))), n)
-	}
-	switch off := u(recTable); {
-	case off == 0:
-	case l.Kind == qnet.Logistic:
-		b, ok := r.at(off, 256, 1)
-		if !ok {
-			return ErrFormat
-		}
-		l.LogisticParams = (*qi8.LogisticParams)(unsafe.Pointer(unsafe.SliceData(b)))
-	case l.Kind == qnet.Concat:
-		offs, ok := r.at(off, 4*uint64(len(l.From)), 4)
-		if !ok || len(l.From) == 0 {
-			return ErrFormat
-		}
-		l.Rescale = make([]*[256]int8, len(l.From))
-		for k := range l.Rescale {
-			mo := uint64(le.Uint32(offs[4*k:]))
-			if mo == 0 {
-				continue
-			}
-			b, ok := r.at(mo, 256, 1)
-			if !ok {
-				return ErrFormat
-			}
-			l.Rescale[k] = (*[256]int8)(unsafe.Pointer(unsafe.SliceData(b)))
-		}
-	default:
-		return ErrFormat
-	}
-	return nil
+	return parseLayerTable(r, rec, l)
 }
 
 // Parse reads a kgraph file in place: data must lie at a 128-byte-aligned

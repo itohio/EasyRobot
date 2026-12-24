@@ -63,6 +63,7 @@ const (
 	tagSize    = 8
 	maxDim     = 1 << 20 // a tensor side or channel count
 	maxLen     = 1 << 30 // a tensor's bytes
+	mapSize    = 256     // bytes of a Logistic table or of a Concat rescale map
 )
 
 // The file is little-endian. A header of headerSize bytes (the magic, then
