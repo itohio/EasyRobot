@@ -1,0 +1,62 @@
+# Encode of graphs, segments and extras it refuses (KGRAPH_GOLDEN_UPDATE=1 rewrites it)
+valid: ok 1964 bytes 5a2f506a
+segments first before the end of the last: error: kgraph: malformed file: segment 1 (layers 2+2 of 10, 10 kmodel bytes)
+segments out of order: error: kgraph: malformed file: segment 1 (layers 0+2 of 10, 10 kmodel bytes)
+segments count 0: error: kgraph: malformed file: segment 0 (layers 0+0 of 10, 10 kmodel bytes)
+segments count negative: error: kgraph: malformed file: segment 0 (layers 0+-1 of 10, 10 kmodel bytes)
+segments first negative: error: kgraph: malformed file: segment 0 (layers -1+2 of 10, 10 kmodel bytes)
+segments past the last layer by one: error: kgraph: malformed file: segment 0 (layers 0+11 of 10, 10 kmodel bytes)
+segments ends at the last layer: ok 1930 bytes cde9fc98
+segments starts after the last layer: error: kgraph: malformed file: segment 0 (layers 10+1 of 10, 10 kmodel bytes)
+segments no kmodel: error: kgraph: malformed file: segment 0 (layers 0+2 of 10, 0 kmodel bytes)
+segments second one bad: error: kgraph: malformed file: segment 1 (layers 2+1 of 10, 0 kmodel bytes)
+segments adjacent, touching: ok 1802 bytes 5c831e20
+extra tag "": error: kgraph: malformed file: extra tag "" (1 to 8 bytes)
+extra tag "a": ok 1857 bytes 507edbcd
+extra tag "12345678": ok 1857 bytes b8ba8440
+extra tag "123456789": error: kgraph: malformed file: extra tag "123456789" (1 to 8 bytes)
+extra tag "a tag too long": error: kgraph: malformed file: extra tag "a tag too long" (1 to 8 bytes)
+extra tag "x\x00y": ok 1857 bytes e387f462
+extra tag "\x00": ok 1857 bytes 70637f25
+two extras, the second bad: error: kgraph: malformed file: extra tag "" (1 to 8 bytes)
+duplicate tags: ok 1889 bytes 7724cf77
+empty graph: error: qnet: empty graph
+a resize layer: error: kgraph: layer kind not supported by the format: layer 1 (resize_nearest)
+a mean layer: error: kgraph: layer kind not supported by the format: layer 1 (mean)
+no change: ok 1964 bytes 5a2f506a
+weights one short: error: qnet: invalid layer parameters
+bias nil: ok 1964 bytes 5a2f506a
+bias one short: error: qnet: invalid layer parameters
+requant one short: error: qnet: invalid layer parameters
+layer on the KPU with no parameters: error: qnet: invalid layer parameters
+CPU layer with no parameters: error: qnet: invalid layer parameters
+outputs empty: error: qnet: invalid or mismatched shape
+output out of range: error: qnet: invalid or mismatched shape
+output negative: error: qnet: invalid or mismatched shape
+kernel 256: error: qnet: invalid or mismatched shape
+stride 256: error: qnet: invalid or mismatched shape
+axis 3: error: qnet: invalid or mismatched shape
+pads 65536: error: qnet: invalid or mismatched shape
+pads 65535: error: qnet: invalid or mismatched shape
+pads negative: error: qnet: invalid or mismatched shape
+from entry beyond the layer: error: qnet: invalid or mismatched shape
+logistic params nil: error: qnet: invalid layer parameters
+rescale shorter than the inputs: error: qnet: invalid layer parameters
+activation min above max: error: qnet: invalid activation range
+shape zero: error: qnet: invalid or mismatched shape
+shape negative: error: qnet: invalid or mismatched shape
+quant scale NaN: error: qnet: invalid or mismatched quantisation
+kernel height 255: ok 440 bytes 3bcccdab
+stride width 255: ok 200 bytes 0b100c2c
+kernel height 256: error: kgraph: malformed file: layer 0 geometry
+stride width 256: error: kgraph: malformed file: layer 0 geometry
+pad 65535 at 0: ok 160 bytes 77fdf979
+pad 65535 at 5: ok 160 bytes b95c6d87
+pad 65536 at 0: error: kgraph: malformed file: layer 0 pads
+pad 65536 at 5: error: kgraph: malformed file: layer 0 pads
+ReLU over {1 1 1048576}: ok 160 bytes b03ff158
+ReLU over {1 1 1048577}: ok 160 bytes a1dab4ec
+ReLU over {1048577 1 1}: ok 160 bytes 9ffd634f
+ReLU over {1 1048577 1}: ok 160 bytes f6abad58
+ReLU over {1 1 4294967295}: ok 160 bytes 9d81b3f9
+ReLU over {1 1 4294967296}: error: kgraph: malformed file: layer 0 shape

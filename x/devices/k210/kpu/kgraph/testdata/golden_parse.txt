@@ -1,0 +1,359 @@
+# fixture, then what Parse returns, with the offsets in the file of every table (KGRAPH_GOLDEN_UPDATE=1 rewrites it)
+== sink_plain
+layers 10 outputs [] segments 0
+outputs nil
+L0 kind=1 pad=1 round=1 ties=false in={8 8 3} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-100,120 k=3x3 s=1x1 wzp=2 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=108@1024/e1324845 bias=4@1136/47812161 requant=4@1152/08ab76cd rescale=0
+L1 kind=2 pad=0 round=0 ties=false in={6 6 4} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=36@1184/cfb31867 bias=4@1232/ff0fa9d5 requant=4@1248/709eaa81 rescale=0
+L2 kind=4 pad=1 round=0 ties=false in={6 6 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=2x2 s=2x2 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L3 kind=5 pad=0 round=0 ties=true in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L4 kind=6 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L5 kind=7 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L6 kind=16 pad=0 round=0 ties=false in={3 3 4} out={4 5 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=-5 axis=0 pads=[1 0 0 2 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L7 kind=9 pad=0 round=0 ties=false in={4 5 4} out={1 20 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L8 kind=11 pad=0 round=0 ties=false in={1 20 4} out={1 20 4} inq=3d4ccccd/-3 outq=3b800000/-128 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[7] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 logistic@1296/b203f75a rescale=0
+L9 kind=15 pad=0 round=0 ties=false in={1 20 4} out={1 20 8} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=2 pads=[0 0 0 0 0 0] from=[7 8] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=2 [0]nil [1]@1568/004e75a6
+== sink_one_segment
+layers 10 outputs [] segments 1
+outputs nil
+L0 kind=1 pad=1 round=1 ties=false in={8 8 3} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-100,120 k=3x3 s=1x1 wzp=2 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L1 kind=2 pad=0 round=0 ties=false in={6 6 4} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L2 kind=4 pad=1 round=0 ties=false in={6 6 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=2x2 s=2x2 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L3 kind=5 pad=0 round=0 ties=true in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L4 kind=6 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L5 kind=7 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L6 kind=16 pad=0 round=0 ties=false in={3 3 4} out={4 5 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=-5 axis=0 pads=[1 0 0 2 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L7 kind=9 pad=0 round=0 ties=false in={4 5 4} out={1 20 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L8 kind=11 pad=0 round=0 ties=false in={1 20 4} out={1 20 4} inq=3d4ccccd/-3 outq=3b800000/-128 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[7] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 logistic@1056/b203f75a rescale=0
+L9 kind=15 pad=0 round=0 ties=false in={1 20 4} out={1 20 8} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=2 pads=[0 0 0 0 0 0] from=[7 8] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=2 [0]nil [1]@1328/004e75a6
+S0 first=0 count=2 kmodel=300@1664/f6eb2cf8
+== sink_segments_adjacent
+layers 10 outputs [] segments 3
+outputs nil
+L0 kind=1 pad=1 round=1 ties=false in={8 8 3} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-100,120 k=3x3 s=1x1 wzp=2 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L1 kind=2 pad=0 round=0 ties=false in={6 6 4} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L2 kind=4 pad=1 round=0 ties=false in={6 6 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=2x2 s=2x2 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L3 kind=5 pad=0 round=0 ties=true in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L4 kind=6 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L5 kind=7 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L6 kind=16 pad=0 round=0 ties=false in={3 3 4} out={4 5 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=-5 axis=0 pads=[1 0 0 2 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L7 kind=9 pad=0 round=0 ties=false in={4 5 4} out={1 20 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L8 kind=11 pad=0 round=0 ties=false in={1 20 4} out={1 20 4} inq=3d4ccccd/-3 outq=3b800000/-128 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[7] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 logistic@1088/b203f75a rescale=0
+L9 kind=15 pad=0 round=0 ties=false in={1 20 4} out={1 20 8} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=2 pads=[0 0 0 0 0 0] from=[7 8] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=2 [0]nil [1]@1360/004e75a6
+S0 first=0 count=1 kmodel=128@1664/e0334bc6
+S1 first=1 count=1 kmodel=129@1792/e83fae10
+S2 first=2 count=2 kmodel=127@2048/20ee325c
+== sink_segments_apart
+layers 10 outputs [] segments 3
+outputs nil
+L0 kind=1 pad=1 round=1 ties=false in={8 8 3} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-100,120 k=3x3 s=1x1 wzp=2 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=108@1072/e1324845 bias=4@1184/47812161 requant=4@1200/08ab76cd rescale=0
+L1 kind=2 pad=0 round=0 ties=false in={6 6 4} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L2 kind=4 pad=1 round=0 ties=false in={6 6 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=2x2 s=2x2 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L3 kind=5 pad=0 round=0 ties=true in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L4 kind=6 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L5 kind=7 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L6 kind=16 pad=0 round=0 ties=false in={3 3 4} out={4 5 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=-5 axis=0 pads=[1 0 0 2 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L7 kind=9 pad=0 round=0 ties=false in={4 5 4} out={1 20 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L8 kind=11 pad=0 round=0 ties=false in={1 20 4} out={1 20 4} inq=3d4ccccd/-3 outq=3b800000/-128 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[7] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 logistic@1248/b203f75a rescale=0
+L9 kind=15 pad=0 round=0 ties=false in={1 20 4} out={1 20 8} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=2 pads=[0 0 0 0 0 0] from=[7 8] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=2 [0]nil [1]@1520/004e75a6
+S0 first=1 count=1 kmodel=1@1792/76d32be0
+S1 first=4 count=3 kmodel=1000@1920/0e7b6bb7
+S2 first=9 count=1 kmodel=256@2944/21f9b507
+== sink_segment_last_layer
+layers 10 outputs [] segments 1
+outputs nil
+L0 kind=1 pad=1 round=1 ties=false in={8 8 3} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-100,120 k=3x3 s=1x1 wzp=2 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=108@1040/e1324845 bias=4@1152/47812161 requant=4@1168/08ab76cd rescale=0
+L1 kind=2 pad=0 round=0 ties=false in={6 6 4} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=36@1200/cfb31867 bias=4@1248/ff0fa9d5 requant=4@1264/709eaa81 rescale=0
+L2 kind=4 pad=1 round=0 ties=false in={6 6 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=2x2 s=2x2 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L3 kind=5 pad=0 round=0 ties=true in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L4 kind=6 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L5 kind=7 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L6 kind=16 pad=0 round=0 ties=false in={3 3 4} out={4 5 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=-5 axis=0 pads=[1 0 0 2 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L7 kind=9 pad=0 round=0 ties=false in={4 5 4} out={1 20 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L8 kind=11 pad=0 round=0 ties=false in={1 20 4} out={1 20 4} inq=3d4ccccd/-3 outq=3b800000/-128 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[7] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 logistic@1312/b203f75a rescale=0
+L9 kind=15 pad=0 round=0 ties=false in={1 20 4} out={1 20 8} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=2 pads=[0 0 0 0 0 0] from=[7 8] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=2 [0]nil [1]@1584/004e75a6
+S0 first=9 count=1 kmodel=17@1920/d3797f11
+== sink_whole_graph_one_segment
+layers 10 outputs [] segments 1
+outputs nil
+L0 kind=1 pad=1 round=1 ties=false in={8 8 3} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-100,120 k=3x3 s=1x1 wzp=2 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L1 kind=2 pad=0 round=0 ties=false in={6 6 4} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L2 kind=4 pad=1 round=0 ties=false in={6 6 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=2x2 s=2x2 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L3 kind=5 pad=0 round=0 ties=true in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L4 kind=6 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L5 kind=7 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L6 kind=16 pad=0 round=0 ties=false in={3 3 4} out={4 5 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=-5 axis=0 pads=[1 0 0 2 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L7 kind=9 pad=0 round=0 ties=false in={4 5 4} out={1 20 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L8 kind=11 pad=0 round=0 ties=false in={1 20 4} out={1 20 4} inq=3d4ccccd/-3 outq=3b800000/-128 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[7] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 logistic@1056/b203f75a rescale=0
+L9 kind=15 pad=0 round=0 ties=false in={1 20 4} out={1 20 8} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=2 pads=[0 0 0 0 0 0] from=[7 8] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=2 [0]nil [1]@1328/004e75a6
+S0 first=0 count=10 kmodel=5000@1664/bb4c1e5e
+== sink_extras
+layers 10 outputs [] segments 1
+outputs nil
+L0 kind=1 pad=1 round=1 ties=false in={8 8 3} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-100,120 k=3x3 s=1x1 wzp=2 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L1 kind=2 pad=0 round=0 ties=false in={6 6 4} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L2 kind=4 pad=1 round=0 ties=false in={6 6 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=2x2 s=2x2 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L3 kind=5 pad=0 round=0 ties=true in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L4 kind=6 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L5 kind=7 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L6 kind=16 pad=0 round=0 ties=false in={3 3 4} out={4 5 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=-5 axis=0 pads=[1 0 0 2 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L7 kind=9 pad=0 round=0 ties=false in={4 5 4} out={1 20 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L8 kind=11 pad=0 round=0 ties=false in={1 20 4} out={1 20 4} inq=3d4ccccd/-3 outq=3b800000/-128 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[7] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 logistic@1136/b203f75a rescale=0
+L9 kind=15 pad=0 round=0 ties=false in={1 20 4} out={1 20 8} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=2 pads=[0 0 0 0 0 0] from=[7 8] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=2 [0]nil [1]@1408/004e75a6
+S0 first=0 count=2 kmodel=300@1792/f6eb2cf8
+X "a" 3@2096/1b304017 nil=false
+X "eightchr" 16@2112/2d40d0e7 nil=false
+X "empty" 0@0/00000000 nil=false
+X "anchors" 16@2128/e93a55b9 nil=false
+X "odd" 17@2144/ec9923a0 nil=false
+== sink_extra_empty_last
+layers 10 outputs [] segments 0
+outputs nil
+L0 kind=1 pad=1 round=1 ties=false in={8 8 3} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-100,120 k=3x3 s=1x1 wzp=2 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=108@1056/e1324845 bias=4@1168/47812161 requant=4@1184/08ab76cd rescale=0
+L1 kind=2 pad=0 round=0 ties=false in={6 6 4} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=36@1216/cfb31867 bias=4@1264/ff0fa9d5 requant=4@1280/709eaa81 rescale=0
+L2 kind=4 pad=1 round=0 ties=false in={6 6 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=2x2 s=2x2 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L3 kind=5 pad=0 round=0 ties=true in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L4 kind=6 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L5 kind=7 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L6 kind=16 pad=0 round=0 ties=false in={3 3 4} out={4 5 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=-5 axis=0 pads=[1 0 0 2 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L7 kind=9 pad=0 round=0 ties=false in={4 5 4} out={1 20 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L8 kind=11 pad=0 round=0 ties=false in={1 20 4} out={1 20 4} inq=3d4ccccd/-3 outq=3b800000/-128 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[7] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 logistic@1328/b203f75a rescale=0
+L9 kind=15 pad=0 round=0 ties=false in={1 20 4} out={1 20 8} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=2 pads=[0 0 0 0 0 0] from=[7 8] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=2 [0]nil [1]@1600/004e75a6
+X "a" 40@1872/e22d8c00 nil=false
+X "last" 0@0/00000000 nil=false
+== sink_extras_only
+layers 10 outputs [] segments 0
+outputs nil
+L0 kind=1 pad=1 round=1 ties=false in={8 8 3} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-100,120 k=3x3 s=1x1 wzp=2 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=108@1040/e1324845 bias=4@1152/47812161 requant=4@1168/08ab76cd rescale=0
+L1 kind=2 pad=0 round=0 ties=false in={6 6 4} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=36@1200/cfb31867 bias=4@1248/ff0fa9d5 requant=4@1264/709eaa81 rescale=0
+L2 kind=4 pad=1 round=0 ties=false in={6 6 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=2x2 s=2x2 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L3 kind=5 pad=0 round=0 ties=true in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L4 kind=6 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L5 kind=7 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L6 kind=16 pad=0 round=0 ties=false in={3 3 4} out={4 5 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=-5 axis=0 pads=[1 0 0 2 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L7 kind=9 pad=0 round=0 ties=false in={4 5 4} out={1 20 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L8 kind=11 pad=0 round=0 ties=false in={1 20 4} out={1 20 4} inq=3d4ccccd/-3 outq=3b800000/-128 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[7] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 logistic@1312/b203f75a rescale=0
+L9 kind=15 pad=0 round=0 ties=false in={1 20 4} out={1 20 8} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=2 pads=[0 0 0 0 0 0] from=[7 8] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=2 [0]nil [1]@1584/004e75a6
+X "x" 1@1856/6abf4a82 nil=false
+== sink_twenty_extras
+layers 10 outputs [] segments 1
+outputs nil
+L0 kind=1 pad=1 round=1 ties=false in={8 8 3} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-100,120 k=3x3 s=1x1 wzp=2 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L1 kind=2 pad=0 round=0 ties=false in={6 6 4} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L2 kind=4 pad=1 round=0 ties=false in={6 6 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=2x2 s=2x2 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L3 kind=5 pad=0 round=0 ties=true in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L4 kind=6 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L5 kind=7 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L6 kind=16 pad=0 round=0 ties=false in={3 3 4} out={4 5 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=-5 axis=0 pads=[1 0 0 2 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L7 kind=9 pad=0 round=0 ties=false in={4 5 4} out={1 20 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L8 kind=11 pad=0 round=0 ties=false in={1 20 4} out={1 20 4} inq=3d4ccccd/-3 outq=3b800000/-128 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[7] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 logistic@1376/b203f75a rescale=0
+L9 kind=15 pad=0 round=0 ties=false in={1 20 4} out={1 20 8} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=2 pads=[0 0 0 0 0 0] from=[7 8] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=2 [0]nil [1]@1648/004e75a6
+S0 first=0 count=3 kmodel=200@1920/5f58aa08
+X "e0" 0@0/00000000 nil=false
+X "e1" 5@2128/a75a398d nil=false
+X "e2" 10@2144/b75bd787 nil=false
+X "e3" 15@2160/3c866153 nil=false
+X "e4" 20@2176/98f5eca4 nil=false
+X "e5" 25@2208/c770a9fc nil=false
+X "e6" 30@2240/fa8f7e5e nil=false
+X "e7" 35@2272/944a8581 nil=false
+X "e8" 40@2320/5aba35b8 nil=false
+X "e9" 45@2368/9ec00335 nil=false
+X "e10" 50@2416/7faabbda nil=false
+X "e11" 55@2480/a4a5d85c nil=false
+X "e12" 60@2544/7c16c70c nil=false
+X "e13" 65@2608/cc3cf414 nil=false
+X "e14" 70@2688/dfac6d15 nil=false
+X "e15" 75@2768/fab6f020 nil=false
+X "e16" 80@2848/02084b6a nil=false
+X "e17" 85@2928/fb4a590d nil=false
+X "e18" 90@3024/bbc9ffe8 nil=false
+X "e19" 95@3120/80ad37ae nil=false
+== sink_three_outputs
+layers 10 outputs [9 8 3] segments 1
+L0 kind=1 pad=1 round=1 ties=false in={8 8 3} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-100,120 k=3x3 s=1x1 wzp=2 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L1 kind=2 pad=0 round=0 ties=false in={6 6 4} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L2 kind=4 pad=1 round=0 ties=false in={6 6 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=2x2 s=2x2 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L3 kind=5 pad=0 round=0 ties=true in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L4 kind=6 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L5 kind=7 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L6 kind=16 pad=0 round=0 ties=false in={3 3 4} out={4 5 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=-5 axis=0 pads=[1 0 0 2 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L7 kind=9 pad=0 round=0 ties=false in={4 5 4} out={1 20 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L8 kind=11 pad=0 round=0 ties=false in={1 20 4} out={1 20 4} inq=3d4ccccd/-3 outq=3b800000/-128 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[7] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 logistic@1072/b203f75a rescale=0
+L9 kind=15 pad=0 round=0 ties=false in={1 20 4} out={1 20 8} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=2 pads=[0 0 0 0 0 0] from=[7 8] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=2 [0]nil [1]@1344/004e75a6
+S0 first=0 count=2 kmodel=300@1664/f6eb2cf8
+== sink_output_first_layer
+layers 10 outputs [0] segments 0
+L0 kind=1 pad=1 round=1 ties=false in={8 8 3} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-100,120 k=3x3 s=1x1 wzp=2 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=108@1040/e1324845 bias=4@1152/47812161 requant=4@1168/08ab76cd rescale=0
+L1 kind=2 pad=0 round=0 ties=false in={6 6 4} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=36@1200/cfb31867 bias=4@1248/ff0fa9d5 requant=4@1264/709eaa81 rescale=0
+L2 kind=4 pad=1 round=0 ties=false in={6 6 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=2x2 s=2x2 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L3 kind=5 pad=0 round=0 ties=true in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L4 kind=6 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L5 kind=7 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L6 kind=16 pad=0 round=0 ties=false in={3 3 4} out={4 5 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=-5 axis=0 pads=[1 0 0 2 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L7 kind=9 pad=0 round=0 ties=false in={4 5 4} out={1 20 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L8 kind=11 pad=0 round=0 ties=false in={1 20 4} out={1 20 4} inq=3d4ccccd/-3 outq=3b800000/-128 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[7] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 logistic@1312/b203f75a rescale=0
+L9 kind=15 pad=0 round=0 ties=false in={1 20 4} out={1 20 8} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=2 pads=[0 0 0 0 0 0] from=[7 8] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=2 [0]nil [1]@1584/004e75a6
+== sink_concat_without_rescale_maps
+layers 10 outputs [] segments 0
+outputs nil
+L0 kind=1 pad=1 round=1 ties=false in={8 8 3} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-100,120 k=3x3 s=1x1 wzp=2 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=108@1024/e1324845 bias=4@1136/47812161 requant=4@1152/08ab76cd rescale=0
+L1 kind=2 pad=0 round=0 ties=false in={6 6 4} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=36@1184/cfb31867 bias=4@1232/ff0fa9d5 requant=4@1248/709eaa81 rescale=0
+L2 kind=4 pad=1 round=0 ties=false in={6 6 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=2x2 s=2x2 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L3 kind=5 pad=0 round=0 ties=true in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L4 kind=6 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L5 kind=7 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L6 kind=16 pad=0 round=0 ties=false in={3 3 4} out={4 5 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=-5 axis=0 pads=[1 0 0 2 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L7 kind=9 pad=0 round=0 ties=false in={4 5 4} out={1 20 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L8 kind=11 pad=0 round=0 ties=false in={1 20 4} out={1 20 4} inq=3d4ccccd/-3 outq=3b800000/-128 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[7] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 logistic@1296/b203f75a rescale=0
+L9 kind=15 pad=0 round=0 ties=false in={1 20 4} out={1 20 8} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=2 pads=[0 0 0 0 0 0] from=[7 7] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+== sink_concat_all_maps_nil
+layers 10 outputs [] segments 0
+outputs nil
+L0 kind=1 pad=1 round=1 ties=false in={8 8 3} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-100,120 k=3x3 s=1x1 wzp=2 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=108@1024/e1324845 bias=4@1136/47812161 requant=4@1152/08ab76cd rescale=0
+L1 kind=2 pad=0 round=0 ties=false in={6 6 4} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=36@1184/cfb31867 bias=4@1232/ff0fa9d5 requant=4@1248/709eaa81 rescale=0
+L2 kind=4 pad=1 round=0 ties=false in={6 6 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=2x2 s=2x2 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L3 kind=5 pad=0 round=0 ties=true in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L4 kind=6 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L5 kind=7 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L6 kind=16 pad=0 round=0 ties=false in={3 3 4} out={4 5 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=-5 axis=0 pads=[1 0 0 2 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L7 kind=9 pad=0 round=0 ties=false in={4 5 4} out={1 20 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L8 kind=11 pad=0 round=0 ties=false in={1 20 4} out={1 20 4} inq=3d4ccccd/-3 outq=3b800000/-128 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[7] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 logistic@1296/b203f75a rescale=0
+L9 kind=15 pad=0 round=0 ties=false in={1 20 4} out={1 20 8} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=2 pads=[0 0 0 0 0 0] from=[7 7] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=2 [0]nil [1]nil
+== sink_concat_hole_second
+layers 10 outputs [] segments 0
+outputs nil
+L0 kind=1 pad=1 round=1 ties=false in={8 8 3} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-100,120 k=3x3 s=1x1 wzp=2 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=108@1024/e1324845 bias=4@1136/47812161 requant=4@1152/08ab76cd rescale=0
+L1 kind=2 pad=0 round=0 ties=false in={6 6 4} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=36@1184/cfb31867 bias=4@1232/ff0fa9d5 requant=4@1248/709eaa81 rescale=0
+L2 kind=4 pad=1 round=0 ties=false in={6 6 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=2x2 s=2x2 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L3 kind=5 pad=0 round=0 ties=true in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L4 kind=6 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L5 kind=7 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L6 kind=16 pad=0 round=0 ties=false in={3 3 4} out={4 5 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=-5 axis=0 pads=[1 0 0 2 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L7 kind=9 pad=0 round=0 ties=false in={4 5 4} out={1 20 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L8 kind=11 pad=0 round=0 ties=false in={1 20 4} out={1 20 4} inq=3d4ccccd/-3 outq=3b800000/-128 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[7] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 logistic@1296/b203f75a rescale=0
+L9 kind=15 pad=0 round=0 ties=false in={1 20 4} out={1 20 8} inq=3b800000/-128 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=2 pads=[0 0 0 0 0 0] from=[8 7] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=2 [0]@1568/004e75a6 [1]nil
+== sink_all_tables
+layers 10 outputs [9 8 3] segments 2
+L0 kind=1 pad=1 round=1 ties=false in={8 8 3} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-100,120 k=3x3 s=1x1 wzp=2 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L1 kind=2 pad=0 round=0 ties=false in={6 6 4} out={6 6 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=36@1120/cfb31867 bias=4@1168/ff0fa9d5 requant=4@1184/709eaa81 rescale=0
+L2 kind=4 pad=1 round=0 ties=false in={6 6 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=2x2 s=2x2 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L3 kind=5 pad=0 round=0 ties=true in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L4 kind=6 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L5 kind=7 pad=0 round=0 ties=false in={3 3 4} out={3 3 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L6 kind=16 pad=0 round=0 ties=false in={3 3 4} out={4 5 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=-5 axis=0 pads=[1 0 0 2 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L7 kind=9 pad=0 round=0 ties=false in={4 5 4} out={1 20 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L8 kind=11 pad=0 round=0 ties=false in={1 20 4} out={1 20 4} inq=3d4ccccd/-3 outq=3b800000/-128 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[7] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 logistic@1232/b203f75a rescale=0
+L9 kind=15 pad=0 round=0 ties=false in={1 20 4} out={1 20 8} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=2 pads=[0 0 0 0 0 0] from=[7 8] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=2 [0]nil [1]@1504/004e75a6
+S0 first=0 count=1 kmodel=200@1792/ab8b5f3c
+S1 first=2 count=2 kmodel=129@2048/0bc667d9
+X "anchors" 8@2192/260ec668 nil=false
+X "n" 5@2208/55711467 nil=false
+X "z" 33@2224/00285cf7 nil=false
+== tiny
+layers 1 outputs [] segments 0
+outputs nil
+L0 kind=1 pad=0 round=0 ties=false in={1 1 1} out={1 1 1} inq=3dcccccd/0 outq=3dcccccd/0 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=1@160/660951ba bias=1@176/68112aef requant=1@192/3170f9f0 rescale=0
+== tiny_segment
+layers 1 outputs [] segments 1
+outputs nil
+L0 kind=1 pad=0 round=0 ties=false in={1 1 1} out={1 1 1} inq=3dcccccd/0 outq=3dcccccd/0 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+S0 first=0 count=1 kmodel=640@256/cf8bff17
+X "t" 1@896/a505df1b nil=false
+== concat3_axis0
+layers 4 outputs [] segments 0
+outputs nil
+L0 kind=1 pad=0 round=0 ties=false in={4 4 2} out={4 4 2} inq=3d4ccccd/4 outq=3d4ccccd/4 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[-1] fromnil=false weights=4@464/4a369749 bias=2@480/bac18f44 requant=2@496/5365a9fb rescale=0
+L1 kind=1 pad=0 round=0 ties=false in={4 4 2} out={4 4 2} inq=3d4ccccd/4 outq=3d4ccccd/4 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[-1] fromnil=false weights=4@528/dbf7045f bias=2@544/57cf9bf4 requant=2@560/b734f897 rescale=0
+L2 kind=1 pad=0 round=0 ties=false in={4 4 2} out={4 4 2} inq=3d4ccccd/4 outq=3d4ccccd/4 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[-1] fromnil=false weights=4@592/7bc4b28d bias=2@608/656f4f39 requant=2@624/445d2efd rescale=0
+L3 kind=15 pad=0 round=0 ties=false in={4 4 2} out={12 4 2} inq=3d4ccccd/4 outq=3d4ccccd/4 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[0 1 2] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+== concat3_axis0_segments
+layers 4 outputs [] segments 1
+outputs nil
+L0 kind=1 pad=0 round=0 ties=false in={4 4 2} out={4 4 2} inq=3d4ccccd/4 outq=3d4ccccd/4 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[-1] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L1 kind=1 pad=0 round=0 ties=false in={4 4 2} out={4 4 2} inq=3d4ccccd/4 outq=3d4ccccd/4 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[-1] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L2 kind=1 pad=0 round=0 ties=false in={4 4 2} out={4 4 2} inq=3d4ccccd/4 outq=3d4ccccd/4 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[-1] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L3 kind=15 pad=0 round=0 ties=false in={4 4 2} out={12 4 2} inq=3d4ccccd/4 outq=3d4ccccd/4 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[0 1 2] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+S0 first=0 count=3 kmodel=128@640/53c2f4ed
+== concat3_axis1
+layers 4 outputs [] segments 0
+outputs nil
+L0 kind=1 pad=0 round=0 ties=false in={4 4 2} out={4 4 2} inq=3d4ccccd/4 outq=3d4ccccd/4 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[-1] fromnil=false weights=4@464/4a369749 bias=2@480/bac18f44 requant=2@496/5365a9fb rescale=0
+L1 kind=1 pad=0 round=0 ties=false in={4 4 2} out={4 4 2} inq=3d4ccccd/4 outq=3d4ccccd/4 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[-1] fromnil=false weights=4@528/dbf7045f bias=2@544/57cf9bf4 requant=2@560/b734f897 rescale=0
+L2 kind=1 pad=0 round=0 ties=false in={4 4 2} out={4 4 2} inq=3d4ccccd/4 outq=3d4ccccd/4 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[-1] fromnil=false weights=4@592/7bc4b28d bias=2@608/656f4f39 requant=2@624/445d2efd rescale=0
+L3 kind=15 pad=0 round=0 ties=false in={4 4 2} out={4 12 2} inq=3d4ccccd/4 outq=3d4ccccd/4 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=1 pads=[0 0 0 0 0 0] from=[0 1 2] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+== concat3_axis1_segments
+layers 4 outputs [] segments 1
+outputs nil
+L0 kind=1 pad=0 round=0 ties=false in={4 4 2} out={4 4 2} inq=3d4ccccd/4 outq=3d4ccccd/4 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[-1] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L1 kind=1 pad=0 round=0 ties=false in={4 4 2} out={4 4 2} inq=3d4ccccd/4 outq=3d4ccccd/4 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[-1] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L2 kind=1 pad=0 round=0 ties=false in={4 4 2} out={4 4 2} inq=3d4ccccd/4 outq=3d4ccccd/4 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[-1] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L3 kind=15 pad=0 round=0 ties=false in={4 4 2} out={4 12 2} inq=3d4ccccd/4 outq=3d4ccccd/4 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=1 pads=[0 0 0 0 0 0] from=[0 1 2] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+S0 first=0 count=3 kmodel=128@640/53c2f4ed
+== concat3_axis2
+layers 4 outputs [] segments 0
+outputs nil
+L0 kind=1 pad=0 round=0 ties=false in={4 4 2} out={4 4 2} inq=3d4ccccd/4 outq=3d4ccccd/4 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[-1] fromnil=false weights=4@464/4a369749 bias=2@480/bac18f44 requant=2@496/5365a9fb rescale=0
+L1 kind=1 pad=0 round=0 ties=false in={4 4 2} out={4 4 2} inq=3d4ccccd/4 outq=3d4ccccd/4 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[-1] fromnil=false weights=4@528/dbf7045f bias=2@544/57cf9bf4 requant=2@560/b734f897 rescale=0
+L2 kind=1 pad=0 round=0 ties=false in={4 4 2} out={4 4 2} inq=3d4ccccd/4 outq=3d4ccccd/4 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[-1] fromnil=false weights=4@592/7bc4b28d bias=2@608/656f4f39 requant=2@624/445d2efd rescale=0
+L3 kind=15 pad=0 round=0 ties=false in={4 4 2} out={4 4 6} inq=3d4ccccd/4 outq=3d4ccccd/4 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=2 pads=[0 0 0 0 0 0] from=[0 1 2] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+== concat3_axis2_segments
+layers 4 outputs [] segments 1
+outputs nil
+L0 kind=1 pad=0 round=0 ties=false in={4 4 2} out={4 4 2} inq=3d4ccccd/4 outq=3d4ccccd/4 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[-1] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L1 kind=1 pad=0 round=0 ties=false in={4 4 2} out={4 4 2} inq=3d4ccccd/4 outq=3d4ccccd/4 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[-1] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L2 kind=1 pad=0 round=0 ties=false in={4 4 2} out={4 4 2} inq=3d4ccccd/4 outq=3d4ccccd/4 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[-1] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L3 kind=15 pad=0 round=0 ties=false in={4 4 2} out={4 4 6} inq=3d4ccccd/4 outq=3d4ccccd/4 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=2 pads=[0 0 0 0 0 0] from=[0 1 2] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+S0 first=0 count=3 kmodel=128@640/53c2f4ed
+== detector
+layers 15 outputs [12 14] segments 3
+L0 kind=1 pad=0 round=0 ties=false in={7 7 4} out={7 7 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L1 kind=16 pad=0 round=0 ties=false in={7 7 4} out={9 9 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=-3 axis=0 pads=[0 2 0 2 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L2 kind=1 pad=1 round=0 ties=false in={9 9 4} out={4 4 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=2x2 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L3 kind=1 pad=0 round=0 ties=false in={7 7 4} out={7 7 8} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[0] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L4 kind=9 pad=0 round=0 ties=false in={7 7 8} out={98 1 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L5 kind=1 pad=0 round=0 ties=false in={4 4 4} out={4 4 8} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[2] fromnil=false weights=32@1616/25e4563c bias=8@1648/9cf347dd requant=8@1680/bdea4175 rescale=0
+L6 kind=9 pad=0 round=0 ties=false in={4 4 8} out={32 1 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L7 kind=1 pad=0 round=0 ties=false in={7 7 4} out={7 7 6} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[0] fromnil=false weights=24@1760/ce8bbcc1 bias=6@1792/4d99490b requant=6@1824/43f4539e rescale=0
+L8 kind=9 pad=0 round=0 ties=false in={7 7 6} out={1 98 3} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L9 kind=1 pad=0 round=0 ties=false in={4 4 4} out={4 4 6} inq=3d4ccccd/-3 outq=3da3d70a/5 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[2] fromnil=false weights=24@1888/dee2b4b0 bias=6@1920/a9c6ab87 requant=6@1952/1a2626fb rescale=0
+L10 kind=9 pad=0 round=0 ties=false in={4 4 6} out={1 32 3} inq=3da3d70a/5 outq=3da3d70a/5 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L11 kind=15 pad=0 round=0 ties=false in={98 1 4} out={130 1 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[4 6] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L12 kind=9 pad=0 round=0 ties=false in={130 1 4} out={1 130 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L13 kind=15 pad=0 round=0 ties=false in={1 98 3} out={1 130 3} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=1 pads=[0 0 0 0 0 0] from=[8 10] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=2 [0]nil [1]@2032/055a720e
+L14 kind=11 pad=0 round=0 ties=false in={1 130 3} out={1 130 3} inq=3d4ccccd/-3 outq=3b800000/-128 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 logistic@2304/b203f75a rescale=0
+S0 first=0 count=2 kmodel=4096@2560/28bc97d7
+S1 first=2 count=2 kmodel=3000@6656/30c1b570
+S2 first=6 count=1 kmodel=129@9728/9849a54b
+X "anchors" 16@9872/a388a9c4 nil=false
+== detector_plain
+layers 15 outputs [12 14] segments 0
+L0 kind=1 pad=0 round=0 ties=false in={7 7 4} out={7 7 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=144@1520/e384dd43 bias=4@1664/d7dd0a25 requant=4@1680/4dfd2340 rescale=0
+L1 kind=16 pad=0 round=0 ties=false in={7 7 4} out={9 9 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=-3 axis=0 pads=[0 2 0 2 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L2 kind=1 pad=1 round=0 ties=false in={9 9 4} out={4 4 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=2x2 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=144@1712/703f7c6a bias=4@1856/a12b0277 requant=4@1872/15bda159 rescale=0
+L3 kind=1 pad=0 round=0 ties=false in={7 7 4} out={7 7 8} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[0] fromnil=false weights=32@1920/b74aa9f0 bias=8@1952/fe986542 requant=8@1984/4b387c76 rescale=0
+L4 kind=9 pad=0 round=0 ties=false in={7 7 8} out={98 1 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L5 kind=1 pad=0 round=0 ties=false in={4 4 4} out={4 4 8} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[2] fromnil=false weights=32@2064/25e4563c bias=8@2096/9cf347dd requant=8@2128/bdea4175 rescale=0
+L6 kind=9 pad=0 round=0 ties=false in={4 4 8} out={32 1 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L7 kind=1 pad=0 round=0 ties=false in={7 7 4} out={7 7 6} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[0] fromnil=false weights=24@2208/ce8bbcc1 bias=6@2240/4d99490b requant=6@2272/43f4539e rescale=0
+L8 kind=9 pad=0 round=0 ties=false in={7 7 6} out={1 98 3} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L9 kind=1 pad=0 round=0 ties=false in={4 4 4} out={4 4 6} inq=3d4ccccd/-3 outq=3da3d70a/5 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[2] fromnil=false weights=24@2336/dee2b4b0 bias=6@2368/a9c6ab87 requant=6@2400/1a2626fb rescale=0
+L10 kind=9 pad=0 round=0 ties=false in={4 4 6} out={1 32 3} inq=3da3d70a/5 outq=3da3d70a/5 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L11 kind=15 pad=0 round=0 ties=false in={98 1 4} out={130 1 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[4 6] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L12 kind=9 pad=0 round=0 ties=false in={130 1 4} out={1 130 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L13 kind=15 pad=0 round=0 ties=false in={1 98 3} out={1 130 3} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=1 pads=[0 0 0 0 0 0] from=[8 10] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=2 [0]nil [1]@2480/055a720e
+L14 kind=11 pad=0 round=0 ties=false in={1 130 3} out={1 130 3} inq=3d4ccccd/-3 outq=3b800000/-128 act=0,0 k=0x0 s=0x0 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 logistic@2752/b203f75a rescale=0
+== fork
+layers 5 outputs [3 4] segments 1
+L0 kind=1 pad=0 round=0 ties=false in={16 16 4} out={16 16 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=144@576/3ee795b1 bias=4@720/0f8162c5 requant=4@736/9db1ad47 rescale=0
+L1 kind=1 pad=0 round=0 ties=false in={16 16 4} out={16 16 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[0] fromnil=false weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L2 kind=1 pad=0 round=0 ties=false in={16 16 4} out={16 16 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L3 kind=1 pad=0 round=0 ties=false in={16 16 4} out={16 16 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=0@-1/00000000 bias=0@-1/00000000 requant=0@-1/00000000 rescale=0
+L4 kind=1 pad=0 round=0 ties=false in={16 16 4} out={16 16 8} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[0] fromnil=false weights=32@800/0f677fb6 bias=8@832/ba9de3ce requant=8@864/eecbf502 rescale=0
+S0 first=1 count=3 kmodel=777@1024/3bcd7b6b
+== fork_plain
+layers 5 outputs [3 4] segments 0
+L0 kind=1 pad=0 round=0 ties=false in={16 16 4} out={16 16 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=144@560/3ee795b1 bias=4@704/0f8162c5 requant=4@720/9db1ad47 rescale=0
+L1 kind=1 pad=0 round=0 ties=false in={16 16 4} out={16 16 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[0] fromnil=false weights=144@768/792f543f bias=4@912/868922bb requant=4@928/888b733b rescale=0
+L2 kind=1 pad=0 round=0 ties=false in={16 16 4} out={16 16 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=144@960/ad87cdcf bias=4@1104/de540e7f requant=4@1120/77332a71 rescale=0
+L3 kind=1 pad=0 round=0 ties=false in={16 16 4} out={16 16 4} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=3x3 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[] fromnil=true weights=144@1152/71a53a6e bias=4@1296/9e32834b requant=4@1312/23c4f49f rescale=0
+L4 kind=1 pad=0 round=0 ties=false in={16 16 4} out={16 16 8} inq=3d4ccccd/-3 outq=3d4ccccd/-3 act=-128,127 k=1x1 s=1x1 wzp=0 padv=0 axis=0 pads=[0 0 0 0 0 0] from=[0] fromnil=false weights=32@1360/0f677fb6 bias=8@1392/ba9de3ce requant=8@1424/eecbf502 rescale=0
