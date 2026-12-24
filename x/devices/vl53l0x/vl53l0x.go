@@ -3,6 +3,11 @@
 // This is a simplified implementation. For full functionality, refer to the STMicroelectronics
 // VL53L0X API documentation.
 //
+// The default tuning table (tuning.go) and the initialisation sequence follow the
+// STMicroelectronics VL53L0X API as published in Pololu's vl53l0x-arduino library
+// (https://github.com/pololu/vl53l0x-arduino, MIT, Copyright (c) 2017-2022 Pololu Corporation);
+// the licence notices are at the top of tuning.go.
+//
 // Datasheet: https://www.st.com/resource/en/datasheet/vl53l0x.pdf
 package vl53l0x
 
