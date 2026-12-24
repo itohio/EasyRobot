@@ -26,6 +26,18 @@ type FFT2D struct {
 	colBuf     []float32 // scratch buffer for column transforms (size 2*rows)
 	rowBuf     []float32 // scratch buffer for row transforms (size 2*cols)
 	lut        []float32 // precomputed LUT for twiddle factors (optional)
+
+	// Convolve and Correlate's two spectra (rows x 2*cols each), made on their first call and kept.
+	specA, specB matTypes.Matrix
+}
+
+// spectra returns the two packed-spectrum matrices Convolve and Correlate work in.
+func (f *FFT2D) spectra() (a, b matTypes.Matrix) {
+	if f.specA == nil {
+		f.specA = mat.New(f.rows, 2*f.cols)
+		f.specB = mat.New(f.rows, 2*f.cols)
+	}
+	return f.specA, f.specB
 }
 
 // NewFFT2D creates a 2D FFT processor for real-valued matrices of the specified dimensions.
@@ -138,8 +150,7 @@ func (f *FFT2D) forward(src, dst matTypes.Matrix) {
 	// FFT rows (each row is packed format: real[0:cols], imag[cols:2*cols])
 	// BCE optimization: use for range
 	for i := range f.rows {
-		row := dst.Row(i)
-		f.fftRow(row.(vec.Vector))
+		f.fftRow(vec.Vector(dst.(mat.Matrix)[i]))
 	}
 
 	// FFT columns using dedicated buffer (packed format: 2*rows)
@@ -281,13 +292,7 @@ func (f *FFT2D) Convolve(dst, signal, kernel matTypes.Matrix) {
 	}
 
 	bufferSize := f.rows * 2 * f.cols
-	sigFreqBuf := fp32.Pool.Get(bufferSize)
-	defer fp32.Pool.Put(sigFreqBuf[:0])
-	sigFreq := mat.New(f.rows, 2*f.cols, sigFreqBuf...)
-
-	kernFreqBuf := fp32.Pool.Get(bufferSize)
-	defer fp32.Pool.Put(kernFreqBuf[:0])
-	kernFreq := mat.New(f.rows, 2*f.cols, kernFreqBuf...)
+	sigFreq, kernFreq := f.spectra()
 
 	// Forward FFTs
 	f.Forward(sigFreq, signal)
@@ -346,13 +351,7 @@ func (f *FFT2D) Correlate(dst, signal1, signal2 matTypes.Matrix) {
 	}
 
 	bufferSize := f.rows * 2 * f.cols
-	sig1FreqBuf := fp32.Pool.Get(bufferSize)
-	defer fp32.Pool.Put(sig1FreqBuf[:0])
-	sig1Freq := mat.New(f.rows, 2*f.cols, sig1FreqBuf...)
-
-	sig2FreqBuf := fp32.Pool.Get(bufferSize)
-	defer fp32.Pool.Put(sig2FreqBuf[:0])
-	sig2Freq := mat.New(f.rows, 2*f.cols, sig2FreqBuf...)
+	sig1Freq, sig2Freq := f.spectra()
 
 	// Forward FFTs
 	f.Forward(sig1Freq, signal1)

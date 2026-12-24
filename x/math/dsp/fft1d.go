@@ -22,6 +22,18 @@ type FFT1D struct {
 	length  int       // FFT size (number of complex samples)
 	tempBuf []float32 // temporary buffer for optimizations (size 2*length for packed format)
 	lut     []float32 // precomputed LUT for twiddle factors (optional)
+
+	// Convolve and Correlate's two spectra (2*length each), made on their first call and kept.
+	freqA, freqB []float32
+}
+
+// spectra returns the two packed-spectrum buffers Convolve and Correlate work in.
+func (f *FFT1D) spectra() (a, b vec.Vector) {
+	if f.freqA == nil {
+		f.freqA = make([]float32, 2*f.length)
+		f.freqB = make([]float32, 2*f.length)
+	}
+	return f.freqA, f.freqB
 }
 
 // NewFFT1D creates a 1D FFT processor for real-valued vectors of the specified length.
@@ -181,13 +193,7 @@ func (f *FFT1D) Convolve(dst, signal, kernel vec.Vector) {
 	}
 
 	// Temporary buffers (need 2*N for packed format)
-	sigFreqBuf := fp32.Pool.Get(2 * f.length)
-	defer fp32.Pool.Put(sigFreqBuf[:0])
-	sigFreq := vec.Vector(sigFreqBuf)
-
-	kernFreqBuf := fp32.Pool.Get(2 * f.length)
-	defer fp32.Pool.Put(kernFreqBuf[:0])
-	kernFreq := vec.Vector(kernFreqBuf)
+	sigFreq, kernFreq := f.spectra()
 
 	// Forward FFTs
 	f.Forward(sigFreq, signal)
@@ -249,12 +255,7 @@ func (f *FFT1D) Correlate(dst, signal1, signal2 vec.Vector) {
 	}
 
 	// Temporary buffers (use fftSize, need 2*fftSize for packed format)
-	sig1FreqBuf := fp32.Pool.Get(2 * fftSize)
-	defer fp32.Pool.Put(sig1FreqBuf[:0])
-	sig1Freq := vec.Vector(sig1FreqBuf)
-	sig2FreqBuf := fp32.Pool.Get(2 * fftSize)
-	defer fp32.Pool.Put(sig2FreqBuf[:0])
-	sig2Freq := vec.Vector(sig2FreqBuf)
+	sig1Freq, sig2Freq := f.spectra()
 
 	// Forward FFTs (will zero-pad to fftSize)
 	f.Forward(sig1Freq, signal1)

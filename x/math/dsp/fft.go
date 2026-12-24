@@ -21,6 +21,11 @@ import (
 //   - Output: Complex-valued complex64 tensor
 //
 // The FFT size is determined by the tensor shape, which will be padded to the next power of 2 if needed.
+//
+// Forward and Backward allocate nothing once the FFT is warm (its first call makes the LUT and buffers; Release drops them),
+// provided the tensors are passed as types.Tensor. A concrete eager.Tensor value (what tensor.New returns) converts to
+// types.Tensor on every call, and that conversion allocates: pass its address (&t, a *eager.Tensor satisfies types.Tensor and
+// is not boxed) or convert once, outside the loop.
 type FFT struct {
 	shape shape.Shape // FFT dimensions (next power of 2 for each dimension)
 	rank  int         // Tensor rank (1D, 2D, etc.)

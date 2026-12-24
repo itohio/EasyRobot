@@ -24,6 +24,30 @@ type FFT1DC struct {
 	length  int         // vector length (next power of 2)
 	tempBuf []complex64 // temporary buffer for optimizations
 	lut     []complex64 // precomputed LUT for twiddle factors (optional)
+
+	// Convolve and Correlate's working storage, made on their first call and kept: a LUT-free FFT of another size when the
+	// operands do not fit this one, and the spectra.
+	aux          *FFT1DC
+	convA, convB types.Tensor // f.length elements
+	corrA, corrB types.Tensor // the correlation's FFT size
+}
+
+// lutFree returns the FFT of the next power of two >= length that Convolve and Correlate use when f's own size does not
+// fit; made once per size.
+func (f *FFT1DC) lutFree(length int) *FFT1DC {
+	if n := fp32.NextPowerOfTwo(length); f.aux == nil || f.aux.length != n {
+		fft := NewFFT1DC(n)
+		f.aux = &fft
+	}
+	return f.aux
+}
+
+// spectrum returns *slot, a C64 tensor of n elements, making it when it is missing or another size.
+func spectrum(slot *types.Tensor, n int) types.Tensor {
+	if *slot == nil || (*slot).Size() != n {
+		*slot = tensor.New(types.C64, shape.NewShape(n))
+	}
+	return *slot
 }
 
 // NewFFT1DC creates a 1D complex FFT processor for tensors of the specified length.
@@ -200,22 +224,26 @@ func (f *FFT1DC) Convolve(dst, signal, kernel types.Tensor) {
 	if sigLenPow2 == f.length {
 		sigFFT = f
 	} else {
-		sigFFTInstance := NewFFT1DC(resultLen)
-		sigFFT = &sigFFTInstance
+		sigFFT = f.lutFree(resultLen)
 	}
 	if kernLenPow2 == f.length {
 		kernFFT = f
 	} else {
-		kernFFTInstance := NewFFT1DC(resultLen)
-		kernFFT = &kernFFTInstance
+		kernFFT = f.lutFree(resultLen)
 	}
 
-	// Temporary buffers
-	sigFreq := tensor.New(types.C64, shape.NewShape(f.length))
-	kernFreq := tensor.New(types.C64, shape.NewShape(f.length))
-	defer sigFreq.Release()
+	// Working spectra, kept in f
+	sigFreq := spectrum(&f.convA, f.length)
+	kernFreq := spectrum(&f.convB, f.length)
 
 	// Forward FFTs
+	// An FFT smaller than f writes only its own length of the spectrum; the rest must be as a new tensor has it, zero.
+	if sigFFT != f {
+		clear(types.GetTensorData[[]complex64](sigFreq))
+	}
+	if kernFFT != f {
+		clear(types.GetTensorData[[]complex64](kernFreq))
+	}
 	sigFFT.Forward(sigFreq, signal)
 	kernFFT.Forward(kernFreq, kernel)
 
@@ -235,9 +263,6 @@ func (f *FFT1DC) Convolve(dst, signal, kernel types.Tensor) {
 	for i := range size {
 		sigFreqData[i] *= kernFreqData[i]
 	}
-
-	// Release kernFreq as it's no longer needed
-	kernFreq.Release()
 
 	// Inverse FFT to destination
 	f.Backward(dst, sigFreq)
@@ -267,17 +292,16 @@ func (f *FFT1DC) Correlate(dst, signal1, signal2 types.Tensor) {
 	// FFT size must be at least resultLen to avoid aliasing
 	fftSize := fp32.NextPowerOfTwo(resultLen)
 
-	// Create temporary FFTs for signals (use fftSize to ensure no aliasing)
-	sig1FFT := NewFFT1DC(fftSize)
-	sig2FFT := NewFFT1DC(fftSize)
+	// The FFT for the signals (use fftSize to ensure no aliasing), kept in f; one serves all three transforms
+	corrFFT := f.lutFree(fftSize)
 
-	// Temporary buffers (use fftSize)
-	sig1Freq := tensor.New(types.C64, shape.NewShape(fftSize))
-	sig2Freq := tensor.New(types.C64, shape.NewShape(fftSize))
+	// Working spectra (use fftSize), kept in f
+	sig1Freq := spectrum(&f.corrA, fftSize)
+	sig2Freq := spectrum(&f.corrB, fftSize)
 
 	// Forward FFTs (will zero-pad to fftSize)
-	sig1FFT.Forward(sig1Freq, signal1)
-	sig2FFT.Forward(sig2Freq, signal2)
+	corrFFT.Forward(sig1Freq, signal1)
+	corrFFT.Forward(sig2Freq, signal2)
 
 	// For correlation, multiply sig1 with conjugate of sig2 in frequency domain
 	// BCE optimization: reslice and use for range
@@ -298,7 +322,6 @@ func (f *FFT1DC) Correlate(dst, signal1, signal2 types.Tensor) {
 	}
 
 	// Inverse FFT to destination (need to use fftSize FFT)
-	corrFFT := NewFFT1DC(fftSize)
 	corrFFT.Backward(dst, sig1Freq)
 
 	dstData := types.GetTensorData[[]complex64](dst)
