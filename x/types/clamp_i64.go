@@ -167,9 +167,9 @@ func CastClampedValue[T, U NumberReal](value T) (zeroU U) {
 		// Need to clamp if converting from larger types
 		switch v := any(value).(type) {
 		case float32:
-			return U(clampToInt64Value(v))
+			return U(ClampToInt64Value(v))
 		case float64:
-			return U(clampToInt64Value(v))
+			return U(ClampToInt64Value(v))
 		default:
 			return U(value)
 		}
@@ -177,9 +177,9 @@ func CastClampedValue[T, U NumberReal](value T) (zeroU U) {
 		// Need to clamp if converting from larger types
 		switch v := any(value).(type) {
 		case float32:
-			return U(clampToIntValue(v))
+			return U(ClampToIntValue(v))
 		case float64:
-			return U(clampToIntValue(v))
+			return U(ClampToIntValue(v))
 		default:
 			return U(value)
 		}
@@ -187,13 +187,13 @@ func CastClampedValue[T, U NumberReal](value T) (zeroU U) {
 		// Need to clamp if converting from larger types
 		switch v := any(value).(type) {
 		case float32:
-			return U(clampToInt32Value(v))
+			return U(ClampToInt32Value(v))
 		case float64:
-			return U(clampToInt32Value(v))
+			return U(ClampToInt32Value(v))
 		case int64:
-			return U(clampToInt32Value(v))
+			return U(ClampToInt32Value(v))
 		case int:
-			return U(clampToInt32Value(v))
+			return U(ClampToInt32Value(v))
 		default:
 			return U(value)
 		}
@@ -201,15 +201,15 @@ func CastClampedValue[T, U NumberReal](value T) (zeroU U) {
 		// Need to clamp if converting from larger types
 		switch v := any(value).(type) {
 		case float32:
-			return U(clampToInt16Value(v))
+			return U(ClampToInt16Value(v))
 		case float64:
-			return U(clampToInt16Value(v))
+			return U(ClampToInt16Value(v))
 		case int64:
-			return U(clampToInt16Value(v))
+			return U(ClampToInt16Value(v))
 		case int:
-			return U(clampToInt16Value(v))
+			return U(ClampToInt16Value(v))
 		case int32:
-			return U(clampToInt16Value(v))
+			return U(ClampToInt16Value(v))
 		default:
 			return U(value)
 		}
@@ -217,17 +217,17 @@ func CastClampedValue[T, U NumberReal](value T) (zeroU U) {
 		// Need to clamp if converting from larger types
 		switch v := any(value).(type) {
 		case float32:
-			return U(clampToInt8Value(v))
+			return U(ClampToInt8Value(v))
 		case float64:
-			return U(clampToInt8Value(v))
+			return U(ClampToInt8Value(v))
 		case int64:
-			return U(clampToInt8Value(v))
+			return U(ClampToInt8Value(v))
 		case int:
-			return U(clampToInt8Value(v))
+			return U(ClampToInt8Value(v))
 		case int32:
-			return U(clampToInt8Value(v))
+			return U(ClampToInt8Value(v))
 		case int16:
-			return U(clampToInt8Value(v))
+			return U(ClampToInt8Value(v))
 		default:
 			return U(value)
 		}

@@ -355,12 +355,11 @@ func copyConvertToInt8(dst []int8, src any) []int8 {
 	return dst
 }
 
-// clampToInt8 implements the hot path inner loop for clamping to int8 range [-128, 127].
-// Generic over source types that need clamping (float32, float64, int16).
-// n is the number of elements to process (bounds checks eliminated by explicit length).
-// The inner loop is implemented directly here to avoid function call overhead.
-// Uses branchless min/max for better performance.
-func clampToInt8[U ClampableToInt8](dst []int8, src []U, n int) {
+// clampBulk converts src[:n] into dst[:n]: what is above hi becomes dhi, what is below lo becomes dlo, the rest is
+// converted as it is. It is the one loop of clampToInt8 ... clampToInt; they only name the bounds of their width.
+// The bounds are given in the source type (U(math.MaxInt32) is not the same number as math.MaxInt32 for a float32)
+// and so are compared there.
+func clampBulk[D Signed, U NumberReal](dst []D, src []U, n int, lo, hi U, dlo, dhi D) {
 	if n == 0 {
 		return
 	}
@@ -368,163 +367,44 @@ func clampToInt8[U ClampableToInt8](dst []int8, src []U, n int) {
 	_ = src[n-1] // Bounds check elimination hint
 	for i := 0; i < n; i++ {
 		val := src[i]
-		// Direct assignment to avoid type conversion issues and improve performance
-		if val > U(math.MaxInt8) {
-			dst[i] = math.MaxInt8
-		} else if val < U(math.MinInt8) {
-			dst[i] = math.MinInt8
+		if val > hi {
+			dst[i] = dhi
+		} else if val < lo {
+			dst[i] = dlo
 		} else {
-			dst[i] = int8(val)
+			dst[i] = D(val)
 		}
 	}
 }
 
-// clampToInt64 implements the hot path inner loop for clamping to int64 range.
+// clampToInt8 clamps n elements to int8 range [-128, 127].
+// Generic over source types that need clamping (float32, float64, int16).
+func clampToInt8[U ClampableToInt8](dst []int8, src []U, n int) {
+	clampBulk(dst, src, n, U(math.MinInt8), U(math.MaxInt8), math.MinInt8, math.MaxInt8)
+}
+
+// clampToInt16 clamps n elements to int16 range [-32768, 32767].
 // Generic over source types that need clamping (float32, float64).
-func clampToInt64[U ClampableToInt64](dst []int64, src []U, n int) {
-	if n == 0 {
-		return
-	}
-	_ = dst[n-1]
-	_ = src[n-1]
-	for i := 0; i < n; i++ {
-		val := src[i]
-		// Direct assignment to avoid type conversion issues and improve performance
-		if val > U(int64(math.MaxInt64)) {
-			dst[i] = math.MaxInt64
-		} else if val < U(int64(math.MinInt64)) {
-			dst[i] = math.MinInt64
-		} else {
-			dst[i] = int64(val)
-		}
-	}
+func clampToInt16[U ClampableToInt16](dst []int16, src []U, n int) {
+	clampBulk(dst, src, n, U(math.MinInt16), U(math.MaxInt16), math.MinInt16, math.MaxInt16)
 }
 
-// clampToInt implements the hot path inner loop for clamping to int range.
-// Generic over source types that need clamping (float32, float64, int64).
-func clampToInt[U ClampableToInt](dst []int, src []U, n int) {
-	if n == 0 {
-		return
-	}
-	_ = dst[n-1]
-	_ = src[n-1]
-	for i := 0; i < n; i++ {
-		val := src[i]
-		// Direct assignment to avoid type conversion issues and improve performance
-		if val > U(math.MaxInt) {
-			dst[i] = math.MaxInt
-		} else if val < U(math.MinInt) {
-			dst[i] = math.MinInt
-		} else {
-			dst[i] = int(val)
-		}
-	}
-}
-
-// clampToInt32 implements the hot path inner loop for clamping to int32 range [-2147483648, 2147483647].
+// clampToInt32 clamps n elements to int32 range [-2147483648, 2147483647].
 // Generic over source types that need clamping (float32, float64, int64).
 func clampToInt32[U ClampableToInt32](dst []int32, src []U, n int) {
-	if n == 0 {
-		return
-	}
-	_ = dst[n-1]
-	_ = src[n-1]
-	for i := 0; i < n; i++ {
-		val := src[i]
-		// Direct assignment to avoid float32 precision issues when val is float32
-		// When val > MaxInt32, assigning math.MaxInt32 to float32 causes overflow
-		if val > U(math.MaxInt32) {
-			dst[i] = math.MaxInt32
-		} else if val < U(math.MinInt32) {
-			dst[i] = math.MinInt32
-		} else {
-			dst[i] = int32(val)
-		}
-	}
+	clampBulk(dst, src, n, U(math.MinInt32), U(math.MaxInt32), math.MinInt32, math.MaxInt32)
 }
 
-// clampToInt16 implements the hot path inner loop for clamping to int16 range [-32768, 32767].
+// clampToInt64 clamps n elements to int64 range.
 // Generic over source types that need clamping (float32, float64).
-// n is the number of elements to process (bounds checks eliminated by explicit length).
-// The inner loop is implemented directly here to avoid function call overhead.
-// Uses branchless min/max for better performance.
-func clampToInt16[U ClampableToInt16](dst []int16, src []U, n int) {
-	if n == 0 {
-		return
-	}
-	_ = dst[n-1] // Bounds check elimination hint
-	_ = src[n-1] // Bounds check elimination hint
-	for i := 0; i < n; i++ {
-		val := src[i]
-		// Direct assignment to avoid type conversion issues and improve performance
-		if val > U(math.MaxInt16) {
-			dst[i] = math.MaxInt16
-		} else if val < U(math.MinInt16) {
-			dst[i] = math.MinInt16
-		} else {
-			dst[i] = int16(val)
-		}
-	}
+func clampToInt64[U ClampableToInt64](dst []int64, src []U, n int) {
+	clampBulk(dst, src, n, U(int64(math.MinInt64)), U(int64(math.MaxInt64)), math.MinInt64, math.MaxInt64)
 }
 
-// clampToInt8Value clamps a single value to int8 range [-128, 127].
-// Used by stride-based copying where we process one element at a time.
-func clampToInt8Value[U ClampableToInt8](v U) int8 {
-	if v > U(math.MaxInt8) {
-		return math.MaxInt8
-	}
-	if v < U(math.MinInt8) {
-		return math.MinInt8
-	}
-	return int8(v)
-}
-
-// clampToInt16Value clamps a single value to int16 range [-32768, 32767].
-// Used by stride-based copying where we process one element at a time.
-func clampToInt16Value[U ClampableToInt16](v U) int16 {
-	if v > U(math.MaxInt16) {
-		return math.MaxInt16
-	}
-	if v < U(math.MinInt16) {
-		return math.MinInt16
-	}
-	return int16(v)
-}
-
-// clampToInt16Value clamps a single value to int16 range [-32768, 32767].
-// Used by stride-based copying where we process one element at a time.
-func clampToInt32Value[U ClampableToInt32](v U) int32 {
-	if v > U(math.MaxInt32) {
-		return math.MaxInt32
-	}
-	if v < U(math.MinInt32) {
-		return math.MinInt32
-	}
-	return int32(v)
-}
-
-// clampToInt16Value clamps a single value to int16 range [-32768, 32767].
-// Used by stride-based copying where we process one element at a time.
-func clampToInt64Value[U ClampableToInt64](v U) int64 {
-	if v > U(int64(math.MaxInt64)) {
-		return math.MaxInt64
-	}
-	if v < U(int64(math.MinInt64)) {
-		return math.MinInt64
-	}
-	return int64(v)
-}
-
-// clampToIntValue clamps a single value to int range.
-// Used by stride-based copying where we process one element at a time.
-func clampToIntValue[U ClampableToInt](v U) int {
-	if v > U(math.MaxInt) {
-		return math.MaxInt
-	}
-	if v < U(math.MinInt) {
-		return math.MinInt
-	}
-	return int(v)
+// clampToInt clamps n elements to int range.
+// Generic over source types that need clamping (float32, float64, int64).
+func clampToInt[U ClampableToInt](dst []int, src []U, n int) {
+	clampBulk(dst, src, n, U(math.MinInt), U(math.MaxInt), math.MinInt, math.MaxInt)
 }
 
 // CastClampedStridedAny copies data from src to dst element-by-element respecting strides.
@@ -610,8 +490,8 @@ func copyWithStridesSameType[T any](dst, src []T, shape []int, dstStrides, srcSt
 		// Process current element if we've reached the leaf
 		if dim == ndims {
 			// Hot path: compute offsets and copy
-			sIdx := computeStrideOffset(indices, srcStrides)
-			dIdx := computeStrideOffset(indices, dstStrides)
+			sIdx := shp.ComputeStrideOffset(indices, srcStrides)
+			dIdx := shp.ComputeStrideOffset(indices, dstStrides)
 			dst[dIdx] = src[sIdx]
 
 			// Backtrack to previous dimension
@@ -822,8 +702,8 @@ func copyWithStridesGeneric[T, U NumberReal](dst []T, src []U, shape []int, srcS
 	for {
 		// Process current element if we've reached the leaf
 		if dim == ndims {
-			sIdx := computeStrideOffset(indices, srcStrides)
-			dIdx := computeStrideOffset(indices, dstStrides)
+			sIdx := shp.ComputeStrideOffset(indices, srcStrides)
+			dIdx := shp.ComputeStrideOffset(indices, dstStrides)
 			// Hot path: direct conversion, no type switches
 			dst[dIdx] = T(src[sIdx])
 
@@ -852,255 +732,84 @@ func copyWithStridesGeneric[T, U NumberReal](dst []T, src []U, shape []int, srcS
 	}
 }
 
-// Helper to compute linear offset from multi-dimensional indices
-func computeStrideOffset(indices []int, strides []int) int {
-	offset := 0
-	for i := range indices {
-		offset += indices[i] * strides[i]
+// clampStrided is the strided form of clampBulk: it converts src into dst over shape, walking both with their strides,
+// with what is above hi written as dhi and what is below lo as dlo. The whole iteration is in this one function, which
+// clampToInt8Strided ... clampToIntStrided call with the bounds of their width.
+// Uses an iterative walk of the dimensions instead of recursion for better performance.
+func clampStrided[D Signed, U NumberReal](dst []D, src []U, shape []int, srcStrides, dstStrides []int, lo, hi U, dlo, dhi D) {
+	ndims := len(shape)
+	if ndims == 0 {
+		return
 	}
-	return offset
+
+	indices := make([]int, ndims)
+	dim := 0
+
+	for {
+		// Process current element if we've reached the leaf
+		if dim == ndims {
+			sIdx := shp.ComputeStrideOffset(indices, srcStrides)
+			dIdx := shp.ComputeStrideOffset(indices, dstStrides)
+			val := src[sIdx]
+			if val > hi {
+				dst[dIdx] = dhi
+			} else if val < lo {
+				dst[dIdx] = dlo
+			} else {
+				dst[dIdx] = D(val)
+			}
+
+			// Backtrack to previous dimension
+			dim--
+			if dim < 0 {
+				break
+			}
+			indices[dim]++
+			continue
+		}
+
+		// Check if we've exhausted current dimension
+		if indices[dim] >= shape[dim] {
+			indices[dim] = 0
+			dim--
+			if dim < 0 {
+				break
+			}
+			indices[dim]++
+			continue
+		}
+
+		// Move to next dimension
+		dim++
+	}
 }
 
-// clampToInt8Strided implements the hot path for strided copying with clamping to int8.
-// The entire iteration is implemented inside this function to avoid function call overhead.
-// Uses iterative approach instead of recursion for better performance.
+// clampToInt8Strided clamps a strided copy to int8 range.
 // Generic over source types that need clamping (float32, float64, int16).
 func clampToInt8Strided[U ClampableToInt8](dst []int8, src []U, shape []int, srcStrides, dstStrides []int) {
-	ndims := len(shape)
-	if ndims == 0 {
-		return
-	}
-
-	indices := make([]int, ndims)
-	dim := 0
-
-	for {
-		// Process current element if we've reached the leaf
-		if dim == ndims {
-			// Hot path: compute offsets and clamp
-			sIdx := computeStrideOffset(indices, srcStrides)
-			dIdx := computeStrideOffset(indices, dstStrides)
-			val := src[sIdx]
-			if val > U(math.MaxInt8) {
-				dst[dIdx] = math.MaxInt8
-			} else if val < U(math.MinInt8) {
-				dst[dIdx] = math.MinInt8
-			} else {
-				dst[dIdx] = int8(val)
-			}
-
-			// Backtrack to previous dimension
-			dim--
-			if dim < 0 {
-				break
-			}
-			indices[dim]++
-			continue
-		}
-
-		// Check if we've exhausted current dimension
-		if indices[dim] >= shape[dim] {
-			indices[dim] = 0
-			dim--
-			if dim < 0 {
-				break
-			}
-			indices[dim]++
-			continue
-		}
-
-		// Move to next dimension
-		dim++
-	}
+	clampStrided(dst, src, shape, srcStrides, dstStrides, U(math.MinInt8), U(math.MaxInt8), math.MinInt8, math.MaxInt8)
 }
 
-// clampToInt16Strided implements the hot path for strided copying with clamping to int16.
-// The entire iteration is implemented inside this function to avoid function call overhead.
-// Uses iterative approach instead of recursion for better performance.
+// clampToInt16Strided clamps a strided copy to int16 range.
 // Generic over source types that need clamping (float32, float64).
 func clampToInt16Strided[U ClampableToInt16](dst []int16, src []U, shape []int, srcStrides, dstStrides []int) {
-	ndims := len(shape)
-	if ndims == 0 {
-		return
-	}
-
-	indices := make([]int, ndims)
-	dim := 0
-
-	for {
-		// Process current element if we've reached the leaf
-		if dim == ndims {
-			// Hot path: compute offsets and clamp
-			sIdx := computeStrideOffset(indices, srcStrides)
-			dIdx := computeStrideOffset(indices, dstStrides)
-			val := src[sIdx]
-			if val > U(math.MaxInt16) {
-				dst[dIdx] = math.MaxInt16
-			} else if val < U(math.MinInt16) {
-				dst[dIdx] = math.MinInt16
-			} else {
-				dst[dIdx] = int16(val)
-			}
-
-			// Backtrack to previous dimension
-			dim--
-			if dim < 0 {
-				break
-			}
-			indices[dim]++
-			continue
-		}
-
-		// Check if we've exhausted current dimension
-		if indices[dim] >= shape[dim] {
-			indices[dim] = 0
-			dim--
-			if dim < 0 {
-				break
-			}
-			indices[dim]++
-			continue
-		}
-
-		// Move to next dimension
-		dim++
-	}
+	clampStrided(dst, src, shape, srcStrides, dstStrides, U(math.MinInt16), U(math.MaxInt16), math.MinInt16, math.MaxInt16)
 }
 
-// clampToInt64Strided implements the hot path for strided copying with clamping to int64.
-// Generic over source types that need clamping (float32, float64).
-func clampToInt64Strided[U ClampableToInt64](dst []int64, src []U, shape []int, srcStrides, dstStrides []int) {
-	ndims := len(shape)
-	if ndims == 0 {
-		return
-	}
-
-	indices := make([]int, ndims)
-	dim := 0
-
-	for {
-		if dim == ndims {
-			sIdx := computeStrideOffset(indices, srcStrides)
-			dIdx := computeStrideOffset(indices, dstStrides)
-			val := src[sIdx]
-			if val > U(int64(math.MaxInt64)) {
-				dst[dIdx] = math.MaxInt64
-			} else if val < U(int64(math.MinInt64)) {
-				dst[dIdx] = math.MinInt64
-			} else {
-				dst[dIdx] = int64(val)
-			}
-
-			dim--
-			if dim < 0 {
-				break
-			}
-			indices[dim]++
-			continue
-		}
-
-		if indices[dim] >= shape[dim] {
-			indices[dim] = 0
-			dim--
-			if dim < 0 {
-				break
-			}
-			indices[dim]++
-			continue
-		}
-
-		dim++
-	}
-}
-
-// clampToIntStrided implements the hot path for strided copying with clamping to int.
-// Generic over source types that need clamping (float32, float64).
-func clampToIntStrided[U ClampableToInt](dst []int, src []U, shape []int, srcStrides, dstStrides []int) {
-	ndims := len(shape)
-	if ndims == 0 {
-		return
-	}
-
-	indices := make([]int, ndims)
-	dim := 0
-
-	for {
-		if dim == ndims {
-			sIdx := computeStrideOffset(indices, srcStrides)
-			dIdx := computeStrideOffset(indices, dstStrides)
-			val := src[sIdx]
-			if val > U(math.MaxInt) {
-				dst[dIdx] = math.MaxInt
-			} else if val < U(math.MinInt) {
-				dst[dIdx] = math.MinInt
-			} else {
-				dst[dIdx] = int(val)
-			}
-
-			dim--
-			if dim < 0 {
-				break
-			}
-			indices[dim]++
-			continue
-		}
-
-		if indices[dim] >= shape[dim] {
-			indices[dim] = 0
-			dim--
-			if dim < 0 {
-				break
-			}
-			indices[dim]++
-			continue
-		}
-
-		dim++
-	}
-}
-
-// clampToInt32Strided implements the hot path for strided copying with clamping to int32.
+// clampToInt32Strided clamps a strided copy to int32 range.
 // Generic over source types that need clamping (float32, float64).
 func clampToInt32Strided[U ClampableToInt32](dst []int32, src []U, shape []int, srcStrides, dstStrides []int) {
-	ndims := len(shape)
-	if ndims == 0 {
-		return
-	}
+	clampStrided(dst, src, shape, srcStrides, dstStrides, U(math.MinInt32), U(math.MaxInt32), math.MinInt32, math.MaxInt32)
+}
 
-	indices := make([]int, ndims)
-	dim := 0
+// clampToInt64Strided clamps a strided copy to int64 range.
+// Generic over source types that need clamping (float32, float64).
+func clampToInt64Strided[U ClampableToInt64](dst []int64, src []U, shape []int, srcStrides, dstStrides []int) {
+	clampStrided(dst, src, shape, srcStrides, dstStrides, U(int64(math.MinInt64)), U(int64(math.MaxInt64)), math.MinInt64, math.MaxInt64)
+}
 
-	for {
-		if dim == ndims {
-			sIdx := computeStrideOffset(indices, srcStrides)
-			dIdx := computeStrideOffset(indices, dstStrides)
-			val := src[sIdx]
-			if val > U(math.MaxInt32) {
-				dst[dIdx] = math.MaxInt32
-			} else if val < U(math.MinInt32) {
-				dst[dIdx] = math.MinInt32
-			} else {
-				dst[dIdx] = int32(val)
-			}
-
-			dim--
-			if dim < 0 {
-				break
-			}
-			indices[dim]++
-			continue
-		}
-
-		if indices[dim] >= shape[dim] {
-			indices[dim] = 0
-			dim--
-			if dim < 0 {
-				break
-			}
-			indices[dim]++
-			continue
-		}
-
-		dim++
-	}
+// clampToIntStrided clamps a strided copy to int range.
+// Generic over source types that need clamping (float32, float64).
+func clampToIntStrided[U ClampableToInt](dst []int, src []U, shape []int, srcStrides, dstStrides []int) {
+	clampStrided(dst, src, shape, srcStrides, dstStrides, U(math.MinInt), U(math.MaxInt), math.MinInt, math.MaxInt)
 }
