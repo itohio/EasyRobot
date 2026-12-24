@@ -180,16 +180,7 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 	// Integrate IQ samples over symbol period (baseband, no carrier mixing needed)
 	iAccum, qAccum := d.integrateSymbol(samples)
 
-	// Apply AGC BEFORE PLL lock - normalize signal amplitude so PLL can lock faster
-	// AGC trains on raw integrated samples, then normalizes before PLL processing
-	mag := math32.Hypot(iAccum, qAccum)
-	if mag > 0 {
-		// Update AGC with magnitude for convergence
-		d.agc.Process(mag)
-		// Apply AGC normalization BEFORE PLL - this helps PLL lock on normalized signal
-		iNorm, qNorm := d.applyAGC(iAccum, qAccum)
-		iAccum, qAccum = iNorm, qNorm
-	}
+	iAccum, qAccum = d.normalizeAmplitude(iAccum, qAccum)
 
 	// During preamble, use expected phase to compute error and update PLL
 	if d.cfg.PreambleLength > 0 && d.preambleCount < d.cfg.PreambleLength {
@@ -567,6 +558,17 @@ func (d *Demodulator) markSignal(energy float32) {
 		}
 	}
 	d.silenceCount = 0
+}
+
+// normalizeAmplitude trains the AGC on the integrated magnitude and scales the sample to its level, before the PLL sees it, so that the PLL locks on a
+// signal of steady amplitude. A zero sample is returned as it is.
+func (d *Demodulator) normalizeAmplitude(i, q float32) (float32, float32) {
+	mag := math32.Hypot(i, q)
+	if mag > 0 {
+		d.agc.Process(mag)
+		return d.applyAGC(i, q)
+	}
+	return i, q
 }
 
 func (d *Demodulator) integrateSymbol(samples []float32) (float32, float32) {
