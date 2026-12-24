@@ -104,17 +104,17 @@ func ptr(d []float32) unsafe.Pointer {
 
 // run calls the method and describes the outcome.
 func run(t, other types.Tensor, dst types.Tensor, ta, tb bool) (line string) {
+	defer func() {
+		if r := recover(); r != nil {
+			line = fmt.Sprintf("panic: %v", r)
+		}
+	}()
 	a, ok := t.(Tensor)
 	if !ok {
 		return "not an eager tensor"
 	}
 	before := bits(f32(a)) + "/" + bits(f32(other))
 	dstBefore := ptr(f32(dst))
-	defer func() {
-		if r := recover(); r != nil {
-			line = fmt.Sprintf("panic: %v", r)
-		}
-	}()
 	res := a.MatMulTransposed(dst, other, ta, tb)
 	after := bits(f32(a)) + "/" + bits(f32(other))
 	if res == nil {
@@ -258,6 +258,20 @@ func goldenCases() []mmCase {
 		add(mmCase{name: fmt.Sprintf("t of %v, shapes that do not fit", dt), t: New(dt, shape.NewShape(2, 3, 4)), other: fill(1, 4, 2)})
 	}
 	add(mmCase{name: "3D x 2D, float32 (shapes that do not fit)", t: three, other: fill(4, 4, 2), dst: garbage(2, 3, 2)})
+
+	// Data is looked at before shapes, and dst's own dtype only when it is used.
+	add(mmCase{name: "other of FP64, shapes that do not fit", t: three, other: New(types.FP64, shape.NewShape(4, 2))})
+	add(mmCase{name: "other of FP64, batch mismatch", t: three, other: New(types.FP64, shape.NewShape(3, 4, 5))})
+	add(mmCase{name: "dst of FP64, same shape", t: fill(1, 3, 4), other: fill(2, 4, 2), dst: New(types.FP64, shape.NewShape(3, 2))})
+	add(mmCase{name: "dst of FP64, batched, same shape", t: three, other: fill(2, 2, 4, 2), dst: New(types.FP64, shape.NewShape(2, 3, 2))})
+	add(mmCase{name: "dst of FP64, other shape", t: fill(1, 3, 4), other: fill(2, 4, 2), dst: New(types.FP64, shape.NewShape(3, 3))})
+	add(mmCase{name: "dst a nil *Tensor", t: fill(1, 3, 4), other: fill(2, 4, 2), dst: (*Tensor)(nil)})
+
+	// Matrices with no elements leave dst as it was.
+	add(mmCase{name: "no rows", t: New(types.FP32, shape.NewShape(0, 3)), other: fill(2, 3, 2), dst: garbage(0, 2)})
+	add(mmCase{name: "K is 0", t: New(types.FP32, shape.NewShape(3, 0)), other: New(types.FP32, shape.NewShape(0, 2)), dst: garbage(3, 2)})
+	add(mmCase{name: "K is 0, batched", t: New(types.FP32, shape.NewShape(2, 3, 0)), other: New(types.FP32, shape.NewShape(2, 0, 2)), dst: garbage(2, 3, 2)})
+	add(mmCase{name: "no batches", t: New(types.FP32, shape.NewShape(0, 2, 3)), other: New(types.FP32, shape.NewShape(0, 3, 2))})
 	return cs
 }
 

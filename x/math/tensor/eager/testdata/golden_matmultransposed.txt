@@ -427,3 +427,13 @@
 425 batched t of 10 | panic: tensor.MatMulTransposed: unsupported data type: []int8
 426 t of 10, shapes that do not fit | panic: tensor.MatMulTransposed: unsupported data type: []int8
 427 3D x 2D, float32 (shapes that do not fit) | panic: tensor.MatMulTransposed: unsupported tensor shapes: [2 3 4] × [4 2]
+428 other of FP64, shapes that do not fit | panic: interface conversion: interface {} is []float64, not []float32
+429 other of FP64, batch mismatch | panic: interface conversion: interface {} is []float64, not []float32
+430 dst of FP64, same shape | panic: interface conversion: interface {} is []float64, not []float32
+431 dst of FP64, batched, same shape | panic: interface conversion: interface {} is []float64, not []float32
+432 dst of FP64, other shape | panic: interface conversion: interface {} is []float64, not []float32
+433 dst a nil *Tensor | panic: value method github.com/itohio/EasyRobot/x/math/tensor/eager.Tensor.Data called using nil *Tensor pointer
+434 no rows | ret=eager.Tensor shape=[0 2] strides=[2 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=d41d8cd98f00 inputs-unchanged=true
+435 K is 0 | ret=eager.Tensor shape=[3 2] strides=[2 1] dtype=6 data=fe91da9582e9 shares-dst=true dst=fe91da9582e9 inputs-unchanged=true
+436 K is 0, batched | ret=eager.Tensor shape=[2 3 2] strides=[6 2 1] dtype=6 data=29053da346b2 shares-dst=true dst=29053da346b2 inputs-unchanged=true
+437 no batches | ret=*eager.Tensor shape=[0 2 2] strides=[4 2 1] dtype=6 data=d41d8cd98f00 shares-dst=false dst=- inputs-unchanged=true
