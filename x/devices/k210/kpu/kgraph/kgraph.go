@@ -65,6 +65,84 @@ const (
 	maxLen     = 1 << 30 // a tensor's bytes
 )
 
+// The file is little-endian. A header of headerSize bytes (the magic, then
+// the words below) is followed by four tables, a record per entry, in the
+// order of the tab* constants, and by the blocks the records point at: layer
+// parameters, From lists, Logistic and Concat tables, kmodels, extras. Every
+// offset counts from the start of the file.
+const (
+	hdrVersion     = 4  // u32, version
+	hdrFileSize    = 8  // u32, the file's length in bytes
+	hdrCRC         = 12 // u32, CRC-32 (IEEE) of the file from hdrTables on
+	hdrTables      = 16 // the four tables: u32 count, u32 offset, each
+	hdrTableStride = 8  // bytes of one table's count and offset
+)
+
+// The tables of the file, in the order of their words in the header.
+const (
+	tabLayers = iota
+	tabSegments
+	tabOutputs
+	tabExtras
+	numTables
+)
+
+// outputSize is the record of the outputs table: a u32 layer index.
+const outputSize = 4
+
+// A layer record of layerSize bytes. Shapes are three u32 (H, W, C); the
+// block offsets are u32, and a block's count follows its offset. Zero counts
+// and offsets mean no block.
+const (
+	recKind       = 0  // u8, qnet.Kind
+	recPadding    = 1  // u8, qi8.Padding
+	recRound      = 2  // u8, qi8.Rounding
+	recFlags      = 3  // u8, flag* bits
+	recIn         = 4  // input shape, then the output shape at recOut
+	recOut        = 16 // output shape
+	recInScale    = 28 // f32 bits, input quantisation scale
+	recOutScale   = 32 // f32 bits, output quantisation scale
+	recInZP       = 36 // i8, input zero point
+	recOutZP      = 37 // i8, output zero point
+	recActMin     = 38 // i8, activation range
+	recActMax     = 39 // i8
+	recKH         = 40 // u8, kernel height
+	recKW         = 41 // u8, kernel width
+	recStrideH    = 42 // u8
+	recStrideW    = 43 // u8
+	recWZP        = 44 // i8, weight zero point
+	recPadValue   = 45 // i8, Pad's fill value
+	recAxis       = 46 // u8, Concat axis
+	recFromCount  = 47 // u8, number of inputs
+	recPads       = 48 // six u16, Pad's pads
+	recFrom       = 60 // u32 offset of the From list: i32 layer indices
+	recWeights    = 64 // u32 offset of the weights, then their byte count
+	recBias       = 72 // u32 offset of the bias, then its count (i32 each)
+	recRequant    = 80 // u32 offset of the requant entries, then their count (8 bytes each)
+	recTable      = 88 // u32 offset of the Logistic table, or of a Concat's rescale offsets
+	recWeightsLen = recWeights + 4
+	recBiasLen    = recBias + 4
+	recRequantLen = recRequant + 4
+)
+
+// flagTiesUp is the bit of the record's flags byte for qnet.Layer.TiesUp.
+const flagTiesUp = 1
+
+// A segment record of segSize bytes, u32 each.
+const (
+	segFirst    = 0  // the first layer
+	segCount    = 4  // the number of layers
+	segKmodel   = 8  // offset of the kmodel
+	segKmodelLn = 12 // its length in bytes
+)
+
+// An extra record of extraSize bytes.
+const (
+	extTag  = 0  // tagSize bytes, zero-padded
+	extData = 8  // u32 offset of the block
+	extLen  = 12 // u32 length of the block in bytes
+)
+
 var (
 	// ErrFormat reports a file that is not a kgraph file or whose tables
 	// are inconsistent, and segments or extras Encode cannot write.
@@ -156,30 +234,30 @@ func Encode(g *qnet.Graph, segs []Segment, extras ...Extra) ([]byte, error) {
 			}
 		}
 		r := make([]byte, layerSize)
-		r[0], r[1], r[2] = byte(l.Kind), byte(l.Padding), byte(l.Round)
+		r[recKind], r[recPadding], r[recRound] = byte(l.Kind), byte(l.Padding), byte(l.Round)
 		if l.TiesUp {
-			r[3] = 1
+			r[recFlags] |= flagTiesUp
 		}
 		for k, v := range [...]int{l.In.H, l.In.W, l.In.C, l.Out.H, l.Out.W, l.Out.C} {
-			le.PutUint32(r[4+4*k:], uint32(v))
+			le.PutUint32(r[recIn+4*k:], uint32(v))
 		}
-		le.PutUint32(r[28:], math.Float32bits(l.InQ.Scale))
-		le.PutUint32(r[32:], math.Float32bits(l.OutQ.Scale))
-		r[36], r[37], r[38], r[39] = byte(l.InQ.ZP), byte(l.OutQ.ZP), byte(l.ActMin), byte(l.ActMax)
-		r[40], r[41], r[42], r[43] = byte(l.KH), byte(l.KW), byte(l.StrideH), byte(l.StrideW)
-		r[44], r[45], r[46], r[47] = byte(l.WZP), byte(l.PadValue), byte(l.Axis), byte(len(l.From))
+		le.PutUint32(r[recInScale:], math.Float32bits(l.InQ.Scale))
+		le.PutUint32(r[recOutScale:], math.Float32bits(l.OutQ.Scale))
+		r[recInZP], r[recOutZP], r[recActMin], r[recActMax] = byte(l.InQ.ZP), byte(l.OutQ.ZP), byte(l.ActMin), byte(l.ActMax)
+		r[recKH], r[recKW], r[recStrideH], r[recStrideW] = byte(l.KH), byte(l.KW), byte(l.StrideH), byte(l.StrideW)
+		r[recWZP], r[recPadValue], r[recAxis], r[recFromCount] = byte(l.WZP), byte(l.PadValue), byte(l.Axis), byte(len(l.From))
 		for k, v := range l.Pads {
 			if v < 0 || v > math.MaxUint16 {
 				return nil, fmt.Errorf("%w: layer %d pads", ErrFormat, i)
 			}
-			le.PutUint16(r[48+2*k:], uint16(v))
+			le.PutUint16(r[recPads+2*k:], uint16(v))
 		}
 		if len(l.From) > 0 {
 			b := make([]byte, 4*len(l.From))
 			for k, v := range l.From {
 				le.PutUint32(b[4*k:], uint32(int32(v)))
 			}
-			le.PutUint32(r[60:], w.add(b, tableAlign))
+			le.PutUint32(r[recFrom:], w.add(b, tableAlign))
 		}
 		if !onKPU[i] {
 			if len(l.Weights) > 0 {
@@ -187,16 +265,16 @@ func Encode(g *qnet.Graph, segs []Segment, extras ...Extra) ([]byte, error) {
 				for k, v := range l.Weights {
 					b[k] = byte(v)
 				}
-				le.PutUint32(r[64:], w.add(b, tableAlign))
-				le.PutUint32(r[68:], uint32(len(b)))
+				le.PutUint32(r[recWeights:], w.add(b, tableAlign))
+				le.PutUint32(r[recWeightsLen:], uint32(len(b)))
 			}
 			if len(l.Bias) > 0 {
 				b := make([]byte, 4*len(l.Bias))
 				for k, v := range l.Bias {
 					le.PutUint32(b[4*k:], uint32(v))
 				}
-				le.PutUint32(r[72:], w.add(b, tableAlign))
-				le.PutUint32(r[76:], uint32(len(l.Bias)))
+				le.PutUint32(r[recBias:], w.add(b, tableAlign))
+				le.PutUint32(r[recBiasLen:], uint32(len(l.Bias)))
 			}
 			if len(l.Requant) > 0 {
 				b := make([]byte, 8*len(l.Requant))
@@ -204,8 +282,8 @@ func Encode(g *qnet.Graph, segs []Segment, extras ...Extra) ([]byte, error) {
 					le.PutUint32(b[8*k:], uint32(v.Mult))
 					le.PutUint32(b[8*k+4:], uint32(v.Shift))
 				}
-				le.PutUint32(r[80:], w.add(b, tableAlign))
-				le.PutUint32(r[84:], uint32(len(l.Requant)))
+				le.PutUint32(r[recRequant:], w.add(b, tableAlign))
+				le.PutUint32(r[recRequantLen:], uint32(len(l.Requant)))
 			}
 		}
 		switch {
@@ -215,7 +293,7 @@ func Encode(g *qnet.Graph, segs []Segment, extras ...Extra) ([]byte, error) {
 			for k, v := range t {
 				b[k] = byte(v)
 			}
-			le.PutUint32(r[88:], w.add(b, tableAlign))
+			le.PutUint32(r[recTable:], w.add(b, tableAlign))
 		case l.Kind == qnet.Concat && l.Rescale != nil:
 			offs := make([]byte, 4*len(l.Rescale))
 			for k, m := range l.Rescale {
@@ -228,17 +306,17 @@ func Encode(g *qnet.Graph, segs []Segment, extras ...Extra) ([]byte, error) {
 				}
 				le.PutUint32(offs[4*k:], w.add(b, tableAlign))
 			}
-			le.PutUint32(r[88:], w.add(offs, tableAlign))
+			le.PutUint32(r[recTable:], w.add(offs, tableAlign))
 		}
 		copy(w.buf[layersOff+layerSize*i:], r)
 	}
 	for k, s := range segs {
 		off := w.add(s.Kmodel, Align)
 		r := w.buf[segsOff+segSize*k:]
-		le.PutUint32(r[0:], uint32(s.First))
-		le.PutUint32(r[4:], uint32(s.Count))
-		le.PutUint32(r[8:], off)
-		le.PutUint32(r[12:], uint32(len(s.Kmodel)))
+		le.PutUint32(r[segFirst:], uint32(s.First))
+		le.PutUint32(r[segCount:], uint32(s.Count))
+		le.PutUint32(r[segKmodel:], off)
+		le.PutUint32(r[segKmodelLn:], uint32(len(s.Kmodel)))
 	}
 	for k, v := range outs {
 		le.PutUint32(w.buf[outsOff+4*k:], uint32(v))
@@ -246,21 +324,21 @@ func Encode(g *qnet.Graph, segs []Segment, extras ...Extra) ([]byte, error) {
 	for k, e := range extras {
 		off := w.add(e.Data, tableAlign)
 		r := w.buf[extrasOff+extraSize*k:]
-		copy(r[:tagSize], e.Tag)
-		le.PutUint32(r[8:], off)
-		le.PutUint32(r[12:], uint32(len(e.Data)))
+		copy(r[extTag:extTag+tagSize], e.Tag)
+		le.PutUint32(r[extData:], off)
+		le.PutUint32(r[extLen:], uint32(len(e.Data)))
 	}
 	if int64(len(w.buf)) > math.MaxUint32 {
 		return nil, fmt.Errorf("%w: %d bytes", ErrFormat, len(w.buf))
 	}
 	h := w.buf
 	copy(h, magic)
-	le.PutUint32(h[4:], version)
-	le.PutUint32(h[8:], uint32(len(h)))
+	le.PutUint32(h[hdrVersion:], version)
+	le.PutUint32(h[hdrFileSize:], uint32(len(h)))
 	for k, v := range [...]int{len(g.Layers), layersOff, len(segs), segsOff, len(outs), outsOff, len(extras), extrasOff} {
-		le.PutUint32(h[16+4*k:], uint32(v))
+		le.PutUint32(h[hdrTables+4*k:], uint32(v))
 	}
-	le.PutUint32(h[12:], crc32.ChecksumIEEE(h[16:]))
+	le.PutUint32(h[hdrCRC:], crc32.ChecksumIEEE(h[hdrTables:]))
 	return h, nil
 }
 

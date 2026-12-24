@@ -77,15 +77,15 @@ func Parse(data []byte) (*File, error) {
 		return nil, ErrFormat
 	}
 	le := binary.LittleEndian
-	size := uint64(le.Uint32(data[8:]))
+	size := uint64(le.Uint32(data[hdrFileSize:]))
 	if size < headerSize || size > uint64(len(data)) {
 		return nil, ErrFormat
 	}
 	data = data[:size:size]
-	if crc32.ChecksumIEEE(data[16:]) != le.Uint32(data[12:]) {
+	if crc32.ChecksumIEEE(data[hdrTables:]) != le.Uint32(data[hdrCRC:]) {
 		return nil, ErrChecksum
 	}
-	if le.Uint32(data[4:]) != version {
+	if le.Uint32(data[hdrVersion:]) != version {
 		return nil, ErrVersion
 	}
 	if uintptr(unsafe.Pointer(unsafe.SliceData(data)))%Align != 0 {
@@ -96,14 +96,14 @@ func Parse(data []byte) (*File, error) {
 	}
 	r := reader{data}
 	table := func(k int, record uint64) ([]byte, int, bool) {
-		n := uint64(r.u32(16 + 8*k))
-		b, ok := r.at(uint64(r.u32(20+8*k)), n*record, 4)
+		n := uint64(r.u32(hdrTables + hdrTableStride*k))
+		b, ok := r.at(uint64(r.u32(hdrTables+hdrTableStride*k+4)), n*record, 4)
 		return b, int(n), ok
 	}
-	lt, nLayers, ok1 := table(0, layerSize)
-	st, nSegs, ok2 := table(1, segSize)
-	ot, nOuts, ok3 := table(2, 4)
-	et, nExtras, ok4 := table(3, extraSize)
+	lt, nLayers, ok1 := table(tabLayers, layerSize)
+	st, nSegs, ok2 := table(tabSegments, segSize)
+	ot, nOuts, ok3 := table(tabOutputs, outputSize)
+	et, nExtras, ok4 := table(tabExtras, extraSize)
 	if !ok1 || !ok2 || !ok3 || !ok4 {
 		return nil, ErrFormat
 	}
@@ -113,28 +113,28 @@ func Parse(data []byte) (*File, error) {
 		rec := lt[i*layerSize:][:layerSize]
 		u := func(off int) uint64 { return uint64(le.Uint32(rec[off:])) }
 		l := &f.Graph.Layers[i]
-		l.Kind, l.Padding, l.Round, l.TiesUp = qnet.Kind(rec[0]), qi8.Padding(rec[1]), qi8.Rounding(rec[2]), rec[3]&1 != 0
+		l.Kind, l.Padding, l.Round, l.TiesUp = qnet.Kind(rec[recKind]), qi8.Padding(rec[recPadding]), qi8.Rounding(rec[recRound]), rec[recFlags]&flagTiesUp != 0
 		if !supported(l.Kind) {
 			return nil, ErrFormat
 		}
-		l.In = qi8.Shape{H: int(u(4)), W: int(u(8)), C: int(u(12))}
-		l.Out = qi8.Shape{H: int(u(16)), W: int(u(20)), C: int(u(24))}
+		l.In = qi8.Shape{H: int(u(recIn)), W: int(u(recIn + 4)), C: int(u(recIn + 8))}
+		l.Out = qi8.Shape{H: int(u(recOut)), W: int(u(recOut + 4)), C: int(u(recOut + 8))}
 		for _, s := range [...]qi8.Shape{l.In, l.Out} {
 			// Sizes far beyond any tensor would overflow the planner's sums.
 			if max(s.H, s.W, s.C) > maxDim || uint64(s.H)*uint64(s.W)*uint64(s.C) > maxLen {
 				return nil, ErrFormat
 			}
 		}
-		l.InQ = qnet.Quant{Scale: math.Float32frombits(uint32(u(28))), ZP: int8(rec[36])}
-		l.OutQ = qnet.Quant{Scale: math.Float32frombits(uint32(u(32))), ZP: int8(rec[37])}
-		l.ActMin, l.ActMax = int8(rec[38]), int8(rec[39])
-		l.KH, l.KW, l.StrideH, l.StrideW = int(rec[40]), int(rec[41]), int(rec[42]), int(rec[43])
-		l.WZP, l.PadValue, l.Axis = int8(rec[44]), int8(rec[45]), int(rec[46])
+		l.InQ = qnet.Quant{Scale: math.Float32frombits(uint32(u(recInScale))), ZP: int8(rec[recInZP])}
+		l.OutQ = qnet.Quant{Scale: math.Float32frombits(uint32(u(recOutScale))), ZP: int8(rec[recOutZP])}
+		l.ActMin, l.ActMax = int8(rec[recActMin]), int8(rec[recActMax])
+		l.KH, l.KW, l.StrideH, l.StrideW = int(rec[recKH]), int(rec[recKW]), int(rec[recStrideH]), int(rec[recStrideW])
+		l.WZP, l.PadValue, l.Axis = int8(rec[recWZP]), int8(rec[recPadValue]), int(rec[recAxis])
 		for k := range l.Pads {
-			l.Pads[k] = int(le.Uint16(rec[48+2*k:]))
+			l.Pads[k] = int(le.Uint16(rec[recPads+2*k:]))
 		}
-		if n := uint64(rec[47]); n > 0 {
-			b, ok := r.at(u(60), 4*n, 4)
+		if n := uint64(rec[recFromCount]); n > 0 {
+			b, ok := r.at(u(recFrom), 4*n, 4)
 			if !ok {
 				return nil, ErrFormat
 			}
@@ -143,28 +143,28 @@ func Parse(data []byte) (*File, error) {
 				l.From[k] = int(int32(le.Uint32(b[4*k:])))
 			}
 		}
-		if n := u(68); n > 0 {
-			b, ok := r.at(u(64), n, 1)
+		if n := u(recWeightsLen); n > 0 {
+			b, ok := r.at(u(recWeights), n, 1)
 			if !ok {
 				return nil, ErrFormat
 			}
 			l.Weights = unsafe.Slice((*int8)(unsafe.Pointer(unsafe.SliceData(b))), len(b))
 		}
-		if n := u(76); n > 0 {
-			b, ok := r.at(u(72), 4*n, 4)
+		if n := u(recBiasLen); n > 0 {
+			b, ok := r.at(u(recBias), 4*n, 4)
 			if !ok {
 				return nil, ErrFormat
 			}
 			l.Bias = unsafe.Slice((*int32)(unsafe.Pointer(unsafe.SliceData(b))), n)
 		}
-		if n := u(84); n > 0 {
-			b, ok := r.at(u(80), 8*n, 4)
+		if n := u(recRequantLen); n > 0 {
+			b, ok := r.at(u(recRequant), 8*n, 4)
 			if !ok {
 				return nil, ErrFormat
 			}
 			l.Requant = unsafe.Slice((*qi8.Requant)(unsafe.Pointer(unsafe.SliceData(b))), n)
 		}
-		switch off := u(88); {
+		switch off := u(recTable); {
 		case off == 0:
 		case l.Kind == qnet.Logistic:
 			b, ok := r.at(off, 256, 1)
@@ -198,8 +198,8 @@ func Parse(data []byte) (*File, error) {
 	next := 0
 	for k := range f.Segments {
 		rec := st[k*segSize:]
-		first, count := uint64(le.Uint32(rec)), uint64(le.Uint32(rec[4:]))
-		b, ok := r.at(uint64(le.Uint32(rec[8:])), uint64(le.Uint32(rec[12:])), Align)
+		first, count := uint64(le.Uint32(rec[segFirst:])), uint64(le.Uint32(rec[segCount:]))
+		b, ok := r.at(uint64(le.Uint32(rec[segKmodel:])), uint64(le.Uint32(rec[segKmodelLn:])), Align)
 		if !ok || len(b) == 0 || count == 0 || first < uint64(next) || first+count > uint64(nLayers) {
 			return nil, ErrFormat
 		}
@@ -219,11 +219,11 @@ func Parse(data []byte) (*File, error) {
 	f.extras = make([]Extra, nExtras)
 	for k := range f.extras {
 		rec := et[k*extraSize:]
-		b, ok := r.at(uint64(le.Uint32(rec[8:])), uint64(le.Uint32(rec[12:])), tableAlign)
+		b, ok := r.at(uint64(le.Uint32(rec[extData:])), uint64(le.Uint32(rec[extLen:])), tableAlign)
 		if !ok {
 			return nil, ErrFormat
 		}
-		tag := rec[:tagSize]
+		tag := rec[extTag : extTag+tagSize]
 		for len(tag) > 0 && tag[len(tag)-1] == 0 {
 			tag = tag[:len(tag)-1]
 		}
