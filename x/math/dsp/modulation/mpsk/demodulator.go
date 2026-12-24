@@ -374,76 +374,7 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 		return -1
 	}
 
-	// For payload symbols, AGC has already been applied to iAccum, qAccum
-	// Now apply PLL correction to AGC-normalized samples
-	iRot, qRot := d.pllLoop.Rotate(iAccum, qAccum)
-	phase := math32.Atan2(qRot, iRot)
-
-	// Quantize to nearest constellation point
-	symbol := d.quantizePhase(phase)
-
-	idealPhase := d.table.phases[symbol]
-	idealI := math32.Cos(idealPhase)
-	idealQ := math32.Sin(idealPhase)
-	errorI := iRot - idealI
-	errorQ := qRot - idealQ
-	noiseMag := math32.Hypot(errorI, errorQ)
-
-	// Decision-directed PLL update for payload symbols
-	// Use the corrected phase to compute error
-	phaseError := wrapPi(phase - idealPhase)
-
-	// Track phase error statistics
-	phaseErrorAbs := math32.Abs(phaseError)
-	d.phaseErrorSum += phaseErrorAbs
-	d.phaseErrorSumSq += phaseErrorAbs * phaseErrorAbs
-	d.phaseErrorCount++
-	if d.phaseErrorCount == 1 {
-		d.phaseErrorMin = phaseErrorAbs
-		d.phaseErrorMax = phaseErrorAbs
-	} else {
-		if phaseErrorAbs < d.phaseErrorMin {
-			d.phaseErrorMin = phaseErrorAbs
-		}
-		if phaseErrorAbs > d.phaseErrorMax {
-			d.phaseErrorMax = phaseErrorAbs
-		}
-	}
-
-	// Track constellation error (Euclidean distance from ideal)
-	constellationError := noiseMag
-	d.constellationErrorSum += constellationError
-	d.constellationErrorSumSq += constellationError * constellationError
-	d.constellationErrorCount++
-	if d.constellationErrorCount == 1 {
-		d.constellationErrorMin = constellationError
-		d.constellationErrorMax = constellationError
-	} else {
-		if constellationError < d.constellationErrorMin {
-			d.constellationErrorMin = constellationError
-		}
-		if constellationError > d.constellationErrorMax {
-			d.constellationErrorMax = constellationError
-		}
-	}
-
-	// Always update PLL - the loop bandwidth naturally filters noise
-	// Use adaptive update: full for small errors, reduced for large errors
-	// This allows PLL to track phase drift while rejecting noise spikes
-	// At 25dB SNR, be more lenient with error thresholds
-	maxPhaseError := twoPi / float32(d.cfg.constellationSize()) * 0.7
-	if math32.Abs(phaseError) < maxPhaseError {
-		// Normal update - PLL should track small phase errors
-		d.pllLoop.Update(phaseError)
-	} else {
-		// Large error - likely noise spike, use reduced update
-		// At 25dB SNR, be less aggressive about rejecting large errors
-		// as they might be legitimate phase drift
-		d.pllLoop.Update(phaseError * 0.3)
-	}
-
-	return symbol
-
+	return d.decodePayload(iAccum, qAccum)
 }
 
 // Energy gate: the window's mean power is compared with the power a signal at the target SNR would have.
@@ -583,6 +514,72 @@ func (d *Demodulator) acquireLock() {
 	if d.lockAcquiredIdx == 0 {
 		d.lockAcquiredIdx = d.totalSamplesProcessed
 		d.lockCount++
+	}
+}
+
+// Phase tracking: a phase error under the limit moves the PLL in full, a larger one (a noise spike, more likely than real drift) at a reduced gain.
+const (
+	// payloadLoopErrorStep scales the symbol step into the phase error limit of the loop update on a payload symbol.
+	payloadLoopErrorStep = 0.7
+	// largeErrorLoopGain scales a phase error over the limit before it reaches the loop.
+	largeErrorLoopGain = 0.3
+)
+
+// decodePayload decides the symbol of a payload window from the AGC-normalized sample: it rotates the sample by the PLL phase, takes the nearest
+// constellation point, records how far the sample is from it, and lets the error steer the PLL.
+func (d *Demodulator) decodePayload(i, q float32) int {
+	iRot, qRot := d.pllLoop.Rotate(i, q)
+	phase := math32.Atan2(qRot, iRot)
+	symbol := d.quantizePhase(phase)
+
+	idealPhase := d.table.phases[symbol]
+	errorI := iRot - math32.Cos(idealPhase)
+	errorQ := qRot - math32.Sin(idealPhase)
+	phaseError := wrapPi(phase - idealPhase)
+
+	d.recordPhaseError(math32.Abs(phaseError))
+	d.recordConstellationError(math32.Hypot(errorI, errorQ))
+	d.updateLoop(phaseError, d.phaseStep()*payloadLoopErrorStep)
+	return symbol
+}
+
+// recordPhaseError adds the magnitude of a phase error to the statistics reported by Quality. The sum and the count are the same ones that the preamble
+// uses to validate the lock, so the payload continues them.
+func (d *Demodulator) recordPhaseError(phaseErrorAbs float32) {
+	d.phaseErrorSum += phaseErrorAbs
+	d.phaseErrorSumSq += phaseErrorAbs * phaseErrorAbs
+	d.phaseErrorCount++
+	d.phaseErrorMin, d.phaseErrorMax = extend(d.phaseErrorCount == 1, phaseErrorAbs, d.phaseErrorMin, d.phaseErrorMax)
+}
+
+// recordConstellationError adds the distance of a sample from its constellation point to the statistics reported by Quality.
+func (d *Demodulator) recordConstellationError(distance float32) {
+	d.constellationErrorSum += distance
+	d.constellationErrorSumSq += distance * distance
+	d.constellationErrorCount++
+	d.constellationErrorMin, d.constellationErrorMax = extend(d.constellationErrorCount == 1, distance, d.constellationErrorMin, d.constellationErrorMax)
+}
+
+// extend returns the range lo..hi widened to hold v, or the single value v if it is the first one.
+func extend(first bool, v, lo, hi float32) (float32, float32) {
+	if first {
+		return v, v
+	}
+	if v < lo {
+		lo = v
+	}
+	if v > hi {
+		hi = v
+	}
+	return lo, hi
+}
+
+// updateLoop feeds a phase error to the PLL: in full if its magnitude is under limit, at largeErrorLoopGain of it otherwise.
+func (d *Demodulator) updateLoop(phaseError, limit float32) {
+	if math32.Abs(phaseError) < limit {
+		d.pllLoop.Update(phaseError)
+	} else {
+		d.pllLoop.Update(phaseError * largeErrorLoopGain)
 	}
 }
 
