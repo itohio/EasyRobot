@@ -66,13 +66,10 @@ func (r reader) at(off, n uint64, align uint64) ([]byte, bool) {
 
 func (r reader) u32(off int) uint32 { return binary.LittleEndian.Uint32(r.d[off:]) }
 
-// Parse reads a kgraph file in place: data must lie at a 128-byte-aligned
-// address (ErrAlign) on a little-endian machine, and may be longer than the
-// file. It checks the checksum and every table against the file's bounds;
-// it allocates the layer structs and copies nothing else. Shapes and
-// parameters are validated when the graph is planned and run
-// (qnet.NewRunner).
-func Parse(data []byte) (*File, error) {
+// checkHeader checks the magic, size, checksum, version, address alignment
+// and byte order of a file, and returns the file's bytes, without any bytes
+// after the file's size.
+func checkHeader(data []byte) ([]byte, error) {
 	if len(data) < headerSize || string(data[:4]) != magic {
 		return nil, ErrFormat
 	}
@@ -94,7 +91,22 @@ func Parse(data []byte) (*File, error) {
 	if !littleEndian() {
 		return nil, ErrByteOrder
 	}
+	return data, nil
+}
+
+// Parse reads a kgraph file in place: data must lie at a 128-byte-aligned
+// address (ErrAlign) on a little-endian machine, and may be longer than the
+// file. It checks the checksum and every table against the file's bounds;
+// it allocates the layer structs and copies nothing else. Shapes and
+// parameters are validated when the graph is planned and run
+// (qnet.NewRunner).
+func Parse(data []byte) (*File, error) {
+	data, err := checkHeader(data)
+	if err != nil {
+		return nil, err
+	}
 	r := reader{data}
+	le := binary.LittleEndian
 	table := func(k int, record uint64) ([]byte, int, bool) {
 		n := uint64(r.u32(hdrTables + hdrTableStride*k))
 		b, ok := r.at(uint64(r.u32(hdrTables+hdrTableStride*k+4)), n*record, 4)
