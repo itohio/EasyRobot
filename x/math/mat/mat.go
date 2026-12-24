@@ -30,9 +30,11 @@ func New(rows, cols int, backing ...float32) Matrix {
 	return m
 }
 
+// Release implements matTypes.Matrix.Release; it does nothing for this slice-backed type.
 func (m Matrix) Release() {
 }
 
+// IsContiguous reports whether each row starts in memory right after the previous row ends. It is true for zero or one row, and false if any row in a multi-row matrix is empty.
 func (m Matrix) IsContiguous() bool {
 	if len(m) <= 1 {
 		return true
@@ -96,10 +98,12 @@ func (m Matrix) View() matTypes.Matrix {
 	return m1
 }
 
+// Rows returns the number of rows.
 func (m Matrix) Rows() int {
 	return len(m)
 }
 
+// Cols returns the length of the first row, or 0 for a matrix with no rows.
 func (m Matrix) Cols() int {
 	if len(m) == 0 {
 		return 0
@@ -107,6 +111,7 @@ func (m Matrix) Cols() int {
 	return len(m[0])
 }
 
+// Rank returns the rank by Gaussian elimination with partial pivoting on a copy; pivots with absolute value <= 1e-6 count as zero. The receiver is not modified, and an empty matrix has rank 0.
 func (m Matrix) Rank() int {
 	rows := len(m)
 	if rows == 0 {
@@ -197,6 +202,7 @@ func rankSmall(rows, cols int, fetch func(int, int) float32) int {
 	return rankFromDense(buffer[:rows*cols], rows, cols)
 }
 
+// CopyFrom copies src row by row into the receiver, for as many rows as both have and up to the shorter row length. It does nothing if src is nil or the receiver is empty.
 func (m Matrix) CopyFrom(src matTypes.Matrix) {
 	if src == nil || len(m) == 0 {
 		return
@@ -210,6 +216,7 @@ func (m Matrix) CopyFrom(src matTypes.Matrix) {
 	}
 }
 
+// Rotation2D writes the 2x2 counter-clockwise rotation by a radians into the top-left block and returns the receiver; other elements are left unchanged. It panics if the receiver is smaller than 2x2.
 func (m Matrix) Rotation2D(a float32) matTypes.Matrix {
 	c := math32.Cos(a)
 	s := math32.Sin(a)
@@ -219,6 +226,7 @@ func (m Matrix) Rotation2D(a float32) matTypes.Matrix {
 	)
 }
 
+// RotationX writes the 3x3 rotation about the X axis by a radians into the top-left block and returns the receiver; other elements are left unchanged. It panics if the receiver is smaller than 3x3.
 func (m Matrix) RotationX(a float32) matTypes.Matrix {
 	c := math32.Cos(a)
 	s := math32.Sin(a)
@@ -229,6 +237,7 @@ func (m Matrix) RotationX(a float32) matTypes.Matrix {
 	)
 }
 
+// RotationY writes the 3x3 rotation about the Y axis by a radians into the top-left block and returns the receiver; other elements are left unchanged. It panics if the receiver is smaller than 3x3.
 func (m Matrix) RotationY(a float32) matTypes.Matrix {
 	c := math32.Cos(a)
 	s := math32.Sin(a)
@@ -239,6 +248,7 @@ func (m Matrix) RotationY(a float32) matTypes.Matrix {
 	)
 }
 
+// RotationZ writes the 3x3 rotation about the Z axis by a radians into the top-left block and returns the receiver; other elements are left unchanged. It panics if the receiver is smaller than 3x3.
 func (m Matrix) RotationZ(a float32) matTypes.Matrix {
 	c := math32.Cos(a)
 	s := math32.Sin(a)
@@ -249,6 +259,7 @@ func (m Matrix) RotationZ(a float32) matTypes.Matrix {
 	)
 }
 
+// Orientation writes a 3x3 rotation into the top-left block and returns the receiver; other elements are left unchanged. q must be a vec.Quaternion (else it panics) read as axis-angle: elements 0-2 are the axis and Theta() (element 3) is the angle in radians; the axis is not normalised here.
 func (m Matrix) Orientation(q vecTypes.Quaternion) matTypes.Matrix {
 	qVal := q.(vec.Quaternion)
 	theta := qVal.Theta() / 2
@@ -281,6 +292,7 @@ func (m Matrix) Orientation(q vecTypes.Quaternion) matTypes.Matrix {
 	)
 }
 
+// Eye zeroes every element, then sets m[i][i] to 1 for each row i, and returns the receiver. It panics if a row is shorter than its index.
 func (m Matrix) Eye() matTypes.Matrix {
 	for i := range m {
 		row := m[i][:]
@@ -294,10 +306,12 @@ func (m Matrix) Eye() matTypes.Matrix {
 	return m
 }
 
+// Row returns row as a vector that shares the matrix's storage, so writes show through. It panics if row is out of range.
 func (m Matrix) Row(row int) vecTypes.Vector {
 	return vec.Vector(m[row][:])
 }
 
+// Col copies column col into v, one element per matrix row, and returns v's view. v must be a vec.Vector with at least Rows() elements, else it panics.
 func (m Matrix) Col(col int, v vecTypes.Vector) vecTypes.Vector {
 	dst := v.View().(vec.Vector)
 	for i, row := range m {
@@ -306,12 +320,14 @@ func (m Matrix) Col(col int, v vecTypes.Vector) vecTypes.Vector {
 	return dst
 }
 
+// SetRow copies v into row, up to the shorter of the two lengths, and returns the receiver. v must be a vec.Vector; it panics if row is out of range.
 func (m Matrix) SetRow(row int, v vecTypes.Vector) matTypes.Matrix {
 	src := v.View().(vec.Vector)
 	copy(m[row][:], src)
 	return m
 }
 
+// SetCol writes v[i] into m[i][col] for every element of v and returns the receiver. v must be a vec.Vector; it panics if v is longer than Rows() or col is out of range.
 func (m Matrix) SetCol(col int, v vecTypes.Vector) matTypes.Matrix {
 	src := v.View().(vec.Vector)
 	for i, val := range src {
@@ -320,6 +336,7 @@ func (m Matrix) SetCol(col int, v vecTypes.Vector) matTypes.Matrix {
 	return m
 }
 
+// SetColFromRow writes v[i] into m[rowStart+i][col], silently dropping elements that fall past the last row, and returns the receiver. v must be a vec.Vector; it panics if col is out of range.
 func (m Matrix) SetColFromRow(col int, rowStart int, v vecTypes.Vector) matTypes.Matrix {
 	src := v.View().(vec.Vector)
 	for i, val := range src {
@@ -330,6 +347,7 @@ func (m Matrix) SetColFromRow(col int, rowStart int, v vecTypes.Vector) matTypes
 	return m
 }
 
+// GetCol copies column col into dst, stopping at the shorter of Rows() and len(dst), and returns dst's view. dst must be a vec.Vector; it panics if col is out of range.
 func (m Matrix) GetCol(col int, dst vecTypes.Vector) vecTypes.Vector {
 	out := dst.View().(vec.Vector)
 	for i := range m {
@@ -340,6 +358,7 @@ func (m Matrix) GetCol(col int, dst vecTypes.Vector) vecTypes.Vector {
 	return out
 }
 
+// Diagonal copies m[i][i] for every row into dst and returns dst's view. dst must be a vec.Vector with at least Rows() elements, else it panics.
 func (m Matrix) Diagonal(dst vecTypes.Vector) vecTypes.Vector {
 	out := dst.View().(vec.Vector)
 	for i, row := range m {
@@ -348,6 +367,7 @@ func (m Matrix) Diagonal(dst vecTypes.Vector) vecTypes.Vector {
 	return out
 }
 
+// SetDiagonal writes v[i] into m[i][i] for every element of v, leaving other elements unchanged, and returns the receiver. v must be a vec.Vector no longer than the matrix is tall and wide, else it panics.
 func (m Matrix) SetDiagonal(v vecTypes.Vector) matTypes.Matrix {
 	src := v.View().(vec.Vector)
 	for i, val := range src {
@@ -387,6 +407,7 @@ func FromVector(v vecTypes.Vector) Matrix {
 	return m
 }
 
+// Submatrix copies the block of the receiver starting at (row, col) into m1, sized by m1's rows and first-row length, and returns m1's view. It panics if the block exceeds the receiver or m1 has no rows.
 func (m Matrix) Submatrix(row, col int, m1 matTypes.Matrix) matTypes.Matrix {
 	dst := m1.View().(Matrix)
 	cols := len(dst[0])
@@ -396,6 +417,7 @@ func (m Matrix) Submatrix(row, col int, m1 matTypes.Matrix) matTypes.Matrix {
 	return dst
 }
 
+// SetSubmatrix copies m1 into the receiver with m1's top-left at (row, col) and returns the receiver. It panics if m1 does not fit.
 func (m Matrix) SetSubmatrix(row, col int, m1 matTypes.Matrix) matTypes.Matrix {
 	src := m1.View().(Matrix)
 	for i := range m[row : row+len(src)] {
@@ -404,6 +426,7 @@ func (m Matrix) SetSubmatrix(row, col int, m1 matTypes.Matrix) matTypes.Matrix {
 	return m
 }
 
+// SetSubmatrixRaw copies the row-major values m1 as a rows1 x cols1 block with top-left at (row, col) and returns the receiver. It panics if the block does not fit or m1 has fewer than rows1*cols1 values.
 func (m Matrix) SetSubmatrixRaw(row, col, rows1, cols1 int, m1 ...float32) matTypes.Matrix {
 	for i := 0; i < rows1; i++ {
 		copy(m[row+i][col:col+cols1], m1[i*cols1:i*cols1+cols1])
@@ -411,6 +434,7 @@ func (m Matrix) SetSubmatrixRaw(row, col, rows1, cols1 int, m1 ...float32) matTy
 	return m
 }
 
+// Clone returns a new contiguous matrix with the same values, using the first row's length for all rows. It returns nil for an empty matrix.
 func (m Matrix) Clone() matTypes.Matrix {
 	if len(m) == 0 {
 		return nil
@@ -422,6 +446,7 @@ func (m Matrix) Clone() matTypes.Matrix {
 	return m1
 }
 
+// Transpose writes the transpose of m1 into the receiver and returns it. The receiver must have at least m1.Cols() rows and m1.Rows() columns, else it panics; it must not alias m1.
 func (m Matrix) Transpose(m1 matTypes.Matrix) matTypes.Matrix {
 	src := m1.View().(Matrix)
 	rows := len(src)
@@ -434,6 +459,7 @@ func (m Matrix) Transpose(m1 matTypes.Matrix) matTypes.Matrix {
 	return m
 }
 
+// Add adds m1 element-wise into the receiver and returns it. m1 must have at least as many elements as the receiver in flat order, else it panics; an empty receiver is returned unchanged.
 func (m Matrix) Add(m1 matTypes.Matrix) matTypes.Matrix {
 	rows := len(m)
 	if rows == 0 {
@@ -447,6 +473,7 @@ func (m Matrix) Add(m1 matTypes.Matrix) matTypes.Matrix {
 	return m
 }
 
+// Sub subtracts m1 element-wise from the receiver and returns it. m1 must have at least as many elements as the receiver in flat order, else it panics; an empty receiver is returned unchanged.
 func (m Matrix) Sub(m1 matTypes.Matrix) matTypes.Matrix {
 	rows := len(m)
 	if rows == 0 {
@@ -460,6 +487,7 @@ func (m Matrix) Sub(m1 matTypes.Matrix) matTypes.Matrix {
 	return m
 }
 
+// MulC multiplies every element by c in place and returns the receiver.
 func (m Matrix) MulC(c float32) matTypes.Matrix {
 	rows := len(m)
 	if rows == 0 {
@@ -472,6 +500,7 @@ func (m Matrix) MulC(c float32) matTypes.Matrix {
 	return m
 }
 
+// DivC multiplies every element by 1/c in place and returns the receiver. c == 0 is not checked, so elements become Inf or NaN.
 func (m Matrix) DivC(c float32) matTypes.Matrix {
 	rows := len(m)
 	if rows == 0 {
@@ -537,6 +566,7 @@ func sameMemory(x, y []float32) bool {
 	return xs <= ye && ys <= xe
 }
 
+// MulDiag writes a*diag(b) into the receiver, scaling column j of a by b[j], and returns the receiver. b must be a vec.Vector with at least a.Cols() elements and the receiver at least a's size, else it panics.
 func (m Matrix) MulDiag(a matTypes.Matrix, b vecTypes.Vector) matTypes.Matrix {
 	aMat := a.View().(Matrix)
 	vecB := b.View().(vec.Vector)
@@ -548,6 +578,7 @@ func (m Matrix) MulDiag(a matTypes.Matrix, b vecTypes.Vector) matTypes.Matrix {
 	return m
 }
 
+// MulVec writes m*v into dst and returns dst's view. v and dst must be vec.Vectors, v of length Cols() and dst of length Rows(); dst is overwritten and must not alias v. For an empty receiver it returns dst untouched.
 func (m Matrix) MulVec(v vecTypes.Vector, dst vecTypes.Vector) vecTypes.Vector {
 	rows := len(m)
 	if rows == 0 {
@@ -561,6 +592,7 @@ func (m Matrix) MulVec(v vecTypes.Vector, dst vecTypes.Vector) vecTypes.Vector {
 	return dstVec
 }
 
+// MulVecT writes the transpose of m times v into dst and returns dst's view. v must have Rows() elements and dst Cols(); dst is overwritten and must not alias v. For an empty receiver it returns dst untouched.
 func (m Matrix) MulVecT(v vecTypes.Vector, dst vecTypes.Vector) vecTypes.Vector {
 	rows := len(m)
 	if rows == 0 {
