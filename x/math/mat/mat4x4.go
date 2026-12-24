@@ -47,12 +47,12 @@ func (m Matrix4x4) CopyFrom(src matTypes.Matrix) {
 }
 
 func (m Matrix4x4) Flat() []float32 {
-	return []float32{
-		m[0][0], m[0][1], m[0][2], m[0][3],
-		m[1][0], m[1][1], m[1][2], m[1][3],
-		m[2][0], m[2][1], m[2][2], m[2][3],
-		m[3][0], m[3][1], m[3][2], m[3][3],
-	}
+	var f [16]float32
+	copy(f[0:4], m[0][:])
+	copy(f[4:8], m[1][:])
+	copy(f[8:12], m[2][:])
+	copy(f[12:16], m[3][:])
+	return f[:]
 }
 
 func (m Matrix4x4) RotationX(a float32) matTypes.Matrix {

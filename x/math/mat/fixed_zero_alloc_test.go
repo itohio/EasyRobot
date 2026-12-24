@@ -125,3 +125,10 @@ func TestFixedRowAndColAllocateNothingWhenTheResultStaysLocal(t *testing.T) {
 		"Matrix4x3.Col": func() { zeroAllocAcc += m43.Col(1, nil).(vec.Vector4D)[0] },
 	})
 }
+
+func TestFixedFlatAllocatesNothingWhenTheSliceStaysLocal(t *testing.T) {
+	m4 := invFill4x4(1)
+	requireNoAllocations(t, map[string]func(){
+		"Matrix4x4.Flat": func() { zeroAllocAcc += m4.Flat()[5] },
+	})
+}
