@@ -354,8 +354,8 @@ func TestConfigureWithNoChipFailsCleanly(t *testing.T) {
 	if d.Variant() != VariantUnknown {
 		t.Errorf("Variant = %v", d.Variant())
 	}
-	// It tried the AS7343 ID too: bank 0 read, switch to bank 1, read again.
-	equalLog(t, f.log, []string{"W 80 01", "R 92 x1", "R 5A x1", "R BF x1", "W BF 10", "R 5A x1"})
+	// It tried the AS7343 ID too: switch to bank 1, read it, switch back.
+	equalLog(t, f.log, []string{"W 80 01", "R 92 x1", "R BF x1", "W BF 10", "R 5A x1", "R BF x1", "W BF 00"})
 	if _, err := d.Read(); err != errUnknownDevice {
 		t.Errorf("Read of an unconfigured device: %v", err)
 	}
@@ -613,7 +613,30 @@ func TestAS7343RegisterBankSwitching(t *testing.T) {
 	e := New(g, 0)
 	e.variant = VariantAS7341
 	_, _ = e.readReg(0x5A)
+	if err := e.setRegisterBank(0x5A); err != nil {
+		t.Fatal(err)
+	}
 	equalLog(t, g.log, []string{"R 5A x1"})
+}
+
+// The bank of each register: everything below 0x80 is bank 1, 0x80 and above is bank 0.
+func TestAS7343BankOfARegister(t *testing.T) {
+	for _, c := range []struct {
+		reg  byte
+		bank uint8
+	}{{0x00, 1}, {0x5A, 1}, {0x7F, 1}, {0x80, 0}, {0x81, 0}, {0xBF, 0}, {0xFF, 0}} {
+		f := new7343()
+		d := New(f, 0)
+		d.variant = VariantAS7343
+		d.bank = 1 - c.bank // the other bank, so that a switch is needed
+		f.space0[0xBF] = byte(d.bank) << 4
+		if err := d.setRegisterBank(c.reg); err != nil {
+			t.Fatal(err)
+		}
+		if d.bank != c.bank || chipBank(f) != c.bank {
+			t.Errorf("register %#02x: driver bank %d, chip bank %d, want %d", c.reg, d.bank, chipBank(f), c.bank)
+		}
+	}
 }
 
 func TestAS7343DetectionReadsTheIDFromBank1(t *testing.T) {
@@ -623,7 +646,7 @@ func TestAS7343DetectionReadsTheIDFromBank1(t *testing.T) {
 	if err != nil || v != VariantAS7343 {
 		t.Fatalf("detectVariant = %v, %v", v, err)
 	}
-	equalLog(t, f.log, []string{"R 92 x1", "R 5A x1", "R BF x1", "W BF 10", "R 5A x1"})
+	equalLog(t, f.log, []string{"R 92 x1", "R BF x1", "W BF 10", "R 5A x1", "R BF x1", "W BF 00"}) // to bank 1, ID, back
 }
 
 func dev7343(f *fakeChip, cfg Config) *Device {
@@ -773,6 +796,102 @@ func TestConfigureAS7343ReachesTheConfigRegisters(t *testing.T) {
 	}
 	if f.space0[0x81] != 29 || f.space0[0xC6] != 5 {
 		t.Errorf("ATIME %d AGAIN %d after Configure, want 29 and 5", f.space0[0x81], f.space0[0xC6])
+	}
+}
+
+// chipBank is the bank the fake AS7343 is in, from its REG_BANK bit.
+func chipBank(f *fakeChip) uint8 {
+	if f.bank1() {
+		return 1
+	}
+	return 0
+}
+
+// The driver's record of the bank is the chip's bank after every operation, and no access goes to
+// a bank that does not hold its register: detection, Configure, Read, Connected and Configure again.
+func TestAS7343BankRecordFollowsTheChip(t *testing.T) {
+	f := new7343()
+	d := New(f, 0)
+	check := func(step string) {
+		t.Helper()
+		if d.bank != chipBank(f) {
+			t.Errorf("after %s: the driver records bank %d, the chip is in bank %d", step, d.bank, chipBank(f))
+		}
+		if len(f.misrouted) != 0 {
+			t.Errorf("after %s: misrouted accesses: %v", step, f.misrouted)
+		}
+	}
+	if err := d.Configure(noFlicker()); err != nil {
+		t.Fatal(err)
+	}
+	check("Configure")
+	if _, err := d.Read(); err != nil {
+		t.Fatal(err)
+	}
+	check("Read")
+	if !d.Connected() {
+		t.Fatal("Connected() = false")
+	}
+	check("Connected")
+	if err := d.Configure(noFlicker()); err != nil {
+		t.Fatal(err)
+	}
+	check("Configure again")
+	if f.space0[0x81] != 29 || f.space0[0xC6] != 5 {
+		t.Errorf("ATIME %d AGAIN %d after Configure again, want 29 and 5", f.space0[0x81], f.space0[0xC6])
+	}
+}
+
+// Reading the ID while the chip is in bank 1 already switches nothing and leaves it there.
+func TestAS7343IDReadFromBank1KeepsBank1(t *testing.T) {
+	f := new7343()
+	d := New(f, 0)
+	d.variant = VariantAS7343
+	if _, err := d.readReg(0x5A); err != nil { // bank 1
+		t.Fatal(err)
+	}
+	f.log = nil
+	id, err := d.readAS7343ID()
+	if err != nil || id != as7343ChipID {
+		t.Fatalf("readAS7343ID = %#x, %v", id, err)
+	}
+	equalLog(t, f.log, []string{"R 5A x1"})
+	if d.bank != 1 || chipBank(f) != 1 || len(f.misrouted) != 0 {
+		t.Errorf("driver bank %d, chip bank %d, misrouted %v", d.bank, chipBank(f), f.misrouted)
+	}
+}
+
+// A fault while the ID read switches back is reported, with the driver's record true to the chip.
+func TestAS7343IDReadReportsAFaultInSwitchingBack(t *testing.T) {
+	for _, at := range []int{4, 5} { // R BF, W BF 00 of the switch back
+		f := new7343()
+		d := New(f, 0)
+		f.err, f.failAt = errBus, at
+		if _, err := d.readAS7343ID(); !errors.Is(err, errBus) {
+			t.Errorf("fault at transaction %d: %v, want the bus error", at, err)
+		}
+		if d.bank != chipBank(f) {
+			t.Errorf("fault at transaction %d: the driver records bank %d, the chip is in bank %d", at, d.bank, chipBank(f))
+		}
+	}
+}
+
+// A bus fault anywhere in Configure leaves the driver's record of the bank equal to the chip's.
+func TestAS7343BankRecordSurvivesBusFaults(t *testing.T) {
+	probe := new7343()
+	if err := New(probe, 0).Configure(noFlicker()); err != nil {
+		t.Fatal(err)
+	}
+	for at := 1; at <= len(probe.log); at++ {
+		f := new7343()
+		d := New(f, 0)
+		f.err, f.failAt = errBus, at
+		if err := d.Configure(noFlicker()); err == nil { // detection reports a fault as an unknown device
+			t.Errorf("fault at transaction %d: Configure succeeded", at)
+		}
+		if d.bank != chipBank(f) {
+			t.Errorf("fault at transaction %d: the driver records bank %d, the chip is in bank %d", at, d.bank, chipBank(f))
+		}
 	}
 }
 

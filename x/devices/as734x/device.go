@@ -116,15 +116,21 @@ func (d *Device) detectVariant() (Variant, error) {
 	return VariantUnknown, errUnknownDevice
 }
 
+// readAS7343ID reads the ID register, which lives in bank 1, and leaves the chip in the bank it was in.
 func (d *Device) readAS7343ID() (byte, error) {
+	previous := d.bank
+	if previous != 1 {
+		if err := d.selectBank(1); err != nil {
+			return 0, err
+		}
+	}
 	id, err := d.readRegRaw(regIDAS7343)
-	if err == nil && id == as7343ChipID {
-		return id, nil
+	if previous != 1 {
+		if restoreErr := d.selectBank(previous); err == nil {
+			err = restoreErr
+		}
 	}
-	if err := d.forceBankAS7343(1); err != nil {
-		return 0, err
-	}
-	return d.readRegRaw(regIDAS7343)
+	return id, err
 }
 
 func (d *Device) integrationTimeUs() uint32 {
@@ -167,4 +173,3 @@ func (d *Device) enableSpectral(enable bool) error {
 	}
 	return d.writeReg(regEnable, reg)
 }
-
