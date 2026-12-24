@@ -225,7 +225,8 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 	d.recordSNR(ideal, noiseMag)
 	d.recordReceivedMagnitude(iRot, qRot)
 
-	d.recordPhaseError(math32.Abs(phaseError))
+	phaseErrorAbs := math32.Abs(phaseError)
+	d.recordPhaseError(phaseErrorAbs)
 	d.recordConstellationError(noiseMag)
 
 	// Calculate rotation error (magnitude error in I/Q space)
