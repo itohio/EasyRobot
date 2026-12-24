@@ -156,31 +156,47 @@ func (t Tensor) Conv2DTransposed(dst types.Tensor, kernel, bias types.Tensor, st
 		return nil
 	}
 
-	tShape := t.Shape()
-	kernelShape := kernel.Shape()
+	c := newConvTransposed2D(t.Shape(), kernel.Shape(), stride, padding)
+	c.fitDestination(dst)
 
+	switch t.Data().(type) {
+	case []float32:
+		return c.runFloat32(t, dst, kernel, bias)
+	default:
+		panic(fmt.Sprintf("tensor.Conv2DTransposed: unsupported data type: %T", t.Data()))
+	}
+}
+
+// convTransposed2D holds the dimensions of one transposed 2D convolution: the input
+// [batch, inChannels, inHeight, inWidth], the kernel [inChannels, outChannels, kernelH, kernelW],
+// and the output [batch, outChannels, outHeight, outWidth], which is the base output
+// (inHeight-1)*strideH - 2*padH + kernelH (and likewise wide) plus the output padding that a
+// larger destination asks for.
+type convTransposed2D struct {
+	batchSize, inChannels, outChannels int
+	inHeight, inWidth                  int
+	outHeight, outWidth                int
+	kernelH, kernelW                   int
+	strideH, strideW                   int
+	padH, padW                         int
+	outputPadH, outputPadW             int
+}
+
+// newConvTransposed2D validates the input and kernel shapes, the stride and the padding, and
+// returns the dimensions with the base output size and no output padding.
+func newConvTransposed2D(tShape, kernelShape shape.Shape, stride, padding []int) convTransposed2D {
 	// Validate input shape: [batch, inChannels, height, width]
 	if len(tShape) != 4 {
 		panic(fmt.Sprintf("tensor.Conv2DTransposed: input must be 4D [batch, inChannels, height, width], got %v", tShape))
 	}
 
-	batchSize := tShape[0]
-	inChannels := tShape[1]
-	inHeight := tShape[2]
-	inWidth := tShape[3]
-
 	// Validate kernel shape: [inChannels, outChannels, kernelH, kernelW]
 	if len(kernelShape) != 4 {
 		panic(fmt.Sprintf("tensor.Conv2DTransposed: kernel must be 4D [inChannels, outChannels, kernelH, kernelW], got %v", kernelShape))
 	}
-
-	if kernelShape[0] != inChannels {
-		panic(fmt.Sprintf("tensor.Conv2DTransposed: kernel inChannels %d doesn't match input inChannels %d", kernelShape[0], inChannels))
+	if kernelShape[0] != tShape[1] {
+		panic(fmt.Sprintf("tensor.Conv2DTransposed: kernel inChannels %d doesn't match input inChannels %d", kernelShape[0], tShape[1]))
 	}
-
-	outChannels := kernelShape[1]
-	kernelH := kernelShape[2]
-	kernelW := kernelShape[3]
 
 	// Validate stride and padding
 	if len(stride) != 2 {
@@ -190,150 +206,159 @@ func (t Tensor) Conv2DTransposed(dst types.Tensor, kernel, bias types.Tensor, st
 		panic(fmt.Sprintf("tensor.Conv2DTransposed: padding must have 2 elements [padH, padW], got %v", padding))
 	}
 
-	strideH := stride[0]
-	strideW := stride[1]
-	padH := padding[0]
-	padW := padding[1]
+	c := convTransposed2D{
+		batchSize:   tShape[0],
+		inChannels:  tShape[1],
+		outChannels: kernelShape[1],
+		inHeight:    tShape[2],
+		inWidth:     tShape[3],
+		kernelH:     kernelShape[2],
+		kernelW:     kernelShape[3],
+		strideH:     stride[0],
+		strideW:     stride[1],
+		padH:        padding[0],
+		padW:        padding[1],
+	}
+	c.outHeight = (c.inHeight-1)*c.strideH - 2*c.padH + c.kernelH
+	c.outWidth = (c.inWidth-1)*c.strideW - 2*c.padW + c.kernelW
+	return c
+}
 
-	// Calculate base output dimensions for transposed convolution
-	// outHeight = (inHeight - 1) * strideH - 2*padH + kernelH
-	// outWidth = (inWidth - 1) * strideW - 2*padW + kernelW
-	baseOutHeight := (inHeight-1)*strideH - 2*padH + kernelH
-	baseOutWidth := (inWidth-1)*strideW - 2*padW + kernelW
-
-	outputPadH := 0
-	outputPadW := 0
-	outHeight := baseOutHeight
-	outWidth := baseOutWidth
-
-	if !IsNil(dst) && dst.Shape() != nil {
-		dstShape := dst.Shape()
-		if len(dstShape) != 4 {
-			panic(fmt.Sprintf("tensor.Conv2DTransposed: destination must be 4D [batch, channels, height, width], got %v", dstShape))
-		}
-		if dstShape[0] != batchSize {
-			panic(fmt.Sprintf("tensor.Conv2DTransposed: destination batch %d doesn't match input batch %d", dstShape[0], batchSize))
-		}
-		if dstShape[1] != outChannels {
-			panic(fmt.Sprintf("tensor.Conv2DTransposed: destination channels %d doesn't match expected %d", dstShape[1], outChannels))
-		}
-
-		padHDelta := dstShape[2] - baseOutHeight
-		padWDelta := dstShape[3] - baseOutWidth
-
-		if padHDelta < 0 || padWDelta < 0 {
-			panic(fmt.Sprintf("tensor.Conv2DTransposed: destination spatial dims %v smaller than base output [%d %d]", dstShape[2:], baseOutHeight, baseOutWidth))
-		}
-		if padHDelta >= strideH || padWDelta >= strideW {
-			panic(fmt.Sprintf("tensor.Conv2DTransposed: required output padding (%d, %d) must be less than stride (%d, %d)", padHDelta, padWDelta, strideH, strideW))
-		}
-
-		outputPadH = padHDelta
-		outputPadW = padWDelta
-		outHeight = baseOutHeight + outputPadH
-		outWidth = baseOutWidth + outputPadW
+// fitDestination checks a destination's shape against the convolution and, if it is larger than
+// the base output by less than a stride, takes the difference as output padding. A nil or empty
+// destination leaves the base output.
+func (c *convTransposed2D) fitDestination(dst types.Tensor) {
+	if IsNil(dst) || dst.Shape() == nil {
+		return
+	}
+	dstShape := dst.Shape()
+	if len(dstShape) != 4 {
+		panic(fmt.Sprintf("tensor.Conv2DTransposed: destination must be 4D [batch, channels, height, width], got %v", dstShape))
+	}
+	if dstShape[0] != c.batchSize {
+		panic(fmt.Sprintf("tensor.Conv2DTransposed: destination batch %d doesn't match input batch %d", dstShape[0], c.batchSize))
+	}
+	if dstShape[1] != c.outChannels {
+		panic(fmt.Sprintf("tensor.Conv2DTransposed: destination channels %d doesn't match expected %d", dstShape[1], c.outChannels))
 	}
 
-	switch t.Data().(type) {
-	case []float32:
-		// Extract raw data slices IMMEDIATELY - no tensor wrappers
-		tData := types.GetTensorData[[]float32](t)
-		kernelData := types.GetTensorData[[]float32](kernel)
+	padHDelta := dstShape[2] - c.outHeight
+	padWDelta := dstShape[3] - c.outWidth
 
-		// Handle bias - extract data or prepare for scalar handling
-		var biasData []float32
-		var biasScalar float32
-		var hasScalarBias bool
-		if bias != nil && bias.Shape() != nil {
-			biasShape := bias.Shape()
-			if len(biasShape) == 1 && biasShape[0] == outChannels {
-				biasData = types.GetTensorData[[]float32](bias)
-			} else if len(biasShape) == 0 {
-				// Scalar bias - will apply after fp32 call
-				biasRaw := types.GetTensorData[[]float32](bias)
-				if len(biasRaw) > 0 {
-					biasScalar = biasRaw[0]
-					hasScalarBias = true
-				}
-			} else {
-				panic(fmt.Sprintf("tensor.Conv2DTransposed: bias must be 1D [outChannels] or scalar, got %v", biasShape))
-			}
+	if padHDelta < 0 || padWDelta < 0 {
+		panic(fmt.Sprintf("tensor.Conv2DTransposed: destination spatial dims %v smaller than base output [%d %d]", dstShape[2:], c.outHeight, c.outWidth))
+	}
+	if padHDelta >= c.strideH || padWDelta >= c.strideW {
+		panic(fmt.Sprintf("tensor.Conv2DTransposed: required output padding (%d, %d) must be less than stride (%d, %d)", padHDelta, padWDelta, c.strideH, c.strideW))
+	}
+
+	c.outputPadH = padHDelta
+	c.outputPadW = padWDelta
+	c.outHeight += padHDelta
+	c.outWidth += padWDelta
+}
+
+// runFloat32 runs the convolution on float32 data and returns dst, or a new tensor if dst is nil.
+// It works on the raw data slices; the only tensors it makes are the result and its shape.
+func (c *convTransposed2D) runFloat32(t Tensor, dst, kernel, bias types.Tensor) types.Tensor {
+	tData := types.GetTensorData[[]float32](t)
+	kernelData := types.GetTensorData[[]float32](kernel)
+	biasData, biasScalar, hasScalarBias := c.biasData(bias)
+
+	expectedShape := shape.NewShape(c.batchSize, c.outChannels, c.outHeight, c.outWidth)
+
+	var result types.Tensor
+	var resultData []float32
+	if IsNil(dst) {
+		result = New(t.DataType(), expectedShape)
+		resultData = types.GetTensorData[[]float32](result)
+	} else {
+		if !dst.Shape().Equal(expectedShape) {
+			panic(fmt.Sprintf("tensor.Conv2DTransposed: destination shape mismatch: expected %v, got %v", expectedShape, dst.Shape()))
 		}
+		result = dst
+		resultData = types.GetTensorData[[]float32](dst)
+	}
 
-		// Calculate expected output shape
-		expectedShape := shape.NewShape(batchSize, outChannels, outHeight, outWidth)
+	c.run(resultData, tData, kernelData, biasData)
 
-		// Create ONLY the final result tensor (or use dst)
-		var result types.Tensor
-		var resultData []float32
-		if IsNil(dst) {
-			result = New(t.DataType(), expectedShape)
-			resultData = types.GetTensorData[[]float32](result)
-		} else {
-			if !dst.Shape().Equal(expectedShape) {
-				panic(fmt.Sprintf("tensor.Conv2DTransposed: destination shape mismatch: expected %v, got %v", expectedShape, dst.Shape()))
-			}
-			result = dst
-			resultData = types.GetTensorData[[]float32](dst)
+	// A scalar bias is added to the whole output afterwards.
+	if hasScalarBias && biasScalar != 0 {
+		var stridesBuf [shape.MAX_DIMS]int
+		outputStrides := expectedShape.Strides(stridesBuf[:len(expectedShape)])
+		fp32.ElemAddScalar(resultData, resultData, biasScalar,
+			expectedShape, outputStrides, outputStrides)
+	}
+
+	return result
+}
+
+// biasData returns the bias as a per-channel slice, or as a scalar (hasScalar set) to be added to
+// the whole output. A nil bias gives neither.
+func (c *convTransposed2D) biasData(bias types.Tensor) (data []float32, scalar float32, hasScalar bool) {
+	if bias == nil || bias.Shape() == nil {
+		return nil, 0, false
+	}
+	biasShape := bias.Shape()
+	switch {
+	case len(biasShape) == 1 && biasShape[0] == c.outChannels:
+		data = types.GetTensorData[[]float32](bias)
+	case len(biasShape) == 0:
+		if raw := types.GetTensorData[[]float32](bias); len(raw) > 0 {
+			scalar = raw[0]
+			hasScalar = true
 		}
-
-		// Call fp32 Conv2DTransposed primitive, extending with output padding when needed.
-		if outputPadH == 0 && outputPadW == 0 {
-			fp32.Conv2DTransposed(
-				resultData,
-				tData,
-				kernelData,
-				batchSize,
-				inChannels,
-				outChannels,
-				inHeight,
-				inWidth,
-				outHeight,
-				outWidth,
-				kernelH,
-				kernelW,
-				strideH,
-				strideW,
-				padH,
-				padW,
-				biasData, // Can be nil if scalar bias
-			)
-		} else {
-			fp32.Conv2DTransposedWithOutputPadding(
-				resultData,
-				tData,
-				kernelData,
-				batchSize,
-				inChannels,
-				outChannels,
-				inHeight,
-				inWidth,
-				outHeight,
-				outWidth,
-				kernelH,
-				kernelW,
-				strideH,
-				strideW,
-				padH,
-				padW,
-				outputPadH,
-				outputPadW,
-				biasData,
-			)
-		}
-
-		// Handle scalar bias if needed - apply directly to output
-		if hasScalarBias && biasScalar != 0 {
-			var stridesBuf [shape.MAX_DIMS]int
-			outputStrides := expectedShape.Strides(stridesBuf[:len(expectedShape)])
-			fp32.ElemAddScalar(resultData, resultData, biasScalar,
-				expectedShape, outputStrides, outputStrides)
-		}
-
-		return result
 	default:
-		panic(fmt.Sprintf("tensor.Conv2DTransposed: unsupported data type: %T", t.Data()))
+		panic(fmt.Sprintf("tensor.Conv2DTransposed: bias must be 1D [outChannels] or scalar, got %v", biasShape))
 	}
+	return data, scalar, hasScalar
+}
+
+// run calls the fp32 primitive, the one with output padding only when there is some.
+func (c *convTransposed2D) run(output, input, weights, bias []float32) {
+	if c.outputPadH == 0 && c.outputPadW == 0 {
+		fp32.Conv2DTransposed(
+			output,
+			input,
+			weights,
+			c.batchSize,
+			c.inChannels,
+			c.outChannels,
+			c.inHeight,
+			c.inWidth,
+			c.outHeight,
+			c.outWidth,
+			c.kernelH,
+			c.kernelW,
+			c.strideH,
+			c.strideW,
+			c.padH,
+			c.padW,
+			bias, // nil with a scalar bias
+		)
+		return
+	}
+	fp32.Conv2DTransposedWithOutputPadding(
+		output,
+		input,
+		weights,
+		c.batchSize,
+		c.inChannels,
+		c.outChannels,
+		c.inHeight,
+		c.inWidth,
+		c.outHeight,
+		c.outWidth,
+		c.kernelH,
+		c.kernelW,
+		c.strideH,
+		c.strideW,
+		c.padH,
+		c.padW,
+		c.outputPadH,
+		c.outputPadW,
+		bias,
+	)
 }
 
 // Conv1D performs 1D convolution (simplified 2D convolution with width=1)
