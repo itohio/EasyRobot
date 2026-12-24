@@ -70,10 +70,12 @@ import (
 	"errors"
 
 	"github.com/chewxy/math32"
+
+	"github.com/itohio/EasyRobot/x/math/nav/estimator"
 )
 
-// StandardGravity in m/s².
-const StandardGravity = 9.80665
+// StandardGravity in m/s²: estimator.StandardGravity, the same value.
+const StandardGravity = estimator.StandardGravity
 
 // seeRest is strapdown's StillTime: the s after a motion that it goes on
 // integrating before it sees the rest (the forecast's T is the motion's and

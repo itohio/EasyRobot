@@ -37,8 +37,8 @@ import (
 	"github.com/itohio/EasyRobot/x/math/nav/estimator"
 )
 
-// StandardGravity in m/s².
-const StandardGravity = 9.80665
+// StandardGravity in m/s²: estimator.StandardGravity, the same value.
+const StandardGravity = estimator.StandardGravity
 
 // n is the error state's size.
 const n = 15

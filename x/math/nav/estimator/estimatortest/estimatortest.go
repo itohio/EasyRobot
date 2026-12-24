@@ -15,7 +15,7 @@ import (
 
 const (
 	rate = 100.0
-	g    = 9.80665
+	g    = estimator.StandardGravity
 )
 
 // quat is a float64 quaternion [w,x,y,z] for the truth.
