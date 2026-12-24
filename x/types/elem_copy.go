@@ -30,6 +30,9 @@ func CopyClampedAny(dst, src any, n int) {
 			CastClamped(d, s, n)
 		case []int8:
 			CastClamped(d, s, n)
+		default:
+			// uint8 and complex64 are not NumberReal.
+			castExtra(dst, src, layout{n: n})
 		}
 	case []float64:
 		if d, ok := dst.([]float64); ok {
@@ -49,6 +52,9 @@ func CopyClampedAny(dst, src any, n int) {
 			CastClamped(d, s, n)
 		case []int8:
 			CastClamped(d, s, n)
+		default:
+			// uint8 and complex64 are not NumberReal.
+			castExtra(dst, src, layout{n: n})
 		}
 	case []int64:
 		if d, ok := dst.([]int64); ok {
@@ -68,6 +74,9 @@ func CopyClampedAny(dst, src any, n int) {
 			CastClamped(d, s, n)
 		case []int8:
 			CastClamped(d, s, n)
+		default:
+			// uint8 and complex64 are not NumberReal.
+			castExtra(dst, src, layout{n: n})
 		}
 	case []int:
 		if d, ok := dst.([]int); ok {
@@ -87,6 +96,9 @@ func CopyClampedAny(dst, src any, n int) {
 			CastClamped(d, s, n)
 		case []int8:
 			CastClamped(d, s, n)
+		default:
+			// uint8 and complex64 are not NumberReal.
+			castExtra(dst, src, layout{n: n})
 		}
 	case []int32:
 		if d, ok := dst.([]int32); ok {
@@ -106,6 +118,9 @@ func CopyClampedAny(dst, src any, n int) {
 			CastClamped(d, s, n)
 		case []int8:
 			CastClamped(d, s, n)
+		default:
+			// uint8 and complex64 are not NumberReal.
+			castExtra(dst, src, layout{n: n})
 		}
 	case []int16:
 		if d, ok := dst.([]int16); ok {
@@ -125,6 +140,9 @@ func CopyClampedAny(dst, src any, n int) {
 			CastClamped(d, s, n)
 		case []int8:
 			CastClamped(d, s, n)
+		default:
+			// uint8 and complex64 are not NumberReal.
+			castExtra(dst, src, layout{n: n})
 		}
 	case []int8:
 		if d, ok := dst.([]int8); ok {
@@ -144,7 +162,13 @@ func CopyClampedAny(dst, src any, n int) {
 			CastClamped(d, s, n)
 		case []int16:
 			CastClamped(d, s, n)
+		default:
+			// uint8 and complex64 are not NumberReal.
+			castExtra(dst, src, layout{n: n})
 		}
+	default:
+		// uint8 and complex64 are not NumberReal.
+		castExtra(dst, src, layout{n: n})
 	}
 }
 
@@ -178,6 +202,9 @@ func CopyClampedStridedAny(dst, src any, shape []int, stridesDst, stridesSrc []i
 			CastClampedStrided(d, s, shape, stridesDst, stridesSrc)
 		case []int8:
 			CastClampedStrided(d, s, shape, stridesDst, stridesSrc)
+		default:
+			// uint8 and complex64 are not NumberReal.
+			castExtra(dst, src, layout{strided: true, shape: shape, dstStrides: stridesDst, srcStrides: stridesSrc})
 		}
 	case []float64:
 		if d, ok := dst.([]float64); ok {
@@ -197,6 +224,9 @@ func CopyClampedStridedAny(dst, src any, shape []int, stridesDst, stridesSrc []i
 			CastClampedStrided(d, s, shape, stridesDst, stridesSrc)
 		case []int8:
 			CastClampedStrided(d, s, shape, stridesDst, stridesSrc)
+		default:
+			// uint8 and complex64 are not NumberReal.
+			castExtra(dst, src, layout{strided: true, shape: shape, dstStrides: stridesDst, srcStrides: stridesSrc})
 		}
 	case []int64:
 		if d, ok := dst.([]int64); ok {
@@ -216,6 +246,9 @@ func CopyClampedStridedAny(dst, src any, shape []int, stridesDst, stridesSrc []i
 			CastClampedStrided(d, s, shape, stridesDst, stridesSrc)
 		case []int8:
 			CastClampedStrided(d, s, shape, stridesDst, stridesSrc)
+		default:
+			// uint8 and complex64 are not NumberReal.
+			castExtra(dst, src, layout{strided: true, shape: shape, dstStrides: stridesDst, srcStrides: stridesSrc})
 		}
 	case []int:
 		if d, ok := dst.([]int); ok {
@@ -235,6 +268,9 @@ func CopyClampedStridedAny(dst, src any, shape []int, stridesDst, stridesSrc []i
 			CastClampedStrided(d, s, shape, stridesDst, stridesSrc)
 		case []int8:
 			CastClampedStrided(d, s, shape, stridesDst, stridesSrc)
+		default:
+			// uint8 and complex64 are not NumberReal.
+			castExtra(dst, src, layout{strided: true, shape: shape, dstStrides: stridesDst, srcStrides: stridesSrc})
 		}
 	case []int32:
 		if d, ok := dst.([]int32); ok {
@@ -254,6 +290,9 @@ func CopyClampedStridedAny(dst, src any, shape []int, stridesDst, stridesSrc []i
 			CastClampedStrided(d, s, shape, stridesDst, stridesSrc)
 		case []int8:
 			CastClampedStrided(d, s, shape, stridesDst, stridesSrc)
+		default:
+			// uint8 and complex64 are not NumberReal.
+			castExtra(dst, src, layout{strided: true, shape: shape, dstStrides: stridesDst, srcStrides: stridesSrc})
 		}
 	case []int16:
 		if d, ok := dst.([]int16); ok {
@@ -273,6 +312,9 @@ func CopyClampedStridedAny(dst, src any, shape []int, stridesDst, stridesSrc []i
 			CastClampedStrided(d, s, shape, stridesDst, stridesSrc)
 		case []int8:
 			CastClampedStrided(d, s, shape, stridesDst, stridesSrc)
+		default:
+			// uint8 and complex64 are not NumberReal.
+			castExtra(dst, src, layout{strided: true, shape: shape, dstStrides: stridesDst, srcStrides: stridesSrc})
 		}
 	case []int8:
 		if d, ok := dst.([]int8); ok {
@@ -292,6 +334,12 @@ func CopyClampedStridedAny(dst, src any, shape []int, stridesDst, stridesSrc []i
 			CastClampedStrided(d, s, shape, stridesDst, stridesSrc)
 		case []int16:
 			CastClampedStrided(d, s, shape, stridesDst, stridesSrc)
+		default:
+			// uint8 and complex64 are not NumberReal.
+			castExtra(dst, src, layout{strided: true, shape: shape, dstStrides: stridesDst, srcStrides: stridesSrc})
 		}
+	default:
+		// uint8 and complex64 are not NumberReal.
+		castExtra(dst, src, layout{strided: true, shape: shape, dstStrides: stridesDst, srcStrides: stridesSrc})
 	}
 }

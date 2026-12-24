@@ -7,7 +7,9 @@ import (
 // ConvertAny converts src to dst with proper scaling between type ranges.
 // For downconversions, applies dithering to reduce quantization artifacts.
 // For same-type conversions, uses copy (fast path).
-// Accepts any type and returns the destination slice.
+// Accepts float32, float64, int, int64, int32, int16, int8 and complex64 and
+// returns the destination slice. uint8 is rejected (nil): scaling between range
+// ends has no defined meaning for an unsigned dtype; use CastClampedAny.
 func ConvertAny(dstData, srcData any) any {
 	if srcData == nil || dstData == nil {
 		return nil
@@ -90,6 +92,9 @@ func convertWithScaling(dstData, srcData any) any {
 // This eliminates all type switches from the hot path.
 func convertWithScalingInner[T Number](dst []T, srcData any) any {
 	n := min(len(dst), getSliceLength(srcData))
+	if n < 0 {
+		return nil // unsupported source type (uint8: its range scaling is undefined)
+	}
 	if n == 0 {
 		return dst
 	}
@@ -123,7 +128,8 @@ func convertWithScalingInner[T Number](dst []T, srcData any) any {
 	return nil
 }
 
-// getSliceLength returns the length of a slice stored in any, or 0 if not a slice
+// getSliceLength returns the length of a slice stored in any, or -1 if it is not
+// a slice type ConvertAny supports.
 func getSliceLength(data any) int {
 	switch s := data.(type) {
 	case []float64:
@@ -143,7 +149,7 @@ func getSliceLength(data any) int {
 	case []complex64:
 		return len(s)
 	}
-	return 0
+	return -1
 }
 
 // ConvertStridedAny handles strided/non-contiguous arrays with any types
