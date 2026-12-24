@@ -16,7 +16,7 @@ The "real audio pipeline" path today:
 bytes ─▶ [line code / FEC: x/math/dsp/coding]* ─▶ buffer.Bits(k) ─▶ Modulator (mpsk|qam|mfsk|mask|dsss|tc)
       ─▶ []float32 ─▶ x/marshaller/audio (WAV file or malgo device) ─▶ … channel … ─▶ WAV/device
       ─▶ Demodulator (energy gate → preamble → decisions) ─▶ buffer.Bits ─▶ [decoder]* ─▶ bytes
-* via x/chain.Adapter in cmd/audio/common.go:502,542 — currently panics (nil buffer, x/chain/adaper.go:111,138)
+* via x/chain.Adapter in cmd/audio/common.go:502,542 — currently panics (nil buffer, x/chain/adapter.go:111,138)
 ```
 
 | Layer | Note | Status (2026-11-09) |

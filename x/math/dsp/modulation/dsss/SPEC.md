@@ -926,13 +926,13 @@ chain := NewEncoderChain[float32, float32, *buffer.Ring[float32]](factory, encod
 samplesWritten := chain.Encode(dst, src)
 ```
 
-**Usage with BitsRing** (for bit-based encoders like DSSS, FSK):
+**Usage with BitRing** (for bit-based encoders like DSSS, FSK):
 ```go
-// When BitsRing is implemented
-factory := func(cap int) *buffer.BitsRing[byte] {
-    return buffer.NewBitsRing(make([]byte, 0, cap))
+factory := func(cap int) *buffer.BitRing {
+    br, _ := buffer.NewBitRing(8, cap)
+    return br
 }
-chain := NewEncoderChain[byte, byte, *buffer.BitsRing[byte]](factory, encoder1, encoder2, encoder3)
+chain := NewEncoderChain[byte, byte, *buffer.BitRing](factory, encoder1, encoder2, encoder3)
 samplesWritten := chain.Encode(dst, src)
 ```
 
@@ -971,13 +971,13 @@ compose := NewComposeEncoder[float32, []byte, byte, *buffer.Ring[[]byte]](factor
 samplesWritten := compose.Encode(dst, src)
 ```
 
-**Usage with BitsRing** (for bit-based intermediate stages):
+**Usage with BitRing** (for bit-based intermediate stages):
 ```go
-// When BitsRing is implemented
-factory := func(cap int) *buffer.BitsRing[byte] {
-    return buffer.NewBitsRing(make([]byte, 0, cap))
+factory := func(cap int) *buffer.BitRing {
+    br, _ := buffer.NewBitRing(8, cap)
+    return br
 }
-compose := NewComposeEncoder[float32, byte, byte, *buffer.BitsRing[byte]](factory, dstEncoder, srcEncoder)
+compose := NewComposeEncoder[float32, byte, byte, *buffer.BitRing](factory, dstEncoder, srcEncoder)
 samplesWritten := compose.Encode(dst, src)
 ```
 
