@@ -173,96 +173,9 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 		return -1
 	}
 
-	// Coarse detection: quick energy check to avoid wasting CPU on noise
-	// This is a fast check before any expensive operations
-	energy := symbolEnergy(samples)
-	coarseThreshold := d.cfg.EnergyThresholdForSNR(d.targetSNR) * 0.1 // Very lenient for coarse check
-	if !d.active && energy < coarseThreshold {
-		d.recordSilenceStrength(energy)
-		// Not active and energy too low - likely noise, skip expensive processing
+	if !d.windowHasSignal(symbolEnergy(samples)) {
 		return -1
 	}
-
-	// Full energy check with adaptive threshold
-	energy = symbolEnergy(samples)
-
-	// Calculate threshold based on expected SNR
-	// This distinguishes signal+noise from noise-only samples
-	baseThreshold := d.cfg.EnergyThresholdForSNR(d.targetSNR)
-
-	// Use adaptive threshold: if we're in an active transmission, be more lenient
-	var threshold float32
-	if d.active {
-		// During active transmission, allow lower energy (noise might reduce it)
-		// Also, during active transmission, don't reset on silence - only reset between transmissions
-		threshold = baseThreshold * 0.3
-	} else if d.preambleCount > 0 {
-		// During preamble acquisition, be lenient to catch weak signals
-		// But still use SNR-based threshold to avoid false detections
-		threshold = baseThreshold * 0.5
-	} else {
-		// Not yet active and no preamble started - use SNR-based threshold
-		// This ensures we reject noise-only padding but detect signal+noise
-		threshold = baseThreshold
-	}
-
-	if energy < threshold {
-		// Only reset if we're NOT in active transmission
-		// During active transmission, low energy symbols might be due to noise/phase errors,
-		// not actual silence - don't reset during transmission
-		if !d.active {
-			// Not in active transmission - this might be silence between transmissions
-			d.silenceCount++
-			if d.silenceCount >= d.cfg.TransmissionGap {
-				// Enough silence detected - reset for new transmission
-				// Track transmission end
-				if d.active && d.transmissionEndIdx == 0 {
-					d.transmissionEndIdx = d.totalSamplesProcessed
-				}
-				// This prepares the demodulator to re-acquire the next transmission
-				if d.pllLocked {
-					d.lockLostIdx = d.totalSamplesProcessed
-					d.unlockCount++
-				}
-				d.active = false
-				d.preambleCount = 0
-				d.preambleErrors = 0
-				d.silenceCount = 0
-				d.unlockPLL()
-				if d.pllLoop != nil {
-					// Reset PLL to acquisition bandwidth for fast re-acquisition
-					d.pllLoop.SetLoopBandwidth(d.loopBandwidthAcq, d.loopDamping)
-					d.pllLoop.Reset()
-					d.usingTrackingBandwidth = false
-				}
-				if d.agc != nil {
-					d.agc.Reset()
-				}
-			}
-			// Not in active transmission and low energy - likely silence, skip
-			d.recordSilenceStrength(energy)
-			return -1
-		}
-		// During active transmission, low energy might be due to noise
-		// Still try to decode - PLL/AGC might correct it
-		// Don't skip symbols during active transmission
-	}
-
-	if d.pllLocked {
-		d.recordSignalStrength(energy)
-	} else {
-		d.recordSilenceStrength(energy)
-	}
-
-	// Signal detected or continuing active transmission
-	if !d.active {
-		// Just detected signal - mark as active
-		d.active = true
-		if d.transmissionStartIdx == 0 {
-			d.transmissionStartIdx = d.totalSamplesProcessed
-		}
-	}
-	d.silenceCount = 0
 
 	// Integrate IQ samples over symbol period (baseband, no carrier mixing needed)
 	iAccum, qAccum := d.integrateSymbol(samples)
@@ -577,6 +490,83 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 
 	return symbol
 
+}
+
+// Energy gate: the window's mean power is compared with the power a signal at the target SNR would have.
+const (
+	// coarseEnergyScale scales the target-SNR power into the level below which an idle receiver does not look at the window at all.
+	coarseEnergyScale = 0.1
+	// preambleEnergyScale scales it into the lower level used once a preamble has started, so that a weak signal that has been seen is not lost.
+	preambleEnergyScale = 0.5
+)
+
+// windowHasSignal decides whether a symbol window carries signal. For silence it returns false, after counting it; for signal it returns true, after
+// recording its power and marking the transmission active. An active transmission is never cut by a quiet window: the loops may still recover it.
+func (d *Demodulator) windowHasSignal(energy float32) bool {
+	if !d.active {
+		base := d.cfg.EnergyThresholdForSNR(d.targetSNR)
+		if energy < base*coarseEnergyScale {
+			d.recordSilenceStrength(energy)
+			return false
+		}
+		if energy < d.acquisitionThreshold(base) {
+			d.countSilence(energy)
+			return false
+		}
+	}
+	d.markSignal(energy)
+	return true
+}
+
+// acquisitionThreshold returns the power a window needs to start or continue a transmission that is not active yet, given the target-SNR power.
+func (d *Demodulator) acquisitionThreshold(base float32) float32 {
+	if d.preambleCount > 0 {
+		return base * preambleEnergyScale
+	}
+	return base
+}
+
+// countSilence counts a silent window, resets the receiver once TransmissionGap of them have passed, and records the window's power as silence.
+func (d *Demodulator) countSilence(energy float32) {
+	d.silenceCount++
+	if d.silenceCount >= d.cfg.TransmissionGap {
+		d.resetForNextTransmission()
+	}
+	d.recordSilenceStrength(energy)
+}
+
+// resetForNextTransmission drops the lock, the preamble progress and the AGC and PLL state, so that the next transmission is acquired from scratch.
+func (d *Demodulator) resetForNextTransmission() {
+	if d.pllLocked {
+		d.lockLostIdx = d.totalSamplesProcessed
+		d.unlockCount++
+	}
+	d.active = false
+	d.preambleCount = 0
+	d.preambleErrors = 0
+	d.silenceCount = 0
+	d.unlockPLL()
+	d.pllLoop.SetLoopBandwidth(d.loopBandwidthAcq, d.loopDamping)
+	d.pllLoop.Reset()
+	d.usingTrackingBandwidth = false
+	d.agc.Reset()
+}
+
+// markSignal records the power of a window with signal, as signal once the PLL is locked and as silence before, and starts the transmission if it
+// was not active.
+func (d *Demodulator) markSignal(energy float32) {
+	if d.pllLocked {
+		d.recordSignalStrength(energy)
+	} else {
+		d.recordSilenceStrength(energy)
+	}
+	if !d.active {
+		d.active = true
+		if d.transmissionStartIdx == 0 {
+			d.transmissionStartIdx = d.totalSamplesProcessed
+		}
+	}
+	d.silenceCount = 0
 }
 
 func (d *Demodulator) integrateSymbol(samples []float32) (float32, float32) {
