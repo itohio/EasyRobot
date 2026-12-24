@@ -61,10 +61,10 @@ The two kinds of implementation differ here, so code written against `types.Matr
 | `Row(i)` | a `vec.Vector` over the receiver's row: writes reach the receiver (`mat.go:297-299`) | a fresh fixed vector (`mat3x3.go:122-127`) |
 | `Col(j, v)` | fills `v` and returns it (`mat.go:301-307`) | ignores `v`, returns a fresh vector (`mat3x3.go:129-134`) |
 | `Clone()` | a fresh copy (`mat.go:414-423`) | the value itself, which is already a copy (`mat3x3.go:210`) |
-| `Mul(a, b)` | writes `a·b` into the receiver and returns it (`mat.go:487-508`); it writes through `m.Flat()`, so into a receiver that is not contiguous (a strided sub-matrix) the product is written to a copy and lost | ignores the receiver and returns a new value (`mat3x3.go:255-264`) |
-| `MulVec(v, dst)`, `MulVecT` | writes into `dst` and returns it (`mat.go:520-532`) | ignores `dst` and returns a fresh vector (`mat3x3.go:277-284`) |
+| `Mul(a, b)` | writes `a·b` into the receiver and returns it, whatever the receiver's layout: a contiguous receiver of the product's shape is written in place; any other (rows that do not follow each other in memory, a receiver larger than the product, which gets the product in its top-left block, or a receiver that is `a` or `b`) gets the product made apart and copied in | ignores the receiver and returns a new value (`mat3x3.go:255-264`) |
+| `MulVec(v, dst)`, `MulVecT` | writes into `dst` and returns it (`mat.go:551-575`) | ignores `dst` and returns a fresh vector (`mat3x3.go:277-284`) |
 
-So: after `m.Mul(a, b)` on a slice `Matrix` read `m`; on a fixed type read the return value. Using the return value works on both, except for the non-contiguous slice receiver above. (Observed: a `Matrix{back[0:2], back[4:6]}` receiver kept its zeros after `Mul`.)
+So: after `m.Mul(a, b)` on a slice `Matrix` read `m`; on a fixed type read the return value. Using the return value works on both. (Until ER-MAT-MUL-DEFECTS-1 a `Matrix{back[0:2], back[4:6]}` receiver kept its zeros after `Mul`, as did a receiver that was `a` or `b`; both are fixed.)
 
 ### Shared Interface (`types.Matrix`)
 
@@ -141,6 +141,7 @@ Each fixed-size type only implements the methods that are meaningful for its dim
 - `Matrix` delegates to fp32 primitives (`ElemAdd`, `ElemSub`, `Scal`, `Gemv`, `Gemm`, `ElemMul`) on flattened data. Contiguous matrices reuse backing storage; non-contiguous matrices incur an intermediate copy.
 - Fixed-size matrices compute inline with explicit summations; this preserves stack allocation and minimises interface dispatch.
 - `MulDiag` scales rows by a vector; column-major variants are not provided.
+- `Matrix3x4.Mul(a, b)` is a 3x4 `a` times a 4x4 `b`, a `Matrix3x4`; `Matrix4x3.Mul(a, b)` is a 4x3 `a` times a 3x3 `b`, a `Matrix4x3`. The receiver of a fixed-size `Mul` is not used.
 - A matrix argument of a fixed-size method (`Transpose`, `Add`, `Sub`, `SetSubmatrix`, `Mul`, `MulDiag`) is the fixed type itself or a pointer to it; another type panics with `<Type>.<Method>: unsupported matrix type <T>`.
 
 ### Transform Constructors

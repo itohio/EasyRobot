@@ -262,6 +262,7 @@ func (m Matrix3x4) DivC(c float32) matTypes.Matrix {
 	return res
 }
 
+// Mul returns the Matrix3x4 a*b, for a Matrix3x4 a and a Matrix4x4 b (3x4 times 4x4). The receiver is not used.
 func (m Matrix3x4) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
 	left, ok := a.(Matrix3x4)
 	if !ok {

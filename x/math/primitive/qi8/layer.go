@@ -1,7 +1,5 @@
 package qi8
 
-import "unsafe"
-
 // Prepared layers validate their parameters once (Prepare) and then run many
 // times (Run) with only the dst/src length checks. They compute exactly what
 // the corresponding free function computes, through the backend seam in
@@ -35,6 +33,26 @@ type Op interface {
 	Run(dst, src []int8) error
 }
 
+// Preparer is a layer with a Prepare step: it validates the layer's
+// parameters once (and, for a weighted layer, packs its weights), so that Run
+// checks only lengths. Prepare returns the validation error, or nil. Every
+// layer in this package has it, AddLayer included, which is not an Op (it
+// takes two inputs).
+type Preparer interface {
+	Prepare() error
+}
+
+var (
+	_ Preparer = (*Conv2DLayer)(nil)
+	_ Preparer = (*DepthwiseConv2DLayer)(nil)
+	_ Preparer = (*FCLayer)(nil)
+	_ Preparer = (*MaxPool2DLayer)(nil)
+	_ Preparer = (*AvgPool2DLayer)(nil)
+	_ Preparer = (*ReLULayer)(nil)
+	_ Preparer = (*ReLU6Layer)(nil)
+	_ Preparer = (*AddLayer)(nil)
+)
+
 var (
 	_ Op = (*Conv2DLayer)(nil)
 	_ Op = (*DepthwiseConv2DLayer)(nil)
@@ -48,71 +66,6 @@ var (
 // Backend returns the name of the backend the prepared layers run on:
 // "generic", or e.g. "esp32s3-pie" when built with an accelerated backend.
 func Backend() string { return backendName }
-
-// sameSlice reports whether a and b are the same slice (data pointer and
-// length).
-func sameSlice[T any](a, b []T) bool {
-	return len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0])
-}
-
-// weightSnap is the snapshot a weighted layer takes in Prepare.
-type weightSnap struct {
-	w, scratch []int8
-	packed     []int8 // scratch[:ScratchLen], nil when unused
-	bias       []int32
-	rq         []Requant
-	inPlace    bool // w was packed in place inside packed
-	ok         bool
-}
-
-func (s *weightSnap) same(w []int8, bias []int32, rq []Requant, scratch []int8) bool {
-	return s.ok && sameSlice(w, s.w) && sameSlice(bias, s.bias) && sameSlice(rq, s.rq) && sameSlice(scratch, s.scratch)
-}
-
-// packScratch returns scratch[:n], nil when n is 0, or ErrLength when scratch
-// is shorter than n.
-func packScratch(scratch []int8, n int) ([]int8, error) {
-	if n == 0 {
-		return nil, nil
-	}
-	if len(scratch) < n {
-		return nil, ErrLength
-	}
-	return scratch[:n:n], nil
-}
-
-// checkW rejects W that overlaps the backend's packed region of packed
-// (from weightOffset to the end) without starting exactly at
-// weightOffset: packing would overwrite rows not yet read. It reports
-// whether W starts there, i.e. is packed in place (InPlaceW); W elsewhere is
-// a separate copy.
-func checkW(w, packed []int8) (inPlace bool, err error) {
-	if len(w) == 0 || len(packed) == 0 {
-		return false, nil
-	}
-	off := weightOffset(packed)
-	ps := uintptr(unsafe.Pointer(&packed[0])) + uintptr(off)
-	pe := uintptr(unsafe.Pointer(&packed[0])) + uintptr(len(packed))
-	ws := uintptr(unsafe.Pointer(&w[0]))
-	we := ws + uintptr(len(w))
-	switch {
-	case ws == ps:
-		return true, nil
-	case we <= ps || pe <= ws:
-		return false, nil
-	}
-	return false, ErrLength
-}
-
-// inPlaceW returns the in-place weight slice of scratch for a backend that
-// needs n bytes of Scratch, or nil.
-func inPlaceW(scratch []int8, n, wLen int) []int8 {
-	if n == 0 || len(scratch) < n {
-		return nil
-	}
-	off := weightOffset(scratch)
-	return scratch[off : off+wLen : off+wLen]
-}
 
 func convIn(pl *convPlan) Shape  { return Shape{H: pl.inH, W: pl.inW, C: pl.ch} }
 func convOut(pl *convPlan) Shape { return Shape{H: pl.outH, W: pl.outW, C: pl.outC} }

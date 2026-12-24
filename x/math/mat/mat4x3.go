@@ -275,19 +275,21 @@ func (m Matrix4x3) DivC(c float32) matTypes.Matrix {
 	return res
 }
 
+// Mul returns the Matrix4x3 a*b, for a Matrix4x3 a and a Matrix3x3 b (4x3 times 3x3), as Matrix3x4.Mul takes a
+// Matrix3x4 and a Matrix4x4. The receiver is not used.
 func (m Matrix4x3) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
-	left, ok := a.(Matrix3x4)
+	left, ok := a.(Matrix4x3)
 	if !ok {
-		left = asMatrix3x4(a, "Matrix4x3.Mul.left")
+		left = asMatrix4x3(a, "Matrix4x3.Mul.left")
 	}
-	right, ok := b.(Matrix4x3)
+	right, ok := b.(Matrix3x3)
 	if !ok {
-		right = asMatrix4x3(b, "Matrix4x3.Mul.right")
+		right = asMatrix3x3(b, "Matrix4x3.Mul.right")
 	}
 	var res Matrix4x3
 	for i := 0; i < 4; i++ {
 		for j := 0; j < 3; j++ {
-			res[i][j] = left[i][0]*right[0][j] + left[i][1]*right[1][j] + left[i][2]*right[2][j] + left[i][3]*right[3][j]
+			res[i][j] = left[i][0]*right[0][j] + left[i][1]*right[1][j] + left[i][2]*right[2][j]
 		}
 	}
 	return res

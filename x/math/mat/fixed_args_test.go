@@ -2,6 +2,7 @@ package mat
 
 import (
 	"fmt"
+	"math/rand"
 	"testing"
 
 	matTypes "github.com/itohio/EasyRobot/x/math/mat/types"
@@ -132,6 +133,7 @@ func fixedArgCases() []argCase {
 	m4, a4, b4 := seq4x4(1), seq4x4(2), seq4x4(3)
 	m34, a34 := seq3x4(1), seq3x4(2)
 	m43, a43 := seq4x3(1), seq4x3(2)
+	b3 := Matrix3x3{{2, 0, 1}, {1, 3, 0}, {0, 1, 4}}
 	d4, d3 := vec.Vector4D{1, 2, 3, 4}, vec.Vector3D{2, 3, 4}
 	return []argCase{
 		{"Matrix4x4.SetSubmatrix", func(p [2]bool) matTypes.Matrix { return m4.SetSubmatrix(0, 0, arg(a4, p[0])) }, 1},
@@ -151,8 +153,7 @@ func fixedArgCases() []argCase {
 		{"Matrix4x3.Add", func(p [2]bool) matTypes.Matrix { return m43.Add(arg(a43, p[0])) }, 1},
 		{"Matrix4x3.Sub", func(p [2]bool) matTypes.Matrix { return m43.Sub(arg(a43, p[0])) }, 1},
 		{"Matrix4x3.MulDiag", func(p [2]bool) matTypes.Matrix { return m43.MulDiag(arg(a43, p[0]), d3) }, 1},
-		// Matrix4x3.Mul is not here: it indexes a Matrix3x4's fourth row, which does not exist, for the value
-		// form as well (TestMatrix4x3MulIndexesPastItsLeftOperand).
+		{"Matrix4x3.Mul", func(p [2]bool) matTypes.Matrix { return m43.Mul(arg(a43, p[0]), arg(b3, p[1])) }, 2},
 		{"Matrix3x3.Mul (the helper that exists, for contrast)", func(p [2]bool) matTypes.Matrix {
 			x, y := Matrix3x3{{1, 2, 3}, {4, 5, 6}, {7, 8, 10}}, Matrix3x3{{2, 0, 1}, {1, 3, 0}, {0, 1, 4}}
 			return Matrix3x3{}.Mul(arg(x, p[0]), arg(y, p[1]))
@@ -164,7 +165,11 @@ func fixedArgCases() []argCase {
 // Mul, and answers the same.
 func TestFixedMatricesTakePointerArguments(t *testing.T) {
 	for _, c := range fixedArgCases() {
-		want := c.call([2]bool{})
+		var want matTypes.Matrix
+		if p := panicOf(func() { want = c.call([2]bool{}) }); p != nil {
+			t.Errorf("%s with values panicked: %v", c.name, p)
+			continue
+		}
 		var forms [][2]bool
 		switch c.args {
 		case 1:
@@ -217,6 +222,8 @@ func TestFixedMatricesNameTheTypeTheyRefuse(t *testing.T) {
 		{"Matrix4x3.Add", func() { Matrix4x3{}.Add(foreign) }},
 		{"Matrix4x3.Sub", func() { Matrix4x3{}.Sub(foreign) }},
 		{"Matrix4x3.MulDiag", func() { Matrix4x3{}.MulDiag(foreign, vec.Vector3D{}) }},
+		{"Matrix4x3.Mul", func() { Matrix4x3{}.Mul(foreign, Matrix3x3{}) }},
+		{"Matrix4x3.Mul", func() { Matrix4x3{}.Mul(Matrix4x3{}, foreign) }},
 	} {
 		t.Run(c.method, func(t *testing.T) {
 			p := panicOf(c.call)
@@ -233,15 +240,55 @@ func TestFixedMatricesNameTheTypeTheyRefuse(t *testing.T) {
 	}
 }
 
-// Matrix4x3.Mul reads a Matrix3x4's fourth row for its result's fourth row; a Matrix3x4 has three. Not S-047's;
-// pinned, for the left operand as a value and as a pointer (which gets past the helper), so that the helpers' change
-// is not blamed for it.
-func TestMatrix4x3MulIndexesPastItsLeftOperand(t *testing.T) {
-	for name, left := range map[string]matTypes.Matrix{"value": Matrix3x4{}, "pointer": &Matrix3x4{}} {
-		t.Run(name, func(t *testing.T) {
-			p := panicOf(func() { Matrix4x3{}.Mul(left, Matrix4x3{}) })
-			require.NotNil(t, p)
-			require.Contains(t, panicText(p), "index out of range")
-		})
+// Matrix4x3.Mul(a, b) is a*b for a 4x3 a and a 3x3 b: a Matrix4x3, as Matrix3x4.Mul's 3x4 times 4x4 is a Matrix3x4.
+// It used to read a Matrix3x4's fourth row, which a Matrix3x4 does not have, and so panicked with index out of range
+// for every argument it accepted; this was the test that pinned that panic.
+func TestMatrix4x3MulIsTheProductOfItsOperands(t *testing.T) {
+	rng := rand.New(rand.NewSource(4))
+	for n := 0; n < 200; n++ {
+		av, bv := smallInts(rng, 4, 3), smallInts(rng, 3, 3)
+		var a Matrix4x3
+		var b Matrix3x3
+		for i := range av {
+			copy(a[i][:], av[i])
+		}
+		for i := range bv {
+			copy(b[i][:], bv[i])
+		}
+		want := mulRef(av, bv)
+		for name, args := range map[string][2]matTypes.Matrix{"values": {a, b}, "pointers": {&a, &b}} {
+			var res matTypes.Matrix
+			p := panicOf(func() { res = Matrix4x3{}.Mul(args[0], args[1]) })
+			require.Nil(t, p, "%s panicked: %v", name, p)
+			got, ok := res.(Matrix4x3)
+			require.True(t, ok, name)
+			for i := range want {
+				require.Equal(t, want[i], got[i][:], "%s: row %d of %v * %v", name, i, av, bv)
+			}
+		}
+	}
+}
+
+// The same for Matrix3x4.Mul, whose shapes Matrix4x3.Mul now follows: a 3x4 times a 4x4.
+func TestMatrix3x4MulIsTheProductOfItsOperands(t *testing.T) {
+	rng := rand.New(rand.NewSource(5))
+	for n := 0; n < 200; n++ {
+		av, bv := smallInts(rng, 3, 4), smallInts(rng, 4, 4)
+		var a Matrix3x4
+		var b Matrix4x4
+		for i := range av {
+			copy(a[i][:], av[i])
+		}
+		for i := range bv {
+			copy(b[i][:], bv[i])
+		}
+		want := mulRef(av, bv)
+		var res matTypes.Matrix
+		p := panicOf(func() { res = Matrix3x4{}.Mul(a, b) })
+		require.Nil(t, p, "panicked: %v", p)
+		got := res.(Matrix3x4)
+		for i := range want {
+			require.Equal(t, want[i], got[i][:], "row %d of %v * %v", i, av, bv)
+		}
 	}
 }
