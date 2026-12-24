@@ -197,6 +197,12 @@ func (m Matrix2x2) Inverse(dst matTypes.Matrix) error {
 		*out = inv
 		return nil
 	}
+	return putMatrix2x2(dst, inv)
+}
+
+// putMatrix2x2 stores inv into a dst that is not a *Matrix2x2, apart from the hot path in Inverse so the
+// closure it needs does not weigh on that.
+func putMatrix2x2(dst matTypes.Matrix, inv Matrix2x2) error {
 	return putSquare(dst, 2, func(i, j int) float32 { return inv[i][j] })
 }
 
@@ -219,6 +225,12 @@ func (m Matrix3x3) Inverse(dst matTypes.Matrix) error {
 		*out = inv
 		return nil
 	}
+	return putMatrix3x3(dst, inv)
+}
+
+// putMatrix3x3 stores inv into a dst that is not a *Matrix3x3, apart from the hot path in Inverse so the
+// closure it needs does not weigh on that.
+func putMatrix3x3(dst matTypes.Matrix, inv Matrix3x3) error {
 	return putSquare(dst, 3, func(i, j int) float32 { return inv[i][j] })
 }
 
@@ -267,5 +279,11 @@ func (m Matrix4x4) Inverse(dst matTypes.Matrix) error {
 		*out = inv
 		return nil
 	}
+	return putMatrix4x4(dst, inv)
+}
+
+// putMatrix4x4 stores inv into a dst that is not a *Matrix4x4, apart from the hot path in Inverse so the
+// closure it needs does not weigh on that.
+func putMatrix4x4(dst matTypes.Matrix, inv Matrix4x4) error {
 	return putSquare(dst, 4, func(i, j int) float32 { return inv[i][j] })
 }
