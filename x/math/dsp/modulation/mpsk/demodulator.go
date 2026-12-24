@@ -417,53 +417,9 @@ func (d *Demodulator) trackPreamble(iAccum, qAccum float32) {
 
 	phaseError := wrapPi(phase - expectedPhase)
 
-	// Check if symbol matches expected (with tolerance for noise)
-	// At 25dB SNR, be more lenient about matching, especially near end of preamble
-	symbolMatch := (symbol == expected)
-	if !symbolMatch {
-		// Allow small phase errors (more lenient for noise)
-		phaseDiff := math32.Abs(phaseError)
-		step := twoPi / float32(d.cfg.constellationSize())
+	symbolMatch := d.preambleSymbolMatches(symbol, expected, phaseError)
 
-		// More lenient matching near end of preamble (last 4 symbols)
-		// This helps ensure we complete preamble even with some symbol errors
-		leniencyFactor := float32(1.0)
-		if d.cfg.PreambleLength > 0 && d.preambleCount >= d.cfg.PreambleLength-4 {
-			leniencyFactor = 1.5 // More lenient near end
-		}
-
-		// Allow up to a full symbol step in phase error (very lenient for noise)
-		if phaseDiff < step*leniencyFactor {
-			symbolMatch = true
-		}
-		// Also check if we're close to the expected symbol (adjacent symbols)
-		size := d.cfg.constellationSize()
-		expectedNext := (expected + 1) % size
-		expectedPrev := (expected - 1 + size) % size
-		if symbol == expectedNext || symbol == expectedPrev {
-			// If we're on an adjacent symbol and phase error is reasonable, accept it
-			if phaseDiff < step*leniencyFactor*1.2 {
-				symbolMatch = true
-			}
-		}
-	}
-
-	// Track phase errors for lock validation (only recent errors)
-	// Don't reset too frequently - we need enough samples for lock detection
-	// Only reset if we have too many samples (to keep window manageable)
-	if d.phaseErrorCount >= 20 {
-		// Reset if we have too many samples, but keep recent ones
-		// Keep last 12 samples worth of data
-		keepCount := 12
-		if d.phaseErrorCount > keepCount {
-			// Approximate: keep average of recent samples
-			avg := d.phaseErrorSum / float32(d.phaseErrorCount)
-			d.phaseErrorSum = avg * float32(keepCount)
-			d.phaseErrorCount = keepCount
-		}
-	}
-	d.phaseErrorSum += math32.Abs(phaseError)
-	d.phaseErrorCount++
+	d.recordPreambleError(phaseError)
 
 	if symbolMatch {
 		if d.preambleCount == 0 && d.preambleStartIdx == 0 {
@@ -572,6 +528,56 @@ func (d *Demodulator) rotatedPhase(iRot, qRot float32, normalize bool) float32 {
 		d.agc.Process(mag)
 	}
 	return math32.Atan2(qRot, iRot)
+}
+
+// Preamble symbol matching: a symbol that is not the expected one still counts if its phase error is small, or if it is a neighbour of the expected one
+// with a little more error, because noise moves a sample to the next point. The limits are fractions of the symbol step.
+const (
+	// matchLeniency scales the symbol step into the phase error under which a wrong symbol still matches.
+	matchLeniency = 1.0
+	// tailMatchLeniency replaces it in the last tailMatchSymbols of the preamble, so that a noisy end does not restart the preamble.
+	tailMatchLeniency = 1.5
+	tailMatchSymbols  = 4
+	// adjacentMatchLeniency scales the limit again when the symbol is next to the expected one.
+	adjacentMatchLeniency = 1.2
+)
+
+// preambleSymbolMatches decides whether a quantized preamble symbol counts as the expected one, given the phase error of the sample from the expected
+// phase.
+func (d *Demodulator) preambleSymbolMatches(symbol, expected int, phaseError float32) bool {
+	if symbol == expected {
+		return true
+	}
+	leniency := float32(matchLeniency)
+	if d.preambleCount >= d.cfg.PreambleLength-tailMatchSymbols {
+		leniency = tailMatchLeniency
+	}
+	phaseDiff := math32.Abs(phaseError)
+	limit := d.phaseStep() * leniency
+	if phaseDiff < limit {
+		return true
+	}
+	size := d.cfg.constellationSize()
+	adjacent := symbol == (expected+1)%size || symbol == (expected-1+size)%size
+	return adjacent && phaseDiff < limit*adjacentMatchLeniency
+}
+
+// The lock validation looks at the mean phase error of the latest preamble symbols. The window is not a ring: once it holds phaseWindowMax errors it is
+// cut back to phaseWindowKeep, at the mean it had.
+const (
+	phaseWindowMax  = 20
+	phaseWindowKeep = 12
+)
+
+// recordPreambleError adds the magnitude of a preamble symbol's phase error to the lock validation window, cutting the window back first if it is full.
+func (d *Demodulator) recordPreambleError(phaseError float32) {
+	if d.phaseErrorCount >= phaseWindowMax {
+		avg := d.phaseErrorSum / float32(d.phaseErrorCount)
+		d.phaseErrorSum = avg * float32(phaseWindowKeep)
+		d.phaseErrorCount = phaseWindowKeep
+	}
+	d.phaseErrorSum += math32.Abs(phaseError)
+	d.phaseErrorCount++
 }
 
 func (d *Demodulator) integrateSymbol(samples []float32) (float32, float32) {
