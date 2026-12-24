@@ -120,12 +120,31 @@ func New(inner estimator.Motion, c Config) (Filter, error) {
 	return z, nil
 }
 
+// Reset forgets the rest, the offsets and the history, so that the next sample
+// starts the Filter as a new one's would (the rest window is sized again from
+// that sample's dt), and restarts the wrapped estimator if it is an
+// estimator.Resetter; one that is not keeps its state, and the output restarts
+// from its position. The configuration is kept. Reset is the one thing the
+// Filter writes into the wrapped estimator. A Filter that was never Init'ed
+// has nothing to reset.
+func (z *Filter) Reset() {
+	if r, ok := z.inner.(estimator.Resetter); ok {
+		r.Reset()
+	}
+	z.clear()
+}
+
 func (z *Filter) Attitude() [4]float32 { return z.inner.Attitude() }
 func (z *Filter) Ready() bool          { return z.inner.Ready() }
 func (z *Filter) Velocity() [3]float32 { return z.vOut }
 func (z *Filter) Position() [3]float32 { return z.pOut }
 func (z *Filter) Resting() bool        { return z.resting }
 
+// Update forwards the sample to the wrapped estimator and updates the rest
+// test. The rest window is sized in samples from the first sample's dt after
+// Init or Reset, so the sample rate is assumed constant: a dt that later
+// changes keeps the window's length in samples, not in seconds, and the rest
+// test's timing (StillTime, MaxGlide, ExitLag) is still taken from each dt.
 func (z *Filter) Update(dt float32, acc, gyro [3]float32) error {
 	if err := z.inner.Update(dt, acc, gyro); err != nil {
 		return err

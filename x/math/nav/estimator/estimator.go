@@ -41,6 +41,15 @@ type Motion interface {
 	Position() [3]float32
 }
 
+// Resetter is an estimator that can be restarted in place, keeping its
+// configuration: after Reset its next accepted sample starts it as a new
+// one's would. A brick has it when restarting it makes sense (eskf, mahony);
+// a caller that wants to restart whatever it holds asks for it with a type
+// assertion.
+type Resetter interface {
+	Reset()
+}
+
 // Level is the attitude whose up is the force f (sensor frame), yaw 0: the
 // rotation taking f's direction to ẑ, the first attitude a brick takes
 // from its first sample; ok false for a zero force.
