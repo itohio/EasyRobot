@@ -154,29 +154,7 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 		return -1
 	}
 
-	// Track SNR for payload symbols (after preamble)
-	// Signal power: detected tone magnitude squared
-	signalPower := magnitude * magnitude
-	d.signalPowerSum += signalPower
-
-	// Noise power: second-best tone magnitude squared (interference/noise indicator)
-	// For clean signals, second-best should be much smaller than best
-	// For noisy signals, second-best will be closer to best
-	noisePower := secondBestMag * secondBestMag
-	if noisePower <= 0 {
-		// Fallback: use a small fraction of signal power as baseline noise
-		noisePower = signalPower * 0.0001
-	}
-
-	d.noisePowerSum += noisePower
-	d.snrSampleCount++
-
-	// Track transmission end: update whenever we successfully decode a payload symbol
-	// This marks the last sample where transmission was successfully detected
-	if d.active {
-		d.transmissionEndIdx = d.totalSamplesProcessed
-	}
-
+	d.recordPayloadSymbol(magnitude, secondBestMag)
 	return toneIdx
 }
 
@@ -372,6 +350,27 @@ func (d *Demodulator) countPreambleError() {
 		d.preambleCount = 0
 		d.preambleErrors = 0
 	}
+}
+
+// baselineNoiseFraction is the fraction of the signal power taken as noise power when the second strongest tone is not there at all.
+const baselineNoiseFraction = 0.0001
+
+// recordPayloadSymbol keeps what the SNR reported by Quality is made of, and where the transmission has been seen last. The signal power is the
+// detected tone's magnitude squared; the noise power is the second strongest tone's, which is small for a clean signal and close to the best for a
+// noisy one.
+func (d *Demodulator) recordPayloadSymbol(magnitude, secondBestMag float32) {
+	signalPower := magnitude * magnitude
+	d.signalPowerSum += signalPower
+
+	noisePower := secondBestMag * secondBestMag
+	if noisePower <= 0 {
+		noisePower = signalPower * baselineNoiseFraction
+	}
+	d.noisePowerSum += noisePower
+	d.snrSampleCount++
+
+	// The transmission is active here, and a decoded payload symbol is the last sign of it so far.
+	d.transmissionEndIdx = d.totalSamplesProcessed
 }
 
 func (d *Demodulator) detectTone(samples []float32) (idx int, phase float32, magnitude float32, secondBestMag float32) {
