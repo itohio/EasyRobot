@@ -234,11 +234,9 @@ func layout(counts [numTables]int) (spans [numTables]tableSpan, end int) {
 	return spans, end
 }
 
-// encodeLayer writes the record of layer i of the graph at offset at, and
-// the blocks it points at behind what w holds. The parameters of a layer that
-// onKPU holds are left out.
-func encodeLayer(w *writer, at, i int, l *qnet.Layer, onKPU bool) error {
-	le := binary.LittleEndian
+// checkLayer checks that layer i is of a kind the format holds and that its
+// shapes, geometry and pads fit the fields of the record.
+func checkLayer(i int, l *qnet.Layer) error {
 	if !supported(l.Kind) {
 		return fmt.Errorf("%w: layer %d (%v)", ErrUnsupported, i, l.Kind)
 	}
@@ -252,59 +250,82 @@ func encodeLayer(w *writer, at, i int, l *qnet.Layer, onKPU bool) error {
 			return fmt.Errorf("%w: layer %d geometry", ErrFormat, i)
 		}
 	}
-	r := make([]byte, layerSize)
-	r[recKind], r[recPadding], r[recRound] = byte(l.Kind), byte(l.Padding), byte(l.Round)
-	if l.TiesUp {
-		r[recFlags] |= flagTiesUp
-	}
-	for k, v := range [...]int{l.In.H, l.In.W, l.In.C, l.Out.H, l.Out.W, l.Out.C} {
-		le.PutUint32(r[recIn+4*k:], uint32(v))
-	}
-	le.PutUint32(r[recInScale:], math.Float32bits(l.InQ.Scale))
-	le.PutUint32(r[recOutScale:], math.Float32bits(l.OutQ.Scale))
-	r[recInZP], r[recOutZP], r[recActMin], r[recActMax] = byte(l.InQ.ZP), byte(l.OutQ.ZP), byte(l.ActMin), byte(l.ActMax)
-	r[recKH], r[recKW], r[recStrideH], r[recStrideW] = byte(l.KH), byte(l.KW), byte(l.StrideH), byte(l.StrideW)
-	r[recWZP], r[recPadValue], r[recAxis], r[recFromCount] = byte(l.WZP), byte(l.PadValue), byte(l.Axis), byte(len(l.From))
-	for k, v := range l.Pads {
+	for _, v := range l.Pads {
 		if v < 0 || v > math.MaxUint16 {
 			return fmt.Errorf("%w: layer %d pads", ErrFormat, i)
 		}
-		le.PutUint16(r[recPads+2*k:], uint16(v))
 	}
-	if len(l.From) > 0 {
-		b := make([]byte, 4*len(l.From))
-		for k, v := range l.From {
-			le.PutUint32(b[4*k:], uint32(int32(v)))
-		}
-		le.PutUint32(r[recFrom:], w.add(b, tableAlign))
+	return nil
+}
+
+// putLayerFields writes the fields of l that the record holds itself: kind,
+// shapes, quantisation, geometry and pads.
+func putLayerFields(rec []byte, l *qnet.Layer) {
+	le := binary.LittleEndian
+	rec[recKind], rec[recPadding], rec[recRound] = byte(l.Kind), byte(l.Padding), byte(l.Round)
+	if l.TiesUp {
+		rec[recFlags] |= flagTiesUp
 	}
-	if !onKPU {
-		if len(l.Weights) > 0 {
-			b := make([]byte, len(l.Weights))
-			for k, v := range l.Weights {
-				b[k] = byte(v)
-			}
-			le.PutUint32(r[recWeights:], w.add(b, tableAlign))
-			le.PutUint32(r[recWeightsLen:], uint32(len(b)))
-		}
-		if len(l.Bias) > 0 {
-			b := make([]byte, 4*len(l.Bias))
-			for k, v := range l.Bias {
-				le.PutUint32(b[4*k:], uint32(v))
-			}
-			le.PutUint32(r[recBias:], w.add(b, tableAlign))
-			le.PutUint32(r[recBiasLen:], uint32(len(l.Bias)))
-		}
-		if len(l.Requant) > 0 {
-			b := make([]byte, 8*len(l.Requant))
-			for k, v := range l.Requant {
-				le.PutUint32(b[8*k:], uint32(v.Mult))
-				le.PutUint32(b[8*k+4:], uint32(v.Shift))
-			}
-			le.PutUint32(r[recRequant:], w.add(b, tableAlign))
-			le.PutUint32(r[recRequantLen:], uint32(len(l.Requant)))
-		}
+	for k, v := range [...]int{l.In.H, l.In.W, l.In.C, l.Out.H, l.Out.W, l.Out.C} {
+		le.PutUint32(rec[recIn+4*k:], uint32(v))
 	}
+	le.PutUint32(rec[recInScale:], math.Float32bits(l.InQ.Scale))
+	le.PutUint32(rec[recOutScale:], math.Float32bits(l.OutQ.Scale))
+	rec[recInZP], rec[recOutZP], rec[recActMin], rec[recActMax] = byte(l.InQ.ZP), byte(l.OutQ.ZP), byte(l.ActMin), byte(l.ActMax)
+	rec[recKH], rec[recKW], rec[recStrideH], rec[recStrideW] = byte(l.KH), byte(l.KW), byte(l.StrideH), byte(l.StrideW)
+	rec[recWZP], rec[recPadValue], rec[recAxis], rec[recFromCount] = byte(l.WZP), byte(l.PadValue), byte(l.Axis), byte(len(l.From))
+	for k, v := range l.Pads {
+		le.PutUint16(rec[recPads+2*k:], uint16(v))
+	}
+}
+
+// putFrom appends the From list of l to w and points rec at it.
+func putFrom(w *writer, rec []byte, l *qnet.Layer) {
+	if len(l.From) == 0 {
+		return
+	}
+	b := make([]byte, 4*len(l.From))
+	for k, v := range l.From {
+		binary.LittleEndian.PutUint32(b[4*k:], uint32(int32(v)))
+	}
+	binary.LittleEndian.PutUint32(rec[recFrom:], w.add(b, tableAlign))
+}
+
+// putTensors appends the weights, bias and requant entries of l to w and
+// points rec at them.
+func putTensors(w *writer, rec []byte, l *qnet.Layer) {
+	le := binary.LittleEndian
+	if len(l.Weights) > 0 {
+		b := make([]byte, len(l.Weights))
+		for k, v := range l.Weights {
+			b[k] = byte(v)
+		}
+		le.PutUint32(rec[recWeights:], w.add(b, tableAlign))
+		le.PutUint32(rec[recWeightsLen:], uint32(len(b)))
+	}
+	if len(l.Bias) > 0 {
+		b := make([]byte, 4*len(l.Bias))
+		for k, v := range l.Bias {
+			le.PutUint32(b[4*k:], uint32(v))
+		}
+		le.PutUint32(rec[recBias:], w.add(b, tableAlign))
+		le.PutUint32(rec[recBiasLen:], uint32(len(l.Bias)))
+	}
+	if len(l.Requant) > 0 {
+		b := make([]byte, 8*len(l.Requant))
+		for k, v := range l.Requant {
+			le.PutUint32(b[8*k:], uint32(v.Mult))
+			le.PutUint32(b[8*k+4:], uint32(v.Shift))
+		}
+		le.PutUint32(rec[recRequant:], w.add(b, tableAlign))
+		le.PutUint32(rec[recRequantLen:], uint32(len(l.Requant)))
+	}
+}
+
+// putLayerTable appends a Logistic layer's table, or a Concat layer's
+// rescale maps and the offsets that lead to them, to w and points rec at it.
+func putLayerTable(w *writer, rec []byte, l *qnet.Layer) {
+	le := binary.LittleEndian
 	switch {
 	case l.Kind == qnet.Logistic:
 		t := l.LogisticParams.Table
@@ -312,7 +333,7 @@ func encodeLayer(w *writer, at, i int, l *qnet.Layer, onKPU bool) error {
 		for k, v := range t {
 			b[k] = byte(v)
 		}
-		le.PutUint32(r[recTable:], w.add(b, tableAlign))
+		le.PutUint32(rec[recTable:], w.add(b, tableAlign))
 	case l.Kind == qnet.Concat && l.Rescale != nil:
 		offs := make([]byte, 4*len(l.Rescale))
 		for k, m := range l.Rescale {
@@ -325,9 +346,25 @@ func encodeLayer(w *writer, at, i int, l *qnet.Layer, onKPU bool) error {
 			}
 			le.PutUint32(offs[4*k:], w.add(b, tableAlign))
 		}
-		le.PutUint32(r[recTable:], w.add(offs, tableAlign))
+		le.PutUint32(rec[recTable:], w.add(offs, tableAlign))
 	}
-	copy(w.buf[at:], r)
+}
+
+// encodeLayer writes the record of layer i of the graph at offset at, and
+// the blocks it points at behind what w holds. The parameters of a layer that
+// onKPU holds are left out.
+func encodeLayer(w *writer, at, i int, l *qnet.Layer, onKPU bool) error {
+	if err := checkLayer(i, l); err != nil {
+		return err
+	}
+	rec := make([]byte, layerSize)
+	putLayerFields(rec, l)
+	putFrom(w, rec, l)
+	if !onKPU {
+		putTensors(w, rec, l)
+	}
+	putLayerTable(w, rec, l)
+	copy(w.buf[at:], rec)
 	return nil
 }
 
