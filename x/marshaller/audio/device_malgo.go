@@ -246,40 +246,6 @@ func newPCMBufferPool(channels, sampleRate, sampleSize int) *pcmBufferPool {
 	return pool
 }
 
-func (p *pcmBufferPool) secondSize() int {
-	return p.channels * p.sampleSize * p.sampleRate
-}
-
-func (p *pcmBufferPool) makeRaw(frames int) []byte {
-	size := frames * p.channels * p.sampleSize
-	return p.Pool.Get(size)
-}
-
-// chanReader reads from ring buffer (for output/playback).
-// For input/capture, we write directly to the ring buffer from malgo callback.
-type chanReader struct {
-	buf *buffer.Ring[byte]
-	to  time.Duration
-}
-
-func newChanReader(pool *pcmBufferPool, timeout time.Duration) *chanReader {
-	// Create ring buffer with 3 seconds capacity
-	capacity := pool.secondSize() * 3
-	backing := make([]byte, 0, capacity)
-	ringBuf := buffer.NewRing(backing)
-
-	return &chanReader{
-		buf: ringBuf,
-		to:  timeout,
-	}
-}
-
-func (r *chanReader) read(dst []byte) (n int, err error) {
-	// Direct read from ring buffer - no channel needed
-	// If buffer doesn't have enough data, return what's available
-	return r.buf.Read(dst)
-}
-
 // deviceStats tracks statistics for a single audio device.
 type deviceStats struct {
 	frames         int64 // Total frames processed
