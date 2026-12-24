@@ -95,7 +95,7 @@ func (t Tensor) ID() uintptr {
 	}
 }
 
-// types.DataType returns the tensor's data type.
+// DataType returns the tensor's data type.
 func (t Tensor) DataType() types.DataType {
 	return types.TypeFromData(t.data)
 }

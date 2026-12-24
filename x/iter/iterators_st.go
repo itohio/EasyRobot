@@ -2,7 +2,7 @@ package iter
 
 import st "github.com/itohio/EasyRobot/x/iter/st"
 
-// Re-export iterator functions from single-threaded implementation
+// Elements re-exports the single-threaded implementation of the iterator functions.
 func Elements(shape []int) func(func([]int) bool) {
 	return st.Elements(shape)
 }

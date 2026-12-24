@@ -78,7 +78,7 @@ type GraphTensor interface {
 	IsConstant() bool
 }
 
-// Backend capabilities for determining which execution mode to use.
+// BackendCapabilities describes what a backend can do, for determining which execution mode to use.
 type BackendCapabilities struct {
 	// SupportsEagerExecution indicates the backend can execute operations immediately.
 	SupportsEagerExecution bool

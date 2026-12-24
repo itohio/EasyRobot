@@ -30,22 +30,22 @@ type Number interface {
 	NumberReal | NumberComplex
 }
 
-// Types that need clamping when converting to int8 (sorted by type size)
+// ClampableToInt8 is the set of types that need clamping when converting to int8 (sorted by type size).
 type ClampableToInt8 interface {
 	~float64 | ~int64 | ~float32 | ~int | ~int32 | ~int16
 }
 
-// Types that need clamping when converting to int16 (sorted by type size)
+// ClampableToInt16 is the set of types that need clamping when converting to int16 (sorted by type size).
 type ClampableToInt16 interface {
 	~float64 | ~int64 | ~float32 | ~int | ~int32
 }
 
-// Types that need clamping when converting to int32 (sorted by type size)
+// ClampableToInt32 is the set of types that need clamping when converting to int32 (sorted by type size).
 type ClampableToInt32 interface {
 	~float64 | ~int64 | ~float32 | ~int
 }
 
-// Types that need clamping when converting to int64 (sorted by type size)
+// ClampableToInt64 is the set of types that need clamping when converting to int64 (sorted by type size).
 type ClampableToInt64 interface {
 	~float64 | ~float32
 }

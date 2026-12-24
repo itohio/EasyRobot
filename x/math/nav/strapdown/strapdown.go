@@ -191,7 +191,7 @@ type Config struct {
 	ExternalAttitude bool
 }
 
-// DefaultConfig: standard gravity; still below 0.1 rad/s (6°/s), 0.2 m/s²
+// DefaultConfig returns the default Config: standard gravity; still below 0.1 rad/s (6°/s), 0.2 m/s²
 // of linear acceleration and 1.5 cm/s for 0.3 s, or for 2.5 s whatever the
 // speed; 0.5 s averaging; no damping.
 func DefaultConfig() Config {

@@ -22,6 +22,12 @@ const (
 	EventRecovered
 )
 
+// Keeper makes the panel recover by itself when it loses power or its wires, with the board
+// running: a failed write sends it looking, the address is probed every Every while it is
+// away (and while it is there, to notice a panel that went without a write failing), and the
+// first answer runs Init again. Each Tick does at most a probe and an init, a few
+// milliseconds of bus time when the panel is there, so a caller's watchdog loop is never kept away.
+//
 // How long the bus can hold the caller (on an RP2040: TinyGo 0.43.0's I2C, machine_rp2_i2c.go): every transaction has a deadline of 4 ms plus 100 us per
 // byte, capped at 500 ms, checked while it waits for the transmit FIFO, the STOP condition and a read byte; time spent in gosched() is
 // added back to the deadline, so other goroutines never make it expire early but a stuck bus cannot hold it forever; every transaction
@@ -29,12 +35,6 @@ const (
 // (one byte read) by about 4.1 + 4 = 8.1 ms, and Init (16 commands of 2 or 3 bytes) by about 16 x 8.3 = 133 ms, with a stuck bus; the
 // Keeper runs Init at most once per Every, so for a caller that does not draw while the panel is away the worst time spent on the panel
 // in one call is a Tick that probes and inits, about 8 + 133 = 141 ms (an SH1106's Init has 15 commands, about 125 ms).
-//
-// A Keeper makes the panel recover by itself when it loses power or its wires, with the board
-// running: a failed write sends it looking, the address is probed every Every while it is
-// away (and while it is there, to notice a panel that went without a write failing), and the
-// first answer runs Init again. Each Tick does at most a probe and an init, a few
-// milliseconds of bus time when the panel is there, so a caller's watchdog loop is never kept away.
 type Keeper struct {
 	link      Link
 	every     time.Duration

@@ -106,7 +106,7 @@ pin := devices.NewTinyGoPin(machinePin)
 
 // Linux (Raspberry Pi)
 // Note: GPIO must be exported first: echo 18 > /sys/class/gpio/export
-pin, err := devices.NewLinuxPin(18)
+pin, err := devices.NewPin(18)
 ```
 
 ### PWM Interface

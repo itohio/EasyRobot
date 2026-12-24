@@ -50,7 +50,7 @@ type Params struct {
 	Radius     int32 // particle radius, Q16 cells
 }
 
-// DefaultParams: 20 sweeps, 2 separation passes, 90 % FLIP fading into
+// DefaultParams returns the default Params: 20 sweeps, 2 separation passes, 90 % FLIP fading into
 // PIC below 1/16 cell per step, particles at rest below 0.8 of a step's
 // gravity, a still particle keeping 7/8 per step of a push back against
 // its last move, liquid cells sticky within 3/16 cell, drift 1/4, over-

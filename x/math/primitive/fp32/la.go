@@ -125,7 +125,7 @@ func swapRows(a []float32, ldA, i, j, N int) {
 	}
 }
 
-// H1: Construct Householder transformation
+// H1 constructs a Householder transformation.
 // Computes transformation parameter 'up' for Householder reflector
 // Input: a contains M × N matrix (row-major, ldA ≥ N)
 //
@@ -183,7 +183,7 @@ func H1(a []float32, col0, lpivot, l1 int, ldA int, rangeVal float32) (up float3
 	return up, nil
 }
 
-// H2: Apply Householder transformation to vector
+// H2 applies a Householder transformation to a vector.
 // Applies transformation I + u*u^T/b to vector zz
 // Input: a contains M × N matrix (row-major, ldA ≥ N)
 //
@@ -253,7 +253,7 @@ func H2(a, zz []float32, col0, lpivot, l1 int, up float32, ldA int, rangeVal flo
 	return nil
 }
 
-// H3: Apply Householder transformation to matrix column
+// H3 applies a Householder transformation to a matrix column.
 // Applies transformation I + u*u^T/b to column col1 of matrix a
 // Input: a contains M × N matrix (row-major, ldA ≥ N)
 //
@@ -323,7 +323,7 @@ func H3(a []float32, col0, lpivot, l1 int, up float32, col1 int, ldA int, rangeV
 	return nil
 }
 
-// GETRF_IP: Compute LU decomposition with partial pivoting (in-place)
+// Getrf_IP is GETRF_IP: it computes the LU decomposition with partial pivoting (in-place).
 // On input: a contains M × N matrix
 // On output: a contains L (below diagonal) and U (on/above diagonal)
 //
@@ -389,7 +389,7 @@ func Getrf_IP(a []float32, ipiv []int, ldA, M, N int) error {
 	return nil
 }
 
-// GETRF: Compute LU decomposition with partial pivoting
+// Getrf is GETRF: it computes the LU decomposition with partial pivoting.
 // A = P * L * U
 // On input: a contains M × N matrix (row-major, ldA ≥ N)
 // On output: l contains M × min(M,N) lower triangular matrix (unit diagonal)
@@ -447,7 +447,7 @@ func Getrf(a, l, u []float32, ipiv []int, ldA, ldL, ldU, M, N int) error {
 	return nil
 }
 
-// GETRI: Compute inverse using LU decomposition
+// Getri is GETRI: it computes the inverse using the LU decomposition.
 // A^(-1) = U^(-1) * L^(-1) * P^T
 // Input: a contains LU decomposition from GETRF_IP, ipiv contains pivots
 // Output: aInv contains the inverse
@@ -518,7 +518,7 @@ func Getri(aInv, a []float32, ldA, ldInv, N int, ipiv []int) error {
 	return nil
 }
 
-// GEQRF: Compute QR decomposition A = Q * R
+// Geqrf is GEQRF: it computes the QR decomposition A = Q * R.
 // On input: a contains M × N matrix
 // On output: a contains R in upper triangular part and Householder vectors below diagonal
 //
@@ -597,7 +597,7 @@ func Geqrf(a []float32, tau []float32, ldA, M, N int) error {
 	return nil
 }
 
-// ORGQR: Generate orthogonal matrix Q from QR decomposition
+// Orgqr is ORGQR: it generates the orthogonal matrix Q from the QR decomposition.
 // Input: a and tau from GEQRF
 // Output: q contains M × M orthogonal matrix Q
 func Orgqr(q, a []float32, tau []float32, ldA, ldQ, M, N, K int) error {
@@ -663,7 +663,7 @@ func Orgqr(q, a []float32, tau []float32, ldA, ldQ, M, N, K int) error {
 	return nil
 }
 
-// GEPSEU: Compute Moore-Penrose pseudo-inverse A^+
+// Gepseu is GEPSEU: it computes the Moore-Penrose pseudo-inverse A^+.
 // A^+ = V * Σ^+ * U^T where Σ^+ is pseudo-inverse of diagonal matrix
 // Input: a contains M × N matrix
 // Output: aPinv contains N × M pseudo-inverse (row-major, ldApinv ≥ M)
@@ -734,7 +734,7 @@ func Gepseu(aPinv, a []float32, ldA, ldApinv, M, N int) error {
 	return nil
 }
 
-// GESVD: Compute SVD decomposition A = U * Σ * V^T
+// Gesvd is GESVD: it computes the SVD decomposition A = U * Σ * V^T.
 // On input: a contains M × N matrix
 // On output: u contains M × M left singular vectors (row-major, ldU ≥ M)
 //
@@ -1100,7 +1100,7 @@ func Gesvd(u, s, vt, a []float32, ldA, ldU, ldVt, M, N int) error {
 	return nil
 }
 
-// GNNLS: Solve non-negative least squares min ||AX - B|| subject to X >= 0
+// Gnnls is GNNLS: it solves non-negative least squares min ||AX - B|| subject to X >= 0
 // Input: a contains M × N matrix (row-major, ldA ≥ N)
 //
 //	b contains M × 1 right-hand side vector (modified in-place)

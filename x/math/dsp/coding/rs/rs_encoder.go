@@ -8,7 +8,7 @@ import (
 	"github.com/itohio/EasyRobot/x/chain"
 )
 
-// RSEncoder implements Reed-Solomon encoding at the byte level.
+// Encoder implements Reed-Solomon encoding at the byte level.
 // It implements the chain.Processor[byte, byte] interface for composability.
 type Encoder struct {
 	// RS code parameters

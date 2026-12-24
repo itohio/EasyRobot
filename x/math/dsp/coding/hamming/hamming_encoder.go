@@ -7,7 +7,7 @@ import (
 	"github.com/itohio/EasyRobot/x/chain"
 )
 
-// HammingEncoder implements Hamming(7,4) encoding at the byte level.
+// Encoder implements Hamming(7,4) encoding at the byte level.
 // It implements the chain.Processor[byte, byte] interface for composability.
 // Hamming(7,4) encodes 4 data bits into 7 bits (4 data + 3 parity).
 // It can correct single-bit errors and detect double-bit errors.

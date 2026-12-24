@@ -5,7 +5,7 @@ import (
 	"github.com/itohio/EasyRobot/x/types"
 )
 
-// Re-export matrix apply functions from single-threaded implementation
+// ElemMatApplyUnaryStrided re-exports the single-threaded implementation of the matrix apply functions.
 func ElemMatApplyUnaryStrided[T types.Number](dst, src []T, rows, cols int, ldDst, ldSrc int, op func(T) T) {
 	st.ElemMatApplyUnaryStrided(dst, src, rows, cols, ldDst, ldSrc, op)
 }

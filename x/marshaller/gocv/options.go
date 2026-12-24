@@ -14,13 +14,15 @@ import (
 	tensorgocv "github.com/itohio/EasyRobot/x/math/tensor/gocv"
 )
 
-// Re-export shared types for convenience
+// CameraInfo re-exports the shared type for convenience; so do VideoFormat, ControlInfo and
+// CameraController below.
 type CameraInfo = types.CameraInfo
 type VideoFormat = types.VideoFormat
 type ControlInfo = types.ControlInfo
 type CameraController = types.CameraController
 
-// Display types (re-exported from shared types)
+// DisplayOptions re-exports the shared display type; so do DisplayOption, KeyEvent, MouseEvent,
+// WindowEvent and EventLoop below.
 type DisplayOptions = types.DisplayOptions
 type DisplayOption = types.DisplayOption
 type KeyEvent = types.KeyEvent

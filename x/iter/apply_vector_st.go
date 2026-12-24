@@ -5,7 +5,7 @@ import (
 	"github.com/itohio/EasyRobot/x/types"
 )
 
-// Re-export vector apply functions from single-threaded implementation
+// ElemVecApplyUnaryStrided re-exports the single-threaded implementation of the vector apply functions.
 func ElemVecApplyUnaryStrided[T types.Number](dst, src []T, n int, strideDst, strideSrc int, op func(T) T) {
 	st.ElemVecApplyUnaryStrided(dst, src, n, strideDst, strideSrc, op)
 }

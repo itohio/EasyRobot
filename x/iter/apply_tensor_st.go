@@ -5,7 +5,7 @@ import (
 	"github.com/itohio/EasyRobot/x/types"
 )
 
-// Re-export apply functions from single-threaded implementation
+// ElemApplyBinary re-exports the single-threaded implementation of the apply functions.
 func ElemApplyBinary[T types.Number](dst, a, b []T, n int, op func(T, T) T) {
 	st.ElemApplyBinary(dst, a, b, n, op)
 }

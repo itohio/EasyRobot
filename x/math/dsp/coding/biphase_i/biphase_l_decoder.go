@@ -7,7 +7,7 @@ import (
 	"github.com/itohio/EasyRobot/x/chain"
 )
 
-// BiphaseLDecoder implements Biphase-L decoding.
+// Decoder implements Biphase-L decoding.
 // It implements the chain.Processor[byte, byte] interface for composability.
 // Decodes Biphase-L-encoded bytes back to original bytes.
 // Each 2 input bytes produce 1 output byte (2 bytes -> 1 byte).
@@ -16,7 +16,7 @@ type Decoder struct {
 	buffer    []byte // Buffer for partial bytes
 }
 
-// NewBiphaseLDecoder creates a new Biphase-L decoder.
+// NewDecoder creates a new Biphase-L decoder.
 func NewDecoder() *Decoder {
 	return &Decoder{
 		lastState: false,

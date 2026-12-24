@@ -7,7 +7,7 @@ import (
 	"github.com/itohio/EasyRobot/x/chain"
 )
 
-// MillerDecoder implements Miller (Delay) decoding.
+// Decoder implements Miller (Delay) decoding.
 // It implements the chain.Processor[byte, byte] interface for composability.
 // Decodes Miller-encoded bytes back to original bytes.
 // Each 2 input bytes produce 1 output byte (2 bytes -> 1 byte).
@@ -17,7 +17,7 @@ type Decoder struct {
 	buffer    []byte // Buffer for partial bytes
 }
 
-// NewMillerDecoder creates a new Miller decoder.
+// NewDecoder creates a new Miller decoder.
 func NewDecoder() *Decoder {
 	return &Decoder{
 		lastState: false,

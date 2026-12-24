@@ -7,7 +7,7 @@ import (
 	"github.com/itohio/EasyRobot/x/chain"
 )
 
-// CRCDecoder implements CRC (Cyclic Redundancy Check) decoding at the byte level.
+// Decoder implements CRC (Cyclic Redundancy Check) decoding at the byte level.
 // It implements the chain.Processor[byte, byte] interface for composability.
 // CRC provides error detection but not error correction.
 // Decodes data by validating CRC and returning data only (CRC removed).
