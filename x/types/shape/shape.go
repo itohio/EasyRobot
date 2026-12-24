@@ -10,7 +10,9 @@ const MAX_DIMS = 16
 // Shape represents tensor dimensions.
 type Shape []int
 
-// NewShape returns a copy of dims as a Shape.
+// NewShape returns dims as a Shape. It does not copy: the Shape and dims share one backing array, so a write through
+// either is seen by the other. It allocates nothing, which matters because tensor code calls it per operation. Pass
+// a copy (or the Clone of a Shape) when the slice will be changed later.
 func NewShape(dims ...int) Shape {
 	return dims
 }
@@ -44,13 +46,13 @@ func (s Shape) Equal(other Shape) bool {
 }
 
 // Strides computes row-major strides for the shape.
-// Uses optimized helper function with stack allocation when dst is nil.
+// It writes into dst when dst is long enough and allocates the result when dst is nil or short.
 func (s Shape) Strides(dst []int) []int {
 	return ComputeStrides(dst, s)
 }
 
 // IsContiguous reports whether the given strides describe a dense row-major layout.
-// Uses optimized helper function with stack allocation.
+// It allocates nothing.
 func (s Shape) IsContiguous(strides []int) bool {
 	return IsContiguous(strides, s)
 }
@@ -78,7 +80,9 @@ func (s Shape) ValidateAxes(axes []int) error {
 	return nil
 }
 
-// ToSlice returns a copy of the shape as []int.
+// ToSlice returns the shape as a []int, nil for an empty shape. It does not copy: the result shares the backing array
+// of s, so a write through either is seen by the other. It allocates nothing, which matters because tensor code
+// calls it per operation. Use append([]int(nil), s...) for an independent slice.
 func (s Shape) ToSlice() []int {
 	if len(s) == 0 {
 		return nil
@@ -87,12 +91,13 @@ func (s Shape) ToSlice() []int {
 	return []int(s)
 }
 
+// Clone returns a copy of s that shares nothing with it: nil for a nil shape, otherwise a new slice of exactly
+// len(s) elements (one allocation).
 func (s Shape) Clone() Shape {
 	if s == nil {
 		return nil
 	}
-	var static [MAX_DIMS]int
-	out := static[:len(s)]
-	copy(out[:], s)
+	out := make(Shape, len(s))
+	copy(out, s)
 	return out
 }
