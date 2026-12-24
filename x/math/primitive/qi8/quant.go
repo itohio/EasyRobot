@@ -29,6 +29,7 @@ const (
 	// MinShift and MaxShift bound Requant.Shift so that the total right shift
 	// 31-Shift lies in [1, 62].
 	MinShift = -31
+	// MaxShift is the largest valid Requant.Shift.
 	MaxShift = 30
 )
 
