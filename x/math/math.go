@@ -6,10 +6,12 @@ import (
 
 const magic32 = 0x5F375A86
 
+// SQR returns a*a.
 func SQR(a float32) float32 {
 	return a * a
 }
 
+// Number is the constraint for the built-in signed and unsigned integer types (including uintptr), float32 and float64, and types derived from them.
 type Number interface {
 	~int | ~int8 | ~int16 | ~int32 | ~int64 |
 		~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uintptr |
@@ -86,6 +88,7 @@ func FastISqrt(x float32) float32 {
 	return f
 }
 
+// Min returns the smaller of a and b; if they compare equal (or a NaN is involved) it returns b.
 func Min[T Number](a, b T) T {
 	if a < b {
 		return a
@@ -93,6 +96,7 @@ func Min[T Number](a, b T) T {
 	return b
 }
 
+// Max returns the larger of a and b; if they compare equal (or a NaN is involved) it returns b.
 func Max[T Number](a, b T) T {
 	if a > b {
 		return a
@@ -100,6 +104,7 @@ func Max[T Number](a, b T) T {
 	return b
 }
 
+// Clamp returns a limited to [min, max]; the upper bound is checked first, so min > max returns max for a above max and min otherwise. A NaN a is returned unchanged.
 func Clamp[T Number](a, min, max T) T {
 	switch {
 	case a > max:
