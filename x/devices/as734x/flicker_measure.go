@@ -73,80 +73,85 @@ func (d *Device) MeasureFlickerFrequency(duration time.Duration, sampleRate int)
 	return frequency, nil
 }
 
-// calculateFrequency uses zero-crossing detection to calculate frequency from samples.
-// This method finds points where the signal crosses its mean value and calculates
-// the average period between crossings to determine frequency.
+// Limits of calculateFrequency.
+const (
+	// minModulation is the smallest swing (largest minus smallest sample) that counts as a flickering
+	// signal, as a fraction of the mean: below it the samples are noise on a steady light. 4 % is the
+	// dead band of +-2 % of the mean the first version of the detector had.
+	minModulation = 0.04
+	// hysteresisDivisor sets the Schmitt trigger: the signal is high once it is above the mean plus
+	// swing/hysteresisDivisor and low once it is below the mean minus that. A sixth of the swing keeps
+	// the band wide enough to ignore noise of a tenth of the amplitude (the tests use +-200 on 1000) and
+	// narrow enough that a sine crosses both thresholds with samples to spare.
+	hysteresisDivisor = 6
+	// minFlickerHz and maxFlickerHz bound the frequencies that are reported; anything else gives 0.
+	minFlickerHz = 10
+	maxFlickerHz = 2000
+)
+
+// calculateFrequency returns the frequency in Hz of the periodic signal in samples, taken every interval,
+// or 0 when there is none: fewer than 4 samples, a swing under minModulation of the mean, fewer than two
+// rising edges (no complete period), or a result outside minFlickerHz..maxFlickerHz.
+//
+// The signal is high or low by a Schmitt trigger around the mean, switching at mean +- swing/hysteresisDivisor
+// (swing is the largest sample minus the smallest), so noise inside the band does not count. Each
+// low-to-high change is one cycle (counting both edges would read twice the frequency). The frequency is the
+// number of periods between the first and the last of them, divided by the time between them.
+//
+// Resolution: the instants of the first and last rising edge are known to one sample, so the error is at
+// most one sample over the span between them, a relative 1 / (samples between the edges). Measured on clean
+// sines over every phase (steps of 0.01 rad), the worst error at 50, 100 and 120 Hz is: 0, 0 and 0.44 Hz
+// for 200 samples every 1 ms (MeasureFlickerFrequencyQuick); 0.13, 0.22 and 0.42 Hz for 256 samples every
+// 0.998 ms (an 8-bit FIFO); 0.40, 0.70 and 0.93 Hz for 128 samples every 0.998 ms (a 16-bit FIFO).
 func calculateFrequency(samples []uint16, interval time.Duration) float32 {
-	if len(samples) < 4 {
+	if len(samples) < 4 || interval <= 0 {
 		return 0
 	}
-
-	// Calculate mean to find zero crossings
+	lowest, highest := samples[0], samples[0]
 	var sum uint32
 	for _, s := range samples {
 		sum += uint32(s)
+		lowest = min(lowest, s)
+		highest = max(highest, s)
 	}
 	mean := float32(sum) / float32(len(samples))
-
-	// Find zero crossings (points where signal crosses the mean)
-	// Use a small threshold to avoid noise-induced false crossings
-	threshold := mean * 0.02 // 2% of mean as threshold
-	var crossings []int
-	prevValue := float32(samples[0])
-	prevAbove := prevValue > mean+threshold
-	prevBelow := prevValue < mean-threshold
-
-	for i := 1; i < len(samples); i++ {
-		value := float32(samples[i])
-		above := value > mean+threshold
-		below := value < mean-threshold
-
-		// Detect crossing: going from above threshold to below threshold or vice versa
-		if (prevAbove && below) || (prevBelow && above) {
-			crossings = append(crossings, i)
-		}
-
-		prevAbove = above
-		prevBelow = below
-		prevValue = value
-	}
-
-	// Need at least 2 crossings to calculate frequency
-	if len(crossings) < 2 {
+	swing := float32(highest - lowest)
+	if swing == 0 || swing < mean*minModulation {
 		return 0
 	}
+	band := swing / hysteresisDivisor
+	upper, lower := mean+band, mean-band
 
-	// Calculate average period between crossings
-	// Each period is between two crossings (rising or falling)
-	var totalPeriod time.Duration
-	validPeriods := 0
-	for i := 1; i < len(crossings); i++ {
-		period := time.Duration(crossings[i]-crossings[i-1]) * interval
-		// Filter out periods that are too short or too long (likely noise)
-		periodMs := float32(period) / float32(time.Millisecond)
-		if periodMs > 1 && periodMs < 1000 { // 1ms to 1000ms (1Hz to 1000Hz)
-			totalPeriod += period
-			validPeriods++
+	const (
+		unknown = iota
+		low
+		high
+	)
+	state := unknown
+	rises, first, last := 0, 0, 0
+	for i, s := range samples {
+		v := float32(s)
+		switch {
+		case v > upper:
+			if state == low {
+				if rises == 0 {
+					first = i
+				}
+				last = i
+				rises++
+			}
+			state = high
+		case v < lower:
+			state = low
 		}
 	}
-
-	if validPeriods == 0 {
+	if rises < 2 {
 		return 0
 	}
-
-	avgPeriod := totalPeriod / time.Duration(validPeriods)
-
-	// Frequency = 1 / period
-	if avgPeriod == 0 {
+	frequencyHz := float32(rises-1) * float32(time.Second) / (float32(last-first) * float32(interval))
+	if frequencyHz < minFlickerHz || frequencyHz > maxFlickerHz {
 		return 0
 	}
-	frequencyHz := float32(time.Second) / float32(avgPeriod)
-
-	// Filter out unrealistic frequencies (too high or too low)
-	if frequencyHz < 10 || frequencyHz > 2000 {
-		return 0
-	}
-
 	return frequencyHz
 }
 

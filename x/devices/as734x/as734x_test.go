@@ -1028,17 +1028,103 @@ func TestCalculateFrequencyNeedsASignal(t *testing.T) {
 	}
 }
 
-// DEFECT (not fixed, see the ticket report): calculateFrequency counts a crossing only when one sample
-// is above mean+2% and the next is below mean-2% (or the reverse). A signal sampled at several points
-// per period passes through the dead band in between, so no crossing is ever found and the result is
-// 0: a 25, 50 and 100 Hz sine sampled at 1 kHz all give 0. A signal that does jump the band is read at
-// twice its frequency, because consecutive crossings are half a period apart (a 120 Hz sine gives 202).
+// The flicker ADC (AS7343 datasheet DS001046 v6-00, section 10.2.2 "FD_TIME Register", Equation 3) integrates
+// FD_TIME x 2.78 us per sample; the default FD_TIME is 0x167 = 359 (FD_TIME_1 0x67, FD_TIME_2 bits 2:0 = 1),
+// so a sample every 0.998 ms, about 1 kHz. That is the rate MeasureFlickerFrequencyQuick uses (200 ms at
+// 1000 samples/s, 200 samples). The FIFO (section 10.2.9) holds 256 bytes: 256 samples of 8-bit flicker
+// data (FD_FIFO_8b, FIFO_WRITE_FD), or 128 two-byte samples.
+const fdInterval = 998 * time.Microsecond // 359 x 2.78 us, rounded
+
+// noisySine is sine(hz, rate, n) with a phase and uniform noise of +-noise added, from a seeded
+// xorshift stream, so that the test is the same on every run.
+func noisySine(hz, rate float64, n int, phase, amp, noise float64, seed uint32) []uint16 {
+	s := make([]uint16, n)
+	x := seed
+	for i := range s {
+		x ^= x << 13
+		x ^= x >> 17
+		x ^= x << 5
+		u := float64(x)/float64(1<<32)*2 - 1 // uniform in [-1, 1)
+		s[i] = uint16(2000 + amp*math.Sin(2*math.Pi*hz*float64(i)/rate+phase) + noise*u)
+	}
+	return s
+}
+
+// calculateFrequency finds the frequency of clean sines of 50, 100 and 120 Hz (the mains and its
+// second harmonic in 60 Hz countries) at the flicker ADC's rate and over the lengths the driver and the
+// FIFO give: 200 samples (MeasureFlickerFrequencyQuick), 256 (the 8-bit FIFO) and 128 (the 16-bit FIFO).
+// The result must be within 2 % of the frequency for any phase.
 func TestCalculateFrequencyOfASine(t *testing.T) {
-	t.Skip("known defect: calculateFrequency finds no crossings in a well-sampled signal, and doubles one it does find")
+	for _, interval := range []time.Duration{time.Millisecond, fdInterval} {
+		rate := float64(time.Second) / float64(interval)
+		for _, n := range []int{128, 200, 256} {
+			for _, hz := range []float64{50, 100, 120} {
+				for _, phase := range []float64{0, 0.7, 1.9, 3.1, 5.0} {
+					got := calculateFrequency(noisySine(hz, rate, n, phase, 1000, 0, 1), interval)
+					if math.Abs(float64(got)-hz) > hz*0.02 {
+						t.Errorf("%v Hz, %d samples every %v, phase %v: calculateFrequency = %v", hz, n, interval, phase, got)
+					}
+				}
+			}
+		}
+	}
+}
+
+// With uniform noise of +-200 on a sine of amplitude 1000 (rms signal 707, rms noise 200/sqrt 3 = 115:
+// signal to noise 6.1, which is 15.7 dB), 50, 100 and 120 Hz are still found within 2 %, for 20 seeds.
+func TestCalculateFrequencyOfANoisySine(t *testing.T) {
 	for _, hz := range []float64{50, 100, 120} {
-		got := calculateFrequency(sine(hz, 1000, 400), time.Millisecond)
-		if math.Abs(float64(got)-hz) > hz*0.05 {
-			t.Errorf("%v Hz sine: calculateFrequency = %v", hz, got)
+		for seed := uint32(1); seed <= 20; seed++ {
+			got := calculateFrequency(noisySine(hz, 1000, 200, 0.3*float64(seed), 1000, 200, seed), time.Millisecond)
+			if math.Abs(float64(got)-hz) > hz*0.02 {
+				t.Errorf("%v Hz with noise, seed %d: calculateFrequency = %v", hz, seed, got)
+			}
+		}
+	}
+}
+
+// A constant signal, and noise with no signal in it, have no frequency; so has a signal that does not
+// complete two cycles in the window.
+func TestCalculateFrequencyOfNothing(t *testing.T) {
+	flat := make([]uint16, 200)
+	for i := range flat {
+		flat[i] = 2000
+	}
+	if got := calculateFrequency(flat, time.Millisecond); got != 0 {
+		t.Errorf("DC: %v, want 0", got)
+	}
+	// Noise of +-2 % of the mean, with no signal: below the modulation the detector needs.
+	if got := calculateFrequency(noisySine(100, 1000, 200, 0, 0, 40, 7), time.Millisecond); got != 0 {
+		t.Errorf("noise only: %v, want 0", got)
+	}
+	// 10 Hz over 100 ms is one cycle: at most one rising crossing (none from phase 0, which starts at the
+	// mean and goes up, so its first high is not a change from low; one from phase pi, which starts going
+	// down), so no period.
+	for _, phase := range []float64{0, math.Pi} {
+		if got := calculateFrequency(noisySine(10, 1000, 100, phase, 1000, 0, 1), time.Millisecond); got != 0 {
+			t.Errorf("a single cycle from phase %v: %v, want 0", phase, got)
+		}
+	}
+}
+
+// A 100 Hz signal that rides on a large offset with a small modulation (5 % peak to peak of the mean)
+// is still found.
+func TestCalculateFrequencyOfASmallModulation(t *testing.T) {
+	s := make([]uint16, 200)
+	for i := range s {
+		s[i] = uint16(20000 + 500*math.Sin(2*math.Pi*100*float64(i)/1000))
+	}
+	if got := calculateFrequency(s, time.Millisecond); math.Abs(float64(got)-100) > 2 {
+		t.Errorf("5 %% modulation: %v, want 100", got)
+	}
+}
+
+// calculateFrequency allocates nothing (it used to, once it found a crossing).
+func TestCalculateFrequencyAllocatesNothing(t *testing.T) {
+	for _, hz := range []float64{50, 100, 120} {
+		s := sine(hz, 1000, 200)
+		if a := testing.AllocsPerRun(20, func() { calculateFrequency(s, time.Millisecond) }); a != 0 {
+			t.Errorf("%v Hz: %v allocations per call, want 0", hz, a)
 		}
 	}
 }
