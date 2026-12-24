@@ -91,17 +91,28 @@ func (m Matrix3x3) Rotation2D(a float32) matTypes.Matrix {
 }
 
 func (m Matrix3x3) Orientation(q vecTypes.Quaternion) matTypes.Matrix {
-	var quat vec.Quaternion
+	return rotationFromQuaternion(q, "Matrix3x3.Orientation")
+}
+
+// quaternionXYZW returns q's components. A vec.Quaternion or a pointer to one is read directly; any other
+// vecTypes.Quaternion of 4 components (a quaternion type of the caller's, a slice-backed vec.Vector) through its
+// XYZW. Anything else panics, naming op and the type it was given.
+func quaternionXYZW(q vecTypes.Quaternion, op string) (x, y, z, w float32) {
 	switch v := q.(type) {
 	case vec.Quaternion:
-		quat = v
+		return v[0], v[1], v[2], v[3]
 	case *vec.Quaternion:
-		quat = *v
-	default:
-		panic("Matrix3x3.Orientation: expected vec.Quaternion")
+		return v[0], v[1], v[2], v[3]
 	}
+	if q == nil || q.Len() != 4 {
+		panic(fmt.Sprintf("%s: expected a quaternion of 4 components, got %T", op, q))
+	}
+	return q.XYZW()
+}
 
-	x, y, z, w := quat[0], quat[1], quat[2], quat[3]
+// rotationFromQuaternion is the rotation matrix of the quaternion q (x, y, z, w); op names the method that asks.
+func rotationFromQuaternion(q vecTypes.Quaternion, op string) Matrix3x3 {
+	x, y, z, w := quaternionXYZW(q, op)
 	xx := x * x
 	yy := y * y
 	zz := z * z

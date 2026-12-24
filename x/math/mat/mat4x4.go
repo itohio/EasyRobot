@@ -95,16 +95,7 @@ func (m Matrix4x4) Rotation2D(a float32) matTypes.Matrix {
 }
 
 func (m Matrix4x4) Orientation(q vecTypes.Quaternion) matTypes.Matrix {
-	var quat vec.Quaternion
-	switch v := q.(type) {
-	case vec.Quaternion:
-		quat = v
-	case *vec.Quaternion:
-		quat = *v
-	default:
-		panic(fmt.Sprintf("Matrix4x4.Orientation: unsupported quaternion type %T", q))
-	}
-	rot := Matrix3x3{}.Orientation(&quat).(Matrix3x3)
+	rot := rotationFromQuaternion(q, "Matrix4x4.Orientation")
 	res := m
 	for i := 0; i < 3; i++ {
 		res[i][0], res[i][1], res[i][2] = rot[i][0], rot[i][1], rot[i][2]

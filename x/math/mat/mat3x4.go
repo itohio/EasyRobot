@@ -88,7 +88,7 @@ func (m Matrix3x4) Rotation2D(a float32) matTypes.Matrix {
 }
 
 func (m Matrix3x4) Orientation(q vecTypes.Quaternion) matTypes.Matrix {
-	rot := Matrix3x3{}.Orientation(q).(Matrix3x3)
+	rot := rotationFromQuaternion(q, "Matrix3x4.Orientation")
 	res := m
 	for i := 0; i < 3; i++ {
 		res[i][0], res[i][1], res[i][2] = rot[i][0], rot[i][1], rot[i][2]
