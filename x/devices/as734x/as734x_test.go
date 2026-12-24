@@ -1066,9 +1066,13 @@ func TestCalculateFrequencyOfNothing(t *testing.T) {
 	if got := calculateFrequency(noisySine(100, 1000, 200, 0, 0, 40, 7), time.Millisecond); got != 0 {
 		t.Errorf("noise only: %v, want 0", got)
 	}
-	// 10 Hz over 100 ms is one cycle: one rising crossing, no period.
-	if got := calculateFrequency(noisySine(10, 1000, 100, 0, 1000, 0, 1), time.Millisecond); got != 0 {
-		t.Errorf("a single cycle: %v, want 0", got)
+	// 10 Hz over 100 ms is one cycle: at most one rising crossing (none from phase 0, which starts at the
+	// mean and goes up, so its first high is not a change from low; one from phase pi, which starts going
+	// down), so no period.
+	for _, phase := range []float64{0, math.Pi} {
+		if got := calculateFrequency(noisySine(10, 1000, 100, phase, 1000, 0, 1), time.Millisecond); got != 0 {
+			t.Errorf("a single cycle from phase %v: %v, want 0", phase, got)
+		}
 	}
 }
 
