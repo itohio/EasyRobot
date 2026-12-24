@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -148,5 +150,90 @@ func TestLinuxPinInterruptLoopReportsAFailedRead(t *testing.T) {
 	}
 	if err := p.Err(); err != nil {
 		t.Errorf("second Err = %v, want nil (Err clears)", err)
+	}
+}
+
+// loopOn runs p's interrupt loop and returns when it ends by itself, or after stopping it.
+func loopEnds(t *testing.T, p *LinuxPin, stop bool) {
+	t.Helper()
+	p.callback = func(Pin) {}
+	p.stopCh = make(chan struct{})
+	p.doneCh = make(chan struct{})
+	go p.interruptLoop()
+	if stop {
+		time.Sleep(300 * time.Millisecond)
+		close(p.stopCh)
+	}
+	select {
+	case <-p.doneCh:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the interrupt loop did not end")
+	}
+}
+
+// A regular file is not pollable: epoll_ctl refuses it, and the loop ends. Err says so.
+func TestLinuxPinInterruptLoopReportsEpollCtlFailure(t *testing.T) {
+	p := pinOn(t, "0\n", os.O_RDWR)
+	loopEnds(t, p, false)
+	if err := p.Err(); err == nil || !strings.Contains(err.Error(), "GPIO 7 epoll_ctl") {
+		t.Errorf("Err after epoll_ctl failed = %v, want one naming GPIO 7 epoll_ctl", err)
+	}
+}
+
+func TestLinuxPinInterruptLoopReportsEpollCreateFailure(t *testing.T) {
+	old := epollCreate1
+	epollCreate1 = func(int) (int, error) { return -1, syscall.EMFILE }
+	defer func() { epollCreate1 = old }()
+	p := pinOn(t, "0\n", os.O_RDWR)
+	loopEnds(t, p, false)
+	err := p.Err()
+	if err == nil || !strings.Contains(err.Error(), "GPIO 7 epoll_create") || !errors.Is(err, syscall.EMFILE) {
+		t.Errorf("Err after epoll_create1 failed = %v, want GPIO 7 epoll_create wrapping EMFILE", err)
+	}
+}
+
+func TestLinuxPinInterruptLoopReportsEpollWaitFailure(t *testing.T) {
+	old := epollWait
+	epollWait = func(int, []syscall.EpollEvent, int) (int, error) { return -1, syscall.EBADF }
+	defer func() { epollWait = old }()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	p := &LinuxPin{pinNum: 7, value: r}
+	loopEnds(t, p, false)
+	err = p.Err()
+	if err == nil || !strings.Contains(err.Error(), "GPIO 7 epoll_wait") || !errors.Is(err, syscall.EBADF) {
+		t.Errorf("Err after epoll_wait failed = %v, want GPIO 7 epoll_wait wrapping EBADF", err)
+	}
+}
+
+// An interrupted epoll_wait (EINTR) is retried: the loop goes on and Err stays nil.
+func TestLinuxPinInterruptLoopRetriesEINTR(t *testing.T) {
+	var calls atomic.Int32
+	old := epollWait
+	epollWait = func(int, []syscall.EpollEvent, int) (int, error) {
+		if calls.Add(1) <= 3 {
+			return -1, syscall.EINTR
+		}
+		time.Sleep(20 * time.Millisecond)
+		return 0, nil
+	}
+	defer func() { epollWait = old }()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	p := &LinuxPin{pinNum: 7, value: r}
+	loopEnds(t, p, true)
+	if n := calls.Load(); n <= 3 {
+		t.Errorf("epoll_wait called %d times: the loop gave up after EINTR", n)
+	}
+	if err := p.Err(); err != nil {
+		t.Errorf("Err after EINTRs = %v, want nil", err)
 	}
 }
