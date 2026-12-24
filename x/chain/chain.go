@@ -97,13 +97,11 @@ func (c *Chain[T, BUF]) Process(dst buffer.Writer[T], src buffer.Reader[T]) int 
 		// For size calculation, we need to propagate through all processors
 		var currentSize int
 
-		// Try to estimate source size by reading a small chunk
-		// If src is a buffer, we can check its length
-		if srcBuf, ok := src.(interface{ Len() int }); ok {
-			currentSize = srcBuf.Len()
+		// A source has a length (buffer.Reader has Len); a nil source has none
+		if src != nil {
+			currentSize = src.Len()
 		} else {
-			// Fallback: use a reasonable default or propagate nil
-			// Call first processor with nil to get its output size estimate
+			// Ask the first processor for its output size estimate
 			currentSize = c.processors[0].Process(nil, src)
 		}
 
@@ -155,9 +153,9 @@ func (c *Chain[T, BUF]) initializeBuffers(src buffer.Reader[T]) {
 	// Calculate sizes by propagating through processors
 	var currentSize int
 
-	// Estimate source size
-	if srcBuf, ok := src.(interface{ Len() int }); ok {
-		currentSize = srcBuf.Len()
+	// Estimate source size: a source has a length (buffer.Reader has Len); a nil source has none
+	if src != nil {
+		currentSize = src.Len()
 	} else {
 		// Use first processor to estimate
 		currentSize = c.processors[0].Process(nil, src)
