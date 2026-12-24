@@ -15,6 +15,68 @@ const (
 	defaultBeta      = float32(0.05) // Sensor model parameter (occupied)
 )
 
+const (
+	// logOddsClamp bounds the log-odds of a cell to [-logOddsClamp, logOddsClamp],
+	// so that a cell hit many times can still be revised.
+	logOddsClamp = float32(10.0)
+	// probFloor and probCeil keep the log-odds of an initial map finite: a
+	// probability of 0 or 1 is read as 0.01 or 0.99.
+	probFloor = float32(0.01)
+	probCeil  = float32(0.99)
+)
+
+// Log-odds added to a cell relative to the prior: a cell on the ray before the
+// measurement is evidence of free space, the cell at the measurement of an
+// occupied one.
+var (
+	freeDelta     = logOdds(defaultPFree) - logOdds(defaultPPrior)
+	occupiedDelta = logOdds(defaultPOccupied) - logOdds(defaultPPrior)
+)
+
+// logOdds returns log(p / (1 - p)).
+func logOdds(p float32) float32 {
+	return math32.Log(p / (1.0 - p))
+}
+
+// addLogOdds adds delta to the cell and clamps the result to the log-odds bounds.
+func addLogOdds(cell *float32, delta float32) {
+	*cell += delta
+	if *cell > logOddsClamp {
+		*cell = logOddsClamp
+	}
+	if *cell < -logOddsClamp {
+		*cell = -logOddsClamp
+	}
+}
+
+// logOddsFromMap returns the log-odds of every cell of an occupancy grid, with
+// probabilities limited to [probFloor, probCeil].
+func logOddsFromMap(mapGrid mat.Matrix) mat.Matrix {
+	lo := mat.New(len(mapGrid), len(mapGrid[0]))
+	for i := range mapGrid {
+		for j := range mapGrid[i] {
+			p := mapGrid[i][j]
+			if p < probFloor {
+				p = probFloor
+			}
+			if p > probCeil {
+				p = probCeil
+			}
+			lo[i][j] = logOdds(p)
+		}
+	}
+	return lo
+}
+
+// ensureLogOdds returns logOddsMap if it has the shape of mapGrid, else a new
+// log-odds map made from mapGrid.
+func ensureLogOdds(mapGrid, logOddsMap mat.Matrix) mat.Matrix {
+	if logOddsMap == nil || len(logOddsMap) != len(mapGrid) || len(logOddsMap[0]) != len(mapGrid[0]) {
+		return logOddsFromMap(mapGrid)
+	}
+	return logOddsMap
+}
+
 // InverseSensorModel applies inverse sensor model to update occupancy grid.
 // Uses log-odds representation for numerical stability and efficiency.
 //
@@ -40,140 +102,102 @@ func InverseSensorModel(
 		return logOddsMap
 	}
 
-	px := pose[0]
-	py := pose[1]
-	heading := pose[2]
-
-	// Convert world coordinates to grid coordinates
-	gridX := (px - mapOriginX) / mapResolution
-	gridY := (py - mapOriginY) / mapResolution
-
 	mapRows := len(mapGrid)
 	mapCols := len(mapGrid[0])
 
-	startX := int(gridX)
-	startY := int(gridY)
-
-	// Check bounds
-	if startX < 0 || startX >= mapCols || startY < 0 || startY >= mapRows {
+	gridX := (pose[0] - mapOriginX) / mapResolution
+	gridY := (pose[1] - mapOriginY) / mapResolution
+	if !inGrid(int(gridX), int(gridY), mapRows, mapCols) {
 		return logOddsMap
 	}
 
-	// Compute ray direction
-	rayAngleAbs := heading + rayAngle
-	dirX := math32.Cos(rayAngleAbs)
-	dirY := math32.Sin(rayAngleAbs)
+	logOddsMap = ensureLogOdds(mapGrid, logOddsMap)
 
-	// Initialize log-odds map if needed
-	if logOddsMap == nil || len(logOddsMap) != mapRows || len(logOddsMap[0]) != mapCols {
-		logOddsMap = mat.New(mapRows, mapCols)
-		// Initialize from current map
-		for i := 0; i < mapRows; i++ {
-			for j := 0; j < mapCols; j++ {
-				p := mapGrid[i][j]
-				if p < 0.01 {
-					p = 0.01 // Avoid log(0)
-				}
-				if p > 0.99 {
-					p = 0.99 // Avoid log(inf)
-				}
-				logOddsMap[i][j] = math32.Log(p / (1.0 - p))
-			}
-		}
-	}
-
-	// Clamp measurement to max range
+	ray := newRay(gridX, gridY, pose[2]+rayAngle, maxRange/mapResolution)
 	if measurement > maxRange {
 		measurement = maxRange
 	}
-
-	// Compute cells along ray using Bresenham
-	maxRangeGrid := maxRange / mapResolution
-	endGridX := gridX + dirX*maxRangeGrid
-	endGridY := gridY + dirY*maxRangeGrid
-	endX := int(endGridX)
-	endY := int(endGridY)
-
-	dx := absInt(endX - startX)
-	dy := absInt(endY - startY)
-	sx := 1
-	sy := 1
-
-	if endX < startX {
-		sx = -1
-	}
-	if endY < startY {
-		sy = -1
-	}
-
-	err := dx - dy
-	x := startX
-	y := startY
-
-	measurementGrid := measurement / mapResolution
-
-	// Log-odds update values
-	logOddsFree := math32.Log(defaultPFree / (1.0 - defaultPFree))
-	logOddsOccupied := math32.Log(defaultPOccupied / (1.0 - defaultPOccupied))
-	logOddsPrior := math32.Log(defaultPPrior / (1.0 - defaultPPrior))
-
-	distanceGrid := float32(0)
-
-	for {
-		// Check bounds
-		if x < 0 || x >= mapCols || y < 0 || y >= mapRows {
-			break
-		}
-
-		// Check if we've reached measurement distance
-		if distanceGrid >= measurementGrid {
-			// At or beyond measurement - mark as occupied if at measurement point
-			if distanceGrid <= measurementGrid+defaultBeta {
-				logOddsMap[y][x] += logOddsOccupied - logOddsPrior
-				// Clamp log-odds
-				if logOddsMap[y][x] > 10.0 {
-					logOddsMap[y][x] = 10.0
-				}
-				if logOddsMap[y][x] < -10.0 {
-					logOddsMap[y][x] = -10.0
-				}
-			}
-			break
-		}
-
-		// Free space along ray (before measurement point)
-		logOddsMap[y][x] += logOddsFree - logOddsPrior
-
-		// Clamp log-odds to avoid numerical issues
-		if logOddsMap[y][x] > 10.0 {
-			logOddsMap[y][x] = 10.0
-		}
-		if logOddsMap[y][x] < -10.0 {
-			logOddsMap[y][x] = -10.0
-		}
-
-		// Check if we've reached the end
-		if x == endX && y == endY {
-			break
-		}
-
-		e2 := 2 * err
-
-		if e2 > -dy {
-			err -= dy
-			x += sx
-		}
-
-		if e2 < dx {
-			err += dx
-			y += sy
-		}
-
-		// Update distance (approximate: one cell step)
-		distanceGrid += 1.0
-	}
+	traceRay(logOddsMap, ray, measurement/mapResolution)
 
 	return logOddsMap
+}
+
+// inGrid reports whether cell (x, y) is on a map of rows x cols cells.
+func inGrid(x, y, rows, cols int) bool {
+	return x >= 0 && x < cols && y >= 0 && y < rows
+}
+
+// ray walks the cells from a start cell to an end cell with Bresenham's line
+// algorithm.
+type ray struct {
+	x, y       int // current cell
+	endX, endY int
+	dx, dy     int // absolute cell distance to the end
+	sx, sy     int // step direction, +1 or -1
+	err        int // Bresenham error term
+}
+
+// newRay returns the ray that starts at grid position (gridX, gridY) and goes
+// lengthGrid cells in direction angle (radians, absolute).
+func newRay(gridX, gridY, angle, lengthGrid float32) ray {
+	r := ray{
+		x:    int(gridX),
+		y:    int(gridY),
+		endX: int(gridX + math32.Cos(angle)*lengthGrid),
+		endY: int(gridY + math32.Sin(angle)*lengthGrid),
+		sx:   1,
+		sy:   1,
+	}
+	r.dx = absInt(r.endX - r.x)
+	r.dy = absInt(r.endY - r.y)
+	if r.endX < r.x {
+		r.sx = -1
+	}
+	if r.endY < r.y {
+		r.sy = -1
+	}
+	r.err = r.dx - r.dy
+	return r
+}
+
+// atEnd reports whether the ray is on its end cell.
+func (r *ray) atEnd() bool {
+	return r.x == r.endX && r.y == r.endY
+}
+
+// advance moves the ray to the next cell.
+func (r *ray) advance() {
+	e2 := 2 * r.err
+	if e2 > -r.dy {
+		r.err -= r.dy
+		r.x += r.sx
+	}
+	if e2 < r.dx {
+		r.err += r.dx
+		r.y += r.sy
+	}
+}
+
+// traceRay marks the cells of the ray as free until it reaches measurementGrid
+// (in cells, one per step), the end of the ray or the edge of the map. If it
+// stops on the measurement, within defaultBeta of it, it marks that cell as occupied.
+func traceRay(logOddsMap mat.Matrix, r ray, measurementGrid float32) {
+	rows := len(logOddsMap)
+	cols := len(logOddsMap[0])
+	for distanceGrid := float32(0); inGrid(r.x, r.y, rows, cols); distanceGrid++ {
+		cell := &logOddsMap[r.y][r.x]
+		if distanceGrid >= measurementGrid {
+			if distanceGrid <= measurementGrid+defaultBeta {
+				addLogOdds(cell, occupiedDelta)
+			}
+			return
+		}
+		addLogOdds(cell, freeDelta)
+		if r.atEnd() {
+			return
+		}
+		r.advance()
+	}
 }
 
 // absInt returns absolute value of an integer.
@@ -217,23 +241,7 @@ func InverseSensorModelAll(
 
 	numRays := len(rayAngles)
 
-	// Initialize log-odds map if needed
-	if logOddsMap == nil || len(logOddsMap) != len(mapGrid) || len(logOddsMap[0]) != len(mapGrid[0]) {
-		logOddsMap = mat.New(len(mapGrid), len(mapGrid[0]))
-		// Initialize from current map
-		for i := 0; i < len(mapGrid); i++ {
-			for j := 0; j < len(mapGrid[0]); j++ {
-				p := mapGrid[i][j]
-				if p < 0.01 {
-					p = 0.01
-				}
-				if p > 0.99 {
-					p = 0.99
-				}
-				logOddsMap[i][j] = math32.Log(p / (1.0 - p))
-			}
-		}
-	}
+	logOddsMap = ensureLogOdds(mapGrid, logOddsMap)
 
 	// Update map from each ray
 	for i := 0; i < numRays; i++ {
