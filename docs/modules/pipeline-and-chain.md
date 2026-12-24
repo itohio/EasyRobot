@@ -16,7 +16,7 @@ evidence: "x/chain: no tests, probe (2026-11-09); x/pipeline, x/pipeline/steps a
 
 | Package | LOC (non-test/test) | Notes |
 |---|---|---|
-| `x/chain` | 390 / 0 | `interfaces.go` (Processor, Streamer), `chain.go`, `adaper.go` (sic), `helpers.go`; `README.md`. 74 files import it (`x/math/dsp/coding/*`, `cmd/audio`, `x/vision/*`) |
+| `x/chain` | 390 / 0 | `interfaces.go` (Processor, Streamer), `chain.go`, `adapter.go`, `helpers.go`; `README.md`. 74 files import it (`x/math/dsp/coding/*`, `cmd/audio`, `x/vision/*`) |
 
 ## Public API
 

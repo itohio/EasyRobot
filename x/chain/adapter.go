@@ -27,11 +27,12 @@ import "github.com/itohio/EasyRobot/x/buffer"
 //
 //   Flow: src (byte) -> srcProcessor -> buffer ([]byte) -> dstProcessor -> dst (float32)
 //
-// Example usage with BitsRing:
-//   factory := func(cap int) *buffer.BitsRing[byte] {
-//       return buffer.NewBitsRing(make([]byte, 0, cap))
+// Example usage with BitRing (8 bits per value):
+//   factory := func(cap int) *buffer.BitRing {
+//       br, _ := buffer.NewBitRing(8, cap) // errors only for a bad bitLength or a negative cap
+//       return br
 //   }
-//   adapter := NewAdapter[float32, byte, byte, *buffer.BitsRing[byte]](factory, dstProcessor, srcProcessor)
+//   adapter := NewAdapter[float32, byte, byte, *buffer.BitRing](factory, dstProcessor, srcProcessor)
 type Adapter[DST, MID, SRC any, BUF Streamer[MID]] struct {
 	src           Processor[MID, SRC] // First processor: SRC -> MID
 	dst           Processor[DST, MID] // Second processor: MID -> DST

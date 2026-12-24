@@ -22,11 +22,12 @@ import "github.com/itohio/EasyRobot/x/buffer"
 //   }
 //   chain := New[float32, *buffer.Ring[float32]](factory, processor1, processor2, processor3)
 //
-// Example usage with BitsRing:
-//   factory := func(cap int) *buffer.BitsRing[byte] {
-//       return buffer.NewBitsRing(make([]byte, 0, cap))
+// Example usage with BitRing (8 bits per value):
+//   factory := func(cap int) *buffer.BitRing {
+//       br, _ := buffer.NewBitRing(8, cap) // errors only for a bad bitLength or a negative cap
+//       return br
 //   }
-//   chain := New[byte, *buffer.BitsRing[byte]](factory, processor1, processor2, processor3)
+//   chain := New[byte, *buffer.BitRing](factory, processor1, processor2, processor3)
 type Chain[T any, BUF Streamer[T]] struct {
 	processors    []Processor[T, T]
 	buffers       []BUF         // Intermediate buffers for chaining (user-specified type)
