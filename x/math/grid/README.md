@@ -48,6 +48,11 @@ distance := grid.RayCast(pose, rayAngle, mapGrid, mapResolution, mapOriginX, map
 distance := grid.RayCastFast(trig, pose, rayAngle, mapGrid, mapResolution, mapOriginX, mapOriginY, maxRange)
 ```
 
+On an ESP32-S3 (TinyGo, ER-S3-RUNS-2): `RayCastFast` takes 0.74x (36 rays) / 0.76x (360 rays) of `RayCast`'s time.
+
+It is not the exact cast. On the test grids 66 of 80,000 end cells differ from the exact cast, and a grazing ray can err by up to
+10.75 m of a 12 m range. Use `RayCast` where exact hits matter.
+
 #### RayCastOptimized
 Optimized ray casting using pre-computed directions and Bresenham algorithm.
 
