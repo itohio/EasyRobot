@@ -159,12 +159,18 @@ func (p *LinuxPin) SetInterrupt(change PinChange, callback func(Pin)) error {
 	return nil
 }
 
+// The two epoll calls whose failure the interrupt loop cannot otherwise be made to show; tests replace them.
+var (
+	epollCreate1 = syscall.EpollCreate1
+	epollWait    = syscall.EpollWait
+)
+
 // interruptLoop monitors the GPIO value file for edge changes using epoll.
 func (p *LinuxPin) interruptLoop() {
 	defer close(p.doneCh)
 
 	// Create epoll instance
-	epfd, err := syscall.EpollCreate1(0)
+	epfd, err := epollCreate1(0)
 	if err != nil {
 		return
 	}
@@ -195,7 +201,7 @@ func (p *LinuxPin) interruptLoop() {
 			return
 		default:
 			// Wait for event with 100ms timeout
-			n, err := syscall.EpollWait(epfd, epollEvents, 100)
+			n, err := epollWait(epfd, epollEvents, 100)
 			if err != nil {
 				if err == syscall.EINTR {
 					continue
