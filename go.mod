@@ -8,7 +8,7 @@ require (
 	github.com/go-audio/audio v1.0.0
 	github.com/go-audio/wav v1.1.0
 	github.com/itohio/dndm v0.0.0-20261218021837-455b147bc9fb
-	github.com/itohio/tinygui v0.3.1-0.20261224055310-ee243e73add5
+	github.com/itohio/tinygui v0.3.1-0.20261224071937-dced226f40cc
 	github.com/mattn/go-tflite v1.0.5
 	github.com/mr-tron/base58 v1.2.0
 	github.com/smallnest/ringbuffer v0.0.0-20250317021400-0da97b586904
