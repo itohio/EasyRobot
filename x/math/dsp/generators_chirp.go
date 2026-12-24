@@ -635,6 +635,10 @@ func NewPinkLogarithmicChirpGenerator(sampleRate, f0, f1, amplitude float32) Pin
 	}
 }
 
+// pinkOctaveSlope is the log10 of the amplitude ratio per octave of the pink envelope: -6 dB per
+// octave is a factor of 0.5, log10(0.5) = -0.301, rounded to -0.3.
+const pinkOctaveSlope = -0.3
+
 // GenerateWithOp generates a pink logarithmic chirp with constant energy per frequency
 func (g *PinkLogarithmicChirpGenerator) GenerateWithOp(dst []float32, reverse bool, op GeneratorAssignOp) int {
 	n := len(dst)
@@ -642,147 +646,123 @@ func (g *PinkLogarithmicChirpGenerator) GenerateWithOp(dst []float32, reverse bo
 		return 0
 	}
 
-	// Bounds check elimination
-	_ = dst[n-1]
-	dst = dst[:n]
-
+	// The sweep takes as long as the buffer.
 	T := float32(n) * g.dt
-	twoPi := 2 * math32.Pi
 	if T <= 0 || g.f0 <= 0 || g.f1 <= 0 {
 		return n
 	}
 
-	// Compute pink noise envelope parameters
-	fMin := g.f0
-	fMax := g.f1
+	envelopeEnd, envelopeRate := pinkEnvelope(g.f0, g.f1, T)
+	if reverse {
+		g.generateReverse(dst, T, envelopeEnd, envelopeRate, op)
+	} else {
+		g.generateForward(dst, T, envelopeRate, op)
+	}
+	return n
+}
+
+// pinkEnvelope returns the envelope gain at the end of a sweep of duration T between f0 and f1
+// (pink: pinkOctaveSlope per octave of the span) and the exponential rate that reaches it.
+func pinkEnvelope(f0, f1, T float32) (end, rate float32) {
+	fMin, fMax := f0, f1
 	if fMin > fMax {
 		fMin, fMax = fMax, fMin
 	}
-
-	// Kend = 10^((-6 * log2(fMax/fMin)) / 20.0)
 	logRatio := math32.Log(fMax / fMin)
-	Kend := math32.Exp(-0.3 * math32.Log(10) / math32.Log(2) * logRatio)
+	end = math32.Exp(pinkOctaveSlope * math32.Log(10) / math32.Log(2) * logRatio)
+	return end, math32.Log(end) / T
+}
 
-	var K float32
-	if T > 0 {
-		K = math32.Log(Kend) / T
+// generateForward writes the sweep from f0 to f1 with the envelope rising to its end gain from
+// where the previous call left time, and keeps the phase and time for the next call.
+func (g *PinkLogarithmicChirpGenerator) generateForward(dst []float32, T, envelopeRate float32, op GeneratorAssignOp) {
+	// envelope(t) = exp(t * rate); envelope(t+dt) = envelope(t) * exp(dt * rate)
+	envelope := math32.Exp(g.time * envelopeRate)
+	envelopeStep := math32.Exp(g.dt * envelopeRate)
+	s := g.newLogSweep(g.f0, g.f1/g.f0, T, g.phase, g.time, envelope, envelopeStep).fill(dst, op)
+	g.time = s.time
+	g.phase = s.phase
+}
+
+// generateReverse writes the sweep from f1 down to f0 starting at zero phase, with the envelope
+// falling from its end gain. It advances time by the buffer but leaves the phase alone.
+func (g *PinkLogarithmicChirpGenerator) generateReverse(dst []float32, T, envelopeEnd, envelopeRate float32, op GeneratorAssignOp) {
+	// envelope(t) = exp((T - t) * rate); envelope(t+dt) = envelope(t) * exp(-dt * rate)
+	envelopeStep := math32.Exp(-g.dt * envelopeRate)
+	g.newLogSweep(g.f1, g.f0/g.f1, T, 0, 0, envelopeEnd, envelopeStep).fill(dst, op)
+	g.time += float32(len(dst)) * g.dt
+}
+
+// logSweep is the running state of a logarithmic sweep over one buffer: phase and time, the
+// envelope, and the frequency, each advanced by a constant factor or step per sample.
+type logSweep struct {
+	amplitude    float32
+	dt           float32
+	phase        float32
+	time         float32
+	envelope     float32
+	envelopeStep float32 // factor per sample
+	constant     bool    // ratio 1: the frequency does not change
+	omega        float32 // constant: phase step numerator
+	freq         float32 // frequency now
+	freqStep     float32 // factor per sample
+	phaseStep    float32 // 2*pi*dt
+}
+
+// newLogSweep starts a sweep at fBase that multiplies its frequency by ratio over T seconds, at
+// the given phase, time and envelope.
+func (g *PinkLogarithmicChirpGenerator) newLogSweep(fBase, ratio, T, phase, time, envelope, envelopeStep float32) logSweep {
+	s := logSweep{
+		amplitude:    g.amplitude,
+		dt:           g.dt,
+		phase:        phase,
+		time:         time,
+		envelope:     envelope,
+		envelopeStep: envelopeStep,
+		constant:     math32.Log(ratio) == 0,
 	}
-
-	if reverse {
-		// Reverse path: generate samples in reverse time order
-		fStart := g.f1
-		fBase := g.f1
-		ratio := g.f0 / g.f1
-		lnRatio := math32.Log(ratio)
-		useConstantFreq := lnRatio == 0
-
-		var omega float32
-		if useConstantFreq {
-			omega = 2 * math32.Pi * fStart / g.sampleRate
-		}
-
-		phase := float32(0)
-		time := float32(0)
-		// For reverse, envelope starts at Kend and decreases
-		// envelope(t) = exp((T - t) * K)
-		// envelope(t+dt) = exp((T - t - dt) * K) = envelope(t) * exp(-dt * K)
-		envelope := Kend
-		envelopeDecrement := math32.Exp(-g.dt * K) // Pre-compute decrement factor
-
-		// Pre-compute incremental frequency update for logarithmic chirp
-		var freq float32
-		var ratioPowerIncrement float32
-		var phaseIncrementBase float32
-		if !useConstantFreq {
-			ratioPowerIncrement = math32.Pow(ratio, g.dt/T) // Pre-compute once
-			freq = fBase * math32.Pow(ratio, time/T)        // Initial frequency
-			phaseIncrementBase = 2 * math32.Pi * g.dt       // Pre-compute 2π*dt
-		}
-
-		for i := range n {
-			var value float32
-			if useConstantFreq {
-				value = g.amplitude * math32.Sin(phase) * envelope
-				phase += omega * g.dt
-			} else {
-				// Incremental frequency update: freq *= ratio^(dt/T)
-				phaseIncrement := phaseIncrementBase * freq
-				phase += phaseIncrement
-				value = g.amplitude * math32.Sin(phase) * envelope
-				// Update frequency incrementally (avoid Pow in hot path)
-				freq *= ratioPowerIncrement
-			}
-			// Wrap phase to [0, 2π) to maintain precision
-			if phase >= twoPi {
-				phase -= twoPi
-			} else if phase < 0 {
-				phase += twoPi
-			}
-			op(&dst[i], value)
-			time += g.dt
-			// Incremental envelope update
-			envelope *= envelopeDecrement
-		}
-		g.time += float32(n) * g.dt
+	if s.constant {
+		s.omega = 2 * math32.Pi * fBase / g.sampleRate
 	} else {
-		// Forward path: generate samples in normal time order
-		fStart := g.f0
-		fBase := g.f0
-		ratio := g.f1 / g.f0
-		lnRatio := math32.Log(ratio)
-		useConstantFreq := lnRatio == 0
-
-		var omega float32
-		if useConstantFreq {
-			omega = 2 * math32.Pi * fStart / g.sampleRate
-		}
-
-		phase := g.phase
-		time := g.time
-		// Envelope starts at exp(time * K) and increases incrementally
-		// envelope(t+dt) = exp((t+dt) * K) = exp(t*K) * exp(dt*K) = envelope(t) * exp(dt*K)
-		envelope := math32.Exp(time * K)
-		envelopeIncrement := math32.Exp(g.dt * K) // Pre-compute increment factor
-
-		// Pre-compute incremental frequency update for logarithmic chirp
-		var freq float32
-		var ratioPowerIncrement float32
-		var phaseIncrementBase float32
-		if !useConstantFreq {
-			ratioPowerIncrement = math32.Pow(ratio, g.dt/T) // Pre-compute once
-			freq = fBase * math32.Pow(ratio, time/T)        // Initial frequency
-			phaseIncrementBase = 2 * math32.Pi * g.dt       // Pre-compute 2π*dt
-		}
-
-		for i := range n {
-			var value float32
-			if useConstantFreq {
-				value = g.amplitude * math32.Sin(phase) * envelope
-				phase += omega * g.dt
-			} else {
-				// Incremental frequency update: freq *= ratio^(dt/T)
-				phaseIncrement := phaseIncrementBase * freq
-				phase += phaseIncrement
-				value = g.amplitude * math32.Sin(phase) * envelope
-				// Update frequency incrementally (avoid Pow in hot path)
-				freq *= ratioPowerIncrement
-			}
-			// Wrap phase to [0, 2π) to maintain precision
-			if phase >= twoPi {
-				phase -= twoPi
-			} else if phase < 0 {
-				phase += twoPi
-			}
-			op(&dst[i], value)
-			time += g.dt
-			// Incremental envelope update
-			envelope *= envelopeIncrement
-		}
-		g.time = time
-		g.phase = phase
+		s.freqStep = math32.Pow(ratio, g.dt/T)
+		s.freq = fBase * math32.Pow(ratio, time/T)
+		s.phaseStep = 2 * math32.Pi * g.dt
 	}
+	return s
+}
 
-	return n
+// fill writes one sample per element of dst through op and returns the sweep advanced past them.
+func (s logSweep) fill(dst []float32, op GeneratorAssignOp) logSweep {
+	for i := range dst {
+		var value float32
+		if s.constant {
+			value = s.amplitude * math32.Sin(s.phase) * s.envelope
+			s.phase += s.omega * s.dt
+		} else {
+			// The frequency is updated by a factor, which avoids Pow in the hot path.
+			phaseIncrement := s.phaseStep * s.freq
+			s.phase += phaseIncrement
+			value = s.amplitude * math32.Sin(s.phase) * s.envelope
+			s.freq *= s.freqStep
+		}
+		s.phase = wrapPhase(s.phase)
+		op(&dst[i], value)
+		s.time += s.dt
+		s.envelope *= s.envelopeStep
+	}
+	return s
+}
+
+// wrapPhase wraps a phase that has advanced by less than a turn back into [0, 2*pi), keeping
+// float32 precision.
+func wrapPhase(phase float32) float32 {
+	twoPi := 2 * math32.Pi
+	if phase >= twoPi {
+		phase -= twoPi
+	} else if phase < 0 {
+		phase += twoPi
+	}
+	return phase
 }
 
 // Generate fills dst with pink logarithmic chirp samples
