@@ -484,6 +484,9 @@ func (m Matrix) DivC(c float32) matTypes.Matrix {
 	return m
 }
 
+// Mul puts the product a*b in the receiver and returns it. The receiver needs at least as many rows and columns as the
+// product; a larger one takes the product in its top-left block and keeps the rest. The receiver's rows need not follow
+// each other in memory, and the receiver may be a or b.
 func (m Matrix) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
 	aMat := a.View().(Matrix)
 	bMat := b.View().(Matrix)
@@ -498,12 +501,40 @@ func (m Matrix) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
 	}
 	aFlat := aMat.Flat()
 	bFlat := bMat.Flat()
-	mFlat := m.Flat()
 	ldC := N
 	ldA := K
 	ldB := N
-	fp32.Gemm_NN(mFlat, aFlat, bFlat, ldC, ldA, ldB, M, N, K, 1.0, 0.0)
+	if mFlat, ok := m.flatOfShape(M, N); ok && !sameMemory(mFlat, aFlat) && !sameMemory(mFlat, bFlat) {
+		fp32.Gemm_NN(mFlat, aFlat, bFlat, ldC, ldA, ldB, M, N, K, 1.0, 0.0)
+		return m
+	}
+	// The receiver is not an M x N block in one piece, or it shares memory with an operand that Gemm would overwrite
+	// before it has read it: make the product apart and copy it in.
+	prod := make([]float32, M*N)
+	fp32.Gemm_NN(prod, aFlat, bFlat, ldC, ldA, ldB, M, N, K, 1.0, 0.0)
+	for i := 0; i < M; i++ {
+		copy(m[i][:N], prod[i*N:(i+1)*N])
+	}
 	return m
+}
+
+// flatOfShape is the receiver's own storage as one slice, when the receiver is exactly rows x cols and its rows follow
+// each other in memory.
+func (m Matrix) flatOfShape(rows, cols int) ([]float32, bool) {
+	if len(m) != rows || len(m[0]) != cols || !m.IsContiguous() {
+		return nil, false
+	}
+	return unsafe.Slice(&m[0][0], rows*cols), true
+}
+
+// sameMemory reports whether x and y share any element.
+func sameMemory(x, y []float32) bool {
+	if len(x) == 0 || len(y) == 0 {
+		return false
+	}
+	xs, xe := uintptr(unsafe.Pointer(&x[0])), uintptr(unsafe.Pointer(&x[len(x)-1]))
+	ys, ye := uintptr(unsafe.Pointer(&y[0])), uintptr(unsafe.Pointer(&y[len(y)-1]))
+	return xs <= ye && ys <= xe
 }
 
 func (m Matrix) MulDiag(a matTypes.Matrix, b vecTypes.Vector) matTypes.Matrix {
