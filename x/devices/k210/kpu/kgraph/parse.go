@@ -45,26 +45,38 @@ func ReadFloat32s(b []byte) (v []float32, ok bool) {
 	return v, true
 }
 
-// littleEndian reports the byte order the program runs with: the int32
-// tables are used in place, so the file's order must be the machine's.
-func littleEndian() bool {
-	x := uint16(1)
-	return *(*byte)(unsafe.Pointer(&x)) == 1
-}
-
-// reader bounds-checks every access into the file.
-type reader struct{ d []byte }
-
-// at returns n bytes at off, a multiple of align; ok is false outside the
-// file.
-func (r reader) at(off, n uint64, align uint64) ([]byte, bool) {
-	if off%align != 0 || off > uint64(len(r.d)) || n > uint64(len(r.d))-off {
-		return nil, false
+// Parse reads a kgraph file in place: data must lie at a 128-byte-aligned
+// address (ErrAlign) on a little-endian machine, and may be longer than the
+// file. It checks the checksum and every table against the file's bounds;
+// it allocates the layer structs and copies nothing else. Shapes and
+// parameters are validated when the graph is planned and run
+// (qnet.NewRunner).
+func Parse(data []byte) (*File, error) {
+	data, err := checkHeader(data)
+	if err != nil {
+		return nil, err
 	}
-	return r.d[off : off+n : off+n], true
+	r := reader{data}
+	tables, err := readTables(r)
+	if err != nil {
+		return nil, err
+	}
+	f := &File{}
+	nLayers := tables[tabLayers].n
+	if f.Graph.Layers, err = parseLayers(r, tables[tabLayers]); err != nil {
+		return nil, err
+	}
+	if f.Segments, err = parseSegments(r, tables[tabSegments], nLayers); err != nil {
+		return nil, err
+	}
+	if f.Graph.Outputs, err = parseOutputs(tables[tabOutputs], nLayers); err != nil {
+		return nil, err
+	}
+	if f.extras, err = parseExtras(r, tables[tabExtras]); err != nil {
+		return nil, err
+	}
+	return f, nil
 }
-
-func (r reader) u32(off int) uint32 { return binary.LittleEndian.Uint32(r.d[off:]) }
 
 // checkHeader checks the magic, size, checksum, version, address alignment
 // and byte order of a file, and returns the file's bytes, without any bytes
@@ -94,6 +106,30 @@ func checkHeader(data []byte) ([]byte, error) {
 	return data, nil
 }
 
+// littleEndian reports the byte order the program runs with: the int32
+// tables are used in place, so the file's order must be the machine's.
+func littleEndian() bool {
+	x := uint16(1)
+	return *(*byte)(unsafe.Pointer(&x)) == 1
+}
+
+// reader bounds-checks every access into the file.
+type reader struct{ d []byte }
+
+// at returns n bytes at off, a multiple of align; ok is false outside the
+// file.
+func (r reader) at(off, n uint64, align uint64) ([]byte, bool) {
+	if off%align != 0 || off > uint64(len(r.d)) || n > uint64(len(r.d))-off {
+		return nil, false
+	}
+	return r.d[off : off+n : off+n], true
+}
+
+func (r reader) u32(off int) uint32 { return binary.LittleEndian.Uint32(r.d[off:]) }
+
+// word returns the u32 at off in a record.
+func word(rec []byte, off int) uint64 { return uint64(binary.LittleEndian.Uint32(rec[off:])) }
+
 // table is the records of one table of a file, and their number.
 type table struct {
 	b []byte
@@ -114,8 +150,38 @@ func readTables(r reader) (tables [numTables]table, err error) {
 	return tables, nil
 }
 
-// word returns the u32 at off in a record.
-func word(rec []byte, off int) uint64 { return uint64(binary.LittleEndian.Uint32(rec[off:])) }
+// parseLayers decodes the records of the layers table.
+func parseLayers(r reader, t table) ([]qnet.Layer, error) {
+	layers := make([]qnet.Layer, t.n)
+	for i := range layers {
+		rec := t.b[i*layerSize:][:layerSize]
+		if err := parseLayer(r, rec, &layers[i]); err != nil {
+			return nil, err
+		}
+	}
+	return layers, nil
+}
+
+// parseLayer decodes the layer record rec into l, resolving the blocks it
+// points at inside the file.
+func parseLayer(r reader, rec []byte, l *qnet.Layer) error {
+	l.Kind, l.Padding, l.Round, l.TiesUp = qnet.Kind(rec[recKind]), qi8.Padding(rec[recPadding]), qi8.Rounding(rec[recRound]), rec[recFlags]&flagTiesUp != 0
+	if !supported(l.Kind) {
+		return ErrFormat
+	}
+	if err := parseShapes(rec, l); err != nil {
+		return err
+	}
+	parseQuant(rec, l)
+	parseGeometry(rec, l)
+	if err := parseFrom(r, rec, l); err != nil {
+		return err
+	}
+	if err := parseTensors(r, rec, l); err != nil {
+		return err
+	}
+	return parseLayerTable(r, rec, l)
+}
 
 // parseShapes reads the input and output shapes of a layer record, refusing
 // sizes beyond any tensor.
@@ -235,39 +301,6 @@ func parseRescale(r reader, off uint64, l *qnet.Layer) error {
 	return nil
 }
 
-// parseLayer decodes the layer record rec into l, resolving the blocks it
-// points at inside the file.
-func parseLayer(r reader, rec []byte, l *qnet.Layer) error {
-	l.Kind, l.Padding, l.Round, l.TiesUp = qnet.Kind(rec[recKind]), qi8.Padding(rec[recPadding]), qi8.Rounding(rec[recRound]), rec[recFlags]&flagTiesUp != 0
-	if !supported(l.Kind) {
-		return ErrFormat
-	}
-	if err := parseShapes(rec, l); err != nil {
-		return err
-	}
-	parseQuant(rec, l)
-	parseGeometry(rec, l)
-	if err := parseFrom(r, rec, l); err != nil {
-		return err
-	}
-	if err := parseTensors(r, rec, l); err != nil {
-		return err
-	}
-	return parseLayerTable(r, rec, l)
-}
-
-// parseLayers decodes the records of the layers table.
-func parseLayers(r reader, t table) ([]qnet.Layer, error) {
-	layers := make([]qnet.Layer, t.n)
-	for i := range layers {
-		rec := t.b[i*layerSize:][:layerSize]
-		if err := parseLayer(r, rec, &layers[i]); err != nil {
-			return nil, err
-		}
-	}
-	return layers, nil
-}
-
 // parseSegments reads the segments table: ordered, disjoint, non-empty runs
 // of the nLayers layers, each with a kmodel aligned to Align.
 func parseSegments(r reader, t table, nLayers int) ([]Segment, error) {
@@ -320,37 +353,4 @@ func parseExtras(r reader, t table) ([]Extra, error) {
 		extras[k] = Extra{Tag: string(tag), Data: b}
 	}
 	return extras, nil
-}
-
-// Parse reads a kgraph file in place: data must lie at a 128-byte-aligned
-// address (ErrAlign) on a little-endian machine, and may be longer than the
-// file. It checks the checksum and every table against the file's bounds;
-// it allocates the layer structs and copies nothing else. Shapes and
-// parameters are validated when the graph is planned and run
-// (qnet.NewRunner).
-func Parse(data []byte) (*File, error) {
-	data, err := checkHeader(data)
-	if err != nil {
-		return nil, err
-	}
-	r := reader{data}
-	tables, err := readTables(r)
-	if err != nil {
-		return nil, err
-	}
-	f := &File{}
-	nLayers := tables[tabLayers].n
-	if f.Graph.Layers, err = parseLayers(r, tables[tabLayers]); err != nil {
-		return nil, err
-	}
-	if f.Segments, err = parseSegments(r, tables[tabSegments], nLayers); err != nil {
-		return nil, err
-	}
-	if f.Graph.Outputs, err = parseOutputs(tables[tabOutputs], nLayers); err != nil {
-		return nil, err
-	}
-	if f.extras, err = parseExtras(r, tables[tabExtras]); err != nil {
-		return nil, err
-	}
-	return f, nil
 }
