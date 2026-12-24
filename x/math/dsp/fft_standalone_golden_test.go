@@ -189,3 +189,61 @@ func TestStandaloneFFTGolden(t *testing.T) {
 		t.Errorf("standalone FFT outputs hash %s, recorded %s", got, want)
 	}
 }
+
+// One FFT1DC or FFT2DC serving operands of changing shapes writes what a fresh one writes for each: what Convolve and
+// Correlate keep (FFT and spectra of the last shape) does not leak into the next.
+func TestStandaloneFFTReusedAcrossShapes(t *testing.T) {
+	r := rand.New(rand.NewPCG(5, 6))
+	ten := func(dims ...int) types.Tensor {
+		var x types.Tensor = tensor.New(types.C64, shape.NewShape(dims...))
+		for i, s := 0, types.GetTensorData[[]complex64](x); i < len(s); i++ {
+			s[i] = complex(float32(r.Float64()), float32(r.Float64()))
+		}
+		return x
+	}
+	zero := func(dims ...int) types.Tensor {
+		var x types.Tensor = tensor.New(types.C64, shape.NewShape(dims...))
+		clear(types.GetTensorData[[]complex64](x))
+		return x
+	}
+	same := func(a, b types.Tensor) bool {
+		x, y := types.GetTensorData[[]complex64](a), types.GetTensorData[[]complex64](b)
+		if len(x) != len(y) {
+			return false
+		}
+		for i := range x {
+			if x[i] != y[i] {
+				return false
+			}
+		}
+		return true
+	}
+	reused1 := NewFFT1DC(8)
+	for _, c := range [][3]int{{8, 5, 3}, {8, 3, 2}, {8, 9, 8}, {8, 5, 3}, {8, 2, 2}, {8, 5, 8}, {8, 3, 8}, {8, 8, 3}, {8, 3, 8}} {
+		sig, ker := ten(c[1]), ten(c[2])
+		out := 32
+		fresh := NewFFT1DC(c[0])
+		a, b, c2, d := zero(out), zero(out), zero(out), zero(out)
+		reused1.Convolve(a, sig, ker)
+		fresh.Convolve(b, sig, ker)
+		reused1.Correlate(c2, sig, ker)
+		fresh.Correlate(d, sig, ker)
+		if !same(a, b) {
+			t.Errorf("FFT1DC.Convolve %v: reused object differs from a fresh one", c)
+		}
+		if !same(c2, d) {
+			t.Errorf("FFT1DC.Correlate %v: reused object differs from a fresh one", c)
+		}
+	}
+	reused2 := NewFFT2DC(8, 16)
+	for _, c := range [][4]int{{5, 9, 4, 8}, {4, 9, 5, 8}, {5, 9, 4, 8}, {3, 5, 6, 12}, {5, 9, 4, 8}} {
+		sig, ker := ten(c[0], c[1]), ten(c[2], c[3])
+		a, b := zero(8, 16), zero(8, 16)
+		reused2.Correlate(a, sig, ker)
+		fresh := NewFFT2DC(8, 16)
+		fresh.Correlate(b, sig, ker)
+		if !same(a, b) {
+			t.Errorf("FFT2DC.Correlate %v: reused object differs from a fresh one", c)
+		}
+	}
+}
