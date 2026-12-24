@@ -478,34 +478,6 @@ func (d *Demodulator) coherentDetection(samples []float32) float32 {
 	return amplitude
 }
 
-func (d *Demodulator) envelopeDetectionPassband(samples []float32) float32 {
-	// For passband M-ASK, extract envelope using peak-to-peak detection
-	// Signal is: A * envelope(t) * cos(2πfc*t)
-	// Peak-to-peak over a symbol period gives us approximately 2*A*envelope
-	var maxVal, minVal float32
-	if len(samples) == 0 {
-		return 0
-	}
-	maxVal = samples[0]
-	minVal = samples[0]
-	for _, s := range samples {
-		if s > maxVal {
-			maxVal = s
-		}
-		if s < minVal {
-			minVal = s
-		}
-	}
-	// Peak-to-peak gives us approximately 2*amplitude for carrier
-	pp := maxVal - minVal
-	amplitude := pp / 2.0
-	// Fallback to RMS if peak-to-peak is too small
-	if amplitude < 0.01 {
-		amplitude = envelopeDetection(samples) * 1.414 // Scale RMS to approximate amplitude
-	}
-	return amplitude
-}
-
 func (d *Demodulator) estimateBytes(src buffer.Reader[float32]) int {
 	if src == nil {
 		return 0
