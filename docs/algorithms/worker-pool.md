@@ -18,7 +18,7 @@ evidence: "go test -count=1 ./x/... (2026-11-09): x/workers 19/19 pass; go build
 
 **Where:**
 - `x/workers/worker_pool.go:43-56` `WorkerPool`; `:166-202` `Init` (spawns `Size` or `GOMAXPROCS` goroutines, task chan buffer = workers); `:206-242` `Execute`; `:246-283` `Do`; `:286-311` `Iterator`; `:315-328` `Close`; `:330-379` worker loop; `:411-418` submit (blocks = backpressure); chunk sizers `:450-498`.
-- `x/workers/execute_st.go` (`!use_mt`): `ShouldParallelize` → false; `ParallelChunks/Rows/IteratorChunks/Execute` → `fn(0,n)`; `ParallelTensorChunks` (`:17`) is an **empty body** (never calls fn).
+- `x/workers/execute_st.go` (`!use_mt`): `ShouldParallelize` → false; `ParallelChunks/Rows/IteratorChunks/Execute` → `fn(0,n)`; `ParallelTensorChunks` → `fn(0, shape[0])` (nothing for an empty shape or `shape[0] <= 0`; it was an empty body that never called fn until ER-READ-CODE-2).
 - `x/workers/execute_mt.go` (`use_mt`): calls `mt.*` without importing it (`:6-29`), `return` of a void call (`:33`) → does not compile.
 - `x/workers/mt/pool.go:11-83` package-level pool (`init()` creates `NumCPU` workers; `minParallelSize = 128·NumCPU`). Imported by nobody; importing it from `x/workers` would be a cycle (`x/workers/mt` imports `x/workers`).
 
