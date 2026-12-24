@@ -8,7 +8,7 @@ require (
 	github.com/go-audio/audio v1.0.0
 	github.com/go-audio/wav v1.1.0
 	github.com/itohio/dndm v0.0.0-20261218021837-455b147bc9fb
-	github.com/itohio/tinygui v0.0.0-20261217132249-eba49f0c8241
+	github.com/itohio/tinygui v0.3.1-0.20261224055310-ee243e73add5
 	github.com/mattn/go-tflite v1.0.5
 	github.com/mr-tron/base58 v1.2.0
 	github.com/smallnest/ringbuffer v0.0.0-20250317021400-0da97b586904
@@ -42,7 +42,6 @@ require (
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/pmezard/go-difflib v1.0.0 // indirect
 	github.com/spf13/pflag v1.0.9 // indirect
-	github.com/stretchr/objx v0.5.2 // indirect
 	github.com/tarm/serial v0.0.0-20180830185346-98f6abe2eb07 // indirect
 	github.com/xtgo/set v1.0.0 // indirect
 	go4.org/unsafe/assume-no-moving-gc v0.0.0-20231121144256-b99613f794b6 // indirect

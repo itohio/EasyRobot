@@ -30,9 +30,9 @@ func newMenu() *list.List {
 	for i := range rows {
 		rows[i] = &list.Row{Label: menuLabels[i], Do: func() bool { return true }}
 	}
-	return list.New(list.Style{
-		Font: Size16.Font, Row: list.RowBoxed, FG: black, BG: white,
-		RowH: menuH, Gap: menuGap, Window: Scenes, Wrap: true,
+	th := &ui.Theme{Font: Size16.Font, FG: black, BG: white, Border: black, Accent: black, Dim: white, Ok: black, Warn: black, Bad: black}
+	return list.New(th, list.Metrics{
+		Row: list.RowBoxed, RowH: menuH, Gap: menuGap, Window: Scenes, Wrap: true,
 		Pad: menuTextX, TextBase: menuTextBase,
 	}, list.Title{}, rows...)
 }

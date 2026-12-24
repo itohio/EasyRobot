@@ -108,14 +108,25 @@ func (p *plate) init() {
 			func() bool { return p.radioAt == i }, nil)
 	}
 	p.ring = widget.NewRing(ringDia, ringDia, &p.ringVal, 0, 1000,
-		widget.RingStyle{Track: white, Fill: black}, widget.WithStartAngle(dialStart), widget.WithThickness(ringThick))
+		ringTheme, widget.WithStartAngle(dialStart), widget.WithThickness(ringThick))
 	p.bar = widget.NewGauge(barW, barH, &p.barPct, 0, 100, black, color.RGBA{})
 	p.pct = widget.NewLabel(60, 13, Size10.Font, func() string { return barText[p.shown] }, black)
-	p.chart = widget.NewScope(chartW, chartH, widget.ScopeStyle{BG: white, Grid: white, Axis: white, Trace: black, Marker: black})
+	p.chart = widget.NewScope(chartW, chartH, scopeTheme)
 	p.chart.Samples = chartSamples[:]
 	p.chart.Lo, p.chart.Hi = 0, 100
 	p.chart.DivX, p.chart.DivY = 1, 1 // no grid: the axes are drawn here
 }
+
+// ringTheme and scopeTheme are the plate's look on the black and white glass.
+// The ring's fill is black (Accent) on a white track (Dim); its BG is left
+// zero, which tinygui reads as "not painted, the edges hard", as the demo
+// drew it before (a painted BG smooths the edges into it). The scope's trace
+// and trigger marks are black (Ok, Accent), its grid and axes white (Dim,
+// Border), on a white BG.
+var (
+	ringTheme  = &ui.Theme{Font: Size10.Font, FG: black, Accent: black, Dim: white}
+	scopeTheme = &ui.Theme{Font: Size10.Font, FG: black, BG: white, Border: white, Accent: black, Dim: white, Ok: black}
+)
 
 // reset puts the bar back at 0 %.
 func (p *plate) reset() { p.steps = 0 }
