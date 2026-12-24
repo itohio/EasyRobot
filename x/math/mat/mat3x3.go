@@ -330,8 +330,30 @@ func (m Matrix3x3) SVD(*matTypes.SVDResult) error {
 	panic("Matrix3x3.SVD: not supported in fixed matrix implementation")
 }
 
+// Quaternion returns the unit quaternion (x, y, z, w) of the rotation matrix m: it
+// inverts Orientation, so Orientation(m.Quaternion()) is m. The input is taken
+// to be a rotation matrix; it is not checked or orthonormalised, and a matrix
+// that is not one gives a quaternion that is not a unit.
+//
+// The slice Matrix.Quaternion reads the matrix the other way round and returns
+// the conjugate of this result.
 func (m Matrix3x3) Quaternion() vecTypes.Quaternion {
-	panic("Matrix3x3.Quaternion: unsupported operation")
+	var q vec.Quaternion
+	switch trace := m[0][0] + m[1][1] + m[2][2]; {
+	case trace > 0:
+		s := 2 * math32.Sqrt(1+trace)
+		q = vec.Quaternion{(m[2][1] - m[1][2]) / s, (m[0][2] - m[2][0]) / s, (m[1][0] - m[0][1]) / s, s / 4}
+	case m[0][0] > m[1][1] && m[0][0] > m[2][2]:
+		s := 2 * math32.Sqrt(1+m[0][0]-m[1][1]-m[2][2])
+		q = vec.Quaternion{s / 4, (m[0][1] + m[1][0]) / s, (m[0][2] + m[2][0]) / s, (m[2][1] - m[1][2]) / s}
+	case m[1][1] > m[2][2]:
+		s := 2 * math32.Sqrt(1+m[1][1]-m[0][0]-m[2][2])
+		q = vec.Quaternion{(m[0][1] + m[1][0]) / s, s / 4, (m[1][2] + m[2][1]) / s, (m[0][2] - m[2][0]) / s}
+	default:
+		s := 2 * math32.Sqrt(1+m[2][2]-m[0][0]-m[1][1])
+		q = vec.Quaternion{(m[0][2] + m[2][0]) / s, (m[1][2] + m[2][1]) / s, s / 4, (m[1][0] - m[0][1]) / s}
+	}
+	return &q
 }
 
 func FromDiagonal3x3(d0, d1, d2 float32) Matrix3x3 {
