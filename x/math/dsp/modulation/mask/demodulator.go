@@ -184,27 +184,7 @@ func (d *Demodulator) decodeSymbol(samples []float32) int {
 		return -1
 	}
 
-	// After the preamble: use the AGC-normalized amplitude
-	// Remove offset: (amplitude - measured_min)
-	// Scale: (amplitude - measured_min) * gain
-	// Add expected offset: normalized = (amplitude - measured_min) * gain + expected_min
-	normalized := (amplitude-d.agcMinLevel)*d.agcGain + d.agcReference
-
-	// Debug logging: log amplitude levels, normalization, and symbol distances
-	if d.debugLogging && d.symbolIndex < 50 {
-		// Log every symbol for first 50 payload symbols
-		d.logAmplitudeDebug(d.symbolIndex, amplitude, normalized, energy)
-	}
-
-	// Quantize using expected levels (already in correct range)
-	symbol := quantizeAmplitude(normalized, d.table.levels)
-
-	if d.debugLogging && d.symbolIndex < 50 {
-		d.logSymbolQuantization(d.symbolIndex, normalized, symbol, d.table.levels)
-	}
-
-	// Increment symbol index for debug logging (only count payload symbols after preamble)
-	d.symbolIndex++
+	symbol := d.decodePayload(amplitude, energy)
 
 	// Check for lock loss: consecutive zero symbols
 	if d.preambleDetected && !d.lockLost {
@@ -445,6 +425,31 @@ func preambleStats(amplitudes []float32) (minAmp, maxAmp, avgPower float32) {
 		sumPower += amp * amp
 	}
 	return minAmp, maxAmp, sumPower / float32(len(amplitudes))
+}
+
+// debugSymbolLimit is the number of payload symbols the debug log describes.
+const debugSymbolLimit = 50
+
+// decodePayload returns the symbol the window carries, once the preamble has calibrated the AGC: the amplitude is normalized to the expected levels
+// and quantized to the nearest one. The debug log describes the first debugSymbolLimit symbols.
+func (d *Demodulator) decodePayload(amplitude, energy float32) int {
+	normalized := d.applyAGC(amplitude)
+	logged := d.debugLogging && d.symbolIndex < debugSymbolLimit
+	if logged {
+		d.logAmplitudeDebug(d.symbolIndex, amplitude, normalized, energy)
+	}
+	symbol := quantizeAmplitude(normalized, d.table.levels)
+	if logged {
+		d.logSymbolQuantization(d.symbolIndex, normalized, symbol, d.table.levels)
+	}
+	d.symbolIndex++
+	return symbol
+}
+
+// applyAGC maps an amplitude to the scale of the expected levels, with the gain and reference the preamble set: (amplitude - measured minimum) * gain +
+// expected minimum.
+func (d *Demodulator) applyAGC(amplitude float32) float32 {
+	return (amplitude-d.agcMinLevel)*d.agcGain + d.agcReference
 }
 
 func (d *Demodulator) coherentDetection(samples []float32) float32 {
