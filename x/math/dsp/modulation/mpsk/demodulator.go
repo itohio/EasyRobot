@@ -168,30 +168,26 @@ func (d *Demodulator) Process(dst buffer.Writer[byte], src buffer.Reader[float32
 	return totalBytes
 }
 
+// decodeSymbol processes one symbol window of interleaved IQ samples and returns the payload symbol it carries, or -1 if it carries none: silence,
+// a preamble symbol, or a payload symbol that cannot be decoded yet. Each stage is a step of its own: the energy gate, the matched-filter integration,
+// the amplitude normalization, then the preamble tracking or the payload decision.
 func (d *Demodulator) decodeSymbol(samples []float32) int {
 	if len(samples) == 0 {
 		return -1
 	}
-
 	if !d.windowHasSignal(symbolEnergy(samples)) {
 		return -1
 	}
-
-	// Integrate IQ samples over symbol period (baseband, no carrier mixing needed)
-	iAccum, qAccum := d.integrateSymbol(samples)
-
-	iAccum, qAccum = d.normalizeAmplitude(iAccum, qAccum)
-
+	i, q := d.integrateSymbol(samples)
+	i, q = d.normalizeAmplitude(i, q)
 	if d.inPreamble() {
-		d.trackPreamble(iAccum, qAccum)
+		d.trackPreamble(i, q)
 		return -1
 	}
-
 	if !d.payloadReady() {
 		return -1
 	}
-
-	return d.decodePayload(iAccum, qAccum)
+	return d.decodePayload(i, q)
 }
 
 // Energy gate: the window's mean power is compared with the power a signal at the target SNR would have.
@@ -290,19 +286,16 @@ func (d *Demodulator) phaseStep() float32 {
 	return twoPi / float32(d.cfg.constellationSize())
 }
 
-// payloadReady decides whether the window is a payload symbol to decode: the preamble must be complete and, if the PLL is not locked, the preamble's
-// phase errors must allow locking it now. It also notes where the packet starts.
+// payloadReady decides whether a window after the preamble is a payload symbol to decode: with a preamble, the PLL must be locked or the preamble's
+// phase errors must allow locking it now. It also notes where the packet starts. Without a preamble every window is payload.
 func (d *Demodulator) payloadReady() bool {
-	if d.cfg.PreambleLength > 0 && d.preambleCount < d.cfg.PreambleLength {
-		return false
+	if d.cfg.PreambleLength == 0 {
+		return true
 	}
-	if d.cfg.PreambleLength > 0 && d.packetStartIdx == 0 && d.preambleCount >= d.cfg.PreambleLength {
+	if d.packetStartIdx == 0 {
 		d.packetStartIdx = d.totalSamplesProcessed + d.cfg.SamplesPerSymbol*2
 	}
-	if d.cfg.PreambleLength > 0 && !d.pllLocked && d.preambleCount >= d.cfg.PreambleLength {
-		return d.lockAfterPreamble()
-	}
-	return true
+	return d.pllLocked || d.lockAfterPreamble()
 }
 
 // lockAfterPreamble locks the PLL at the end of a preamble that never validated the lock, if the mean phase error over it is small enough; with no
