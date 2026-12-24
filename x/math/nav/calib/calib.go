@@ -119,7 +119,7 @@ type Config struct {
 	MotionTime    float32 // s, the forecast's length of one motion (> 0)
 }
 
-// DefaultConfig: standard gravity; 0.5 s windows; 3 s of averaging; still
+// DefaultConfig returns the default Config: standard gravity; 0.5 s windows; 3 s of averaging; still
 // under 0.06 m/s² and 0.01 rad/s (twice and five times an MPU6050's noise at
 // 100 Hz; a hand holding it shakes by 0.1–0.3 m/s²); Moved shown for 0.5 s;
 // the forecast's play is 15 motions of 1 s a minute, 3 s at rest between.
