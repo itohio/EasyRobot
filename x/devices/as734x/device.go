@@ -7,6 +7,9 @@
 // Datasheets:
 //   - AS7341: https://ams.com/as7341
 //   - AS7343: https://ams.com/as7343
+//
+// The AS7341 SMUX tables in smux.go are taken from Adafruit's Adafruit_AS7341 library
+// (BSD, Copyright (c) 2019 Bryan Siepert for Adafruit Industries); its licence text is at the top of smux.go.
 package as734x
 
 import (
