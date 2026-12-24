@@ -33,16 +33,13 @@ type Config struct {
 // m/s² and StepVel 0.04 m/s, set from a hand's noise (SPEC.md, the table).
 func DefaultConfig() Config {
 	return Config{
-		Gravity:   eskfGravity,
+		Gravity:   estimator.StandardGravity,
 		StillGyro: 0.05, GyroTime: 0.1,
 		StillForce: 0.1, ForceTime: 0.05, AvgTime: 0.5,
 		StillTime: 0.3, MoveSpeed: 0.1, MaxGlide: 1,
 		Window: 1.5, StepAccel: 0.05, StepVel: 0.04, ExitLag: 0.2,
 	}
 }
-
-// eskfGravity is standard gravity, m/s² (eskf.StandardGravity: zupt does not import eskf).
-const eskfGravity = 9.80665
 
 func (c *Config) valid() bool {
 	pos := c.Gravity > 0 && c.StillGyro > 0 && c.GyroTime > 0 && c.StillForce > 0 && c.ForceTime > 0 &&

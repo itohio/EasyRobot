@@ -15,6 +15,11 @@ import (
 	"github.com/chewxy/math32"
 )
 
+// StandardGravity is standard gravity, m/s²: the conventional value g_n =
+// 9.80665 (the 3rd CGPM, 1901; ISO 80000-3). The navigation packages take it
+// from here: eskf, calib and zupt use it as their default Gravity.
+const StandardGravity = 9.80665
+
 // ErrSample reports a sample an estimator refused: a NaN or an infinity in
 // it, or a dt not above zero. The estimator's state is untouched.
 var ErrSample = errors.New("estimator: sample refused (not finite, or dt not above zero)")
