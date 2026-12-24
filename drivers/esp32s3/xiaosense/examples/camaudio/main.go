@@ -3,16 +3,17 @@
 // Command camaudio runs the XIAO ESP32-S3 Sense camera and TinyGo's I2S together, to check that the two share the GDMA controller without
 // harming each other: the I2S takes GDMA channel 0 (hard-coded in TinyGo), the camera is handed a channel from gdma.Chip, which never returns
 // channel 0. A goroutine moves audio blocks (what the receive line gets goes out on the transmit line; no codec needs to be attached: the
-// clocks and the DMA run regardless) and counts the blocks it did not get, from the gaps in Block.Seq (an I2S receive overrun is silent
-// otherwise). The main goroutine first waits idleSeconds with the camera closed (the baseline), then captures 640x480 JPEG frames. Once a
+// clocks and the DMA run regardless) and counts the blocks it did not get, from the gaps in Block.Seq (which counts Takes, so it stays 0 when
+// TinyGo's ring drops a block) and, as "overruns", from the port's count of the blocks the ring dropped (esp32i2s.Port.Overruns). The main goroutine first waits idleSeconds with the camera closed (the baseline), then captures 640x480 JPEG frames. Once a
 // second it prints:
 //
-//	camaudio: idle  lost 0 blocks 187
-//	camaudio: gdma channel 1 frames 9 bad 0 audio blocks 187 lost 0 errors 0
+//	camaudio: idle  lost 0 overruns 0 blocks 187
+//	camaudio: gdma channel 1 frames 9 bad 0 audio blocks 187 lost 0 overruns 0 errors 0
 //
-// The check passes when, with the camera streaming, frames stay complete ("bad 0") and "lost 0" holds: no audio block skipped. If the idle line
-// already shows lost blocks the audio path is the problem, not the camera. Capture's VSYNC wait does not yield (up to one frame period, about
-// 107 ms at 640x480), so "lost" above 0 while streaming is the thing this example exists to show.
+// The check passes when, with the camera streaming, frames stay complete ("bad 0") and "overruns" stays 0 (or a few, see Port.Overruns: the
+// count is a lower bound, and a crystal's rate error adds some over minutes) and the audio blocks per second stay near 750. If the idle line
+// already shows overruns the audio path is the problem, not the camera. Capture's wait for the VSYNC pulse yields (waitLevel), so the camera
+// should no longer starve the audio goroutine; a board run decides (ER-S3-BOARD-1 saw 750 blocks/s idle and 548/s streaming).
 //
 // The counters are written by the audio goroutine and read by main without a lock: TinyGo on the ESP32-S3 runs goroutines on one core,
 // cooperatively, so a read sees a whole word.
@@ -106,7 +107,7 @@ func main() {
 	}
 	for range idleSeconds { // the baseline: audio alone
 		time.Sleep(reportEvery)
-		println("camaudio: idle  lost", gaps.Lost, "blocks", gaps.Blocks, "errors", audioErrs)
+		println("camaudio: idle  lost", gaps.Lost, "overruns", port.Overruns(), "blocks", gaps.Blocks, "errors", audioErrs)
 	}
 	ccfg := camera.Config{Mode: sensor.Mode{Resolution: sensor.Resolution{W: 640, H: 480}, Format: sensor.JPEG}}
 	cam := esp32s3cam.New(xiaosense.CameraPins, esp32s3cam.Deps{RX: rx})
@@ -125,7 +126,7 @@ func main() {
 			frames++
 		}
 		if time.Since(last) >= reportEvery {
-			println("camaudio: gdma channel", int(ch), "frames", frames, "bad", bad, "audio blocks", gaps.Blocks, "lost", gaps.Lost, "errors", audioErrs)
+			println("camaudio: gdma channel", int(ch), "frames", frames, "bad", bad, "audio blocks", gaps.Blocks, "lost", gaps.Lost, "overruns", port.Overruns(), "errors", audioErrs)
 			last = time.Now()
 		}
 	}

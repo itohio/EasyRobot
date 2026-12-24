@@ -5,6 +5,7 @@ package esp32i2s
 import (
 	"device/esp"
 	"machine"
+	"time"
 
 	"github.com/itohio/EasyRobot/x/devices/i2s"
 	"github.com/itohio/EasyRobot/x/devices/sysfreq"
@@ -65,3 +66,9 @@ func (machineStream) RouteMCLK(pin uint8) error {
 	return nil
 }
 func (machineStream) CPUHz() (uint32, error) { return sysfreq.Hz() }
+
+// Now is the runtime's monotonic clock, as a count of nanoseconds from the first call.
+func (machineStream) Now() int64 { return int64(time.Since(epoch)) }
+
+// epoch is the origin Now counts from; time.Since reads TinyGo's monotonic clock and allocates nothing.
+var epoch = time.Now()
