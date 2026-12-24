@@ -11,6 +11,11 @@ var _ Initializer = (*Bits)(nil)
 // Bits provides unified bit-level reading and writing with shared state.
 // Works on bytes only - bits are packed into bytes (8 bits per byte).
 // Maintains a single bit buffer with a shared position for both reading and writing.
+//
+// Because the position is shared, a Write leaves it after the data just
+// written, so a Read straight after a Write returns 0 and io.EOF until
+// SetPosition(0) (or another position before the data) is called; the Read
+// then returns the data and leaves the position at its end again.
 type Bits struct {
 	// data is the underlying byte slice with bits packed (8 bits per byte)
 	data []byte
