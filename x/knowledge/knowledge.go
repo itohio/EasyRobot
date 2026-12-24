@@ -41,6 +41,7 @@ func NewChunkID(doc DocID, ord int, text string) ChunkID {
 	return id
 }
 
+// String returns the id as 32 lowercase hex characters.
 func (c ChunkID) String() string { return hex.EncodeToString(c[:]) }
 
 // NodeID names a graph node: "doc:<DocID>", "id:<ER-017>", "sym:<pkg.Name>",
@@ -124,17 +125,25 @@ type Chunk struct {
 type EdgeKind uint8
 
 const (
-	LinksTo  EdgeKind = iota + 1 // doc → doc (wikilink or Markdown link)
-	Mentions                     // doc → id: (an id named in text)
-	Tagged                       // doc → tag:
-	Imports                      // doc → pkg:
-	Defines                      // doc → id: (frontmatter id) or sym: (declared symbol)
-	Contains                     // reserved: doc → chunk
-	SameDir                      // reserved: weak doc → doc
+	// LinksTo is a doc → doc edge from a wikilink or Markdown link.
+	LinksTo EdgeKind = iota + 1 // doc → doc (wikilink or Markdown link)
+	// Mentions is a doc → id: edge for an id named in the text.
+	Mentions // doc → id: (an id named in text)
+	// Tagged is a doc → tag: edge.
+	Tagged // doc → tag:
+	// Imports is a doc → pkg: edge for a Go import.
+	Imports // doc → pkg:
+	// Defines is a doc → id: edge (frontmatter id) or doc → sym: edge (declared Go symbol).
+	Defines // doc → id: (frontmatter id) or sym: (declared symbol)
+	// Contains is reserved for doc → chunk edges; the String name is "contains".
+	Contains // reserved: doc → chunk
+	// SameDir is reserved for weak doc → doc edges between files in one directory.
+	SameDir // reserved: weak doc → doc
 )
 
 var edgeKindNames = [...]string{"", "links", "mentions", "tagged", "imports", "defines", "contains", "samedir"}
 
+// String returns the lowercase kind name ("links", "mentions", …), or "edge(N)" for an unknown value.
 func (k EdgeKind) String() string {
 	if int(k) < len(edgeKindNames) {
 		return edgeKindNames[k]
@@ -155,9 +164,12 @@ type Edge struct {
 type Direction uint8
 
 const (
-	Out  Direction = iota + 1 // edges whose From is the seed
-	In                        // edges whose To is the seed
-	Both                      // either
+	// Out selects edges whose From is the seed.
+	Out Direction = iota + 1 // edges whose From is the seed
+	// In selects edges whose To is the seed.
+	In // edges whose To is the seed
+	// Both selects edges in either direction.
+	Both // either
 )
 
 // Filter restricts results before ranking (never after top-k).
@@ -302,7 +314,9 @@ type VecRecord struct {
 type Purpose uint8
 
 const (
+	// PurposeQuery marks text that is a search query to be embedded.
 	PurposeQuery Purpose = iota + 1
+	// PurposeDocument marks text that is document content to be embedded.
 	PurposeDocument
 )
 
@@ -324,8 +338,10 @@ type Embedder interface {
 type LinkKind uint8
 
 const (
-	WikiLink     LinkKind = iota + 1 // [[target]] or [[target|label]]
-	MarkdownLink                     // [label](relative/path.md#anchor)
+	// WikiLink is a link of the form [[target]] or [[target|label]].
+	WikiLink LinkKind = iota + 1 // [[target]] or [[target|label]]
+	// MarkdownLink is a link of the form [label](relative/path.md#anchor).
+	MarkdownLink // [label](relative/path.md#anchor)
 )
 
 // Link is an unresolved link; the ingestor resolves it to a DocID.
