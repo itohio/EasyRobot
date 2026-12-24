@@ -30,7 +30,32 @@ type indexError struct {
 }
 
 func (e indexError) Error() string {
-	return fmt.Sprintf("%s: index %d out of range", e.op, e.index)
+	return e.op + ": index " + itoa(e.index) + " out of range"
+}
+
+// itoa is the decimal text of n, without fmt or strconv, which a program that does not otherwise use them would
+// have to link for the sake of a panic message.
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var buf [20]byte
+	i := len(buf)
+	neg := n < 0
+	u := uint64(n)
+	if neg {
+		u = -u
+	}
+	for u > 0 {
+		i--
+		buf[i] = byte('0' + u%10)
+		u /= 10
+	}
+	if neg {
+		i--
+		buf[i] = '-'
+	}
+	return string(buf[i:])
 }
 
 // unsupportedMatrix is the panic text of the as<Type> helpers for an argument of another type. It is a function of its
@@ -42,7 +67,7 @@ func (e indexError) Error() string {
 //
 //go:noinline
 func unsupportedMatrix(op string, arg matTypes.Matrix) string {
-	return fmt.Sprintf("%s: unsupported matrix type %s", op, typeName(arg))
+	return op + ": unsupported matrix type " + typeName(arg)
 }
 
 // typeName is the type of arg as %T formats it, "<nil>" for nil, and without making arg escape.

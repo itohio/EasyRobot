@@ -2,6 +2,7 @@ package mat
 
 import (
 	"fmt"
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -184,5 +185,12 @@ func TestFixedMulAndMulDiagMatchTheDefinition(t *testing.T) {
 				require.Equal(t, wantDiag, fixedRows(c.m.MulDiag(args[0], c.diag)), "MulDiag (%s)", form)
 			}
 		})
+	}
+}
+
+// The text of an index panic is built without fmt, so that it is the same for every index, the extremes included.
+func TestIndexErrorTextForAnyIndex(t *testing.T) {
+	for _, i := range []int{0, 7, -1, -10, 1234567, math.MaxInt, math.MinInt} {
+		require.Equal(t, fmt.Sprintf("Matrix4x4.Row: index %d out of range", i), indexError{"Matrix4x4.Row", i}.Error())
 	}
 }
