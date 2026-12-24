@@ -114,6 +114,41 @@ func readTables(r reader) (tables [numTables]table, err error) {
 	return tables, nil
 }
 
+// word returns the u32 at off in a record.
+func word(rec []byte, off int) uint64 { return uint64(binary.LittleEndian.Uint32(rec[off:])) }
+
+// parseShapes reads the input and output shapes of a layer record, refusing
+// sizes beyond any tensor.
+func parseShapes(rec []byte, l *qnet.Layer) error {
+	l.In = qi8.Shape{H: int(word(rec, recIn)), W: int(word(rec, recIn+4)), C: int(word(rec, recIn+8))}
+	l.Out = qi8.Shape{H: int(word(rec, recOut)), W: int(word(rec, recOut+4)), C: int(word(rec, recOut+8))}
+	for _, s := range [...]qi8.Shape{l.In, l.Out} {
+		// Sizes far beyond any tensor would overflow the planner's sums.
+		if max(s.H, s.W, s.C) > maxDim || uint64(s.H)*uint64(s.W)*uint64(s.C) > maxLen {
+			return ErrFormat
+		}
+	}
+	return nil
+}
+
+// parseQuant reads the quantisation of a layer's input and output and its
+// activation range.
+func parseQuant(rec []byte, l *qnet.Layer) {
+	l.InQ = qnet.Quant{Scale: math.Float32frombits(uint32(word(rec, recInScale))), ZP: int8(rec[recInZP])}
+	l.OutQ = qnet.Quant{Scale: math.Float32frombits(uint32(word(rec, recOutScale))), ZP: int8(rec[recOutZP])}
+	l.ActMin, l.ActMax = int8(rec[recActMin]), int8(rec[recActMax])
+}
+
+// parseGeometry reads a layer's kernel, strides, weight zero point, Pad value,
+// Concat axis and pads.
+func parseGeometry(rec []byte, l *qnet.Layer) {
+	l.KH, l.KW, l.StrideH, l.StrideW = int(rec[recKH]), int(rec[recKW]), int(rec[recStrideH]), int(rec[recStrideW])
+	l.WZP, l.PadValue, l.Axis = int8(rec[recWZP]), int8(rec[recPadValue]), int(rec[recAxis])
+	for k := range l.Pads {
+		l.Pads[k] = int(binary.LittleEndian.Uint16(rec[recPads+2*k:]))
+	}
+}
+
 // parseLayer decodes the layer record rec into l, resolving the blocks it
 // points at inside the file.
 func parseLayer(r reader, rec []byte, l *qnet.Layer) error {
@@ -123,22 +158,11 @@ func parseLayer(r reader, rec []byte, l *qnet.Layer) error {
 	if !supported(l.Kind) {
 		return ErrFormat
 	}
-	l.In = qi8.Shape{H: int(u(recIn)), W: int(u(recIn + 4)), C: int(u(recIn + 8))}
-	l.Out = qi8.Shape{H: int(u(recOut)), W: int(u(recOut + 4)), C: int(u(recOut + 8))}
-	for _, s := range [...]qi8.Shape{l.In, l.Out} {
-		// Sizes far beyond any tensor would overflow the planner's sums.
-		if max(s.H, s.W, s.C) > maxDim || uint64(s.H)*uint64(s.W)*uint64(s.C) > maxLen {
-			return ErrFormat
-		}
+	if err := parseShapes(rec, l); err != nil {
+		return err
 	}
-	l.InQ = qnet.Quant{Scale: math.Float32frombits(uint32(u(recInScale))), ZP: int8(rec[recInZP])}
-	l.OutQ = qnet.Quant{Scale: math.Float32frombits(uint32(u(recOutScale))), ZP: int8(rec[recOutZP])}
-	l.ActMin, l.ActMax = int8(rec[recActMin]), int8(rec[recActMax])
-	l.KH, l.KW, l.StrideH, l.StrideW = int(rec[recKH]), int(rec[recKW]), int(rec[recStrideH]), int(rec[recStrideW])
-	l.WZP, l.PadValue, l.Axis = int8(rec[recWZP]), int8(rec[recPadValue]), int(rec[recAxis])
-	for k := range l.Pads {
-		l.Pads[k] = int(le.Uint16(rec[recPads+2*k:]))
-	}
+	parseQuant(rec, l)
+	parseGeometry(rec, l)
 	if n := uint64(rec[recFromCount]); n > 0 {
 		b, ok := r.at(u(recFrom), 4*n, 4)
 		if !ok {
