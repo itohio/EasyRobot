@@ -10,6 +10,7 @@ type InitError struct {
 	Message string
 }
 
+// Error returns the message prefixed with "buffer.Init: ".
 func (e *InitError) Error() string {
 	return "buffer.Init: " + e.Message
 }
@@ -62,6 +63,9 @@ type Reader[T any] interface {
 	Cap() int
 }
 
+// Initializer is a buffer that can be (re)initialised and reset in place. Init takes the bits per value
+// (numBits, ignored by buffers of whole elements), the initial length and the capacity; it returns an error if
+// the arguments are invalid. Grow makes room for n more elements, Cap reports capacity and Reset empties the buffer.
 type Initializer interface {
 	Init(numBits, len, cap int) error
 	Grow(n int)
@@ -69,6 +73,8 @@ type Initializer interface {
 	Reset()
 }
 
+// BitsReader is a Reader of packed bytes that also reports how many bits have been written and the
+// number of bits per value.
 type BitsReader interface {
 	Reader[byte]
 	// Bits returns the number of bits written.
@@ -77,6 +83,8 @@ type BitsReader interface {
 	BitsLength() int
 }
 
+// BitsWriter is a Writer of packed bytes that also reports how many bits have been written and the
+// number of bits per value.
 type BitsWriter interface {
 	Writer[byte]
 	// Bits returns the number of bits written.
@@ -85,6 +93,8 @@ type BitsWriter interface {
 	BitsLength() int
 }
 
+// Viewer gives direct access to the buffer's unread elements without copying. The returned slice aliases
+// the buffer and is valid only until the next buffer modification.
 type Viewer[T any] interface {
 	Items() []T
 }
