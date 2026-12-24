@@ -17,9 +17,13 @@ func ParallelRows(rows int, fn func(startRow, endRow int)) {
 	fn(0, rows)
 }
 
-// ParallelTensorChunks does nothing in this single-threaded build: it never calls fn.
+// ParallelTensorChunks calls fn once, synchronously, with the whole of dimension 0: (0, shape[0]). It does
+// nothing for an empty shape or shape[0] <= 0, as the multi-threaded build does.
 func ParallelTensorChunks(shape []int, fn func(startDim0, endDim0 int)) {
-
+	if len(shape) == 0 || shape[0] <= 0 {
+		return
+	}
+	fn(0, shape[0])
 }
 
 // ParallelIteratorChunks calls fn once, synchronously, with (0, totalSize).

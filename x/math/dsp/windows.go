@@ -12,7 +12,7 @@ import (
 type WindowType int
 
 const (
-	// Rectangular is the all-ones window; unlike the others it sets every sample to 1 instead of multiplying, so applying it to a signal overwrites the signal.
+	// Rectangular is the all-ones window: applying it multiplies by 1 and leaves the signal unchanged; CreateWindowVector and CreateWindowMatrix return ones for it.
 	Rectangular WindowType = iota
 	// Sine multiplies sample i by sin(pi*i/(N-1)).
 	Sine
@@ -103,7 +103,7 @@ func CreateWindowMatrix(rows, cols int, params WindowParams, dst matTypes.Matrix
 // one more constant, with no switch to edit. Param is Gaussian's sigma and Tukey's alpha, and the
 // others ignore it.
 var windowFuncs = [...]func(data []float32, param float32){
-	Rectangular:     func(data []float32, _ float32) { rectangular(data) },
+	Rectangular:     func([]float32, float32) {}, // multiplying by 1 changes nothing
 	Sine:            func(data []float32, _ float32) { sine(data) },
 	Lanczos:         func(data []float32, _ float32) { lanczos(data) },
 	Triangular:      func(data []float32, _ float32) { triangular(data) },
@@ -151,13 +151,6 @@ func ensureMatrix(dst matTypes.Matrix, rows, cols int) matTypes.Matrix {
 }
 
 // Window function implementations
-func rectangular(data []float32) {
-	// Rectangular window is just 1.0 for all values
-	for i := range data {
-		data[i] = 1.0
-	}
-}
-
 func sine(data []float32) {
 	k := math32.Pi / float32(len(data)-1)
 	for i := range data {

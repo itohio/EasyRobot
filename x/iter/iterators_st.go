@@ -27,7 +27,7 @@ func ElementsMat(rows, cols int) func(func([2]int) bool) {
 	return st.ElementsMat(rows, cols)
 }
 
-// ElementsMatStrided calls st.ElementsMatStrided: yields (row, col) pairs in row-major order; ld is not used, so the pairs equal those of ElementsMat.
+// ElementsMatStrided calls st.ElementsMatStrided: yields the logical (row, col) pairs in row-major order, the same as ElementsMat for any ld; ld only affects addressing (offset row*ld+col), which the caller computes.
 func ElementsMatStrided(rows, cols int, ld int) func(func([2]int) bool) {
 	return st.ElementsMatStrided(rows, cols, ld)
 }

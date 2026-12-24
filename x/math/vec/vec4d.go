@@ -65,10 +65,9 @@ func (v Vector4D) Magnitude() float32 {
 	return math32.Sqrt(v.SumSqr())
 }
 
-// DistanceSqr is meant to return the squared Euclidean distance to v1, but it always panics: it asserts
-// v1.View() to Vector4D, and View returns a Vector (a slice) for every vector type, so the assertion fails.
+// DistanceSqr returns the squared Euclidean distance to v1, which must be a Vector4D (else it panics).
 func (v Vector4D) DistanceSqr(v1 vecTypes.Vector) float32 {
-	other := v1.View().(Vector4D)
+	other := v1.(Vector4D)
 	d0 := v[0] - other[0]
 	d1 := v[1] - other[1]
 	d2 := v[2] - other[2]
@@ -76,7 +75,7 @@ func (v Vector4D) DistanceSqr(v1 vecTypes.Vector) float32 {
 	return d0*d0 + d1*d1 + d2*d2 + d3*d3
 }
 
-// Distance is meant to return the Euclidean distance to v1; it panics for every v1 because DistanceSqr does.
+// Distance returns the Euclidean distance to v1, sqrt(DistanceSqr); v1 must be a Vector4D (else it panics).
 func (v Vector4D) Distance(v1 vecTypes.Vector) float32 {
 	return math32.Sqrt(v.DistanceSqr(v1))
 }
