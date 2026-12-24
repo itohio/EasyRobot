@@ -97,16 +97,6 @@ func dot(a, b vec.Vector3D) float32 {
 	return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]
 }
 
-func clampIndex(idx, length int) int {
-	if idx < 0 {
-		return 0
-	}
-	if idx >= length {
-		return length - 1
-	}
-	return idx
-}
-
 func computeLengths(points []vec.Vector3D) ([]float32, float32) {
 	lengths := make([]float32, len(points))
 	var total float32
