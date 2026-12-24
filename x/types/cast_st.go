@@ -4,7 +4,7 @@ import (
 	st "github.com/itohio/EasyRobot/x/types/st"
 )
 
-// Re-export conversion functions from single-threaded implementation
+// CastClamped re-exports the single-threaded implementation of the clamped conversion.
 func CastClamped[T, U Number](dst []T, src []U, n int) {
 	st.CastClamped(dst, src, n)
 }

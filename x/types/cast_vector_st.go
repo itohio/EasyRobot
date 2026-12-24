@@ -4,7 +4,8 @@ import (
 	st "github.com/itohio/EasyRobot/x/types/st"
 )
 
-// Re-export vector/matrix conversion functions from single-threaded implementation
+// CastVecClampedStrided re-exports the single-threaded implementation of the clamped
+// vector/matrix conversion.
 func CastVecClampedStrided[T, U Number](dst []T, src []U, n int, strideDst, strideSrc int) {
 	st.CastVecClampedStrided(dst, src, n, strideDst, strideSrc)
 }
