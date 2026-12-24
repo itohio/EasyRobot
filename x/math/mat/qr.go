@@ -5,8 +5,6 @@
 package mat
 
 import (
-	"errors"
-
 	"github.com/chewxy/math32"
 	mattypes "github.com/itohio/EasyRobot/x/math/mat/types"
 	"github.com/itohio/EasyRobot/x/math/primitive/fp32"
@@ -19,14 +17,14 @@ import (
 // Returns error if computation fails.
 func (m Matrix) QRDecompose(dst *mattypes.QRResult) error {
 	if len(m) == 0 || len(m[0]) == 0 {
-		return errors.New("qr: empty matrix")
+		return errKind(ErrEmptyMatrix, "qr: empty matrix")
 	}
 
 	rows := len(m)
 	cols := len(m[0])
 
 	if rows < cols {
-		return errors.New("qr: rows < cols, QR decomposition not possible")
+		return errKind(ErrTooFewRows, "qr: rows < cols, QR decomposition not possible")
 	}
 
 	// Flatten matrix (zero-copy if contiguous)
@@ -40,7 +38,7 @@ func (m Matrix) QRDecompose(dst *mattypes.QRResult) error {
 	}
 	tau := make([]float32, minMN)
 	if err := fp32.Geqrf(QFlat, tau, ldA, rows, cols); err != nil {
-		return errors.New("qr: decomposition failed")
+		return errKind(ErrDecompositionFailed, "qr: decomposition failed")
 	}
 
 	// Extract C and D from tau and modified matrix
@@ -89,7 +87,7 @@ func (m Matrix) QR(dst *mattypes.QRResult) error {
 	cVec := dst.C.View().(vec.Vector)
 	dVec := dst.D.View().(vec.Vector)
 	if len(cVec) == 0 || len(dVec) == 0 {
-		return errors.New("qr: must call QRDecompose first")
+		return errKind(ErrNotDecomposed, "qr: must call QRDecompose first")
 	}
 
 	rows := len(m)
@@ -115,7 +113,7 @@ func (m Matrix) QR(dst *mattypes.QRResult) error {
 	dst.Q = New(rows, rows)
 	QFlat := dst.Q.Flat()
 	if err := fp32.Orgqr(QFlat, mFlat, tau, ldA, ldQ, rows, cols, minMN); err != nil {
-		return errors.New("qr: Q reconstruction failed")
+		return errKind(ErrDecompositionFailed, "qr: Q reconstruction failed")
 	}
 
 	// Allocate R matrix

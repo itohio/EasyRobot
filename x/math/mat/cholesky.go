@@ -5,8 +5,6 @@
 package mat
 
 import (
-	"errors"
-
 	"github.com/chewxy/math32"
 	matTypes "github.com/itohio/EasyRobot/x/math/mat/types"
 	"github.com/itohio/EasyRobot/x/math/primitive/fp32"
@@ -20,20 +18,20 @@ import (
 // dst must be square matrix of same size as m.
 func (m Matrix) Cholesky(dst matTypes.Matrix) error {
 	if len(m) == 0 || len(m[0]) == 0 {
-		return errors.New("cholesky: empty matrix")
+		return errKind(ErrEmptyMatrix, "cholesky: empty matrix")
 	}
 
 	rows := len(m)
 	cols := len(m[0])
 
 	if rows != cols {
-		return errors.New("cholesky: matrix must be square")
+		return errKind(ErrNotSquare, "cholesky: matrix must be square")
 	}
 
 	dstMat := dst.View().(Matrix)
 
 	if len(dstMat) != rows || len(dstMat[0]) != cols {
-		return errors.New("cholesky: destination matrix size mismatch")
+		return errKind(ErrSizeMismatch, "cholesky: destination matrix size mismatch")
 	}
 
 	for i := range dstMat {
@@ -55,13 +53,13 @@ func (m Matrix) Cholesky(dst matTypes.Matrix) error {
 			}
 			if i == j {
 				if sum <= 0 {
-					return errors.New("cholesky: matrix is not positive definite")
+					return errKind(ErrNotPositiveDefinite, "cholesky: matrix is not positive definite")
 				}
 				d = math32.Sqrt(sum)
 				dstMat[i][j] = d
 			} else {
 				if dstMat[j][j] == 0 {
-					return errors.New("cholesky: matrix is not positive definite")
+					return errKind(ErrNotPositiveDefinite, "cholesky: matrix is not positive definite")
 				}
 				dstMat[i][j] = sum / dstMat[j][j]
 			}
@@ -76,14 +74,14 @@ func (m Matrix) Cholesky(dst matTypes.Matrix) error {
 // Computes L from A using Cholesky, then solves L * y = b, then L^T * x = y.
 func (m Matrix) CholeskySolve(b vecTypes.Vector, dst vecTypes.Vector) error {
 	if len(m) == 0 || len(m[0]) == 0 {
-		return errors.New("cholesky solve: empty matrix")
+		return errKind(ErrEmptyMatrix, "cholesky solve: empty matrix")
 	}
 
 	n := len(m)
 	srcVec := b.View().(vec.Vector)
 	dstVec := dst.View().(vec.Vector)
 	if len(srcVec) != n || len(dstVec) != n {
-		return errors.New("cholesky solve: vector size mismatch")
+		return errKind(ErrSizeMismatch, "cholesky solve: vector size mismatch")
 	}
 
 	// Compute Cholesky decomposition
@@ -105,7 +103,7 @@ func (m Matrix) CholeskySolve(b vecTypes.Vector, dst vecTypes.Vector) error {
 			sum -= fp32.Dot(LRow, yVec, 1, 1, i)
 		}
 		if L[i][i] == 0 {
-			return errors.New("cholesky solve: singular matrix")
+			return errKind(ErrSingular, "cholesky solve: singular matrix")
 		}
 		y[i] = sum / L[i][i]
 	}
@@ -125,7 +123,7 @@ func (m Matrix) CholeskySolve(b vecTypes.Vector, dst vecTypes.Vector) error {
 			sum -= fp32.Dot(LFlat[LColStart:], dstTail, cols, 1, n-i-1)
 		}
 		if L[i][i] == 0 {
-			return errors.New("cholesky solve: singular matrix")
+			return errKind(ErrSingular, "cholesky solve: singular matrix")
 		}
 		dstVec[i] = sum / L[i][i]
 	}
