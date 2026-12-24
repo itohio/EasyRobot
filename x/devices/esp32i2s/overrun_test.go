@@ -86,12 +86,14 @@ func TestSlowReaderCountsTheBlocksTheRingDropped(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// In steady overload the ring is always full when a block completes, so the bound is exact.
-	if got, want := p.Overruns(), uint32(r.dropped); got != want {
-		t.Fatalf("Overruns = %d, the ring dropped %d", got, want)
-	}
+	// The count is a lower bound within RingBlocks of the truth (the ring held RingBlocks-1 after the reader's last pop), and the gap does not
+	// grow with the run.
+	got, want := p.Overruns(), uint32(r.dropped)
 	if r.dropped == 0 {
 		t.Fatal("the model dropped nothing: the test does not overload the ring")
+	}
+	if got > want || want-got > RingBlocks {
+		t.Fatalf("Overruns = %d, the ring dropped %d: want it within %d below", got, want, RingBlocks)
 	}
 }
 
