@@ -54,3 +54,27 @@ func TestFFT2DWarmCallsAllocateNothing(t *testing.T) {
 		}
 	}
 }
+
+// *eager.Tensor satisfies types.Tensor and converts to it without allocating (a pointer in an interface is not boxed), so a
+// caller that holds the concrete tensors passes their addresses; a concrete eager.Tensor value converts, and allocates, on
+// every call.
+func TestFFTPointerArgumentsAllocateNothing(t *testing.T) {
+	for _, dt := range []types.DataType{types.FP32, types.C64} {
+		n := 1024
+		outN := n
+		if dt == types.FP32 {
+			outN = 2 * n
+		}
+		src, dst := tensor.New(dt, shape.NewShape(n)), tensor.New(dt, shape.NewShape(outN))
+		ps, pd := &src, &dst
+		f := NewFFT(shape.NewShape(n), true)
+		f.Forward(pd, ps)
+		f.Backward(ps, pd)
+		if a := testing.AllocsPerRun(20, func() { f.Forward(pd, ps) }); a != 0 {
+			t.Errorf("%v: Forward with *eager.Tensor arguments allocates %v times per call, want 0", dt, a)
+		}
+		if a := testing.AllocsPerRun(20, func() { f.Backward(ps, pd) }); a != 0 {
+			t.Errorf("%v: Backward with *eager.Tensor arguments allocates %v times per call, want 0", dt, a)
+		}
+	}
+}
