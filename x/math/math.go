@@ -19,7 +19,7 @@ type Number interface {
 		~float32 | ~float64
 }
 
-// (a^2+b^2)^(1/2) without Owerflow
+// Pytag returns (a^2+b^2)^(1/2) without overflow.
 func Pytag(a, b float32) float32 {
 	absa := math32.Abs(a)
 	absb := math32.Abs(b)
@@ -58,6 +58,8 @@ func Quadratic(a, b, c float32) (x1, x2 float32, n int) {
 	return x1, x2, 2
 }
 
+// FastISqrt approximates 1/sqrt(x) with the fast inverse square root bit trick and one
+// Newton iteration; see
 // https://medium.com/@adrien.za/fast-inverse-square-root-in-go-and-javascript-for-fun-6b891e74e5a8
 func FastISqrt(x float32) float32 {
 	// If n is negative return NaN
