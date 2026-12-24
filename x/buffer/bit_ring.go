@@ -92,7 +92,7 @@ func (br *BitRing) Init(numBits, bufLen, bufCap int) error {
 	return nil
 }
 
-// Bits returns the number of bits per value.
+// BitsLength returns the number of bits per value.
 func (br *BitRing) BitsLength() int {
 	return br.bitLength
 }

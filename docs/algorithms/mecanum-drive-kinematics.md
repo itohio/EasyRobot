@@ -28,7 +28,7 @@ evidence: "go test wheels/mecanum → ok, 3 tests/6 subtests (2026-11-09); matri
 
 ## TODOs
 
-- [ ] Remove unused helpers `vec3FromArray`/`vec4FromArray` — mecanum/drive.go:148-154 #p3
+- [x] Removed the unused helpers `vec3FromArray`/`vec4FromArray` (and the `vec3`, `vec4` types) — mecanum/drive.go #p3
 
 ## Links
 

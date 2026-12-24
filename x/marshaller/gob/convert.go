@@ -122,18 +122,3 @@ func gobToTensorWithConversion(gt gobTensor, destType types.DataType, tensorFact
 
 	return destTensor, nil
 }
-
-func gobToParameter(gp gobParameter, tensorFactory func(types.DataType, types.Shape) types.Tensor) types.Parameter {
-	result := types.Parameter{
-		RequiresGrad: gp.RequiresGrad,
-	}
-
-	if len(gp.Data.Shape) > 0 {
-		result.Data = gobToTensor(gp.Data, tensorFactory)
-	}
-	if len(gp.Grad.Shape) > 0 {
-		result.Grad = gobToTensor(gp.Grad, tensorFactory)
-	}
-
-	return result
-}

@@ -15,7 +15,7 @@ evidence: "read only (2026-11-09): Advance returns ErrNotImplemented without int
 
 **What it does (intended, `gait/DESIGN.md`):** integrate body twist into pose and distribute body motion to leg endpoints; estimate body pose/twist from stance-foot positions; keep CoM inside the support polygon.
 
-**Where:** `gait/rigidbody/planner.go:60-72` (`Advance`), `:75-77` (`EstimateFromEndpoints`), `:81-91` (`integratePose`, unused; rotation `TODO` at `:89`).
+**Where:** `gait/rigidbody/planner.go:60-72` (`Advance`), `:75-77` (`EstimateFromEndpoints`).
 
 **Inputs → outputs:** `RigidBodyCommand{LinearVelocity, AngularVelocity}`, `dt` → `RigidBodyState`; feet map → state.
 

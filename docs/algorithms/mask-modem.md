@@ -16,7 +16,7 @@ evidence: "go test -count=1 -v ./x/math/dsp/modulation/mask → FAIL 2 (TestRoun
 
 **What it does:** sends M amplitude levels (`even` or `power_efficient` spacing, `Depth` sets the floor) on a real cosine carrier with a one-symbol envelope. A preamble alternates the highest and lowest level, and the receiver uses its min/max to calibrate gain/offset. Detection is coherent mixing against a free-running local cosine, then quantisation to the nearest level.
 
-**Where:** `mask/config.go:48-70` defaults (fs **22 kHz**, fc 10 kHz, SPS 220 → 100 Bd, 4-ASK, preamble 20), `:262-294` levels; `mask/modulator.go:49-140`; `mask/demodulator.go:103-163` `Process` (fixed windows), `:165-453` `decodeSymbol` (energy gate → "preamble" = first 20 symbols above threshold → min/max AGC → quantise → lock loss after 20 zero symbols), `:455-479` `coherentDetection` (`|Σ x·cos| / N · 2.5`), `:481-507` `envelopeDetectionPassband` (unused); `mask/math.go:8-29` `quantizeAmplitude`. Uses `internal.PowerTracker` ([[signal-power-tracker]]).
+**Where:** `mask/config.go:48-70` defaults (fs **22 kHz**, fc 10 kHz, SPS 220 → 100 Bd, 4-ASK, preamble 20), `:262-294` levels; `mask/modulator.go:49-140`; `mask/demodulator.go:103-163` `Process` (fixed windows), `:165-453` `decodeSymbol` (energy gate → "preamble" = first 20 symbols above threshold → min/max AGC → quantise → lock loss after 20 zero symbols), `:455-479` `coherentDetection` (`|Σ x·cos| / N · 2.5`); `mask/math.go:8-29` `quantizeAmplitude`. Uses `internal.PowerTracker` ([[signal-power-tracker]]).
 
 **Inputs → outputs:** `BitsReader` → real samples; real samples → `BitsWriter`.
 
