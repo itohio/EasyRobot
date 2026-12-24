@@ -3,6 +3,8 @@
 package vec
 
 import (
+	"strconv"
+
 	"github.com/chewxy/math32"
 	"github.com/itohio/EasyRobot/x/math"
 	"github.com/itohio/EasyRobot/x/math/primitive/fp32"
@@ -223,37 +225,55 @@ func (v Vector) NormalFast() vecTypes.Vector {
 	return v.MulC(math.FastISqrt(d))
 }
 
-func (v Vector) Axis() vecTypes.Vector {
-	if len(v) < 3 {
-		panic("vec.Vector.Axis: requires length >= 3")
+// requireLen panics unless v has at least n elements. method names the caller in the message.
+// It is small enough to inline: the guard compares and the message is built out of line.
+func (v Vector) requireLen(method string, n int) {
+	if len(v) < n {
+		panicShortVector(method, n)
 	}
+}
+
+// panicShortVector panics with the one message every length guard of Vector uses. It stays
+// out of line so that the guards inline.
+//
+//go:noinline
+func panicShortVector(method string, n int) {
+	panic("vec.Vector." + method + ": requires length >= " + strconv.Itoa(n))
+}
+
+func (v Vector) Axis() vecTypes.Vector {
+	v.requireLen("Axis", 3)
 	return v[:3]
 }
 
 func (v Vector) Theta() float32 {
-	if len(v) < 4 {
-		panic("vec.Vector.Theta: requires length >= 4")
-	}
+	v.requireLen("Theta", 4)
 	return v[3]
 }
 
 func (v Vector) Conjugate() vecTypes.Vector {
-	if len(v) < 3 {
-		panic("vec.Vector.Conjugate: requires length >= 3")
-	}
+	v.requireLen("Conjugate", 3)
 	v[0] = -v[0]
 	v[1] = -v[1]
 	v[2] = -v[2]
 	return v
 }
 
+// Roll returns the rotation about X of the quaternion [x y z w]. It panics if len(v) < 4.
 func (v Vector) Roll() float32 {
+	v.requireLen("Roll", 4)
 	return math32.Atan2(v[3]*v[0]+v[1]*v[2], 0.5-v[0]*v[0]-v[1]*v[1])
 }
+
+// Pitch returns the rotation about Y of the quaternion [x y z w]. It panics if len(v) < 4.
 func (v Vector) Pitch() float32 {
+	v.requireLen("Pitch", 4)
 	return math32.Asin(-2.0 * (v[0]*v[2] - v[3]*v[1]))
 }
+
+// Yaw returns the rotation about Z of the quaternion [x y z w]. It panics if len(v) < 4.
 func (v Vector) Yaw() float32 {
+	v.requireLen("Yaw", 4)
 	return math32.Atan2(v[0]*v[1]+v[3]*v[2], 0.5-v[1]*v[1]-v[2]*v[2])
 }
 
