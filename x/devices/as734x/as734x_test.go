@@ -760,7 +760,6 @@ func TestReadAS7343Errors(t *testing.T) {
 // record the bank, so the driver believes it is in bank 0 and never switches back. The configuration
 // writes to 0x81, 0xD4, ... then go to the wrong bank.
 func TestConfigureAS7343ReachesTheConfigRegisters(t *testing.T) {
-	t.Skip("known defect: after variant detection the AS7343 stays in bank 1 and the driver does not know")
 	f := new7343()
 	d := New(f, 0)
 	if err := d.Configure(noFlicker()); err != nil {
