@@ -5,6 +5,8 @@ import (
 	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
+// ReduceSum sums src over axes into dst (dst is zeroed first); dstShape is the reduced shape, and nil strides mean
+// contiguous. Out-of-range axes are ignored. It returns without touching dst if src or dst is empty.
 func ReduceSum(dst []float32, dstShape []int, dstStrides []int, src []float32, srcShape []int, srcStrides []int, axes []int) {
 	sizeDst := shape.SizeFromShape(dstShape)
 	if len(srcShape) == 0 || len(src) == 0 || sizeDst == 0 {
@@ -43,6 +45,8 @@ func ReduceSum(dst []float32, dstShape []int, dstStrides []int, src []float32, s
 	process(make([]int, len(srcShape)), offsetsArr[:2])
 }
 
+// ReduceMean writes into dst the mean of src over axes: ReduceSum divided by the product of the reduced dimension sizes.
+// With no axes it is the same as ReduceSum.
 func ReduceMean(dst []float32, dstShape []int, dstStrides []int, src []float32, srcShape []int, srcStrides []int, axes []int) {
 	ReduceSum(dst, dstShape, dstStrides, src, srcShape, srcStrides, axes)
 
@@ -65,6 +69,8 @@ func ReduceMean(dst []float32, dstShape []int, dstStrides []int, src []float32, 
 	}
 }
 
+// ReduceMax writes into dst the maximum of src over axes. dst starts at -math32.MaxFloat32, so -Inf inputs yield that
+// value. It returns without touching dst if src or dst is empty.
 func ReduceMax(dst []float32, dstShape []int, dstStrides []int, src []float32, srcShape []int, srcStrides []int, axes []int) {
 	sizeDst := shape.SizeFromShape(dstShape)
 	if len(srcShape) == 0 || len(src) == 0 || sizeDst == 0 {
@@ -106,6 +112,8 @@ func ReduceMax(dst []float32, dstShape []int, dstStrides []int, src []float32, s
 	process(make([]int, len(srcShape)), offsetsArr[:2])
 }
 
+// ReduceMin writes into dst the minimum of src over axes. dst starts at math32.MaxFloat32, so +Inf inputs yield that
+// value. It returns without touching dst if src or dst is empty.
 func ReduceMin(dst []float32, dstShape []int, dstStrides []int, src []float32, srcShape []int, srcStrides []int, axes []int) {
 	sizeDst := shape.SizeFromShape(dstShape)
 	if len(srcShape) == 0 || len(src) == 0 || sizeDst == 0 {
@@ -147,6 +155,8 @@ func ReduceMin(dst []float32, dstShape []int, dstStrides []int, src []float32, s
 	process(make([]int, len(srcShape)), offsetsArr[:2])
 }
 
+// Argmax writes into dst the index along axis of the maximum of src, as a float32. Ties resolve to the first index.
+// dst has the reduced shape; it returns without touching dst if src or dst is empty.
 func Argmax(dst []float32, dstShape []int, dstStrides []int, src []float32, srcShape []int, srcStrides []int, axis int) {
 	sizeDst := shape.SizeFromShape(dstShape)
 	if len(srcShape) == 0 || len(src) == 0 || sizeDst == 0 {
