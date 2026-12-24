@@ -99,7 +99,11 @@ func (m Matrix4x3) Orientation(q vecTypes.Quaternion) matTypes.Matrix {
 	return res
 }
 
-// asMatrix4x3 is arg as a Matrix4x3: the value or the pointer; op names the method for the panic that refuses another type.
+// asMatrix4x3 is arg as a Matrix4x3: the value or the pointer; op names the method for the panic that refuses another
+// type. The hot methods take a value with their own assertion and call this for anything else, so that what they
+// do for a value is no more than an assertion; it is not inlined, so as not to weigh on them.
+//
+//go:noinline
 func asMatrix4x3(arg matTypes.Matrix, op string) Matrix4x3 {
 	switch v := arg.(type) {
 	case Matrix4x3:
@@ -191,7 +195,15 @@ func (m Matrix4x3) SetSubmatrixRaw(row, col, rows1, cols1 int, m1 ...float32) ma
 func (m Matrix4x3) Clone() matTypes.Matrix { return m }
 
 func (m Matrix4x3) Transpose(m1 matTypes.Matrix) matTypes.Matrix {
-	src := asMatrix4x3(m1, "Matrix4x3.Transpose")
+	var src Matrix4x3
+	switch v := m1.(type) {
+	case Matrix4x3:
+		src = v
+	case *Matrix4x3:
+		src = *v
+	default:
+		panic("mat: Matrix4x3.Transpose: operand must be Matrix4x3 or *Matrix4x3")
+	}
 	var res Matrix3x4
 	for i := 0; i < 4; i++ {
 		res[0][i] = src[i][0]
@@ -202,7 +214,15 @@ func (m Matrix4x3) Transpose(m1 matTypes.Matrix) matTypes.Matrix {
 }
 
 func (m Matrix4x3) Add(m1 matTypes.Matrix) matTypes.Matrix {
-	other := asMatrix4x3(m1, "Matrix4x3.Add")
+	var other Matrix4x3
+	switch v := m1.(type) {
+	case Matrix4x3:
+		other = v
+	case *Matrix4x3:
+		other = *v
+	default:
+		panic("mat: Matrix4x3.Add: operand must be Matrix4x3 or *Matrix4x3")
+	}
 	res := m
 	for i := 0; i < 4; i++ {
 		res[i][0] += other[i][0]
@@ -213,7 +233,15 @@ func (m Matrix4x3) Add(m1 matTypes.Matrix) matTypes.Matrix {
 }
 
 func (m Matrix4x3) Sub(m1 matTypes.Matrix) matTypes.Matrix {
-	other := asMatrix4x3(m1, "Matrix4x3.Sub")
+	var other Matrix4x3
+	switch v := m1.(type) {
+	case Matrix4x3:
+		other = v
+	case *Matrix4x3:
+		other = *v
+	default:
+		panic("mat: Matrix4x3.Sub: operand must be Matrix4x3 or *Matrix4x3")
+	}
 	res := m
 	for i := 0; i < 4; i++ {
 		res[i][0] -= other[i][0]
@@ -250,8 +278,14 @@ func (m Matrix4x3) DivC(c float32) matTypes.Matrix {
 // Mul returns the Matrix4x3 a*b, for a Matrix4x3 a and a Matrix3x3 b (4x3 times 3x3), as Matrix3x4.Mul takes a
 // Matrix3x4 and a Matrix4x4. The receiver is not used.
 func (m Matrix4x3) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
-	left := asMatrix4x3(a, "Matrix4x3.Mul.left")
-	right := asMatrix3x3(b, "Matrix4x3.Mul.right")
+	left, ok := a.(Matrix4x3)
+	if !ok {
+		left = asMatrix4x3(a, "Matrix4x3.Mul.left")
+	}
+	right, ok := b.(Matrix3x3)
+	if !ok {
+		right = asMatrix3x3(b, "Matrix4x3.Mul.right")
+	}
 	var res Matrix4x3
 	for i := 0; i < 4; i++ {
 		for j := 0; j < 3; j++ {
@@ -262,7 +296,10 @@ func (m Matrix4x3) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
 }
 
 func (m Matrix4x3) MulDiag(a matTypes.Matrix, b vecTypes.Vector) matTypes.Matrix {
-	src := asMatrix4x3(a, "Matrix4x3.MulDiag")
+	src, ok := a.(Matrix4x3)
+	if !ok {
+		src = asMatrix4x3(a, "Matrix4x3.MulDiag")
+	}
 	diag := b.(vec.Vector3D)
 	var res Matrix4x3
 	for i := 0; i < 4; i++ {

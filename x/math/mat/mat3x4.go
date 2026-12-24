@@ -96,7 +96,11 @@ func (m Matrix3x4) Orientation(q vecTypes.Quaternion) matTypes.Matrix {
 	return res
 }
 
-// asMatrix3x4 is arg as a Matrix3x4: the value or the pointer; op names the method for the panic that refuses another type.
+// asMatrix3x4 is arg as a Matrix3x4: the value or the pointer; op names the method for the panic that refuses another
+// type. The hot methods take a value with their own assertion and call this for anything else, so that what they
+// do for a value is no more than an assertion; it is not inlined, so as not to weigh on them.
+//
+//go:noinline
 func asMatrix3x4(arg matTypes.Matrix, op string) Matrix3x4 {
 	switch v := arg.(type) {
 	case Matrix3x4:
@@ -188,7 +192,10 @@ func (m Matrix3x4) SetSubmatrixRaw(row, col, rows1, cols1 int, m1 ...float32) ma
 func (m Matrix3x4) Clone() matTypes.Matrix { return m }
 
 func (m Matrix3x4) Transpose(m1 matTypes.Matrix) matTypes.Matrix {
-	src := asMatrix3x4(m1, "Matrix3x4.Transpose")
+	src, ok := m1.(Matrix3x4)
+	if !ok {
+		src = asMatrix3x4(m1, "Matrix3x4.Transpose")
+	}
 	var res Matrix4x3
 	for i := 0; i < 3; i++ {
 		res[0][i] = src[i][0]
@@ -200,7 +207,10 @@ func (m Matrix3x4) Transpose(m1 matTypes.Matrix) matTypes.Matrix {
 }
 
 func (m Matrix3x4) Add(m1 matTypes.Matrix) matTypes.Matrix {
-	other := asMatrix3x4(m1, "Matrix3x4.Add")
+	other, ok := m1.(Matrix3x4)
+	if !ok {
+		other = asMatrix3x4(m1, "Matrix3x4.Add")
+	}
 	res := m
 	for i := 0; i < 3; i++ {
 		res[i][0] += other[i][0]
@@ -212,7 +222,10 @@ func (m Matrix3x4) Add(m1 matTypes.Matrix) matTypes.Matrix {
 }
 
 func (m Matrix3x4) Sub(m1 matTypes.Matrix) matTypes.Matrix {
-	other := asMatrix3x4(m1, "Matrix3x4.Sub")
+	other, ok := m1.(Matrix3x4)
+	if !ok {
+		other = asMatrix3x4(m1, "Matrix3x4.Sub")
+	}
 	res := m
 	for i := 0; i < 3; i++ {
 		res[i][0] -= other[i][0]
@@ -251,8 +264,14 @@ func (m Matrix3x4) DivC(c float32) matTypes.Matrix {
 
 // Mul returns the Matrix3x4 a*b, for a Matrix3x4 a and a Matrix4x4 b (3x4 times 4x4). The receiver is not used.
 func (m Matrix3x4) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
-	left := asMatrix3x4(a, "Matrix3x4.Mul.left")
-	right := asMatrix4x4(b, "Matrix3x4.Mul.right")
+	left, ok := a.(Matrix3x4)
+	if !ok {
+		left = asMatrix3x4(a, "Matrix3x4.Mul.left")
+	}
+	right, ok := b.(Matrix4x4)
+	if !ok {
+		right = asMatrix4x4(b, "Matrix3x4.Mul.right")
+	}
 	var res Matrix3x4
 	for i := 0; i < 3; i++ {
 		for j := 0; j < 4; j++ {
@@ -263,7 +282,10 @@ func (m Matrix3x4) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
 }
 
 func (m Matrix3x4) MulDiag(a matTypes.Matrix, b vecTypes.Vector) matTypes.Matrix {
-	src := asMatrix3x4(a, "Matrix3x4.MulDiag")
+	src, ok := a.(Matrix3x4)
+	if !ok {
+		src = asMatrix3x4(a, "Matrix3x4.MulDiag")
+	}
 	diag := b.(vec.Vector4D)
 	var res Matrix3x4
 	for i := 0; i < 3; i++ {

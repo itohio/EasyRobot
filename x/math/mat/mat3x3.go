@@ -2,6 +2,7 @@ package mat
 
 import (
 	"fmt"
+	"reflect"
 
 	"github.com/chewxy/math32"
 	matTypes "github.com/itohio/EasyRobot/x/math/mat/types"
@@ -16,12 +17,24 @@ var _ matTypes.Matrix = Matrix3x3{}
 // unsupportedMatrix is the panic text of the as<Type> helpers for an argument of another type. It is a function of its
 // own so that the helpers are small enough to be inlined into the methods.
 //
+// arg is only looked at for its type, by reflect.TypeOf, which does not make it escape: formatting it with %T would,
+// and then a caller that passes a matrix value would have it moved to the heap at every call, for a panic that
+// does not happen.
+//
 //go:noinline
 func unsupportedMatrix(op string, arg matTypes.Matrix) string {
-	return fmt.Sprintf("%s: unsupported matrix type %T", op, arg)
+	typ := "<nil>"
+	if arg != nil {
+		typ = reflect.TypeOf(arg).String()
+	}
+	return fmt.Sprintf("%s: unsupported matrix type %s", op, typ)
 }
 
-// asMatrix3x3 is arg as a Matrix3x3: the value or the pointer; op names the method for the panic that refuses another type.
+// asMatrix3x3 is arg as a Matrix3x3: the value or the pointer; op names the method for the panic that refuses another
+// type. The hot methods take a value with their own assertion and call this for anything else, so that what they
+// do for a value is no more than an assertion; it is not inlined, so as not to weigh on them.
+//
+//go:noinline
 func asMatrix3x3(arg matTypes.Matrix, op string) Matrix3x3 {
 	switch v := arg.(type) {
 	case Matrix3x3:
@@ -229,12 +242,18 @@ func (m Matrix3x3) SetSubmatrixRaw(row, col, rows1, cols1 int, m1 ...float32) ma
 func (m Matrix3x3) Clone() matTypes.Matrix { return m }
 
 func (m Matrix3x3) Transpose(m1 matTypes.Matrix) matTypes.Matrix {
-	src := asMatrix3x3(m1, "Matrix3x3.Transpose")
+	src, ok := m1.(Matrix3x3)
+	if !ok {
+		src = asMatrix3x3(m1, "Matrix3x3.Transpose")
+	}
 	return Matrix3x3{{src[0][0], src[1][0], src[2][0]}, {src[0][1], src[1][1], src[2][1]}, {src[0][2], src[1][2], src[2][2]}}
 }
 
 func (m Matrix3x3) Add(m1 matTypes.Matrix) matTypes.Matrix {
-	other := asMatrix3x3(m1, "Matrix3x3.Add")
+	other, ok := m1.(Matrix3x3)
+	if !ok {
+		other = asMatrix3x3(m1, "Matrix3x3.Add")
+	}
 	return Matrix3x3{
 		{m[0][0] + other[0][0], m[0][1] + other[0][1], m[0][2] + other[0][2]},
 		{m[1][0] + other[1][0], m[1][1] + other[1][1], m[1][2] + other[1][2]},
@@ -243,7 +262,10 @@ func (m Matrix3x3) Add(m1 matTypes.Matrix) matTypes.Matrix {
 }
 
 func (m Matrix3x3) Sub(m1 matTypes.Matrix) matTypes.Matrix {
-	other := asMatrix3x3(m1, "Matrix3x3.Sub")
+	other, ok := m1.(Matrix3x3)
+	if !ok {
+		other = asMatrix3x3(m1, "Matrix3x3.Sub")
+	}
 	return Matrix3x3{
 		{m[0][0] - other[0][0], m[0][1] - other[0][1], m[0][2] - other[0][2]},
 		{m[1][0] - other[1][0], m[1][1] - other[1][1], m[1][2] - other[1][2]},
@@ -272,8 +294,14 @@ func (m Matrix3x3) DivC(c float32) matTypes.Matrix {
 }
 
 func (m Matrix3x3) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
-	left := asMatrix3x3(a, "Matrix3x3.Mul.left")
-	right := asMatrix3x3(b, "Matrix3x3.Mul.right")
+	left, ok := a.(Matrix3x3)
+	if !ok {
+		left = asMatrix3x3(a, "Matrix3x3.Mul.left")
+	}
+	right, ok := b.(Matrix3x3)
+	if !ok {
+		right = asMatrix3x3(b, "Matrix3x3.Mul.right")
+	}
 	var res Matrix3x3
 	for i := 0; i < 3; i++ {
 		for j := 0; j < 3; j++ {
@@ -284,7 +312,10 @@ func (m Matrix3x3) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
 }
 
 func (m Matrix3x3) MulDiag(a matTypes.Matrix, b vecTypes.Vector) matTypes.Matrix {
-	src := asMatrix3x3(a, "Matrix3x3.MulDiag")
+	src, ok := a.(Matrix3x3)
+	if !ok {
+		src = asMatrix3x3(a, "Matrix3x3.MulDiag")
+	}
 	diag := b.(vec.Vector3D)
 	return Matrix3x3{
 		{src[0][0] * diag[0], src[0][1] * diag[1], src[0][2] * diag[2]},
