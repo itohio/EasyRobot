@@ -63,8 +63,11 @@ type KeyEvent struct {
 type KeyAction int
 
 const (
+	// KeyPress is a key going down.
 	KeyPress KeyAction = iota
+	// KeyRelease is a key coming up.
 	KeyRelease
+	// KeyRepeat is an auto-repeat event for a held key.
 	KeyRepeat
 )
 
@@ -72,9 +75,13 @@ const (
 type KeyModifier uint32
 
 const (
+	// ModShift is the Shift key bit in a KeyModifier mask.
 	ModShift KeyModifier = 1 << iota
+	// ModCtrl is the Ctrl key bit in a KeyModifier mask.
 	ModCtrl
+	// ModAlt is the Alt key bit in a KeyModifier mask.
 	ModAlt
+	// ModSuper is the Windows/Cmd key bit in a KeyModifier mask.
 	ModSuper // Windows/Cmd key
 )
 
@@ -103,11 +110,17 @@ type MouseEvent struct {
 type MouseButton int
 
 const (
+	// MouseButtonLeft is the primary (left) mouse button.
 	MouseButtonLeft MouseButton = iota
+	// MouseButtonRight is the secondary (right) mouse button.
 	MouseButtonRight
+	// MouseButtonMiddle is the middle mouse button.
 	MouseButtonMiddle
+	// MouseButton4 is the first extra mouse button.
 	MouseButton4 // Extra buttons
+	// MouseButton5 is the second extra mouse button.
 	MouseButton5
+	// MouseButtonNone is the Button value for events with no button involved, such as motion.
 	MouseButtonNone // For motion events without button press
 )
 
@@ -115,11 +128,17 @@ const (
 type MouseAction int
 
 const (
+	// MousePress is a mouse button going down.
 	MousePress MouseAction = iota
+	// MouseRelease is a mouse button coming up.
 	MouseRelease
+	// MouseMove is pointer motion; X and Y carry the new position.
 	MouseMove
+	// MouseScroll is a scroll-wheel movement, given by ScrollDeltaX and ScrollDeltaY.
 	MouseScroll
+	// MouseEnter is the pointer entering the window.
 	MouseEnter
+	// MouseLeave is the pointer leaving the window.
 	MouseLeave
 )
 
@@ -145,9 +164,13 @@ type InputEvent struct {
 type InputEventType int
 
 const (
+	// InputEventKey marks an InputEvent whose Key field is valid.
 	InputEventKey InputEventType = iota
+	// InputEventMouse marks an InputEvent whose Mouse field is valid.
 	InputEventMouse
+	// InputEventWindow marks a window event; InputEvent has no window payload field, so use WindowEvent for the details.
 	InputEventWindow
+	// InputEventUnknown marks an event of no recognised category.
 	InputEventUnknown
 )
 
@@ -182,13 +205,21 @@ type WindowEvent struct {
 type WindowAction int
 
 const (
+	// WindowClose is the window being closed.
 	WindowClose WindowAction = iota
+	// WindowResize is the window changing size; WindowEvent.Width and Height carry the new size.
 	WindowResize
+	// WindowMove is the window changing position.
 	WindowMove
+	// WindowFocus is the window gaining input focus.
 	WindowFocus
+	// WindowUnfocus is the window losing input focus.
 	WindowUnfocus
+	// WindowMinimize is the window being minimized.
 	WindowMinimize
+	// WindowMaximize is the window being maximized.
 	WindowMaximize
+	// WindowRestore is the window returning to its normal state from minimized or maximized.
 	WindowRestore
 )
 

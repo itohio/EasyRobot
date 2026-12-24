@@ -79,6 +79,7 @@ type Error struct {
 	Err     error  // underlying error
 }
 
+// Error implements error. The text is "marshaller: op(format): [message: ]err".
 func (e *Error) Error() string {
 	if e.Message != "" {
 		return fmt.Sprintf("marshaller: %s(%s): %s: %v", e.Op, e.Format, e.Message, e.Err)
@@ -86,6 +87,7 @@ func (e *Error) Error() string {
 	return fmt.Sprintf("marshaller: %s(%s): %v", e.Op, e.Format, e.Err)
 }
 
+// Unwrap returns the underlying Err, so errors.Is and errors.As see through Error.
 func (e *Error) Unwrap() error {
 	return e.Err
 }
