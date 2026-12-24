@@ -34,3 +34,23 @@ func TestFFTWarmCallsAllocateNothing(t *testing.T) {
 		}
 	}
 }
+
+// The same for a 2D C64 FFT: it keeps its row/column processor and its buffer between calls.
+func TestFFT2DWarmCallsAllocateNothing(t *testing.T) {
+	for _, withLUT := range []bool{false, true} {
+		for _, rc := range [][2]int{{8, 8}, {16, 4}, {32, 32}, {64, 16}} {
+			var src types.Tensor = tensor.New(types.C64, shape.NewShape(rc[0], rc[1]))
+			var dst types.Tensor = tensor.New(types.C64, shape.NewShape(rc[0], rc[1]))
+			f := NewFFT(shape.NewShape(rc[0], rc[1]), withLUT)
+			f.Forward(dst, src)
+			f.Backward(src, dst)
+			if a := testing.AllocsPerRun(20, func() { f.Forward(dst, src) }); a != 0 {
+				t.Errorf("%dx%d lut=%v: warm 2D Forward allocates %v times per call, want 0", rc[0], rc[1], withLUT, a)
+			}
+			if a := testing.AllocsPerRun(20, func() { f.Backward(src, dst) }); a != 0 {
+				t.Errorf("%dx%d lut=%v: warm 2D Backward allocates %v times per call, want 0", rc[0], rc[1], withLUT, a)
+			}
+			f.Release()
+		}
+	}
+}
