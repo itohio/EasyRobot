@@ -32,6 +32,7 @@ type Chain[T any, BUF Streamer[T]] struct {
 	processors    []Processor[T, T]
 	buffers       []BUF         // Intermediate buffers for chaining (user-specified type)
 	bufferFactory func(int) BUF // Factory function to create new buffers with given capacity
+	sizedFor      int           // Source length the intermediate buffers were sized for
 }
 
 // New creates a new chain of processors that process data sequentially.
@@ -86,8 +87,9 @@ func New[T any, BUF Streamer[T]](
 //
 // Returns the number of samples written to dst (or calculated size if dst is nil).
 //
-// Note: Intermediate buffers are allocated on first call with non-nil dst.
-// If src size changes, call Process with nil dst to recalculate buffer sizes.
+// Note: Intermediate buffers are allocated on first call with non-nil dst, for that call's source length, and again whenever a later source is longer
+// than the one they were sized for (a buffer that is too small for a stage's output would drop samples). Process with nil dst and a source also
+// discards the buffers, so the next call with a destination sizes them afresh.
 func (c *Chain[T, BUF]) Process(dst buffer.Writer[T], src buffer.Reader[T]) int {
 	if len(c.processors) == 0 {
 		return 0
@@ -95,6 +97,9 @@ func (c *Chain[T, BUF]) Process(dst buffer.Writer[T], src buffer.Reader[T]) int 
 
 	// If dst is nil, calculate theoretical maximum output size
 	if dst == nil {
+		if src != nil {
+			c.buffers = nil
+		}
 		// Start with source size estimation (read available data to estimate)
 		// For size calculation, we need to propagate through all processors
 		var currentSize int
@@ -119,7 +124,7 @@ func (c *Chain[T, BUF]) Process(dst buffer.Writer[T], src buffer.Reader[T]) int 
 
 	// Normal operation: process through all processors
 	// Initialize buffers if needed
-	if c.buffers == nil || len(c.buffers) < len(c.processors)-1 {
+	if c.buffers == nil || len(c.buffers) < len(c.processors)-1 || (src != nil && src.Len() > c.sizedFor) {
 		c.initializeBuffers(src)
 	}
 
@@ -161,6 +166,11 @@ func (c *Chain[T, BUF]) initializeBuffers(src buffer.Reader[T]) {
 	} else {
 		// Use first processor to estimate
 		currentSize = c.processors[0].Process(nil, src)
+	}
+
+	c.sizedFor = 0
+	if src != nil {
+		c.sizedFor = src.Len()
 	}
 
 	// Allocate buffers with some extra space (20% overhead)

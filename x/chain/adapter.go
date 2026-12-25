@@ -38,6 +38,7 @@ type Adapter[DST, MID, SRC any, BUF Streamer[MID]] struct {
 	dst           Processor[DST, MID] // Second processor: MID -> DST
 	buf           BUF                 // Intermediate buffer (user-specified type), valid once ready
 	ready         bool                // buf has been made by bufferFactory; a pointer BUF is nil until then
+	sizedFor      int                 // Source length buf was sized for
 	bufferFactory func(int) BUF       // Factory function to create new buffer with given capacity
 }
 
@@ -94,11 +95,15 @@ func NewAdapter[DST, MID, SRC any, BUF Streamer[MID]](
 //
 // Returns the number of samples written to dst (or calculated size if dst is nil).
 //
-// Note: Intermediate buffer is allocated on first call with non-nil dst.
-// If src size changes, call Process with nil dst to recalculate buffer size.
+// Note: Intermediate buffer is allocated on first call with non-nil dst, for that call's source length, and again whenever a later source is longer
+// than the one it was sized for (a buffer that is too small for the first stage's output would drop samples). Process with nil dst and a source also
+// discards the buffer, so the next call with a destination sizes it afresh.
 func (c *Adapter[DST, MID, SRC, BUF]) Process(dst buffer.Writer[DST], src buffer.Reader[SRC]) int {
 	// If dst is nil, calculate theoretical maximum output size
 	if dst == nil {
+		if src != nil {
+			c.ready = false
+		}
 		// First, get intermediate buffer size from src processor
 		midSize := c.src.Process(nil, src)
 
@@ -109,7 +114,11 @@ func (c *Adapter[DST, MID, SRC, BUF]) Process(dst buffer.Writer[DST], src buffer
 
 	// Normal operation: process through both processors
 	// Initialize intermediate buffer if needed
-	if !c.ready {
+	if !c.ready || (src != nil && src.Len() > c.sizedFor) {
+		c.sizedFor = 0
+		if src != nil {
+			c.sizedFor = src.Len()
+		}
 		// Calculate intermediate buffer size
 		midSize := c.src.Process(nil, src)
 		// Add 20% overhead for safety
