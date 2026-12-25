@@ -190,12 +190,28 @@ func NewHighPass(order int, cutoffHz, sampleRate float32) *FIR {
 
 // NewGeneralBand creates a general band FIR filter with arbitrary frequency response.
 // This is a simplified implementation - for production use, consider Remez algorithm.
+//
+// An odd order has a forced zero at Nyquist, so the bands must not ask for gain there: if the order is odd and a band
+// with StartFreq <= sampleRate/2 <= EndFreq has a non-zero gain (the gains of the bands covering Nyquist summed), it
+// panics, at construction, with "odd-order FIR with gain at Nyquist has a forced zero there; use an even order". A band
+// with StartFreq >= EndFreq is ignored, here as in the design.
 func NewGeneralBand(order int, bands []BandSpec, sampleRate float32) *FIR {
 	if order < 1 {
 		panic("filter order must be >= 1")
 	}
 	if len(bands) == 0 {
 		panic("at least one band specification required")
+	}
+	if order%2 != 0 {
+		var atNyquist float32
+		for _, band := range bands {
+			if band.StartFreq < band.EndFreq && band.StartFreq <= sampleRate/2 && band.EndFreq >= sampleRate/2 {
+				atNyquist += band.Gain
+			}
+		}
+		if atNyquist != 0 {
+			panic("odd-order FIR with gain at Nyquist has a forced zero there; use an even order")
+		}
 	}
 
 	// For now, implement as a simple approximation
