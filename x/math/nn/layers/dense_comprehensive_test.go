@@ -251,6 +251,8 @@ func TestDense_BackwardAccuracy_Comprehensive(t *testing.T) {
 
 // TestDense_NumericalGradientCheck performs numerical gradient checking
 func TestDense_NumericalGradientCheck(t *testing.T) {
+	defer deadline(t)()
+
 	// Create a simple dense layer
 	dense, err := NewDense(3, 2, WithCanLearn(true))
 	require.NoError(t, err)
@@ -293,8 +295,17 @@ func TestDense_NumericalGradientCheck(t *testing.T) {
 	weightParam, _ := dense.Base.Parameter(types.ParamWeights)
 	biasParam, _ := dense.Base.Parameter(types.ParamBiases)
 
-	// Compute numerical gradients for weights
-	epsilon := 1e-5
+	// The analytic gradients of loss = sum(output) by hand: dloss/dW[i][o] = input[i] * gradOutput[o], dloss/db[o] = 1.
+	// W is [3 in, 2 out], so the weight gradient is [1 1 2 2 3 3] and the bias gradient is [1 1].
+	wantWeightGrad := []float32{1, 1, 2, 2, 3, 3}
+	require.Equal(t, wantWeightGrad, weightParam.Grad.Data().([]float32), "analytic weight gradient")
+	require.Equal(t, []float32{1, 1}, biasParam.Grad.Data().([]float32), "analytic bias gradient")
+
+	// The step must be large against the float32 resolution of the loss. loss = sum(output) = 6.1 lies in [4, 8), where
+	// a float32 step is 2^-21 = 4.77e-7, so a difference quotient with step epsilon is off by up to 4.77e-7/epsilon:
+	// 4.8e-2 at 1e-5 (this test used 1e-5 and measured 1.049042 = 22 steps of 4.77e-7 / 1e-5 against the exact 1), and
+	// 4.8e-5 at 1e-2. The layer is linear in every weight and bias, so a large step adds no truncation error.
+	epsilon := 1e-2
 	weightGradData := weightParam.Grad.Data().([]float32)
 	numericalWeightGrad := make([]float32, len(weightGradData))
 
@@ -326,8 +337,7 @@ func TestDense_NumericalGradientCheck(t *testing.T) {
 	}
 
 	// Compare analytical and numerical gradients for weights
-	// Use a more lenient tolerance (5e-3) for numerical gradient checking
-	// due to finite difference approximation errors
+	// Tolerance 5e-3 relative: about 100 times the float32 resolution error at the step above.
 	for i := range weightGradData {
 		analytical := float64(weightGradData[i])
 		numerical := float64(numericalWeightGrad[i])
@@ -371,8 +381,7 @@ func TestDense_NumericalGradientCheck(t *testing.T) {
 	}
 
 	// Compare analytical and numerical gradients for biases
-	// Use a more lenient tolerance (5e-3) for numerical gradient checking
-	// due to finite difference approximation errors
+	// Tolerance 5e-3 relative: about 100 times the float32 resolution error at the step above.
 	for i := range biasGradData {
 		analytical := float64(biasGradData[i])
 		numerical := float64(numericalBiasGrad[i])
