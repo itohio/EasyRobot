@@ -449,8 +449,9 @@ func TestCheckLayerDirect(t *testing.T) {
 	}
 }
 
-// ReLU6's Quantize6 < zero point branch cannot trigger for a valid scale: pin
-// the grid so a future change of Quantize6 shows up.
+// A ReLU6 layer with a valid scale is never refused: Quantize6(scale, zp) >= zp
+// (6/scale > 0, so the rounded sum is >= zp before saturation, and 127 >= zp), which is why
+// checkActivation has no ReLU6 branch. Pin the grid so a future change of Quantize6 shows up.
 func TestCheckLayerReLU6NeverRefusesValidScale(t *testing.T) {
 	for _, s := range []float32{1e-6, 1e-3, 0.0235, 0.5, 1, 6, 6.0 / 255, 100, 1e6, 1e30} {
 		for zp := -128; zp <= 127; zp++ {

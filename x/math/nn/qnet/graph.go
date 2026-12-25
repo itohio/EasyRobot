@@ -304,7 +304,7 @@ func (g *Graph) checkKindRules(i int) error {
 func (g *Graph) checkSecondInput(i int) error {
 	l := &g.Layers[i]
 	ps, pq := g.output(g.producer(i, 1))
-	bc := l.Kind == Mul && !l.PerPixel && (ps == qi8.Shape{H: 1, W: 1, C: l.In.C} || ps == qi8.Shape{H: 1, W: 1, C: 1})
+	bc := l.Kind == Mul && (ps == qi8.Shape{H: 1, W: 1, C: l.In.C} || ps == qi8.Shape{H: 1, W: 1, C: 1})
 	pp := ps == qi8.Shape{H: l.In.H, W: l.In.W, C: 1} && l.In.C > 1 && l.In.H*l.In.W > 1
 	if l.PerPixel != (l.Kind == Mul && pp) || (!l.PerPixel && ps != l.In && !bc) {
 		return ErrShape
@@ -317,9 +317,6 @@ func (g *Graph) checkSecondInput(i int) error {
 
 // checkActivation checks the fused activation range (ErrActivation).
 func (l *Layer) checkActivation() error {
-	if l.Kind == ReLU6 && qi8.Quantize6(l.InQ.Scale, l.InQ.ZP) < l.InQ.ZP {
-		return ErrActivation
-	}
 	if (l.Kind.hasParams() || l.Kind == Add || l.Kind == Mul) && l.ActMin > l.ActMax {
 		return ErrActivation
 	}
