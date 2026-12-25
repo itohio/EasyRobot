@@ -12,40 +12,84 @@ import (
 const (
 	// Image dimensions
 	PixelsX = 30
+	// PixelsY is the height of the sensor image in pixels, 30; Device.FrameCapture needs PixelsX*PixelsY bytes.
 	PixelsY = 30
 
 	// Register addresses
-	ProductID                = 0x00
-	RevisionID               = 0x01
-	Motion                   = 0x02
-	DeltaX                   = 0x03
-	DeltaY                   = 0x04
-	SQUAL                    = 0x05
-	PixelSum                 = 0x06
-	MaximumPixel             = 0x07
-	ConfigurationBits        = 0x0A
-	ExtendedConfig           = 0x0B
-	DataOutLower             = 0x0C
-	DataOutUpper             = 0x0D
-	ShutterLower             = 0x0E
-	ShutterUpper             = 0x0F
-	FramePeriodLower         = 0x10
-	FramePeriodUpper         = 0x11
-	MotionClear              = 0x12
-	FrameCapture             = 0x13
-	SROMEnable               = 0x14
+	ProductID = 0x00
+	// RevisionID is the address (0x01) of the revision ID register. Nothing in this package uses it.
+	RevisionID = 0x01
+	// Motion is the address (0x02) of the motion register; ReadMotion reads its value as the first byte of a motion burst,
+	// not by this address.
+	Motion = 0x02
+	// DeltaX is the address (0x03) of the X movement register; ReadMotion reads it as the second byte of a motion burst,
+	// not by this address.
+	DeltaX = 0x03
+	// DeltaY is the address (0x04) of the Y movement register; ReadMotion reads it as the third byte of a motion burst,
+	// not by this address.
+	DeltaY = 0x04
+	// SQUAL is the address (0x05) of the surface quality register; ReadMotion reads it as the fourth byte of a motion
+	// burst, not by this address.
+	SQUAL = 0x05
+	// PixelSum is the address (0x06) of the pixel sum register. Nothing in this package uses it.
+	PixelSum = 0x06
+	// MaximumPixel is the address (0x07) of the maximum pixel register. Nothing in this package uses it.
+	MaximumPixel = 0x07
+	// ConfigurationBits is the address (0x0A) of the configuration register; Reset and Configure write 0x19 to it.
+	ConfigurationBits = 0x0A
+	// ExtendedConfig is the address (0x0B) of the extended configuration register. Nothing in this package uses it.
+	ExtendedConfig = 0x0B
+	// DataOutLower is the address (0x0C) of the data-out low byte register. Nothing in this package uses it.
+	DataOutLower = 0x0C
+	// DataOutUpper is the address (0x0D) of the data-out high byte register. Nothing in this package uses it.
+	DataOutUpper = 0x0D
+	// ShutterLower is the address (0x0E) of the shutter low byte register. Nothing in this package uses it.
+	ShutterLower = 0x0E
+	// ShutterUpper is the address (0x0F) of the shutter high byte register. Nothing in this package uses it.
+	ShutterUpper = 0x0F
+	// FramePeriodLower is the address (0x10) of the frame period low byte register. Nothing in this package uses it.
+	FramePeriodLower = 0x10
+	// FramePeriodUpper is the address (0x11) of the frame period high byte register. Nothing in this package uses it.
+	FramePeriodUpper = 0x11
+	// MotionClear is the address (0x12) of the motion clear register. Nothing in this package uses it.
+	MotionClear = 0x12
+	// FrameCapture is the address (0x13) of the frame capture register; Device.FrameCapture writes 0x83 to it to start a
+	// capture. The constant and the method share the name, in different scopes.
+	FrameCapture = 0x13
+	// SROMEnable is the address (0x14) of the SROM enable register. Nothing in this package uses it.
+	SROMEnable = 0x14
+	// FramePeriodMaxBoundLower is the address (0x19) of the frame period maximum bound low byte register. Nothing in this
+	// package uses it.
 	FramePeriodMaxBoundLower = 0x19
+	// FramePeriodMaxBoundUpper is the address (0x1A) of the frame period maximum bound high byte register. Nothing in this
+	// package uses it.
 	FramePeriodMaxBoundUpper = 0x1A
+	// FramePeriodMinBoundLower is the address (0x1B) of the frame period minimum bound low byte register. Nothing in this
+	// package uses it.
 	FramePeriodMinBoundLower = 0x1B
+	// FramePeriodMinBoundUpper is the address (0x1C) of the frame period minimum bound high byte register. Nothing in this
+	// package uses it.
 	FramePeriodMinBoundUpper = 0x1C
-	ShutterMaxBoundLower     = 0x1E
-	ShutterMaxBoundUpper     = 0x1E
-	SROMID                   = 0x1F
-	Observation              = 0x3D
-	InverseProductID         = 0x3F
-	PixelBurst               = 0x40
-	MotionBurst              = 0x50
-	SROMLoad                 = 0x60
+	// ShutterMaxBoundLower is declared as 0x1E, the same address as ShutterMaxBoundUpper, so one of the two is not the
+	// address of its register; nothing in this package uses it.
+	ShutterMaxBoundLower = 0x1E
+	// ShutterMaxBoundUpper is the address (0x1E) of the shutter maximum bound high byte register. It has the same value as
+	// ShutterMaxBoundLower. Nothing in this package uses it.
+	ShutterMaxBoundUpper = 0x1E
+	// SROMID is the address (0x1F) of the SROM ID register. Nothing in this package uses it.
+	SROMID = 0x1F
+	// Observation is the address (0x3D) of the observation register. Nothing in this package uses it.
+	Observation = 0x3D
+	// InverseProductID is the address (0x3F) of the inverse product ID register. Nothing in this package uses it.
+	InverseProductID = 0x3F
+	// PixelBurst is the address (0x40) of the pixel burst register; Device.FrameCapture sends it as the first byte of a
+	// transfer and then clocks out the pixels.
+	PixelBurst = 0x40
+	// MotionBurst is the address (0x50) of the motion burst register; Device.ReadMotion sends it as the first byte of a
+	// transfer and then clocks out six bytes.
+	MotionBurst = 0x50
+	// SROMLoad is the address (0x60) of the SROM load register. Nothing in this package uses it.
+	SROMLoad = 0x60
 
 	// Expected product ID
 	ProductIDValue = 0x17
