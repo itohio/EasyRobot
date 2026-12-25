@@ -115,17 +115,13 @@ func (s *syncState) process(ctx context.Context, j job) result {
 		r.kind = resUnchanged
 		return r
 	}
-	raw, err := readCapped(e.abs, s.ing.maxSize)
+	raw, err := s.readSource(e)
 	switch {
-	case errors.Is(err, errTooLarge):
+	case errors.Is(err, errTooLarge), errors.Is(err, errBinary):
 		r.kind = resSkip
 		return r
 	case err != nil:
 		r.kind, r.err = resErr, fmt.Errorf("ingest: read %s: %w", e.id, err)
-		return r
-	}
-	if bytes.IndexByte(raw[:min(len(raw), binarySniff)], 0) >= 0 {
-		r.kind = resSkip
 		return r
 	}
 	d := knowledge.Doc{
@@ -156,7 +152,33 @@ func (s *syncState) process(ctx context.Context, j job) result {
 	}
 	r.secrets = secrets + dropSecretMeta(e.id, &cr)
 	edges, missing, fuzzy := s.res.edges(e, cr)
-	props := maps.Clone(cr.Props)
+	d.Title = cr.Title
+	d.Props = s.docProps(e, cr.Props, missing, fuzzy, racy)
+	d.Weight = s.ing.weight(e.id, d.Props)
+	r.kind, r.doc, r.chunks, r.edges = resUpdate, d, cr.Chunks, edges
+	return r
+}
+
+// errBinary is returned by readSource for a file that looks binary.
+var errBinary = errors.New("ingest: binary file")
+
+// readSource reads file e up to the size cap: errTooLarge above it, errBinary when a NUL byte is among the first
+// binarySniff bytes.
+func (s *syncState) readSource(e *entry) ([]byte, error) {
+	raw, err := readCapped(e.abs, s.ing.maxSize)
+	if err != nil {
+		return nil, err
+	}
+	if bytes.IndexByte(raw[:min(len(raw), binarySniff)], 0) >= 0 {
+		return nil, errBinary
+	}
+	return raw, nil
+}
+
+// docProps returns the properties of e's document: the chunker's own, without the ones this package owns, then the
+// unresolved and fuzzy link counts, the former paths and the racy marker when they apply.
+func (s *syncState) docProps(e *entry, chunkProps map[string]string, missing, fuzzy int, racy bool) map[string]string {
+	props := maps.Clone(chunkProps)
 	delete(props, PropMissing)
 	delete(props, PropFuzzy)
 	delete(props, propStale)
@@ -174,11 +196,7 @@ func (s *syncState) process(ctx context.Context, j job) result {
 	if racy {
 		props = setProp(props, propRacy, "1")
 	}
-	d.Title = cr.Title
-	d.Props = props
-	d.Weight = s.ing.weight(e.id, props)
-	r.kind, r.doc, r.chunks, r.edges = resUpdate, d, cr.Chunks, edges
-	return r
+	return props
 }
 
 func fileExists(name string) bool {
