@@ -5,6 +5,8 @@ import (
 	"iter"
 	"sync"
 	"sync/atomic"
+
+	"github.com/itohio/EasyRobot/internal/graphopt"
 )
 
 // GenericExpressionGraph is a concrete implementation of ExpressionGraph.
@@ -19,8 +21,9 @@ type GenericExpressionGraph[N any, E any, Input any, Output any] struct {
 	// added (a node added alone is not reachable from anything; the plan holds node IDs, not nodes). It is read-only once
 	// stored, so concurrent Computes share it.
 	plan atomic.Pointer[evalPlan]
-	// scratch holds the per-Compute working storage (the value of each node and the child map handed to the operations),
-	// so a Compute that starts at the root allocates nothing but its result slice once the pool is warm.
+	// scratch holds the per-Compute working storage (the value of each node and the child map handed to the operations of the
+	// nodes that opted in), so a Compute that starts at the root of a graph that opted in allocates nothing but its result
+	// slice once the pool is warm.
 	scratch sync.Pool
 }
 
@@ -35,6 +38,9 @@ type evalPlan struct {
 type evalStep struct {
 	id       int64
 	children []evalChild
+	// reuse: the node's data type implements graphopt.ChildMapReuser, so its operation is handed the scratch child map, reused
+	// from call to call. Any other operation gets a new map every call, as ExpressionOp's contract says.
+	reuse bool
 }
 
 type evalChild struct {
@@ -134,10 +140,6 @@ func (g *GenericExpressionGraph[N, E, Input, Output]) NumEdges() int {
 }
 
 // Compute evaluates the graph starting from the provided node for each input.
-//
-// With a nil start the graph is evaluated from its root, in an order that is worked out once and kept until an edge
-// is added; the operations are looked up on every call, so SetNodeOpByID takes effect at once. The map an operation receives
-// holds the outputs of its node's children and is reused for the next node: an operation must not keep it after it returns.
 func (g *GenericExpressionGraph[N, E, Input, Output]) Compute(
 	start Node[N, E],
 	inputs ...Input,
@@ -146,6 +148,8 @@ func (g *GenericExpressionGraph[N, E, Input, Output]) Compute(
 		return nil, fmt.Errorf("no inputs provided")
 	}
 	if start == nil {
+		// From the root the evaluation order is worked out once and kept until an edge is added (see rootPlan); the operations
+		// are still looked up on every call, so SetNodeOpByID takes effect at once.
 		return g.computeRoot(inputs)
 	}
 
@@ -219,7 +223,8 @@ func (g *GenericExpressionGraph[N, E, Input, Output]) rootPlan() (*evalPlan, err
 		p.start = i
 	}
 	for i, node := range order {
-		step := evalStep{id: node.ID()}
+		_, reuse := any(node.Data()).(graphopt.ChildMapReuser)
+		step := evalStep{id: node.ID(), reuse: reuse}
 		for edge := range node.Edges() {
 			to := edge.To()
 			if to == nil {
@@ -247,18 +252,23 @@ func (g *GenericExpressionGraph[N, E, Input, Output]) runPlan(
 	values := sc.values[:len(p.steps)]
 	for i := range p.steps {
 		step := &p.steps[i]
-		clear(sc.child)
+		child := sc.child
+		if step.reuse {
+			clear(child)
+		} else {
+			child = make(map[int64]Output)
+		}
 		for _, c := range step.children {
 			if c.pos < 0 || c.pos >= i {
 				return zero, fmt.Errorf("missing value for node %d", c.id)
 			}
-			sc.child[c.id] = values[c.pos]
+			child[c.id] = values[c.pos]
 		}
 		op, ok := g.nodeOps[step.id]
 		if !ok || op == nil {
 			return zero, fmt.Errorf("expression evaluation failed")
 		}
-		out, ok := op(input, sc.child)
+		out, ok := op(input, child)
 		if !ok {
 			return zero, fmt.Errorf("expression function failed")
 		}

@@ -22,8 +22,7 @@ type ExpressionNode[N any, E any, Input any, Output any] interface {
 	IsLeaf() bool
 }
 
-// ExpressionOp represents the computation attached to an expression node. The map holds the outputs of the node's children by node ID;
-// it is valid only during the call (GenericExpressionGraph.Compute reuses it), so an operation must copy what it wants to keep.
+// ExpressionOp represents the computation attached to an expression node.
 type ExpressionOp[Input any, Output any] func(Input, map[int64]Output) (Output, bool)
 
 // ExpressionGraph extends the Graph interface with expression-evaluation behaviour.
