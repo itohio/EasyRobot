@@ -53,6 +53,8 @@ func EmptyLike(t types.Tensor) Tensor {
 	return Tensor{data: types.MakeTensorData(t.DataType(), 0)}
 }
 
+// FromArray returns a tensor of the given shape over the first shape.Size() elements of data. It does not copy: the
+// tensor aliases data. It panics if data is shorter than the shape.
 func FromArray[T types.DataElementType](shape shape.Shape, data []T) Tensor {
 	size := shape.Size()
 	if len(data) < size {
@@ -68,10 +70,14 @@ func FromFloat32(shape shape.Shape, data []float32) Tensor {
 	return FromArray(shape, data)
 }
 
+// Empty reports whether t is the zero Tensor: no shape and no data. A tensor of a zero-size shape is not empty.
 func (t Tensor) Empty() bool {
 	return t.shape == nil && t.data == nil
 }
 
+// ID returns the address of element 0 of the tensor's backing slice, 0 for an empty tensor and for a backing slice of a
+// type other than float32, float64, int8, int16, int32, int64 or int. It panics for a tensor whose backing slice has
+// length 0 and which is not Empty.
 func (t Tensor) ID() uintptr {
 	if t.Empty() {
 		return 0
@@ -101,6 +107,8 @@ func (t Tensor) DataType() types.DataType {
 	return types.TypeFromData(t.data)
 }
 
+// Data returns the backing slice itself, not a copy, as an any holding a slice of the element type. A tensor with no
+// data returns a nil []float32, so Data().([]float32) does not panic.
 func (t Tensor) Data() any {
 	if t.data == nil {
 		// Return typed nil slice to allow safe type assertion

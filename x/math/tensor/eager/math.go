@@ -2455,6 +2455,10 @@ func (t Tensor) Fill(dst types.Tensor, value float64) types.Tensor {
 	return result
 }
 
+// FillFunc sets every element to f(), converted to the element type; f is called once per element and the old values are
+// ignored. If dst is nil, t is filled in place and returned; otherwise dst, which must have t's shape, is filled and
+// returned. A tensor with a nil shape is returned unchanged. It panics if the shapes differ or the element type is none
+// of float32, float64, int32, int64, int, int16 and int8.
 func (t Tensor) FillFunc(dst types.Tensor, f func() float64) types.Tensor {
 	if t.shape == nil {
 		return t
