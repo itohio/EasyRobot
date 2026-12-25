@@ -126,63 +126,75 @@ func (p *ConvParams) EmulateInto(in, out, scratch []byte) error {
 	if len(pix) < w*h*oc {
 		pix = make([]byte, w*h*oc)
 	}
-	k := p.Kernel
 	for o := range oc {
-		var ws []byte
-		if p.Depthwise {
-			ws = p.Weights[o*k*k : (o+1)*k*k]
-		} else {
-			ws = p.Weights[o*ic*k*k : (o+1)*ic*k*k]
-		}
-		var sumW int64
-		for _, v := range ws {
-			sumW += int64(v)
-		}
-		add := p.ArgAdd * int64(ic)
-		if p.Depthwise {
-			add = p.ArgAdd
-		}
-		zw := p.ArgW * sumW >> p.ShrW
-		for y := range h {
-			for x := range w {
-				var acc, sumX int64
-				chans := ic
-				if p.Depthwise {
-					chans = 1
-				}
-				for c := range chans {
-					src := c
-					if p.Depthwise {
-						src = o
-					}
-					for wy := range k {
-						for wx := range k {
-							iy, ix := y+wy-k/2, x+wx-k/2
-							xv := p.PadValue
-							if iy >= 0 && iy < h && ix >= 0 && ix < w {
-								xv = int64(in[(src*h+iy)*w+ix])
-							}
-							sumX += xv
-							acc += int64(ws[(c*k+wy)*k+wx]) * xv
-						}
-					}
-				}
-				acc += p.ArgX*sumX>>p.ShrX + zw + add
-				bn := p.BN[o]
-				v := acc*bn.Mul>>bn.Shift + bn.Add
-				seg := 0
-				for i := range p.Act {
-					if p.Act[i].StartX <= v {
-						seg = i
-					}
-				}
-				s := p.Act[seg]
-				r := carryShift((v-s.StartX)*s.Mul, s.Shift) + s.Add
-				pix[(o*h+y)*w+x] = byte(max(0, min(255, r)))
-			}
-		}
+		p.emulateChannel(in, pix, o, w, h, ic)
 	}
 	return pool(p.Pool, pix, w, h, oc, out, ow, oh)
+}
+
+// channelTerms returns output channel o's weights and the two constant terms of its accumulator: ArgAdd per input
+// channel, and ArgW·Σw >> ShrW.
+func (p *ConvParams) channelTerms(o, ic int) (ws []byte, add, zw int64) {
+	k := p.Kernel
+	if p.Depthwise {
+		ws = p.Weights[o*k*k : (o+1)*k*k]
+	} else {
+		ws = p.Weights[o*ic*k*k : (o+1)*ic*k*k]
+	}
+	var sumW int64
+	for _, v := range ws {
+		sumW += int64(v)
+	}
+	add = p.ArgAdd * int64(ic)
+	if p.Depthwise {
+		add = p.ArgAdd
+	}
+	return ws, add, p.ArgW * sumW >> p.ShrW
+}
+
+// emulateChannel computes output channel o of a w×h×ic input at stride 1 (after conv, BN and activation, before
+// pooling) into plane o of pix.
+func (p *ConvParams) emulateChannel(in, pix []byte, o, w, h, ic int) {
+	k := p.Kernel
+	ws, add, zw := p.channelTerms(o, ic)
+	for y := range h {
+		for x := range w {
+			var acc, sumX int64
+			chans := ic
+			if p.Depthwise {
+				chans = 1
+			}
+			for c := range chans {
+				src := c
+				if p.Depthwise {
+					src = o
+				}
+				for wy := range k {
+					for wx := range k {
+						iy, ix := y+wy-k/2, x+wx-k/2
+						xv := p.PadValue
+						if iy >= 0 && iy < h && ix >= 0 && ix < w {
+							xv = int64(in[(src*h+iy)*w+ix])
+						}
+						sumX += xv
+						acc += int64(ws[(c*k+wy)*k+wx]) * xv
+					}
+				}
+			}
+			acc += p.ArgX*sumX>>p.ShrX + zw + add
+			bn := p.BN[o]
+			v := acc*bn.Mul>>bn.Shift + bn.Add
+			seg := 0
+			for i := range p.Act {
+				if p.Act[i].StartX <= v {
+					seg = i
+				}
+			}
+			s := p.Act[seg]
+			r := carryShift((v-s.StartX)*s.Mul, s.Shift) + s.Add
+			pix[(o*h+y)*w+x] = byte(max(0, min(255, r)))
+		}
+	}
 }
 
 // pool applies pool_type t (stride = kernel, no padding, as nncase's
