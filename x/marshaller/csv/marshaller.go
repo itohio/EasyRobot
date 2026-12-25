@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"slices"
 	"strconv"
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
@@ -49,6 +50,16 @@ func (m *Marshaller) Marshal(w io.Writer, value any, opts ...types.Option) error
 		return types.NewError("marshal", "csv", "nil value", nil)
 	}
 
+	// A tensor is checked before anything is written, so a refused one leaves no output.
+	var tensorShape []int
+	var tensorData []float32
+	if t, ok := value.(types.Tensor); ok {
+		var err error
+		if tensorShape, tensorData, err = tensorFloat32s(t); err != nil {
+			return err
+		}
+	}
+
 	// Write data type comment if tensor/matrix/vector and dtype is known
 	dtype := m.detectDataType(value)
 	if dtype != types.DT_UNKNOWN {
@@ -67,7 +78,7 @@ func (m *Marshaller) Marshal(w io.Writer, value any, opts ...types.Option) error
 	// Type switch for domain objects
 	switch v := value.(type) {
 	case types.Tensor:
-		return m.marshalTensor(writer, v, hasHeader)
+		return m.marshalTensor(writer, tensorShape, tensorData, hasHeader)
 	case matTypes.Matrix:
 		return m.marshalMatrix(writer, v, hasHeader)
 	case vecTypes.Vector:
@@ -83,13 +94,8 @@ func (m *Marshaller) Marshal(w io.Writer, value any, opts ...types.Option) error
 	return types.NewError("marshal", "csv", fmt.Sprintf("unsupported type: %T", value), nil)
 }
 
-// marshalTensor marshals a tensor to CSV (1D/2D only).
-func (m *Marshaller) marshalTensor(writer *csv.Writer, t types.Tensor, hasHeader bool) error {
-	shape, dataSlice, err := tensorFloat32s(t)
-	if err != nil {
-		return err
-	}
-
+// marshalTensor marshals a tensor's shape and data, from tensorFloat32s, to CSV (1D/2D only).
+func (m *Marshaller) marshalTensor(writer *csv.Writer, shape []int, dataSlice []float32, hasHeader bool) error {
 	if len(shape) == 1 {
 		// 1D tensor: single row
 		if hasHeader {
@@ -133,8 +139,8 @@ func (m *Marshaller) marshalTensor(writer *csv.Writer, t types.Tensor, hasHeader
 	return nil
 }
 
-// tensorFloat32s returns the shape and float32 data of a non-empty FP32 tensor of one or two dimensions, or the error
-// that refuses it.
+// tensorFloat32s returns the shape and float32 data of a non-empty FP32 tensor of at most two dimensions, or the error
+// that refuses it. A scalar (no dimensions) is returned as a shape of one value.
 func tensorFloat32s(t types.Tensor) ([]int, []float32, error) {
 	if t.Empty() {
 		return nil, nil, types.NewError("marshal", "csv", "empty tensor", nil)
@@ -143,6 +149,12 @@ func tensorFloat32s(t types.Tensor) ([]int, []float32, error) {
 	shape := t.Shape()
 	if len(shape) > 2 {
 		return nil, nil, types.NewError("marshal", "csv", "tensor must be 1D or 2D for CSV", nil)
+	}
+	if slices.Contains(shape, 0) {
+		return nil, nil, types.NewError("marshal", "csv", "tensor has a zero dimension", nil)
+	}
+	if len(shape) == 0 {
+		shape = []int{1}
 	}
 
 	data := t.Data()
@@ -159,7 +171,7 @@ func tensorFloat32s(t types.Tensor) ([]int, []float32, error) {
 		}
 		return shape, dataSlice, nil
 	default:
-		return nil, nil, types.NewError("marshal", "csv", fmt.Sprintf("unsupported tensor dtype: %v", t.DataType()), nil)
+		return nil, nil, types.NewError("marshal", "csv", fmt.Sprintf("unsupported tensor dtype: %s", dtypeToString(t.DataType())), nil)
 	}
 }
 
