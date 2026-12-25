@@ -49,10 +49,16 @@ const (
 )
 
 var (
-	ErrNotConnected    = errors.New("cr30: device not connected")
-	ErrTimeout         = errors.New("cr30: operation timed out")
+	// ErrNotConnected is returned by Measure and WaitMeasurement when the device is not connected.
+	ErrNotConnected = errors.New("cr30: device not connected")
+	// ErrTimeout is returned when a packet does not complete within the receive timeout of the non-context receive path.
+	ErrTimeout = errors.New("cr30: operation timed out")
+	// ErrInvalidResponse is returned when a received packet fails the parser's validity check, or a packet is not the
+	// measurement header that was expected.
 	ErrInvalidResponse = errors.New("cr30: invalid response")
-	ErrIncompleteData  = errors.New("cr30: incomplete data")
+	// ErrIncompleteData is returned by a measurement when fewer than 124 bytes (31 floats) of spectral data were
+	// collected; chunks that failed to arrive or parse are skipped without an error.
+	ErrIncompleteData = errors.New("cr30: incomplete data")
 )
 
 // Info contains device identification and version information.
