@@ -9,6 +9,9 @@ import "testing"
 // the copy Packet() makes (documented), the boxed value of a decoded field and an error value for a packet that breaks a literal.
 func TestDecideAllocations(t *testing.T) {
 	defer deadline(t)()
+	if raceEnabled {
+		t.Skip("allocation counts are not meaningful under -race")
+	}
 	for _, c := range []struct {
 		name    string
 		pattern string
@@ -47,5 +50,5 @@ func TestDecideAllocations(t *testing.T) {
 	}
 }
 
-// decideAllocsMax: the most allocations one Decide may make.
-const decideAllocsMax = 8
+// decideAllocsMax: the most allocations one Decide may make (measured: 2 for a packet that matches or is too short, 3 with decoded fields, 4 for a Drop).
+const decideAllocsMax = 4

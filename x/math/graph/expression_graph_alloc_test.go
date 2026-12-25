@@ -47,6 +47,9 @@ func diamond(t *testing.T) (g *GenericExpressionGraph[ExpressionNodeData, float3
 // child map per node and input: about 100 allocations for this 5-node graph.
 func TestExpressionGraphComputeAllocations(t *testing.T) {
 	defer deadline(t)()
+	if raceEnabled {
+		t.Skip("allocation counts are not meaningful under -race")
+	}
 	g, _, _, _ := diamond(t)
 	if r, err := g.Compute(nil, 4); err != nil || r[0] != 18 {
 		t.Fatalf("Compute = %v, %v; want [18]", r, err)
@@ -164,5 +167,55 @@ func TestExpressionGraphComputeErrors(t *testing.T) {
 	}
 	if _, err := g.Compute(nil, 2); err == nil {
 		t.Error("a cycle computed")
+	}
+}
+
+// TestExpressionGraphComputeFollowsRoot: the plan belongs to the root it was built for.
+func TestExpressionGraphComputeFollowsRoot(t *testing.T) {
+	defer deadline(t)()
+	g, mul, add, _ := diamond(t)
+	for _, c := range []struct {
+		root Node[ExpressionNodeData, float32]
+		want float32
+	}{{nil, 18}, {add, 6}, {mul, 18}, {add, 6}} {
+		if c.root != nil && !g.SetRoot(c.root) {
+			t.Fatal("SetRoot failed")
+		}
+		if r, err := g.Compute(nil, 4); err != nil || r[0] != c.want {
+			t.Errorf("root %v: Compute = %v, %v; want [%v]", c.root, r, err, c.want)
+		}
+	}
+}
+
+// TestExpressionGraphComputeConcurrent: Computes from several goroutines share the plan and the pool of working storage, and must
+// not see each other's values (run with -race).
+func TestExpressionGraphComputeConcurrent(t *testing.T) {
+	defer deadline(t)()
+	g, _, _, _ := diamond(t)
+	errs := make(chan string, 8)
+	done := make(chan struct{})
+	for w := 0; w < 8; w++ {
+		go func() {
+			defer func() { done <- struct{}{} }()
+			for i := 0; i < 300; i++ {
+				in := float32(w*1000 + i)
+				r, err := g.Compute(nil, in, in+1)
+				if err != nil || r[0] != (in+2)*3 || r[1] != (in+3)*3 {
+					select {
+					case errs <- "wrong result":
+					default:
+					}
+					return
+				}
+			}
+		}()
+	}
+	for w := 0; w < 8; w++ {
+		<-done
+	}
+	select {
+	case e := <-errs:
+		t.Error(e)
+	default:
 	}
 }
