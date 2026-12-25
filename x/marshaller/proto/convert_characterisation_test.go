@@ -37,6 +37,7 @@ func TestProtoToTensorCharacterisation(t *testing.T) {
 		{"int same", &pb.Tensor{Dtype: "int", Shape: []int32{3}, DataI64: []int64{4, 5, -6}}, 0, types.INT, "[3] [4 5 -6]"},
 		{"int to fp32", &pb.Tensor{Dtype: "int", Shape: []int32{2}, DataI64: []int64{4, -6}}, types.FP32, types.FP32, "[2] [4 -6]"},
 		{"c64 same", &pb.Tensor{Dtype: "c64", Shape: []int32{2}, DataF32: []float32{1, 2, 3, 4}}, 0, types.C64, "[2] [(1+2i) (3+4i)]"},
+		{"c64 explicit same", &pb.Tensor{Dtype: "c64", Shape: []int32{2}, DataF32: []float32{1, 2, 3, 4}}, types.C64, types.C64, "[2] [(1+2i) (3+4i)]"},
 		{"c64 to fp32 keeps real parts", &pb.Tensor{Dtype: "c64", Shape: []int32{2}, DataF32: []float32{1, 2, 3, 4}}, types.FP32, types.FP32, "[2] [1 3]"},
 		{"c64 odd payload ignored", &pb.Tensor{Dtype: "c64", Shape: []int32{2}, DataF32: []float32{1, 2, 3}}, 0, types.C64, "[2] [(0+0i) (0+0i)]"},
 		{"c64 payload longer than tensor", &pb.Tensor{Dtype: "c64", Shape: []int32{1}, DataF32: []float32{1, 2, 3, 4}}, 0, types.C64, "[1] [(1+2i)]"},
