@@ -181,8 +181,11 @@ func (output Tensor) SoftmaxGrad(dst types.Tensor, gradOutput types.Tensor, dim 
 
 	switch output.Data().(type) {
 	case []float32:
+		// The kernels walk the buffers linearly: strided operands are read through contiguous copies, and a strided
+		// destination is a scratch tensor that is copied back.
 		var dstData []float32
 		var result types.Tensor
+		var strided bool
 		if IsNil(dst) {
 			result = New(gradOutput.DataType(), gradOutput.Shape())
 			dstData = types.GetTensorData[[]float32](result)
@@ -190,12 +193,12 @@ func (output Tensor) SoftmaxGrad(dst types.Tensor, gradOutput types.Tensor, dim 
 			if !gradOutput.Shape().Equal(dst.Shape()) {
 				panic("tensor.SoftmaxGrad: destination shape mismatch")
 			}
-			result = dst
-			dstData = types.GetTensorData[[]float32](dst)
+			result, strided = scratchFor(dst)
+			dstData = types.GetTensorData[[]float32](result)
 		}
 
-		outputData := types.GetTensorData[[]float32](output)
-		gradOutputData := types.GetTensorData[[]float32](gradOutput)
+		outputData := types.GetTensorData[[]float32](output.contiguous())
+		gradOutputData := types.GetTensorData[[]float32](contiguousCopy(gradOutput))
 
 		if output.shape.Rank() == 1 {
 			// Softmax1DGrad
@@ -217,7 +220,10 @@ func (output Tensor) SoftmaxGrad(dst types.Tensor, gradOutput types.Tensor, dim 
 			panic("tensor.SoftmaxGrad: only 1D and 2D tensors supported")
 		}
 
-		return result
+		if IsNil(dst) {
+			return result
+		}
+		return finishScratch(dst, result, strided)
 	default:
 		panic(fmt.Sprintf("tensor.SoftmaxGrad: unsupported data type: %T", output.Data()))
 	}
