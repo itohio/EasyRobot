@@ -216,3 +216,23 @@ func TestProcessCountsDroppedSecrets(t *testing.T) {
 	eq(t, "kind", r.kind, resUpdate)
 	eq(t, "secrets", r.secrets, 1)
 }
+
+type propsChunker struct{ props map[string]string }
+
+func (propsChunker) Accepts(string) bool { return true }
+func (c propsChunker) Chunk(knowledge.Doc, []byte) (knowledge.ChunkResult, error) {
+	return knowledge.ChunkResult{Title: "T", Props: c.props}, nil
+}
+
+// The counters, former paths and marker are this package's: whatever a chunker puts under their names is dropped, and
+// its other properties stay.
+func TestProcessDropsReservedPropertiesFromTheChunker(t *testing.T) {
+	s, es := procEnv(t, map[string]string{"a.md": "# A\n"})
+	e := es["a.md"]
+	e.chunker = propsChunker{props: map[string]string{
+		PropMissing: "5", PropFuzzy: "6", propStale: "1", PropMovedFrom: "x", propRacy: "1", "package": "keys",
+	}}
+	r := s.process(context.Background(), job{e: e})
+	eq(t, "kind", r.kind, resUpdate)
+	eq(t, "Props", r.doc.Props, map[string]string{"package": "keys"})
+}
