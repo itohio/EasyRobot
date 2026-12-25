@@ -54,3 +54,46 @@ func TestOddOrderStillBuilds(t *testing.T) {
 		}
 	}
 }
+
+const wantOddOrderNyquistMessage = "odd-order FIR with gain at Nyquist has a forced zero there; use an even order"
+
+// TestOddOrderGeneralBandNyquist: NewGeneralBand with an odd order is refused when the bands ask for non-zero gain at
+// Nyquist (a band with Start <= fs/2 <= End whose gains sum to non-zero), because an odd-order FIR is zero there.
+// Odd orders whose bands leave Nyquist at zero gain still build, as do all even orders.
+func TestOddOrderGeneralBandNyquist(t *testing.T) {
+	defer deadline(t)()
+	const fs = 1000.0
+	for _, c := range []struct {
+		name    string
+		bands   []BandSpec
+		refused bool
+	}{
+		{"band ends at Nyquist, gain 1", []BandSpec{{StartFreq: 100, EndFreq: fs / 2, Gain: 1}}, true},
+		{"whole spectrum, gain 1", []BandSpec{{StartFreq: 0, EndFreq: fs / 2, Gain: 1}}, true},
+		{"band reaches past Nyquist", []BandSpec{{StartFreq: 100, EndFreq: 600, Gain: 0.5}}, true},
+		{"low band ok, high band at Nyquist", []BandSpec{{StartFreq: 0, EndFreq: 100, Gain: 1}, {StartFreq: 300, EndFreq: fs / 2, Gain: 1}}, true},
+		{"band below Nyquist", []BandSpec{{StartFreq: 100, EndFreq: 200, Gain: 1}}, false},
+		{"band at Nyquist with gain 0", []BandSpec{{StartFreq: 100, EndFreq: 200, Gain: 1}, {StartFreq: 300, EndFreq: fs / 2, Gain: 0}}, false},
+		{"gains at Nyquist cancel", []BandSpec{{StartFreq: 100, EndFreq: fs / 2, Gain: 1}, {StartFreq: 200, EndFreq: fs / 2, Gain: -1}}, false},
+		{"empty band at Nyquist is ignored", []BandSpec{{StartFreq: fs / 2, EndFreq: fs / 2, Gain: 1}, {StartFreq: 100, EndFreq: 200, Gain: 1}}, false},
+	} {
+		for _, order := range []int{3, 17, 33} {
+			t.Run(fmt.Sprintf("%s/order=%d", c.name, order), func(t *testing.T) {
+				got := panicMessage(func() { NewGeneralBand(order, c.bands, fs) })
+				switch {
+				case c.refused && got != wantOddOrderNyquistMessage:
+					t.Fatalf("panic = %v, want %q", got, wantOddOrderNyquistMessage)
+				case !c.refused && got != nil:
+					t.Fatalf("panicked: %v", got)
+				}
+			})
+		}
+		for _, order := range []int{4, 16, 32} {
+			t.Run(fmt.Sprintf("%s/even order=%d", c.name, order), func(t *testing.T) {
+				if got := panicMessage(func() { NewGeneralBand(order, c.bands, fs) }); got != nil {
+					t.Fatalf("even order panicked: %v", got)
+				}
+			})
+		}
+	}
+}
