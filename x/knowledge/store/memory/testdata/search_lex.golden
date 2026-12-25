@@ -1,0 +1,67 @@
+engine: 3 hits err=<nil>
+  src/gamma.go#0 1.05490802 [engine]
+  docs/beta.md#0 0.981186065 [engine]
+  docs/alpha.md#0 0.955039452 [engine]
+wheel: 4 hits err=<nil>
+  src/gamma.go#1 0.349268616 [wheel]
+  docs/beta.md#1 0.326535155 [wheel]
+  docs/alpha.md#1 0.269850568 [wheel]
+  docs/alpha.md#0 0.163267578 [wheel]
+engine wheel: 6 hits err=<nil>
+  docs/alpha.md#0 1.11830703 [engine wheel]
+  src/gamma.go#0 1.05490802 [engine]
+  docs/beta.md#0 0.981186065 [engine]
+  src/gamma.go#1 0.349268616 [wheel]
+  docs/beta.md#1 0.326535155 [wheel]
+  docs/alpha.md#1 0.269850568 [wheel]
+engine repeated: 3 hits err=<nil>
+  src/gamma.go#0 1.05490802 [engine]
+  docs/beta.md#0 0.981186065 [engine]
+  docs/alpha.md#0 0.955039452 [engine]
+rare zebra: 1 hits err=<nil>
+  other/delta.txt#0 1.85609062 [zebra]
+common (in every chunk: idf floor): 9 hits err=<nil>
+  docs/beta.md#1 1.07003891e-06 [common]
+  other/delta.txt#0 1.07003891e-06 [common]
+  src/gamma.go#1 1.07003891e-06 [common]
+  docs/beta.md#0 1.01663586e-06 [common]
+  src/gamma.go#0 1.01663586e-06 [common]
+  src/tie1.go#0 1.01663586e-06 [common]
+  src/tie2.go#0 1.01663586e-06 [common]
+  docs/alpha.md#1 9.68309859e-07 [common]
+  docs/alpha.md#0 8.13609467e-07 [common]
+the (a stop word): 0 hits err=<nil>
+missing term: 0 hits err=<nil>
+missing and present: 1 hits err=<nil>
+  other/delta.txt#0 1.85609062 [zebra]
+same words (ties): 2 hits err=<nil>
+  src/tie1.go#0 1.11688865 [same]
+  src/tie2.go#0 1.11688865 [same]
+k=1: 1 hits err=<nil>
+  docs/alpha.md#0 1.11830703 [engine wheel]
+k=3: 3 hits err=<nil>
+  docs/alpha.md#0 1.11830703 [engine wheel]
+  src/gamma.go#0 1.05490802 [engine]
+  docs/beta.md#0 0.981186065 [engine]
+k=0: 0 hits err=<nil>
+no terms: 0 hits err=<nil>
+filter In: 4 hits err=<nil>
+  docs/alpha.md#0 1.11830703 [engine wheel]
+  docs/beta.md#0 0.981186065 [engine]
+  docs/beta.md#1 0.326535155 [wheel]
+  docs/alpha.md#1 0.269850568 [wheel]
+filter Kinds: 2 hits err=<nil>
+  src/gamma.go#0 1.05490802 [engine]
+  src/gamma.go#1 0.349268616 [wheel]
+filter Scopes: 2 hits err=<nil>
+  src/gamma.go#0 1.05490802 [engine]
+  src/gamma.go#1 0.349268616 [wheel]
+filter Not: 4 hits err=<nil>
+  docs/alpha.md#0 1.11830703 [engine wheel]
+  src/gamma.go#0 1.05490802 [engine]
+  src/gamma.go#1 0.349268616 [wheel]
+  docs/alpha.md#1 0.269850568 [wheel]
+filter excludes all: 0 hits err=<nil>
+path term: 2 hits err=<nil>
+  src/gamma.go#1 1.58177162 [gamma]
+  src/gamma.go#0 1.52777942 [gamma]
