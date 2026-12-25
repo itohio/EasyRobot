@@ -12,8 +12,14 @@ import (
 type Chip uint8
 
 const (
+	// ChipNone is the zero Chip: no ESP chip is known, and NewMCLKOut returns an error wrapping devices.ErrInvalidValue
+	// for it.
 	ChipNone Chip = iota
+	// ChipS3 is the ESP32-S3: its master clock signal is SignalMCLKOutS3 and its GPIO matrix has 49 pins (GPIO0 to
+	// GPIO48). The file mclk_esp32s3.go sets thisChip to it.
 	ChipS3
+	// ChipC6 is the ESP32-C6: its master clock signal is SignalMCLKOutC6 and its GPIO matrix has 31 pins (GPIO0 to
+	// GPIO30). The file mclk_esp32c6.go sets thisChip to it.
 	ChipC6
 )
 
