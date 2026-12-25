@@ -31,7 +31,8 @@ func (m *Marshaller) Format() string {
 	return "text"
 }
 
-// Marshal writes a text representation of the value to w.
+// Marshal writes a text representation of the value to w. A layer that has not run yet (nil Input or Output) prints its
+// shapes as N/A in a model table and leaves them out of its own listing, like one with an empty tensor.
 func (m *Marshaller) Marshal(w io.Writer, value any, opts ...types.Option) error {
 	// Apply additional options
 	localOpts := m.opts
@@ -87,10 +88,10 @@ func (m *Marshaller) marshalLayer(w io.Writer, layer types.Layer) error {
 	output := layer.Output()
 
 	var inputShape, outputShape types.Shape
-	if !input.Empty() {
+	if !noTensor(input) {
 		inputShape = input.Shape()
 	}
-	if !output.Empty() {
+	if !noTensor(output) {
 		outputShape = output.Shape()
 	}
 
@@ -210,7 +211,7 @@ func writeLayerTableHeader(w io.Writer) error {
 	return err
 }
 
-// writeLayerRow writes one row of the layer table: name, type, input and output shape (N/A for an empty tensor) and
+// writeLayerRow writes one row of the layer table: name, type, input and output shape (N/A for a nil or empty tensor) and
 // the number of parameter elements, each text cut to its column.
 func writeLayerRow(w io.Writer, layer types.Layer) error {
 	layerName := layer.Name()
@@ -221,12 +222,12 @@ func writeLayerRow(w io.Writer, layer types.Layer) error {
 	output := layer.Output()
 
 	var inputShape, outputShape string
-	if !input.Empty() {
+	if !noTensor(input) {
 		inputShape = fmt.Sprintf("%v", input.Shape())
 	} else {
 		inputShape = "N/A"
 	}
-	if !output.Empty() {
+	if !noTensor(output) {
 		outputShape = fmt.Sprintf("%v", output.Shape())
 	} else {
 		outputShape = "N/A"
@@ -247,6 +248,10 @@ func writeLayerRow(w io.Writer, layer types.Layer) error {
 		layerParamCount)
 	return err
 }
+
+// noTensor reports whether t has no shape to print: a layer's Input and Output are nil until its first forward pass,
+// and empty for a layer that was reset.
+func noTensor(t types.Tensor) bool { return t == nil || t.Empty() }
 
 func (m *Marshaller) marshalSlice(w io.Writer, rv reflect.Value) error {
 	elemType := rv.Type().Elem()
