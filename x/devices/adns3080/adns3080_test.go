@@ -65,17 +65,86 @@ func TestConfigureChecksTheProductIDTheBusAnswers(t *testing.T) {
 }
 
 func TestReadMotionReturnsTheBurstBytes(t *testing.T) {
-	// One answer for the burst command, then the six bytes ReadMotion clocks out.
-	bus := &scriptSPI{reply: []byte{0xEE, 0x81, 0xFE, 0x03, 0x2A, 0x34, 0x12}}
+	// One answer for the burst command, then the seven bytes the data sheet gives for Motion_Burst (p. 18, p. 38):
+	// Motion, Delta_X, Delta_Y, SQUAL, Shutter_Upper, Shutter_Lower, Maximum_Pixel.
+	bus := &scriptSPI{reply: []byte{0xEE, 0x81, 0xFE, 0x03, 0x2A, 0x12, 0x34, 0x3F}}
 	d := New(bus, nopPin{}, nil)
 	d.initialized = true
 	m, err := d.ReadMotion()
 	if err != nil {
 		t.Fatalf("ReadMotion: %v", err)
 	}
-	want := MotionData{Motion: 0x81, DeltaX: -2, DeltaY: 3, SQUAL: 0x2A, Shutter: 0x1234}
+	want := MotionData{Motion: 0x81, DeltaX: -2, DeltaY: 3, SQUAL: 0x2A, Shutter: 0x1234, MaxPixel: 0x3F}
 	if *m != want {
 		t.Errorf("ReadMotion = %+v, want %+v", *m, want)
+	}
+	if len(bus.sent) != 8 || bus.sent[0] != MotionBurst {
+		t.Errorf("sent %#v, want MotionBurst then seven clocked bytes", bus.sent)
+	}
+}
+
+// The register map of the ADNS-3080 data sheet (Avago AV02-0366EN, 3 Dec 2009), p. 23, "Registers" table.
+func TestRegisterAddressesMatchTheDataSheet(t *testing.T) {
+	for _, r := range []struct {
+		name      string
+		got, want int
+	}{
+		{"Product_ID", ProductID, 0x00},
+		{"Revision_ID", RevisionID, 0x01},
+		{"Motion", Motion, 0x02},
+		{"Delta_X", DeltaX, 0x03},
+		{"Delta_Y", DeltaY, 0x04},
+		{"SQUAL", SQUAL, 0x05},
+		{"Pixel_Sum", PixelSum, 0x06},
+		{"Maximum_Pixel", MaximumPixel, 0x07},
+		{"Configuration_bits", ConfigurationBits, 0x0A},
+		{"Extended_Config", ExtendedConfig, 0x0B},
+		{"Data_Out_Lower", DataOutLower, 0x0C},
+		{"Data_Out_Upper", DataOutUpper, 0x0D},
+		{"Shutter_Lower", ShutterLower, 0x0E},
+		{"Shutter_Upper", ShutterUpper, 0x0F},
+		{"Frame_Period_Lower", FramePeriodLower, 0x10},
+		{"Frame_Period_Upper", FramePeriodUpper, 0x11},
+		{"Motion_Clear", MotionClear, 0x12},
+		{"Frame_Capture", FrameCapture, 0x13},
+		{"SROM_Enable", SROMEnable, 0x14},
+		{"Frame_Period_Max_Bound_Lower", FramePeriodMaxBoundLower, 0x19},
+		{"Frame_Period_Max_Bound_Upper", FramePeriodMaxBoundUpper, 0x1A},
+		{"Frame_Period_Min_Bound_Lower", FramePeriodMinBoundLower, 0x1B},
+		{"Frame_Period_Min_Bound_Upper", FramePeriodMinBoundUpper, 0x1C},
+		{"Shutter_Max_Bound_Lower", ShutterMaxBoundLower, 0x1D},
+		{"Shutter_Max_Bound_Upper", ShutterMaxBoundUpper, 0x1E},
+		{"SROM_ID", SROMID, 0x1F},
+		{"Observation", Observation, 0x3D},
+		{"Inverse_Product_ID", InverseProductID, 0x3F},
+		{"Pixel_Burst", PixelBurst, 0x40},
+		{"Motion_Burst", MotionBurst, 0x50},
+		{"SROM_Load", SROMLoad, 0x60},
+		{"Product_ID value", ProductIDValue, 0x17},
+	} {
+		if r.got != r.want {
+			t.Errorf("%s = %#x, data sheet says %#x", r.name, r.got, r.want)
+		}
+	}
+}
+
+func TestShutterMaxBoundRegistersAreAddressedApart(t *testing.T) {
+	// The address byte the driver puts on the bus for each of the two registers (data sheet p. 36: 0x1D and 0x1E).
+	for _, c := range []struct {
+		name  string
+		reg   uint8
+		write byte
+	}{
+		{"Lower", ShutterMaxBoundLower, 0x9D},
+		{"Upper", ShutterMaxBoundUpper, 0x9E},
+	} {
+		bus := &scriptSPI{}
+		if err := New(bus, nopPin{}, nil).Write8(c.reg, 0x5A); err != nil {
+			t.Fatalf("Write8 %s: %v", c.name, err)
+		}
+		if len(bus.sent) != 2 || bus.sent[0] != c.write || bus.sent[1] != 0x5A {
+			t.Errorf("Write8(Shutter_Max_Bound_%s) sent %#v, want [%#x 0x5a]", c.name, bus.sent, c.write)
+		}
 	}
 }
 
