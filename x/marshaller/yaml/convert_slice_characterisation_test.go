@@ -21,7 +21,7 @@ func TestConvertSliceDataCharacterisation(t *testing.T) {
 		{"unknown type returns the []any", []any{1, 2}, "[]uint8", []any{1, 2}, false},
 		{"float32 from float64, int, other", []any{1.5, 2, "x", int64(3)}, "[]float32", []float32{1.5, 2, 0, 0}, false},
 		{"float64 from float64, int, other", []any{1.5, 2, "x", int64(3)}, "[]float64", []float64{1.5, 2, 0, 0}, false},
-		{"int from int, float64 (truncated), other", []any{4, -2.9, "x", int64(3)}, "[]int", []int{4, -2, 0, 0}, false},
+		{"int from int, float64 (truncated), other", []any{4, -2.9, 2.9, "x", int64(3)}, "[]int", []int{4, -2, 2, 0, 0}, false},
 		{"int64 from int64, int, float64, other", []any{int64(1) << 40, 7, -3.9, "x", int32(2)}, "[]int64", []int64{1 << 40, 7, -3, 0, 0}, false},
 		{"int32 from int32, int, float64, other", []any{int32(5), 6, 7.9, "x", int64(2)}, "[]int32", []int32{5, 6, 7, 0, 0}, false},
 		{"complex64 from pairs", []any{[]any{1.5, 2}, []any{3, 4.5}, []any{"x", 1.0}, []any{1.0, "y"}}, "[]complex64",
