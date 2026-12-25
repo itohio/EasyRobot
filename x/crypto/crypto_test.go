@@ -2,10 +2,13 @@ package crypto
 
 import (
 	"bytes"
+	"crypto/ed25519"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	b58 "github.com/mr-tron/base58/base58"
 )
@@ -87,5 +90,43 @@ func TestPubKeyStringIsBase58(t *testing.T) {
 	pub, _ := secretKey(t)
 	if got := pub.String(); got != b58.Encode(pub) {
 		t.Errorf("String() = %q, want the base58 of the key", got)
+	}
+}
+
+func TestFromSeedReturnsTheKeyPairTheSourceGenerates(t *testing.T) {
+	seed := bytes.Repeat([]byte{7}, ed25519.SeedSize)
+	pub, priv, err := FromSeed(bytes.NewReader(seed))
+	if err != nil {
+		t.Fatalf("FromSeed: %v", err)
+	}
+	want := ed25519.NewKeyFromSeed(seed)
+	if !bytes.Equal(priv, want) || !bytes.Equal(pub, want.Public().(ed25519.PublicKey)) {
+		t.Errorf("FromSeed = (%d-byte pub, %d-byte priv), want the key ed25519.NewKeyFromSeed gives for the same 32 bytes",
+			len(pub), len(priv))
+	}
+}
+
+func TestFromSeedReturnsTheSourcesError(t *testing.T) {
+	pub, priv, err := FromSeed(iotest.ErrReader(errors.New("no entropy")))
+	if err == nil {
+		t.Fatal("FromSeed with a failing source returned no error")
+	}
+	if len(pub) != 0 || len(priv) != 0 {
+		t.Errorf("FromSeed with a failing source returned keys of %d and %d bytes", len(pub), len(priv))
+	}
+}
+
+func TestNewReturnsAWorkingKeyPair(t *testing.T) {
+	pub, priv := New()
+	if len(pub) != PublicKeySize || len(priv) != ed25519.PrivateKeySize {
+		t.Fatalf("New returned keys of %d and %d bytes, want %d and %d", len(pub), len(priv), PublicKeySize, ed25519.PrivateKeySize)
+	}
+	msg := []byte("message")
+	if !ed25519.Verify(ed25519.PublicKey(pub), msg, ed25519.Sign(ed25519.PrivateKey(priv), msg)) {
+		t.Error("a signature made with New's private key does not verify under its public key")
+	}
+	pub2, _ := New()
+	if bytes.Equal(pub, pub2) {
+		t.Error("two calls of New returned the same public key")
 	}
 }
