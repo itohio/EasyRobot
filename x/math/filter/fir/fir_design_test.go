@@ -91,9 +91,9 @@ func TestFIRBandPassBandStop_Response(t *testing.T) {
 		lo, hi float64 // dB
 	}{
 		{"bandpass @200 (middle)", bp, 200, -1, 1},
-		{"bandpass @DC", bp, 0.01, -80, -30},
-		{"bandpass @500 (Nyquist)", bp, 499.99, -80, -30},
-		{"bandstop @200 (middle)", bs, 200, -80, -25},
+		{"bandpass @DC", bp, 0.01, -120, -30},
+		{"bandpass @500 (Nyquist)", bp, 499.99, -120, -30},
+		{"bandstop @200 (middle)", bs, 200, -120, -25},
 		{"bandstop @DC", bs, 0.01, -1, 1},
 		{"bandstop @500 (Nyquist)", bs, 499.99, -1, 1},
 	} {

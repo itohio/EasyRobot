@@ -129,12 +129,13 @@ func NewLowPass(order int, cutoffHz, sampleRate float32) *FIR {
 	normalizedCutoff := cutoffHz / sampleRate
 
 	// Calculate windowed sinc coefficients
-	halfOrder := order / 2
+	// The centre is order/2, between two taps when the order is odd, so that the response is symmetric.
+	centre := float32(order) / 2
 	coeffs := make([]float32, order+1)
 	for i := 0; i <= order; i++ {
-		n := i - halfOrder
+		n := float32(i) - centre
 		// Sinc response
-		coeffs[i] = 2 * normalizedCutoff * sinc(2*normalizedCutoff*float32(n))
+		coeffs[i] = 2 * normalizedCutoff * sinc(2*normalizedCutoff*n)
 		// Apply Hamming window
 		coeffs[i] *= hamming(i, order+1)
 	}
@@ -193,10 +194,11 @@ func NewGeneralBand(order int, bands []BandSpec, sampleRate float32) *FIR {
 	// In a full implementation, this would use frequency sampling or Remez algorithm
 	// Here we use a basic approach that combines multiple sinc responses
 
-	halfOrder := order / 2
+	// The centre is order/2, between two taps when the order is odd, so that the response is symmetric.
+	centre := float32(order) / 2
 	coeffs := make([]float32, order+1)
 	for i := 0; i <= order; i++ {
-		n := i - halfOrder
+		n := float32(i) - centre
 		var sum float32
 
 		for _, band := range bands {
@@ -213,7 +215,7 @@ func NewGeneralBand(order int, bands []BandSpec, sampleRate float32) *FIR {
 				sum += band.Gain * (f2 - f1) * 2
 			} else {
 				// Integrate sinc over the band
-				sum += band.Gain * 2 * (f2*sinc(2*f2*float32(n)) - f1*sinc(2*f1*float32(n)))
+				sum += band.Gain * 2 * (f2*sinc(2*f2*n) - f1*sinc(2*f1*n))
 			}
 		}
 
