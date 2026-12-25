@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/itohio/EasyRobot/x/math/nn/qnet"
 )
@@ -28,6 +29,23 @@ func segmentLines(g *qnet.Graph, widen bool) string {
 		}
 	}
 	return b.String()
+}
+
+// segmentDeadline is generous for the milliseconds a graph takes: it only turns a planner that stops advancing into a
+// failure instead of a hang until go test's own timeout.
+const segmentDeadline = 10 * time.Second
+
+func segmentsWithin(t *testing.T, g *qnet.Graph, widen bool) string {
+	t.Helper()
+	done := make(chan string, 1)
+	go func() { done <- segmentLines(g, widen) }()
+	select {
+	case s := <-done:
+		return s
+	case <-time.After(segmentDeadline):
+		t.Fatalf("segment did not finish within %v (does it advance past each group?)", segmentDeadline)
+		return ""
+	}
 }
 
 // TestSegmentCharacterisation pins segment on the test graphs (plain chains and forks, stride-2 layers that need a
@@ -57,7 +75,7 @@ func TestSegmentCharacterisation(t *testing.T) {
 		{"tail", tailGraph(t)},
 	} {
 		for _, widen := range []bool{false, true} {
-			fmt.Fprintf(&b, "%s widen=%v:\n%s", c.name, widen, segmentLines(c.g, widen))
+			fmt.Fprintf(&b, "%s widen=%v:\n%s", c.name, widen, segmentsWithin(t, c.g, widen))
 		}
 	}
 	got := b.String()
