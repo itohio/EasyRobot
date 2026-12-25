@@ -98,34 +98,11 @@ func (g *Grep) Find(ctx context.Context, q knowledge.Query) (knowledge.Result, e
 	}
 	k = min(k, grepMaxK)
 
-	type cand struct {
-		f        *grepFile
-		distinct int
-		total    int
+	cands, err := grepCandidates(ctx, files, q.Filter, words)
+	if err != nil {
+		return knowledge.Result{}, err
 	}
-	var cands []cand
-	for i := range files {
-		if i%256 == 0 {
-			if err := ctx.Err(); err != nil {
-				return knowledge.Result{}, err
-			}
-		}
-		f := &files[i]
-		if !q.Filter.Match(knowledge.Doc{ID: f.doc, Scope: scopeOf(f.doc), Path: f.path, Kind: f.kind}) {
-			continue
-		}
-		c := cand{f: f}
-		for _, w := range words {
-			if n := strings.Count(f.lower, w); n > 0 {
-				c.distinct++
-				c.total += n
-			}
-		}
-		if c.distinct > 0 {
-			cands = append(cands, c)
-		}
-	}
-	slices.SortFunc(cands, func(a, b cand) int {
+	slices.SortFunc(cands, func(a, b grepCand) int {
 		return cmp.Or(
 			cmp.Compare(b.distinct, a.distinct),
 			cmp.Compare(b.total, a.total),
@@ -137,16 +114,56 @@ func (g *Grep) Find(ctx context.Context, q knowledge.Query) (knowledge.Result, e
 	}
 	res.Hits = make([]knowledge.Hit, 0, len(cands))
 	for _, c := range cands {
-		res.Hits = append(res.Hits, knowledge.Hit{
-			Doc:      c.f.doc,
-			Path:     c.f.path,
-			Kind:     c.f.kind,
-			Score:    float64(c.distinct) + float64(c.total)/float64(c.total+1),
-			Sections: []knowledge.Section{firstMatch(c.f.text, words)},
-			Why:      []string{fmt.Sprintf("grep: %d/%d words, %d matches", c.distinct, len(words), c.total)},
-		})
+		res.Hits = append(res.Hits, c.hit(words))
 	}
 	return res, nil
+}
+
+// grepCand is a file that contains at least one query word.
+type grepCand struct {
+	f        *grepFile
+	distinct int // query words found
+	total    int // matches of all query words
+}
+
+// grepCandidates returns the files passing filter that contain a query word,
+// in file order. The context is checked every 256 files.
+func grepCandidates(ctx context.Context, files []grepFile, filter knowledge.Filter, words []string) ([]grepCand, error) {
+	var cands []grepCand
+	for i := range files {
+		if i%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
+		f := &files[i]
+		if !filter.Match(knowledge.Doc{ID: f.doc, Scope: scopeOf(f.doc), Path: f.path, Kind: f.kind}) {
+			continue
+		}
+		c := grepCand{f: f}
+		for _, w := range words {
+			if n := strings.Count(f.lower, w); n > 0 {
+				c.distinct++
+				c.total += n
+			}
+		}
+		if c.distinct > 0 {
+			cands = append(cands, c)
+		}
+	}
+	return cands, nil
+}
+
+// hit renders the candidate as a retrieval hit for the query words.
+func (c grepCand) hit(words []string) knowledge.Hit {
+	return knowledge.Hit{
+		Doc:      c.f.doc,
+		Path:     c.f.path,
+		Kind:     c.f.kind,
+		Score:    float64(c.distinct) + float64(c.total)/float64(c.total+1),
+		Sections: []knowledge.Section{firstMatch(c.f.text, words)},
+		Why:      []string{fmt.Sprintf("grep: %d/%d words, %d matches", c.distinct, len(words), c.total)},
+	}
 }
 
 // Load walks the root and caches file contents now, so that the first
