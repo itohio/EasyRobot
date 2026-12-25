@@ -185,39 +185,22 @@ func (e *GPTEncoding) Forward(input tensorTypes.Tensor) (tensorTypes.Tensor, err
 func (e *GPTEncoding) addPositionalEncodings(input, posEncodings, output tensorTypes.Tensor) error {
 	inputShape := input.Shape()
 
+	// Element by element: Copy and Add into a Slice view write at the start of the tensor, not at the view (a defect of
+	// the tensor package, listed in ER-READ-CODE-19), so the view operations must not be used here.
 	if len(inputShape) == 2 {
-		// Single sequence: [seqLen, embedDim]
-		seqLen := inputShape[0]
-
-		// Copy input to output, then add positional encodings
-		input.Copy(output)
-
-		for pos := 0; pos < seqLen; pos++ {
-			// Get positional encoding for this position: posEncodings[pos, :] -> [1, embedDim]
-			posEncoding := posEncodings.Slice(nil, 0, pos, pos+1) // [1, embedDim]
-
-			// Add to corresponding output position: output[pos, :] += posEncoding[0, :]
-			outputSlice := output.Slice(nil, 0, pos, pos+1) // [1, embedDim]
-			outputSlice.Add(outputSlice, posEncoding)
+		// Single sequence: [seqLen, embedDim]: output[pos, d] = input[pos, d] + posEncodings[pos, d]
+		for pos := 0; pos < inputShape[0]; pos++ {
+			for d := 0; d < e.embedDim; d++ {
+				output.SetAt(input.At(pos, d)+posEncodings.At(pos, d), pos, d)
+			}
 		}
 	} else if len(inputShape) == 3 {
-		// Batch of sequences: [batchSize, seqLen, embedDim]
-		batchSize := inputShape[0]
-		seqLen := inputShape[1]
-
-		// Copy input to output, then add positional encodings
-		input.Copy(output)
-
-		for b := 0; b < batchSize; b++ {
-			for pos := 0; pos < seqLen; pos++ {
-				// Get positional encoding for this position: posEncodings[pos, :] -> [1, embedDim]
-				posEncoding := posEncodings.Slice(nil, 0, pos, pos+1) // [1, embedDim]
-
-				// Add to corresponding output position: output[b, pos, :] += posEncoding[0, :]
-				// Reshape the slice to match posEncoding shape for addition
-				outputSlice := output.Slice(nil, 1, pos, pos+1).Slice(nil, 0, b, b+1)  // [1, 1, embedDim]
-				outputSlice = outputSlice.Reshape(nil, tensor.NewShape(1, e.embedDim)) // [1, embedDim]
-				outputSlice.Add(outputSlice, posEncoding)
+		// Batch of sequences: [batchSize, seqLen, embedDim]: output[b, pos, d] = input[b, pos, d] + posEncodings[pos, d]
+		for b := 0; b < inputShape[0]; b++ {
+			for pos := 0; pos < inputShape[1]; pos++ {
+				for d := 0; d < e.embedDim; d++ {
+					output.SetAt(input.At(b, pos, d)+posEncodings.At(pos, d), b, pos, d)
+				}
 			}
 		}
 	}
@@ -268,7 +251,7 @@ func (e *GPTEncoding) Backward(gradOutput tensorTypes.Tensor) (tensorTypes.Tenso
 	if tensor.IsNil(gradInput) {
 		gradInput = tensor.New(gradOutput.DataType(), gradOutput.Shape())
 	}
-	gradOutput.Copy(gradInput)
+	gradInput.Copy(gradOutput)
 	e.Base.StoreGrad(gradInput)
 
 	return gradInput, nil
@@ -280,27 +263,19 @@ func (e *GPTEncoding) accumulatePositionalGradients(gradOutput, gradPosEncodings
 	inputShape := e.Base.Input().Shape()
 
 	if len(inputShape) == 2 {
-		// Single sequence: [seqLen, embedDim]
-		seqLen := inputShape[0]
-
-		for pos := 0; pos < seqLen; pos++ {
-			// Add gradient from this position: gradPosEncodings[pos, :] += gradOutput[pos, :]
-			posGradSlice := gradPosEncodings.Slice(nil, 0, pos, pos+1) // [1, embedDim]
-			outputGradSlice := gradOutput.Slice(nil, 0, pos, pos+1)    // [1, embedDim]
-			posGradSlice.Add(posGradSlice, outputGradSlice)
+		// Single sequence: gradPosEncodings[pos, d] += gradOutput[pos, d]
+		for pos := 0; pos < inputShape[0]; pos++ {
+			for d := 0; d < e.embedDim; d++ {
+				gradPosEncodings.SetAt(gradPosEncodings.At(pos, d)+gradOutput.At(pos, d), pos, d)
+			}
 		}
 	} else if len(inputShape) == 3 {
-		// Batch of sequences: [batchSize, seqLen, embedDim]
-		batchSize := inputShape[0]
-		seqLen := inputShape[1]
-
-		for b := 0; b < batchSize; b++ {
-			for pos := 0; pos < seqLen; pos++ {
-				// Add gradient from this position: gradPosEncodings[pos, :] += gradOutput[b, pos, :]
-				posGradSlice := gradPosEncodings.Slice(nil, 0, pos, pos+1)                     // [1, embedDim]
-				outputGradSlice := gradOutput.Slice(nil, 1, pos, pos+1).Slice(nil, 0, b, b+1)  // [1, 1, embedDim]
-				outputGradSlice = outputGradSlice.Reshape(nil, tensor.NewShape(1, e.embedDim)) // [1, embedDim]
-				posGradSlice.Add(posGradSlice, outputGradSlice)
+		// Batch of sequences: gradPosEncodings[pos, d] += gradOutput[b, pos, d]
+		for b := 0; b < inputShape[0]; b++ {
+			for pos := 0; pos < inputShape[1]; pos++ {
+				for d := 0; d < e.embedDim; d++ {
+					gradPosEncodings.SetAt(gradPosEncodings.At(pos, d)+gradOutput.At(b, pos, d), pos, d)
+				}
 			}
 		}
 	}
