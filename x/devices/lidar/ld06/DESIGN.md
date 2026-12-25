@@ -61,7 +61,7 @@ Based on LD06 Development Manual, each data packet structure:
 
 ### Error Handling
 
-- Invalid header/CRC: resynchronize by searching for next 0x54 header
+- Invalid header/CRC, an angle of 360° or more, or a start-to-end span over 60° (the manual states no limit; it bounds what the hardware can produce): skip the byte and resynchronize by searching for the next 0x54 header. The speed field is not used
 - Overflow: reset rotation if maxPoints exceeded
 
 ### Testing
