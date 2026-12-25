@@ -18,7 +18,7 @@ type Filter struct {
 	coefficients    vec.Vector
 	buffer          vec.Vector
 	index           int
-	initialized     bool
+	count           int // samples seen, up to windowSize
 }
 
 // New creates a new Savitzky-Golay filter.
@@ -37,8 +37,6 @@ func New(windowSize, polynomialOrder int) *Filter {
 		polynomialOrder: polynomialOrder,
 		coefficients:    coeffs,
 		buffer:          vec.New(windowSize),
-		index:           0,
-		initialized:     false,
 	}
 }
 
@@ -48,38 +46,27 @@ func (sg *Filter) Reset() {
 		sg.buffer[i] = 0
 	}
 	sg.index = 0
-	sg.initialized = false
+	sg.count = 0
 }
 
-// Process processes a single sample and returns the filtered value.
-// The filter needs at least (windowSize+1)/2 samples before producing valid output.
+// Process processes a single sample and returns the filtered value: the least-squares polynomial fit of the last windowSize
+// samples, evaluated at the middle of the window, so the output is delayed by windowSize/2 samples. Until the window is full
+// (the first windowSize-1 samples) the samples are returned as they are.
 func (sg *Filter) Process(sample float32) float32 {
 	sg.buffer[sg.index] = sample
 	sg.index = (sg.index + 1) % sg.windowSize
-	sg.initialized = true
-
-	// Need at least half the window size for valid output
-	halfWindow := sg.windowSize / 2
-
-	// Check if we have enough samples for valid output
-	// We need to track how many samples we've seen
-	if !sg.initialized {
+	if sg.count < sg.windowSize {
+		sg.count++
+	}
+	if sg.count < sg.windowSize {
 		return sample
 	}
 
-	// For simplicity, only produce valid output after full window is filled
-	// This could be optimized to use boundary handling for earlier output
-	if sg.index < halfWindow {
-		return sample // Not enough samples yet
-	}
-
-	// Apply filter: dot product of coefficients with window centered at current position
+	// sg.index is the oldest sample: the window in time order starts there, and the coefficients are in time order.
 	result := float32(0)
 	for i := 0; i < sg.windowSize; i++ {
-		bufIdx := (sg.index - halfWindow + i + sg.windowSize) % sg.windowSize
-		result += sg.coefficients[i] * sg.buffer[bufIdx]
+		result += sg.coefficients[i] * sg.buffer[(sg.index+i)%sg.windowSize]
 	}
-
 	return result
 }
 
