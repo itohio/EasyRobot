@@ -157,9 +157,13 @@ func NewCategoricalCrossEntropy(fromLogits bool) *CategoricalCrossEntropy {
 	return &CategoricalCrossEntropy{fromLogits: fromLogits}
 }
 
-// Compute computes categorical cross-entropy.
-// If fromLogits is true, applies softmax then cross-entropy.
-// Otherwise, assumes pred is already probabilities.
+// Compute computes categorical cross-entropy, summed over every element: -sum(target * log(p)).
+// If fromLogits is true, pred holds logits, p is their softmax over the last dimension, and the loss is computed exactly
+// as -sum(target * log_softmax(pred)), with log_softmax(z) = z - max - log(sum(exp(z - max))): there is no epsilon floor and
+// no underflow, so a confidently wrong prediction costs about its logit gap, an element whose target is 0 adds nothing
+// (also for a logit of -Inf) and a target on a class whose logit is -Inf gives +Inf.
+// Otherwise pred holds probabilities and the loss is -sum(target * log(pred + epsilon)), epsilon = 1e-10, over the
+// elements where target != 0 and pred > 0.
 func (c *CategoricalCrossEntropy) Compute(pred, target tensor.Tensor) (float32, error) {
 	if pred.Shape().Rank() == 0 || target.Shape().Rank() == 0 {
 		return 0, fmt.Errorf("CategoricalCrossEntropy.Compute: empty input")

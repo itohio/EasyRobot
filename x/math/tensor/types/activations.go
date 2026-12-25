@@ -17,7 +17,9 @@ type Activations interface {
 
 	// Softmax applies softmax activation along the specified dimension.
 	// result[i] = exp(t[i]) / sum(exp(t[j])) for all j along dimension dim.
-	// If dst is nil, creates a new tensor. Returns the destination tensor.
+	// If dst is nil, the result goes to a tensor the implementation chooses: the eager implementation overwrites the
+	// receiver and returns it, the gorgonia one returns a new tensor; pass a dst to keep the receiver unchanged.
+	// Otherwise writes to dst. Returns the destination tensor.
 	// Panics if dimension is out of range.
 	Softmax(dim int, dst Tensor) Tensor
 
