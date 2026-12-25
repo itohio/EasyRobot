@@ -62,7 +62,9 @@ func NewTarMap(archivePath string) *TarFactory {
 
 // Factory returns the types.MappedStorageFactory of f: for a path, it opens the file on disk if there is one, else the
 // archive entry (read-only) or a writable in-memory buffer for it. It returns an error for an empty path, when no entry
-// name can be derived from the path, and, read-only, when the archive is not configured or has no such entry.
+// name can be derived from the path, and, read-only, when the archive is not configured or has no such entry. A path
+// already opened for writing is served from its buffer: writable for a writable request, a read-only view of it (Grow
+// and Write fail) for a read-only one.
 func (f *TarFactory) Factory() types.MappedStorageFactory {
 	return f.create
 }
@@ -179,9 +181,10 @@ func (f *TarFactory) getCachedEntry(path string) *writableEntry {
 	return nil
 }
 
+// openStorage returns the entry's buffer for writing, or a read-only view of it: the same bytes, but Grow and Write fail.
 func (entry *writableEntry) openStorage(readOnly bool) (types.MappedStorage, error) {
 	if readOnly {
-		return entry.buffer, nil
+		return readOnlyBuffer{entry.buffer}, nil
 	}
 	return entry.buffer, nil
 }

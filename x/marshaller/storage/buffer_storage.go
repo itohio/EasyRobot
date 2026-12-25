@@ -5,6 +5,7 @@ package storage
 import (
 	"archive/tar"
 	"bytes"
+	"errors"
 	"io"
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
@@ -67,4 +68,32 @@ func (b *bufferStorage) writeToTar(tw *tar.Writer, entryName string) error {
 	reader := bytes.NewReader(region.Bytes())
 	_, err = io.Copy(tw, reader)
 	return err
+}
+
+// readOnlyBuffer is a bufferStorage that refuses to grow and whose view refuses to write, as file storage does for a
+// read-only file. Map still returns the buffer's own bytes (as flash storage does), so a caller that writes through a
+// mapped region changes the entry.
+type readOnlyBuffer struct {
+	*bufferStorage
+}
+
+func (readOnlyBuffer) Grow(int64) error {
+	return errors.New("tar storage: cannot grow read-only storage")
+}
+
+func (b readOnlyBuffer) ReaderWriterSeeker() (io.ReadWriteSeeker, error) {
+	view, err := b.bufferStorage.ReaderWriterSeeker()
+	if err != nil {
+		return nil, err
+	}
+	return readOnlyView{view}, nil
+}
+
+// readOnlyView is a read-write-seeker whose Write fails.
+type readOnlyView struct {
+	io.ReadWriteSeeker
+}
+
+func (readOnlyView) Write([]byte) (int, error) {
+	return 0, errors.New("tar storage: cannot write to read-only storage")
 }
