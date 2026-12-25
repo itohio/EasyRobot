@@ -57,19 +57,40 @@ func (c *converter) postProcess(o *operator) error {
 	if o.inputs.n != 3 {
 		return c.fail("need box encodings, class scores and anchors")
 	}
-	// outs: the tensor indices of the box encodings and class scores.
-	var outs, lens [2]int
+	outs, lens, err := c.postProcessInputs(o)
+	if err != nil {
+		return err
+	}
+	pp, err := c.postProcessOptions(o)
+	if err != nil {
+		return err
+	}
+	if pp.Anchors, err = c.postProcessAnchors(o, pp.NumClasses, lens); err != nil {
+		return err
+	}
+	c.pp, c.cutOuts = pp, outs[:]
+	return nil
+}
+
+// postProcessInputs returns the tensor indices and the element counts of o's box encodings and class scores.
+func (c *converter) postProcessInputs(o *operator) (outs, lens [2]int, err error) {
 	for k := range 2 {
 		x, err := c.input(o, k)
 		if err != nil {
-			return err
+			return outs, lens, err
 		}
 		_, outs[k], _ = c.tensorAt(o, k, false)
 		lens[k] = x.shape.Len()
 	}
+	return outs, lens, nil
+}
+
+// postProcessOptions reads the numeric options of o (a FlexBuffers map): all but detections_per_class (100 when absent)
+// and use_regular_nms (false when absent) must be there, and the three counts positive. The anchors are left unset.
+func (c *converter) postProcessOptions(o *operator) (PostProcess, error) {
 	opts, err := flexNumbers(o.customOpts)
 	if err != nil {
-		return c.fail("custom options are not a FlexBuffers map")
+		return PostProcess{}, c.fail("custom options are not a FlexBuffers map")
 	}
 	need := func(key string) float64 {
 		v, ok := opts[key]
@@ -92,45 +113,50 @@ func (c *converter) postProcess(o *operator) error {
 		RegularNMS:             opts["use_regular_nms"] != 0,
 	}
 	if err != nil {
-		return err
+		return PostProcess{}, err
 	}
 	if v, ok := opts["detections_per_class"]; ok {
 		pp.DetectionsPerClass = int(v)
 	}
 	if pp.MaxDetections <= 0 || pp.MaxClassesPerDetection <= 0 || pp.NumClasses <= 0 {
-		return c.fail("max_detections, max_classes_per_detection and num_classes must be positive")
+		return PostProcess{}, c.fail("max_detections, max_classes_per_detection and num_classes must be positive")
 	}
+	return pp, nil
+}
+
+// postProcessAnchors reads the constant [boxes, 4] anchors tensor (input 2 of o), checks it against the element counts
+// lens of the box encodings and class scores, and returns the anchors as float32 (uint8 ones dequantised).
+func (c *converter) postProcessAnchors(o *operator, numClasses int, lens [2]int) ([]float32, error) {
 	t, d, err := c.constant(o, 2)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if d == nil || len(t.shape) != 2 || t.shape[1] != 4 {
-		return c.fail("anchors must be a constant [boxes, 4] tensor")
+		return nil, c.fail("anchors must be a constant [boxes, 4] tensor")
 	}
 	n := int(t.shape[0])
-	if lens[0] != 4*n || lens[1] != (pp.NumClasses+1)*n {
-		return c.fail("box encodings [boxes, 4] and class scores [boxes, 1 + num_classes] do not match the anchors")
+	if lens[0] != 4*n || lens[1] != (numClasses+1)*n {
+		return nil, c.fail("box encodings [boxes, 4] and class scores [boxes, 1 + num_classes] do not match the anchors")
 	}
-	pp.Anchors = make([]float32, 4*n)
+	anchors := make([]float32, 4*n)
 	switch t.typ {
 	case typeFloat32:
 		if len(d) != 16*n {
-			return ErrFormat
+			return nil, ErrFormat
 		}
-		for i := range pp.Anchors {
-			pp.Anchors[i] = math.Float32frombits(binary.LittleEndian.Uint32(d[4*i:]))
+		for i := range anchors {
+			anchors[i] = math.Float32frombits(binary.LittleEndian.Uint32(d[4*i:]))
 		}
 	case typeUInt8:
 		if len(d) != 4*n || t.scale.n != 1 || t.zp.n != 1 {
-			return c.fail("uint8 anchors need the data and one scale and zero point")
+			return nil, c.fail("uint8 anchors need the data and one scale and zero point")
 		}
 		s, zp := c.m.scaleAt(&t, 0), float32(c.m.zpAt(&t, 0))
 		for i, q := range d {
-			pp.Anchors[i] = (float32(q) - zp) * s
+			anchors[i] = (float32(q) - zp) * s
 		}
 	default:
-		return c.failT(&t, "anchors must be float32 or uint8")
+		return nil, c.failT(&t, "anchors must be float32 or uint8")
 	}
-	c.pp, c.cutOuts = pp, outs[:]
-	return nil
+	return anchors, nil
 }
