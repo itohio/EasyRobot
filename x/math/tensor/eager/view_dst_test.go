@@ -1,6 +1,7 @@
 package eager
 
 import (
+	"fmt"
 	"math"
 	"testing"
 
@@ -345,4 +346,106 @@ func TestMatMulTransposedViewOperand(t *testing.T) {
 	ptCopy.Copy(pt)
 	q := filled(shape.NewShape(2, 3, 4), 6)
 	check("batched receiver", pt.MatMul(nil, q), ptCopy.MatMul(nil, q))
+}
+
+// TestMatMulTransposedHandComputed: the golden file once pinned MatMulTransposed ignoring the strides of its operands
+// and of its destination. With A the buffer [1 2 3 4] seen with strides [1 2] (that is, [[1 3] [2 4]]), B = [[5 6] [7 8]]:
+//
+//	A·B = [[1*5+3*7, 1*6+3*8], [2*5+4*7, 2*6+4*8]] = [[26 30] [38 44]]   (ignoring the strides it was [[19 22] [43 50]])
+//
+// and a destination that is the buffer of 4 seen with strides [1 2] holds C[i][j] at buffer[i + 2*j].
+func TestMatMulTransposedHandComputed(t *testing.T) {
+	defer deadline(t)()
+	a := Tensor{shape: shape.NewShape(2, 2), data: []float32{1, 2, 3, 4}, strides: []int{1, 2}}
+	b := FromFloat32(shape.NewShape(2, 2), []float32{5, 6, 7, 8})
+	got := a.MatMulTransposed(nil, b, false, false)
+	for i, want := range []float64{26, 30, 38, 44} {
+		if got.At(i/2, i%2) != want {
+			t.Errorf("A with strides: C[%d][%d] = %v, want %v", i/2, i%2, got.At(i/2, i%2), want)
+		}
+	}
+	bs := Tensor{shape: shape.NewShape(2, 2), data: []float32{5, 7, 6, 8}, strides: []int{1, 2}} // [[5 6] [7 8]]
+	c := FromFloat32(shape.NewShape(2, 2), []float32{1, 2, 3, 4}).MatMulTransposed(nil, bs, false, false)
+	// [[1 2] [3 4]] · [[5 6] [7 8]] = [[19 22] [43 50]]
+	for i, want := range []float64{19, 22, 43, 50} {
+		if c.At(i/2, i%2) != want {
+			t.Errorf("B with strides: C[%d][%d] = %v, want %v", i/2, i%2, c.At(i/2, i%2), want)
+		}
+	}
+	buf := make([]float32, 4)
+	dst := Tensor{shape: shape.NewShape(2, 2), data: buf, strides: []int{1, 2}}
+	FromFloat32(shape.NewShape(2, 2), []float32{1, 2, 3, 4}).MatMulTransposed(dst, b, false, false)
+	for i, want := range []float32{19, 43, 22, 50} {
+		if buf[i] != want {
+			t.Errorf("strided dst: buffer[%d] = %v, want %v", i, buf[i], want)
+		}
+	}
+}
+
+// TestMatMulTransposedStridedOperands: every transposition, with a transposed-layout view as A, as B and as dst, 2D and
+// batched, equals the product of contiguous copies of the same values.
+func TestMatMulTransposedStridedOperands(t *testing.T) {
+	defer deadline(t)()
+	copyOf := func(x Tensor) Tensor {
+		c := New(types.FP32, x.Shape())
+		c.Copy(x)
+		return c
+	}
+	same := func(name string, got, want types.Tensor) {
+		t.Helper()
+		if !got.Shape().Equal(want.Shape()) {
+			t.Fatalf("%s: shape %v, want %v", name, got.Shape(), want.Shape())
+		}
+		eachIndex(want.Shape(), func(idx []int) {
+			if !close32(got.At(idx...), want.At(idx...)) {
+				t.Fatalf("%s: element %v = %v, want %v", name, idx, got.At(idx...), want.At(idx...))
+			}
+		})
+	}
+	for _, c := range []struct {
+		name   string
+		ta, tb bool
+	}{{"NN", false, false}, {"NT", false, true}, {"TN", true, false}, {"TT", true, true}} {
+		for _, batch := range [][]int{nil, {2}} {
+			ash, bsh := append(append([]int{}, batch...), 3, 4), append(append([]int{}, batch...), 4, 5)
+			if c.ta {
+				ash[len(ash)-1], ash[len(ash)-2] = ash[len(ash)-2], ash[len(ash)-1]
+			}
+			if c.tb {
+				bsh[len(bsh)-1], bsh[len(bsh)-2] = bsh[len(bsh)-2], bsh[len(bsh)-1]
+			}
+			a, b := filled(shape.NewShape(ash...), 1), filled(shape.NewShape(bsh...), 2)
+			want := a.MatMulTransposed(nil, b, c.ta, c.tb)
+			r := len(ash)
+			perm := make([]int, r)
+			for i := range perm {
+				perm[i] = i
+			}
+			perm[r-1], perm[r-2] = perm[r-2], perm[r-1]
+			// the same values as a transposed view of the swapped-layout tensor
+			at := filled(shape.NewShape(swapLast(ash)...), 3).Permute(nil, perm).(Tensor)
+			bt := filled(shape.NewShape(swapLast(bsh)...), 4).Permute(nil, perm).(Tensor)
+			name := fmt.Sprintf("%s batch %v", c.name, batch)
+			same(name+" A as a transposed view", at.MatMulTransposed(nil, copyOf(bt), c.ta, c.tb), copyOf(at).MatMulTransposed(nil, copyOf(bt), c.ta, c.tb))
+			same(name+" B as a transposed view", copyOf(at).MatMulTransposed(nil, bt, c.ta, c.tb), copyOf(at).MatMulTransposed(nil, copyOf(bt), c.ta, c.tb))
+			if len(batch) == 0 {
+				parent, view := columnView(want.Shape())
+				a.MatMulTransposed(view, b, c.ta, c.tb)
+				for r := 0; r < want.Shape()[0]; r++ {
+					for col := 0; col < want.Shape()[1]; col++ {
+						if got := parent.At(r, want.Shape()[1]+col); !close32(got, want.At(r, col)) {
+							t.Fatalf("%s dst column view [%d,%d] = %v, want %v", name, r, col, got, want.At(r, col))
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// swapLast returns the shape with its last two dimensions swapped.
+func swapLast(s []int) []int {
+	o := append([]int{}, s...)
+	o[len(o)-1], o[len(o)-2] = o[len(o)-2], o[len(o)-1]
+	return o
 }
