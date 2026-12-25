@@ -85,42 +85,16 @@ func (m *Marshaller) Marshal(w io.Writer, value any, opts ...types.Option) error
 
 // marshalTensor marshals a tensor to CSV (1D/2D only).
 func (m *Marshaller) marshalTensor(writer *csv.Writer, t types.Tensor, hasHeader bool) error {
-	if t.Empty() {
-		return types.NewError("marshal", "csv", "empty tensor", nil)
-	}
-
-	shape := t.Shape()
-	if len(shape) > 2 {
-		return types.NewError("marshal", "csv", "tensor must be 1D or 2D for CSV", nil)
-	}
-
-	data := t.Data()
-	if data == nil {
-		return types.NewError("marshal", "csv", "tensor data is nil", nil)
-	}
-
-	// Type assert based on dtype
-	var dataSlice []float32
-	switch t.DataType() {
-	case types.FP32:
-		var ok bool
-		dataSlice, ok = data.([]float32)
-		if !ok {
-			return types.NewError("marshal", "csv", "tensor data is not []float32", nil)
-		}
-	default:
-		return types.NewError("marshal", "csv", fmt.Sprintf("unsupported tensor dtype: %v", t.DataType()), nil)
+	shape, dataSlice, err := tensorFloat32s(t)
+	if err != nil {
+		return err
 	}
 
 	if len(shape) == 1 {
 		// 1D tensor: single row
 		if hasHeader {
-			header := make([]string, shape[0])
-			for i := 0; i < shape[0]; i++ {
-				header[i] = fmt.Sprintf("col_%d", i)
-			}
-			if err := writer.Write(header); err != nil {
-				return types.NewError("marshal", "csv", "failed to write header", err)
+			if err := writeColumnHeader(writer, shape[0]); err != nil {
+				return err
 			}
 		}
 		// Write as single row
@@ -140,12 +114,8 @@ func (m *Marshaller) marshalTensor(writer *csv.Writer, t types.Tensor, hasHeader
 
 	// Write header if requested
 	if hasHeader {
-		header := make([]string, cols)
-		for i := 0; i < cols; i++ {
-			header[i] = fmt.Sprintf("col_%d", i)
-		}
-		if err := writer.Write(header); err != nil {
-			return types.NewError("marshal", "csv", "failed to write header", err)
+		if err := writeColumnHeader(writer, cols); err != nil {
+			return err
 		}
 	}
 
@@ -160,6 +130,48 @@ func (m *Marshaller) marshalTensor(writer *csv.Writer, t types.Tensor, hasHeader
 		}
 	}
 
+	return nil
+}
+
+// tensorFloat32s returns the shape and float32 data of a non-empty FP32 tensor of one or two dimensions, or the error
+// that refuses it.
+func tensorFloat32s(t types.Tensor) ([]int, []float32, error) {
+	if t.Empty() {
+		return nil, nil, types.NewError("marshal", "csv", "empty tensor", nil)
+	}
+
+	shape := t.Shape()
+	if len(shape) > 2 {
+		return nil, nil, types.NewError("marshal", "csv", "tensor must be 1D or 2D for CSV", nil)
+	}
+
+	data := t.Data()
+	if data == nil {
+		return nil, nil, types.NewError("marshal", "csv", "tensor data is nil", nil)
+	}
+
+	// Type assert based on dtype
+	switch t.DataType() {
+	case types.FP32:
+		dataSlice, ok := data.([]float32)
+		if !ok {
+			return nil, nil, types.NewError("marshal", "csv", "tensor data is not []float32", nil)
+		}
+		return shape, dataSlice, nil
+	default:
+		return nil, nil, types.NewError("marshal", "csv", fmt.Sprintf("unsupported tensor dtype: %v", t.DataType()), nil)
+	}
+}
+
+// writeColumnHeader writes the header row col_0 ... col_{n-1}.
+func writeColumnHeader(writer *csv.Writer, n int) error {
+	header := make([]string, n)
+	for i := 0; i < n; i++ {
+		header[i] = fmt.Sprintf("col_%d", i)
+	}
+	if err := writer.Write(header); err != nil {
+		return types.NewError("marshal", "csv", "failed to write header", err)
+	}
 	return nil
 }
 
