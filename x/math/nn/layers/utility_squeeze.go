@@ -120,7 +120,7 @@ func (u *Unsqueeze) Backward(gradOutput types.Tensor) (types.Tensor, error) {
 			gradOutput.Size(), gradInput.Size())
 	}
 	// Copy data using optimized Tensor.Copy method
-	gradInput.Copy(gradOutput)
+	gradInput.Copy(gradOutput.Reshape(nil, gradInput.Shape())) // same elements, the input's shape
 
 	u.Base.StoreGrad(gradInput)
 	return gradInput, nil
@@ -280,7 +280,7 @@ func (s *Squeeze) Backward(gradOutput types.Tensor) (types.Tensor, error) {
 			gradOutput.Size(), gradInput.Size())
 	}
 	// Copy data using optimized Tensor.Copy method
-	gradInput.Copy(gradOutput)
+	gradInput.Copy(gradOutput.Reshape(nil, gradInput.Shape())) // same elements, the input's shape
 
 	s.Base.StoreGrad(gradInput)
 	return gradInput, nil
