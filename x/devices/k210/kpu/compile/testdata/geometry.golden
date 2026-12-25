@@ -1,0 +1,44 @@
+s1 1x1: {in:{H:8 W:8 C:4} outW:8 outH:8 pool:0 pad:-3 skip:0}
+s1 3x3 same: {in:{H:8 W:8 C:4} outW:8 outH:8 pool:0 pad:-3 skip:0}
+s1 3x3 valid refused: error: compile: layer not supported on the KPU: stride-1 3×3 needs SAME padding
+s1 output differs: error: compile: layer not supported on the KPU: output {4 4 4} for input {8 8 4}
+s1 max pool 2: {in:{H:8 W:8 C:4} outW:4 outH:4 pool:1 pad:-3 skip:0}
+s1 avg pool 2: {in:{H:8 W:8 C:4} outW:4 outH:4 pool:2 pad:-3 skip:0}
+s1 max pool 4: {in:{H:8 W:8 C:4} outW:2 outH:2 pool:3 pad:-3 skip:0}
+s1 avg pool 4: {in:{H:8 W:8 C:4} outW:2 outH:2 pool:4 pad:-3 skip:0}
+s1 pool 3 refused: error: compile: layer not supported on the KPU: pool maxpool2d 3×3 stride 3×3
+s1 pool kind refused: error: compile: layer not supported on the KPU: pool relu 2×2 stride 2×2
+s1 pool not chaining: error: compile: layer not supported on the KPU: pool does not chain with the conv ({8 8 4} → {4 4 5})
+s1 pool quant: error: compile: layer not supported on the KPU: pool does not chain with the conv ({8 8 4} → {4 4 4})
+s1 pool on odd size: error: compile: layer not supported on the KPU: pool does not chain with the conv ({9 8 4} → {4 4 4})
+s1 pool on depthwise: error: compile: layer not supported on the KPU: a pool on a depthwise conv (the KPU does not pool in depthwise mode)
+s1 with Pad: error: compile: layer not supported on the KPU: a fused Pad needs a stride-2 VALID conv
+bad stride 3: error: compile: layer not supported on the KPU: stride 3×3
+stride 1x2: error: compile: layer not supported on the KPU: stride 1×2
+Full on s1: error: compile: layer not supported on the KPU: Full is for a stride-2 depthwise or TF SAME stride-2 conv
+OddSample alone: error: compile: layer not supported on the KPU: OddSample needs Subsample
+subsample: {in:{H:8 W:8 C:4} outW:4 outH:4 pool:5 pad:-3 skip:0}
+subsample odd: {in:{H:8 W:8 C:4} outW:4 outH:4 pool:6 pad:-3 skip:1}
+subsample 3x3 refused: error: compile: layer not supported on the KPU: Subsample is for a 1×1 stride-1 conv without Pad or pool
+subsample output differs: error: compile: layer not supported on the KPU: output {2 2 4} for input {4 4 4}
+subsample with pool: error: compile: layer not supported on the KPU: Subsample is for a 1×1 stride-1 conv without Pad or pool
+s2 3x3 valid with Pad: {in:{H:8 W:8 C:4} outW:4 outH:4 pool:5 pad:5 skip:0}
+s2 3x3 valid no Pad: error: compile: layer not supported on the KPU: a stride-2 3×3 conv needs a fused Pad(1,1,1,1)
+s2 3x3 wrong Pad: error: compile: layer not supported on the KPU: a stride-2 3×3 conv needs a fused Pad(1,1,1,1)
+s2 3x3 Pad not chaining: error: compile: layer not supported on the KPU: Pad does not chain with the conv ({8 8 3} → {10 10 4})
+s2 3x3 Pad quant: error: compile: layer not supported on the KPU: Pad does not chain with the conv ({8 8 4} → {10 10 4})
+s2 odd size: error: compile: layer not supported on the KPU: stride 2 on odd size 8×7
+s2 output differs: error: compile: layer not supported on the KPU: output {5 5 4} for stride-2 input {8 8 4}
+s2 1x1: {in:{H:8 W:8 C:4} outW:4 outH:4 pool:5 pad:-3 skip:0}
+s2 1x1 with Pad: error: compile: layer not supported on the KPU: a fused Pad before a 1×1 conv
+s2 pool refused: error: compile: layer not supported on the KPU: a pool after a stride-2 conv (the sampler uses the pool slot)
+s2 3x3 same full: {in:{H:8 W:8 C:4} outW:8 outH:8 pool:0 pad:-3 skip:0}
+s2 3x3 same not full: error: compile: layer not supported on the KPU: a SAME stride-2 conv needs Full and an OddSample reader after it
+s2 3x3 same odd: error: compile: layer not supported on the KPU: SAME stride 2 needs an even input and no fused Pad
+s2 dw 1x1 full: {in:{H:8 W:8 C:4} outW:8 outH:8 pool:0 pad:-3 skip:0}
+s2 3x3 same with Pad: error: compile: layer not supported on the KPU: SAME stride 2 needs an even input and no fused Pad
+s2 dw full: {in:{H:8 W:8 C:4} outW:8 outH:8 pool:0 pad:-7 skip:0}
+s2 dw not full: error: compile: layer not supported on the KPU: a stride-2 depthwise conv needs Full and a Subsample 1×1 conv after it (the KPU does not pool in depthwise mode)
+s2 dw pool: error: compile: layer not supported on the KPU: a pool on a depthwise conv (the KPU does not pool in depthwise mode)
+Full on s2 valid regular: error: compile: layer not supported on the KPU: Full is for a stride-2 depthwise or TF SAME stride-2 conv
+s2 3x3 padding other: error: compile: layer not supported on the KPU: stride-2 padding 9
