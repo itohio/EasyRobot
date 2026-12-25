@@ -18,7 +18,7 @@ func filterCases() (names []string, channels []SensorChannel) {
 	}
 	base := SensorChannel{CenterWL: 550, FWHM: 40}
 	for _, shape := range []int{0, 1, 2, 3, 7, -1} {
-		for _, asym := range []float32{0, 0.5, -1, 1, 3, -3} {
+		for _, asym := range []float32{0, 0.5, -1, 1, 1.5, -1.5, 3, -3} {
 			c := base
 			c.FilterShape, c.Asymmetry = shape, asym
 			add(fmt.Sprintf("shape %d asymmetry %g", shape, asym), c)
