@@ -108,6 +108,11 @@ func Gnnls(x, a, b []float32, ldA, M, N int) (rNorm float32, err error) {
 			if err != nil {
 				return 0, err
 			}
+			if npp1+1 >= M {
+				// The pivot is the last row: there is nothing below it to reflect, H1 leaves the column as it is and returns 0, which
+				// would read as a column of zeros. The column is zero only if the pivot element is.
+				up = asave
+			}
 			if up == zero {
 				w[j] = zero
 				found = false
