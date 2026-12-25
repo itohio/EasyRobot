@@ -39,6 +39,7 @@ func (c Config) Validate() error {
 	return nil
 }
 
+// Limit returns a clamped to [Min, Max]. It does not wrap angles, and a NaN passes through unchanged.
 func (c Config) Limit(a float32) float32 {
 	switch {
 	case a < c.Min:
