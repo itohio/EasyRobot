@@ -161,3 +161,16 @@ func TestValueToYAMLNilValueIsAnError(t *testing.T) {
 		t.Fatal("nil value accepted")
 	}
 }
+// A typed nil pointer has a type string, so the dropped reflect.TypeOf guard
+// never protected it; it used to panic in the reflection capture (and, for a
+// layer, in its methods). It is refused like a nil value.
+func TestValueToYAMLTypedNilPointerIsAnError(t *testing.T) {
+	var np *struct{ A int }
+	var nl *layers.ReLU
+	for name, v := range map[string]any{"struct pointer": np, "layer pointer": nl} {
+		got, err := NewMarshaller().valueToYAML(v)
+		if err == nil || got != nil {
+			t.Errorf("%s: got %v, %v; want an error", name, got, err)
+		}
+	}
+}
