@@ -33,7 +33,7 @@ func init() {
 		}
 	})
 	if poolErr != nil {
-		panic(fmt.Errorf("generics/mt: initializing worker pool: %w", poolErr))
+		panic(fmt.Errorf("workers/mt: initializing worker pool: %w", poolErr))
 	}
 }
 
@@ -86,12 +86,12 @@ func ParallelIteratorChunks(totalSize int, fn func(startIdx, endIdx int)) {
 
 // Execute runs fn(start, end) over disjoint chunks of [0, total) on the shared worker pool and returns when all chunks
 // are done; the others in this package call it. It does nothing for total of 0 or less, and panics if the pool fails
-// (its message begins "generics/mt", the package's old name).
+// (its message begins "workers/mt: ").
 func Execute(total int, fn func(start, end int)) {
 	if err := pool.Execute(total, func(start, end int) error {
 		fn(start, end)
 		return nil
 	}); err != nil {
-		panic(fmt.Errorf("generics/mt: executing worker pool job: %w", err))
+		panic(fmt.Errorf("workers/mt: executing worker pool job: %w", err))
 	}
 }
