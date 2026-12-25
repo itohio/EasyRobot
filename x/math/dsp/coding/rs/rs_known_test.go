@@ -9,11 +9,15 @@ import (
 	"github.com/itohio/EasyRobot/x/math/dsp/coding/internal/codectest"
 )
 
-// The vectors below come from the Python package reedsolo (pip install reedsolo), an implementation independent of this
-// one, run with RSCodec(nsym) and its defaults: field polynomial 0x11d, generator 2, first consecutive root alpha^0;
-// parity = reedsolo.RSCodec(nsym).encode(msg)[len(msg):], and the correction vector is its decode of the corrupted
-// block. A message shorter than 255-nsym is the shortened code, which is the
-// RS(len+nsym, len) of this package. "hello world" is the example in reedsolo's README.
+// The vectors below come from the Python package reedsolo 1.7.0 (`pip show reedsolo`), an implementation independent
+// of this one, run with RSCodec(nsym) and its defaults: field polynomial 0x11d, generator 2, first consecutive root
+// alpha^0. The parity of a vector is reedsolo.RSCodec(nsym).encode(msg)[len(msg):]; for example
+//
+//	python -c "import reedsolo; print(reedsolo.RSCodec(16).encode(bytes(range(16))).hex())"
+//
+// prints the message and the parity of the "ascending" row. The correction vector is reedsolo's decode of the corrupted
+// block. A message shorter than 255-nsym is the shortened code, which is the RS(len+nsym, len) of this package.
+// "hello world" is the example in reedsolo's README.
 var knownVectors = []struct {
 	name   string
 	msg    string // hex
