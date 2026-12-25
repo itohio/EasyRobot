@@ -71,17 +71,9 @@ func (c *CFOCorrector) Process(dst buffer.Writer[complex64], src buffer.Reader[c
 
 			items[idx] = complex64(complex(iCorrected, qCorrected))
 
-			// Update phase accumulator
-			c.phaseAccumulator += c.phaseIncrement
-			// Wrap to [-π, π) for accuracy
-			for c.phaseAccumulator > math32.Pi {
-				c.phaseAccumulator -= 2 * math32.Pi
-				c.updateTrig()
-			}
-			for c.phaseAccumulator < -math32.Pi {
-				c.phaseAccumulator += 2 * math32.Pi
-				c.updateTrig()
-			}
+			// Advance the phase accumulator, wrapped to [-π, π) for accuracy, and the rotation with it: the next sample is rotated by the new phase
+			c.phaseAccumulator = wrapPi(c.phaseAccumulator + c.phaseIncrement)
+			c.updateTrig()
 		}
 	})
 }
