@@ -52,33 +52,49 @@ const (
 type DLPF uint8
 
 const (
-	DLPFOff   DLPF = iota // 260 / 256 Hz; the gyro output rate is 8 kHz
-	DLPF184Hz             // 184 / 188 Hz; from here on the gyro output rate is 1 kHz
-	DLPF94Hz              // 94 / 98 Hz
-	DLPF44Hz              // 44 / 42 Hz
-	DLPF21Hz              // 21 / 20 Hz
-	DLPF10Hz              // 10 / 10 Hz
-	DLPF5Hz               // 5 / 5 Hz
+	// DLPFOff is DLPF_CFG 0: accelerometer and gyroscope bandwidths 260 and 256 Hz, the low-pass off; the gyro output rate
+	// is 8 kHz.
+	DLPFOff DLPF = iota // 260 / 256 Hz; the gyro output rate is 8 kHz
+	// DLPF184Hz is DLPF_CFG 1: accelerometer 184 Hz, gyroscope 188 Hz; the gyro output rate is 1 kHz from this setting on.
+	DLPF184Hz // 184 / 188 Hz; from here on the gyro output rate is 1 kHz
+	// DLPF94Hz is DLPF_CFG 2: accelerometer 94 Hz, gyroscope 98 Hz.
+	DLPF94Hz // 94 / 98 Hz
+	// DLPF44Hz is DLPF_CFG 3: accelerometer 44 Hz, gyroscope 42 Hz.
+	DLPF44Hz // 44 / 42 Hz
+	// DLPF21Hz is DLPF_CFG 4: accelerometer 21 Hz, gyroscope 20 Hz.
+	DLPF21Hz // 21 / 20 Hz
+	// DLPF10Hz is DLPF_CFG 5: accelerometer and gyroscope 10 Hz.
+	DLPF10Hz // 10 / 10 Hz
+	// DLPF5Hz is DLPF_CFG 6: accelerometer and gyroscope 5 Hz.
+	DLPF5Hz // 5 / 5 Hz
 )
 
 // AccelRange is the accelerometer full scale (ACCEL_CONFIG AFS_SEL).
 type AccelRange uint8
 
 const (
-	Accel2G  AccelRange = iota // 16384 LSB/g
-	Accel4G                    // 8192 LSB/g
-	Accel8G                    // 4096 LSB/g
-	Accel16G                   // 2048 LSB/g
+	// Accel2G is the ±2 g accelerometer range (AFS_SEL 0), 16384 LSB/g; it is the zero AccelRange.
+	Accel2G AccelRange = iota // 16384 LSB/g
+	// Accel4G is the ±4 g accelerometer range (AFS_SEL 1), 8192 LSB/g.
+	Accel4G // 8192 LSB/g
+	// Accel8G is the ±8 g accelerometer range (AFS_SEL 2), 4096 LSB/g.
+	Accel8G // 4096 LSB/g
+	// Accel16G is the ±16 g accelerometer range (AFS_SEL 3), 2048 LSB/g.
+	Accel16G // 2048 LSB/g
 )
 
 // GyroRange is the gyroscope full scale (GYRO_CONFIG FS_SEL).
 type GyroRange uint8
 
 const (
-	Gyro250DPS  GyroRange = iota // 131 LSB/(°/s)
-	Gyro500DPS                   // 65.5 LSB/(°/s)
-	Gyro1000DPS                  // 32.8 LSB/(°/s)
-	Gyro2000DPS                  // 16.4 LSB/(°/s)
+	// Gyro250DPS is the ±250 °/s gyroscope range (FS_SEL 0), 131 LSB/(°/s); it is the zero GyroRange.
+	Gyro250DPS GyroRange = iota // 131 LSB/(°/s)
+	// Gyro500DPS is the ±500 °/s gyroscope range (FS_SEL 1), 65.5 LSB/(°/s).
+	Gyro500DPS // 65.5 LSB/(°/s)
+	// Gyro1000DPS is the ±1000 °/s gyroscope range (FS_SEL 2), 32.8 LSB/(°/s).
+	Gyro1000DPS // 32.8 LSB/(°/s)
+	// Gyro2000DPS is the ±2000 °/s gyroscope range (FS_SEL 3), 16.4 LSB/(°/s).
+	Gyro2000DPS // 16.4 LSB/(°/s)
 )
 
 const standardGravity = 9.80665 // m/s²
