@@ -63,10 +63,15 @@ func (d *Device) Reset() error {
 	return d.write8(Mode1, 0x00)
 }
 
-// SetFrequency sets the PWM frequency in Hz (typically 24-1526 Hz).
+// SetFrequency sets the PWM frequency in Hz. The prescale register holds 3 to 255 (datasheet section 7.3.5), which is
+// 24 to 1526 Hz; a rate outside it returns devices.ErrInvalidValue and writes nothing.
 func (d *Device) SetFrequency(freq float32) error {
-	// Calculate prescale value: prescale = round(25000000 / (4096 * freq)) - 1
-	prescale := uint8(math.Round(float64(25000000/(4096*freq))) - 1)
+	// prescale = round(25000000 / (4096 * freq)) - 1
+	p := math.Round(25000000/(4096*float64(freq))) - 1
+	if !(p >= 3 && p <= 255) { // also refuses NaN
+		return devices.ErrInvalidValue
+	}
+	prescale := uint8(p)
 
 	// Read current mode
 	oldMode, err := d.read8(Mode1)
@@ -125,10 +130,10 @@ func (d *Device) SetPWMRaw(channel uint8, value uint16, invert bool) error {
 
 	// Write 32-bit value: off in upper 16 bits, on in lower 16 bits
 	data := []byte{
-		byte(off & 0xFF),        // LEDx_OFF_L
-		byte((off >> 8) & 0x0F), // LEDx_OFF_H (only lower 4 bits)
 		byte(on & 0xFF),         // LEDx_ON_L
 		byte((on >> 8) & 0x0F),  // LEDx_ON_H (only lower 4 bits)
+		byte(off & 0xFF),        // LEDx_OFF_L
+		byte((off >> 8) & 0x0F), // LEDx_OFF_H (only lower 4 bits)
 	}
 
 	reg := LED0OnL + 4*channel
