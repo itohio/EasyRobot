@@ -112,7 +112,9 @@ func ParseRMC(s *Sentence) (*Data, error) {
 		return nil, ErrInvalidSentence
 	}
 
-	if len(s.Fields) < 12 {
+	// The fields read are 0 to 8 (time to date). NMEA 0183 v2.2 has 11 fields (magnetic variation last), v2.3 adds the
+	// mode indicator and v4.1 the navigation status; all of them are accepted.
+	if len(s.Fields) < 9 {
 		return nil, ErrInvalidSentence
 	}
 
