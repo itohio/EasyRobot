@@ -162,46 +162,13 @@ func (cs *ColorScience) interpolateCMF(targetWl vecTypes.Vector) (ObserverCMF, e
 //   - 1 row: values only (wavelengths match CMF/illuminant, no interpolation needed)
 //   - 2 rows: row 0 = wavelengths, row 1 = values (interpolation to CMF/illuminant wavelengths)
 func (cs *ColorScience) ComputeXYZ(spdMatrix matTypes.Matrix) (XYZ, error) {
-	if spdMatrix == nil {
-		return XYZ{}, fmt.Errorf("spd matrix cannot be nil")
-	}
-
-	rows := spdMatrix.Rows()
-	if rows < 1 || rows > 2 {
-		return XYZ{}, fmt.Errorf("spd matrix must have 1 or 2 rows, got %d", rows)
-	}
-
-	// Get CMF wavelengths (CMF and illuminant are already matched during construction)
-	cmfWl := cs.cmf.WavelengthsValues()
-	targetWlVecTypes := vecTypes.Vector(cmfWl)
-
-	var interpVals vec.Vector
-
-	if rows == 1 {
-		// Single row: values only, wavelengths match CMF/illuminant
-		spdValues := spdMatrix.Row(0).(vec.Vector)
-		if spdValues.Len() != cmfWl.Len() {
-			return XYZ{}, fmt.Errorf("spd values length (%d) must match CMF/illuminant wavelengths length (%d)", spdValues.Len(), cmfWl.Len())
-		}
-		interpVals = spdValues
-	} else {
-		// Two rows: row 0 = wavelengths, row 1 = values
-		spdWl := spdMatrix.Row(0).(vec.Vector)
-		spdValues := spdMatrix.Row(1).(vec.Vector)
-		if spdWl.Len() != spdValues.Len() {
-			return XYZ{}, fmt.Errorf("wavelengths (%d) and values (%d) lengths must match", spdWl.Len(), spdValues.Len())
-		}
-
-		// Create input SPD and interpolate to CMF wavelengths
-		inputSPD := NewSPD(spdWl, spdValues)
-		interpSPD := inputSPD.Interpolate(targetWlVecTypes)
-		interpVals = interpSPD.Values()
+	interpVals, err := cs.valuesOnCMFGrid(spdMatrix)
+	if err != nil {
+		return XYZ{}, err
 	}
 
 	// CMF and illuminant are already matched during construction, so no interpolation needed
-	cmfXBar := cs.cmf.XBarValues()
-	cmfYBar := cs.cmf.YBarValues()
-	cmfZBar := cs.cmf.ZBarValues()
+	cmfWl := cs.cmf.WavelengthsValues()
 	illumVals := cs.illuminant.Values()
 
 	// Calculate XYZ using numerical integration
@@ -210,9 +177,6 @@ func (cs *ColorScience) ComputeXYZ(spdMatrix matTypes.Matrix) (XYZ, error) {
 	// Z = k * Σ[I(λ) * z̄(λ) * Δλ]
 	// where I(λ) = S(λ) * E(λ) for reflective
 	// k = 100 / Σ[E(λ) * ȳ(λ) * Δλ] for reflective
-
-	var sumX, sumY, sumZ float32
-	var sumYIllum float32
 
 	// Build integration kernel
 	kernel := IntegrationKernel(cmfWl)
@@ -225,33 +189,12 @@ func (cs *ColorScience) ComputeXYZ(spdMatrix matTypes.Matrix) (XYZ, error) {
 	}
 
 	// Calculate normalization constant from illuminant
-	yIllumIntegrand := vec.New(n)
-	for i := 0; i < n; i++ {
-		yIllumIntegrand[i] = illumVals[i] * cmfYBar[i]
-	}
-	sumYIllum = kernel.Dot(yIllumIntegrand)
+	sumYIllum := integrate(kernel, illumVals, cs.cmf.YBarValues())
 
 	// Compute integrals using dot products: ∫f(λ)·dλ = kernel · f(λ)
-	// X component: ∫[I(λ) * x̄(λ)]·dλ
-	xIntegrand := vec.New(n)
-	for i := 0; i < n; i++ {
-		xIntegrand[i] = productSPD[i] * cmfXBar[i]
-	}
-	sumX = kernel.Dot(xIntegrand)
-
-	// Y component: ∫[I(λ) * ȳ(λ)]·dλ
-	yIntegrand := vec.New(n)
-	for i := 0; i < n; i++ {
-		yIntegrand[i] = productSPD[i] * cmfYBar[i]
-	}
-	sumY = kernel.Dot(yIntegrand)
-
-	// Z component: ∫[I(λ) * z̄(λ)]·dλ
-	zIntegrand := vec.New(n)
-	for i := 0; i < n; i++ {
-		zIntegrand[i] = productSPD[i] * cmfZBar[i]
-	}
-	sumZ = kernel.Dot(zIntegrand)
+	sumX := integrate(kernel, productSPD, cs.cmf.XBarValues()) // ∫[I(λ) * x̄(λ)]·dλ
+	sumY := integrate(kernel, productSPD, cs.cmf.YBarValues())
+	sumZ := integrate(kernel, productSPD, cs.cmf.ZBarValues())
 
 	// Normalize (for reflective, k = 100 / Σ[E(λ) * ȳ(λ) * Δλ])
 	if sumYIllum > 0 {
@@ -262,6 +205,51 @@ func (cs *ColorScience) ComputeXYZ(spdMatrix matTypes.Matrix) (XYZ, error) {
 	}
 
 	return NewXYZ(sumX, sumY, sumZ), nil
+}
+
+// valuesOnCMFGrid returns the values of spdMatrix on the CMF wavelengths. The matrix can be:
+//   - 1 row: values only (wavelengths match CMF/illuminant, no interpolation needed)
+//   - 2 rows: row 0 = wavelengths, row 1 = values (interpolated to the CMF wavelengths)
+func (cs *ColorScience) valuesOnCMFGrid(spdMatrix matTypes.Matrix) (vec.Vector, error) {
+	if spdMatrix == nil {
+		return nil, fmt.Errorf("spd matrix cannot be nil")
+	}
+
+	rows := spdMatrix.Rows()
+	if rows < 1 || rows > 2 {
+		return nil, fmt.Errorf("spd matrix must have 1 or 2 rows, got %d", rows)
+	}
+
+	// Get CMF wavelengths (CMF and illuminant are already matched during construction)
+	cmfWl := cs.cmf.WavelengthsValues()
+
+	if rows == 1 {
+		// Single row: values only, wavelengths match CMF/illuminant
+		spdValues := spdMatrix.Row(0).(vec.Vector)
+		if spdValues.Len() != cmfWl.Len() {
+			return nil, fmt.Errorf("spd values length (%d) must match CMF/illuminant wavelengths length (%d)", spdValues.Len(), cmfWl.Len())
+		}
+		return spdValues, nil
+	}
+
+	// Two rows: row 0 = wavelengths, row 1 = values
+	spdWl := spdMatrix.Row(0).(vec.Vector)
+	spdValues := spdMatrix.Row(1).(vec.Vector)
+	if spdWl.Len() != spdValues.Len() {
+		return nil, fmt.Errorf("wavelengths (%d) and values (%d) lengths must match", spdWl.Len(), spdValues.Len())
+	}
+
+	// Create input SPD and interpolate to CMF wavelengths
+	return NewSPD(spdWl, spdValues).Interpolate(vecTypes.Vector(cmfWl)).Values(), nil
+}
+
+// integrate is ∫f(λ)g(λ)·dλ, the integration kernel dotted with the product of f and g.
+func integrate(kernel, f, g vec.Vector) float32 {
+	integrand := vec.New(len(f))
+	for i := range integrand {
+		integrand[i] = f[i] * g[i]
+	}
+	return kernel.Dot(integrand)
 }
 
 // WhitePoint returns the configured white point.
