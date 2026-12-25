@@ -2470,7 +2470,7 @@ func (t Tensor) FillFunc(dst types.Tensor, f func() float64) types.Tensor {
 		result = t
 	} else {
 		if !t.Shape().Equal(dst.Shape()) {
-			panic(fmt.Sprintf("tensor.Fill: destination shape mismatch: %v vs %v", dst.Shape(), t.shape))
+			panic(fmt.Sprintf("tensor.FillFunc: destination shape mismatch: %v vs %v", dst.Shape(), t.shape))
 		}
 		result = dst
 	}

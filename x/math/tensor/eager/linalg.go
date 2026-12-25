@@ -719,7 +719,7 @@ func (t Tensor) normalizeVector() types.Tensor {
 func (t Tensor) normalizeMatrixDim(dim int) types.Tensor {
 	shape := t.Shape()
 	if dim < 0 || dim >= shape.Rank() {
-		panic(fmt.Sprintf("tensor.Normalize: dimension %d out of range for shape %v", dim, shape))
+		panic(fmt.Sprintf("tensor.L2Normalize: dimension %d out of range for shape %v", dim, shape))
 	}
 
 	result := t.Clone()
