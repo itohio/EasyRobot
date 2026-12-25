@@ -555,7 +555,7 @@ func TestReadMultipleWAV_FactoryFailures(t *testing.T) {
 	})
 }
 
-func TestReadMultipleWAV_SourceWithNilDataIsSkippedWithoutAdvancingChannels(t *testing.T) {
+func TestReadMultipleWAV_SourceWithNilDataLeavesItsChannelsZero(t *testing.T) {
 	dir := t.TempDir()
 	a := writePCMWAV(t, dir, "a.wav", 8000, 1, 2, 16)
 	b := writePCMWAV(t, dir, "b.wav", 8000, 1, 2, 16)
@@ -567,8 +567,8 @@ func TestReadMultipleWAV_SourceWithNilDataIsSkippedWithoutAdvancingChannels(t *t
 	res, err := u.readMultipleWAV([]string{a, b}, config{}, tensortypes.INT16, sf.make)
 	require.NoError(t, err)
 	assert.Equal(t, types.Shape{2, 2}, res.Shape())
-	// file 0 skipped; file 1 lands in channel 0, channel 1 stays zero
-	assert.Equal(t, []int16{10, 0, 11, 0}, res.Data().([]int16))
+	// file 0 has no data: its channel stays zero, file 1 keeps its own channel (file 1 -> ch 1)
+	assert.Equal(t, []int16{0, 10, 0, 11}, res.Data().([]int16))
 	assert.Equal(t, 2, u.Channels())
 	assert.EqualValues(t, 2*2+2, u.stats.frames)
 }
