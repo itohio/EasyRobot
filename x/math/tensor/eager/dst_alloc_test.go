@@ -14,6 +14,9 @@ func boxed(dims ...int) types.Tensor { return makeBenchTensor(shape.NewShape(dim
 // TestOperationsWithDestinationAllocateNothing pins, at 0, the allocations of one call of each operation that takes a
 // destination, on contiguous operands: a caller that provides a dst does so to have none. The operations are
 // not run through a benchmark: AllocsPerRun is exact and the test runs in milliseconds.
+//
+// Conv1DKernelGrad is not here: it allocates 2 per call, in fp32.Conv1DKernelGrad, whose two deferred Pool.Put calls
+// each box a slice header (x/buffer.Pool.Put, outside eager).
 func TestOperationsWithDestinationAllocateNothing(t *testing.T) {
 	defer deadline(t)()
 
@@ -31,6 +34,18 @@ func TestOperationsWithDestinationAllocateNothing(t *testing.T) {
 	in := makeBenchTensor(shape.NewShape(2, 3, 8, 8))
 	kernel, bias := boxed(4, 3, 3, 3), boxed(4)
 	convDst, poolDst, padPoolDst := boxed(2, 4, 8, 8), boxed(2, 3, 4, 4), boxed(2, 3, 4, 4)
+
+	in1d, in1dMat := makeBenchTensor(shape.NewShape(2, 3, 16)), makeBenchTensor(shape.NewShape(3, 16))
+	kernel1d, bias1d := boxed(4, 3, 3), boxed(4)
+	conv1dDst, conv1dMatDst := boxed(2, 4, 16), boxed(4, 16)
+	upIn := makeBenchTensor(shape.NewShape(2, 3, 4, 4))
+	upKernel, upDst := boxed(3, 4, 3, 3), boxed(2, 4, 7, 7)
+	kernelGradOut, kernelGradDst := boxed(2, 4, 8, 8), boxed(4, 3, 3, 3)
+	cols, colsDst := makeBenchTensor(shape.NewShape(32, 12)), boxed(32, 12)
+	imageDst := boxed(2, 3, 8, 8)
+	var indices types.Tensor = New(types.INT32, shape.NewShape(2, 3, 4, 4))
+	poolGrad := boxed(2, 3, 4, 4)
+	globalDst := boxed(2, 3)
 
 	for _, c := range []struct {
 		name string
@@ -55,6 +70,17 @@ func TestOperationsWithDestinationAllocateNothing(t *testing.T) {
 		{"MaxPool2D", func() { in.MaxPool2D(poolDst, []int{2, 2}, []int{2, 2}, []int{0, 0}) }},
 		{"MaxPool2D padded", func() { in.MaxPool2D(padPoolDst, []int{3, 3}, []int{2, 2}, []int{1, 1}) }},
 		{"AvgPool2D", func() { in.AvgPool2D(poolDst, []int{2, 2}, []int{2, 2}, []int{0, 0}) }},
+		{"Conv1D, 3D input", func() { in1d.Conv1D(conv1dDst, kernel1d, bias1d, 1, 1) }},
+		{"Conv1D, 2D input", func() { in1dMat.Conv1D(conv1dMatDst, kernel1d, nil, 1, 1) }},
+		{"Conv2DTransposed", func() { upIn.Conv2DTransposed(upDst, upKernel, nil, []int{2, 2}, []int{1, 1}) }},
+		{"Conv2DKernelGrad", func() { in.Conv2DKernelGrad(kernelGradDst, kernelGradOut, kernelGradDst, []int{1, 1}, []int{1, 1}) }},
+		{"Im2Col", func() { in.Im2Col(colsDst, []int{2, 2}, []int{2, 2}, []int{0, 0}) }},
+		{"Col2Im", func() { cols.Col2Im(imageDst, []int{2, 3, 8, 8}, []int{2, 2}, []int{2, 2}, []int{0, 0}) }},
+		{"MaxPool2DWithIndices", func() { in.MaxPool2DWithIndices(poolDst, indices, []int{2, 2}, []int{2, 2}, []int{0, 0}) }},
+		{"MaxPool2DBackward", func() { in.MaxPool2DBackward(imageDst, poolGrad, indices, []int{2, 2}, []int{2, 2}, []int{0, 0}) }},
+		{"AvgPool2DBackward", func() { in.AvgPool2DBackward(imageDst, poolGrad, []int{2, 2}, []int{2, 2}, []int{0, 0}) }},
+		{"GlobalAvgPool2D", func() { in.GlobalAvgPool2D(globalDst) }},
+		{"AdaptiveAvgPool2D", func() { in.AdaptiveAvgPool2D(poolDst, []int{4, 4}) }},
 	} {
 		c.run() // the first call may fill a pool or a cache
 		if got := testing.AllocsPerRun(50, c.run); got != 0 {
