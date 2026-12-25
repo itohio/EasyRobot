@@ -176,7 +176,7 @@ func (d *Device) updateRPM() {
 	now := time.Now().UnixMicro()
 	lastRPMTime := atomic.LoadInt64(&d.lastRPMTime)
 
-	if time.Duration(now-lastRPMTime) < d.updateInterval {
+	if time.Duration(now-lastRPMTime)*time.Microsecond < d.updateInterval { // both clocks are in microseconds
 		return
 	}
 
