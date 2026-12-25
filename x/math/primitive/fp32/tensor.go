@@ -343,20 +343,21 @@ func Conv1DKernelGrad(
 		kernelLen, 1, padding, 0, stride, 1)
 
 	// Step 2: Flatten output gradient to matrix format
-	// outputGrad: [batchSize, outChannels, outLength] -> [batchSize*outLength, outChannels]
+	// outputGrad: [batchSize, outChannels, outLength] -> [outChannels, batchSize*outLength]
+	// (the left matrix of step 3 is outChannels x im2colSize, row-major, leading dimension im2colSize)
 	for b := 0; b < batchSize; b++ {
 		for outL := 0; outL < outLength; outL++ {
 			for oc := 0; oc < outChannels; oc++ {
 				srcIdx := b*outChannels*outLength +
 					oc*outLength + outL
-				dstIdx := (b*outLength+outL)*outChannels + oc
+				dstIdx := oc*im2colSize + b*outLength + outL
 				outputGradFlat[dstIdx] = outputGrad[srcIdx]
 			}
 		}
 	}
 
-	// Step 3: Compute kernel gradients using GEMM
-	// Same as 2D case
+	// Step 3: Compute kernel gradients using GEMM:
+	// kernelGrad[outChannels, kernelSize] = outputGradFlat[outChannels, im2colSize] * inputIm2Col[im2colSize, kernelSize]
 	Gemm_NN(kernelGrad, outputGradFlat, inputIm2Col,
 		kernelSize,  // ldC
 		im2colSize,  // ldA
