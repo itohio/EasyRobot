@@ -130,3 +130,60 @@ func TestChainEmptyInput(t *testing.T) {
 		t.Fatalf("size query of 7 samples = %d", got)
 	}
 }
+
+// up4: byte -> byte, every sample becomes four (value, value+1, value+2, value+3); its size query says 4 times what it was given.
+type up4 struct{}
+
+func (up4) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
+	if dst == nil {
+		return 4 * src.Len()
+	}
+	in := make([]byte, src.Len())
+	src.Read(in)
+	out := make([]byte, 0, 4*len(in))
+	for _, v := range in {
+		out = append(out, v, v+1, v+2, v+3)
+	}
+	dst.Write(out)
+	return len(out)
+}
+func (up4) Reset() {}
+
+// An expanding stage in the middle: the buffers after it must hold four times what went in, whatever the chunk sizes.
+func TestChainWithAnExpandingStageMatchesTheModel(t *testing.T) {
+	ringFactory := func(cap int) *buffer.Ring[byte] { return buffer.NewRing(make([]byte, 0, cap)) }
+	c := chain.New[byte, *buffer.Ring[byte]](ringFactory, incr{}, up4{}, incr{})
+	r := rand.New(rand.NewSource(11))
+	for call, n := range chunkSizes(8) {
+		in := make([]byte, n)
+		r.Read(in)
+		want := make([]byte, 0, 4*n)
+		for _, v := range in {
+			v += 1
+			want = append(want, v+1, v+2, v+3, v+4)
+		}
+		out := buffer.New(make([]byte, 0, 4*n+8))
+		got := c.Process(out, buffer.New(slices.Clone(in)))
+		if got != 4*n || !slices.Equal(out.Items(), want) && n != 0 {
+			t.Fatalf("call %d with %d samples: returned %d, wrote %d, want %d (first mismatch at %d)", call, n, got, out.Len(), 4*n, firstDiff(out.Items(), want))
+		}
+	}
+}
+
+// A chain of no processors is the identity: the input comes out unchanged, the size query is the input length.
+func TestEmptyChainPassesItsInputThrough(t *testing.T) {
+	valuesFactory := func(cap int) *buffer.Values[byte] { return buffer.New(make([]byte, 0, cap)) }
+	c := chain.New[byte, *buffer.Values[byte]](valuesFactory)
+	r := rand.New(rand.NewSource(4))
+	for _, n := range []int{0, 1, 63, 64, 65, 500} {
+		in := make([]byte, n)
+		r.Read(in)
+		if est := c.Process(nil, buffer.New(slices.Clone(in))); est != n {
+			t.Fatalf("size query of %d samples = %d", n, est)
+		}
+		out := buffer.New(make([]byte, 0, n+1))
+		if got := c.Process(out, buffer.New(slices.Clone(in))); got != n || !slices.Equal(out.Items(), in) && n != 0 {
+			t.Fatalf("%d samples through an empty chain: returned %d, wrote %v", n, got, out.Len())
+		}
+	}
+}
