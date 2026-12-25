@@ -111,6 +111,10 @@ type MotionData struct {
 
 // Device wraps an SPI connection to an ADNS3080 device.
 type Device struct {
+	// Delay waits for the given time at least. New sets it to time.Sleep; a test or a firmware without a scheduler
+	// replaces it (the convention of the other devices, e.g. uc8179.Device.Delay).
+	Delay func(time.Duration)
+
 	bus         devices.SPI
 	csPin       devices.Pin
 	resetPin    devices.Pin
@@ -124,6 +128,7 @@ type Device struct {
 // or Linux GPIO pins (created with devices.NewPin).
 func New(bus devices.SPI, csPin, resetPin devices.Pin) *Device {
 	return &Device{
+		Delay:    time.Sleep,
 		bus:      bus,
 		csPin:    csPin,
 		resetPin: resetPin,
@@ -173,9 +178,9 @@ func (d *Device) Configure(init bool) error {
 func (d *Device) Reset() error {
 	if d.resetPin != nil {
 		d.resetPin.Low()
-		time.Sleep(100 * time.Microsecond)
+		d.Delay(100 * time.Microsecond)
 		d.resetPin.High()
-		time.Sleep(10 * time.Millisecond)
+		d.Delay(10 * time.Millisecond)
 	}
 
 	// Write configuration
@@ -242,7 +247,7 @@ func (d *Device) FrameCapture(data []byte) (int, error) {
 	}
 
 	d.csPin.Low()
-	time.Sleep(50 * time.Microsecond)
+	d.Delay(50 * time.Microsecond)
 
 	// Send pixel burst command
 	if _, err := d.bus.Transfer(PixelBurst); err != nil {
@@ -250,7 +255,7 @@ func (d *Device) FrameCapture(data []byte) (int, error) {
 		return 0, err
 	}
 
-	time.Sleep(50 * time.Microsecond)
+	d.Delay(50 * time.Microsecond)
 
 	started := false
 	timeout := 0
@@ -262,7 +267,7 @@ func (d *Device) FrameCapture(data []byte) (int, error) {
 			d.csPin.High()
 			return 0, err
 		}
-		time.Sleep(10 * time.Microsecond)
+		d.Delay(10 * time.Microsecond)
 
 		if !started {
 			if (pix & 0x40) != 0 {
@@ -284,7 +289,7 @@ func (d *Device) FrameCapture(data []byte) (int, error) {
 	}
 
 	d.csPin.High()
-	time.Sleep(14 * time.Microsecond)
+	d.Delay(14 * time.Microsecond)
 
 	return PixelsX * PixelsY, nil
 }
@@ -299,7 +304,7 @@ func (d *Device) Read8(reg uint8) (uint8, error) {
 	if _, err := d.bus.Transfer(reg & 0x7F); err != nil {
 		return 0, err
 	}
-	time.Sleep(20 * time.Microsecond)
+	d.Delay(20 * time.Microsecond)
 	return d.bus.Transfer(0xFF)
 }
 
@@ -312,7 +317,7 @@ func (d *Device) Write8(reg uint8, value uint8) error {
 	if _, err := d.bus.Transfer(reg | 0x80); err != nil {
 		return err
 	}
-	time.Sleep(20 * time.Microsecond)
+	d.Delay(20 * time.Microsecond)
 	if _, err := d.bus.Transfer(value); err != nil {
 		return err
 	}
