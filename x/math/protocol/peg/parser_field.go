@@ -49,54 +49,23 @@ func (p *parser) parseField() (node, error) {
 	}
 
 	if useStar && !hasCount {
-		token := p.parseTypeToken()
-		if token == "" {
-			return nil, fmt.Errorf("missing field type at %d", p.pos)
+		token, err := p.requireTypeToken()
+		if err != nil {
+			return nil, err
 		}
 		return p.parseArrayWithStar(token, name)
 	}
 
-	token := ""
-	if !hasCount {
-		token = p.parseTypeToken()
-		if token == "" {
-			return nil, fmt.Errorf("missing field type at %d", p.pos)
-		}
+	token, err := p.requireTypeToken()
+	if err != nil {
+		return nil, err
 	}
-
 	if hasCount {
 		if hasStride {
-			if token == "" {
-				token = p.parseTypeToken()
-				if token == "" {
-					return nil, fmt.Errorf("missing field type at %d", p.pos)
-				}
-			}
 			return p.parseArrayWithStride(name, count, stride, token)
 		}
-		if token == "" {
-			token = p.parseTypeToken()
-			if token == "" {
-				return nil, fmt.Errorf("missing field type at %d", p.pos)
-			}
-		}
-		specs, err := p.fieldSpec(token, count)
-		if err != nil {
-			return nil, err
-		}
-		nodes := make([]node, len(specs))
-		for i, s := range specs {
-			if hasName {
-				s.Name = fmt.Sprintf("%s_%d", name, i)
-			}
-			nodes[i] = &fieldNode{spec: s}
-		}
-		if len(nodes) == 1 {
-			return nodes[0], nil
-		}
-		return &sequenceNode{children: nodes}, nil
+		return p.countedFields(name, hasName, count, token)
 	}
-
 	specs, err := p.fieldSpec(token, 1)
 	if err != nil {
 		return nil, err
@@ -105,6 +74,35 @@ func (p *parser) parseField() (node, error) {
 		specs[0].Name = name
 	}
 	return &fieldNode{spec: specs[0]}, nil
+}
+
+// requireTypeToken reads a type token and returns an error if there is none at the current position.
+func (p *parser) requireTypeToken() (string, error) {
+	token := p.parseTypeToken()
+	if token == "" {
+		return "", fmt.Errorf("missing field type at %d", p.pos)
+	}
+	return token, nil
+}
+
+// countedFields returns count fields of type token as a sequence, or the field itself when count is 1; with a name
+// they are called name_0, name_1, and so on.
+func (p *parser) countedFields(name string, hasName bool, count int, token string) (node, error) {
+	specs, err := p.fieldSpec(token, count)
+	if err != nil {
+		return nil, err
+	}
+	nodes := make([]node, len(specs))
+	for i, s := range specs {
+		if hasName {
+			s.Name = fmt.Sprintf("%s_%d", name, i)
+		}
+		nodes[i] = &fieldNode{spec: s}
+	}
+	if len(nodes) == 1 {
+		return nodes[0], nil
+	}
+	return &sequenceNode{children: nodes}, nil
 }
 
 func (p *parser) parseOptionalName() (string, bool) {
