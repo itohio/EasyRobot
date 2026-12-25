@@ -141,10 +141,11 @@ func (e *GPTEmbedding) lookupEmbeddings(input, embeddings, output tensorTypes.Te
 			}
 
 			// Copy embedding vector: embeddings[tokenID, :] -> output[i, :]
-			// Use tensor operations to copy the row
-			embedSlice := embeddings.Slice(nil, 0, tokenID, tokenID+1) // [1, embedDim]
-			outputSlice := output.Slice(nil, 0, i, i+1)                // [1, embedDim]
-			embedSlice.Copy(outputSlice)
+			// Element by element: Copy into a Slice view writes at the start of the tensor, not at the view
+			// (a defect of the tensor package, listed in ER-READ-CODE-19), so the view operations must not be used here.
+			for d := 0; d < e.embedDim; d++ {
+				output.SetAt(embeddings.At(tokenID, d), i, d)
+			}
 		}
 	} else if len(inputShape) == 2 {
 		// Batch of sequences: [batchSize, seqLen] -> [batchSize, seqLen, embedDim]
@@ -227,10 +228,10 @@ func (e *GPTEmbedding) accumulateEmbeddingGradients(input, gradOutput, gradEmbed
 		for i := 0; i < seqLen; i++ {
 			tokenID := int(input.At(i))
 
-			// Add gradient: gradEmbeddings[tokenID, :] += gradOutput[i, :]
-			embedGradSlice := gradEmbeddings.Slice(nil, 0, tokenID, tokenID+1) // [1, embedDim]
-			outputGradSlice := gradOutput.Slice(nil, 0, i, i+1)                // [1, embedDim]
-			embedGradSlice.Add(embedGradSlice, outputGradSlice)
+			// Add gradient: gradEmbeddings[tokenID, :] += gradOutput[i, :] (element by element, see lookupEmbeddings)
+			for d := 0; d < e.embedDim; d++ {
+				gradEmbeddings.SetAt(gradEmbeddings.At(tokenID, d)+gradOutput.At(i, d), tokenID, d)
+			}
 		}
 	} else if len(inputShape) == 2 {
 		// Batch of sequences: [batchSize, seqLen]
