@@ -207,11 +207,39 @@ func (g *Graph) checkConcat(i int) error {
 	return nil
 }
 
+// checkLayer validates layer i: its From, shape, quantisation and kind rules,
+// and, when params is set, its bound parameters.
 func (g *Graph) checkLayer(i int, params bool) error {
 	l := &g.Layers[i]
 	if err := g.checkFrom(i); err != nil {
 		return err
 	}
+	if err := l.checkOutShape(); err != nil {
+		return err
+	}
+	if !l.InQ.valid() || !l.OutQ.valid() {
+		return ErrQuant
+	}
+	if err := g.checkFirstProducer(i); err != nil {
+		return err
+	}
+	if err := g.checkKindRules(i); err != nil {
+		return err
+	}
+	if err := l.checkActivation(); err != nil {
+		return err
+	}
+	if err := l.checkUnusedParams(); err != nil {
+		return err
+	}
+	if !params {
+		return nil
+	}
+	return l.checkBound()
+}
+
+// checkOutShape reports ErrShape when Out differs from the implied OutShape.
+func (l *Layer) checkOutShape() error {
 	out, err := l.OutShape()
 	if err != nil {
 		return err
@@ -219,9 +247,13 @@ func (g *Graph) checkLayer(i int, params bool) error {
 	if l.Out != out {
 		return ErrShape
 	}
-	if !l.InQ.valid() || !l.OutQ.valid() {
-		return ErrQuant
-	}
+	return nil
+}
+
+// checkFirstProducer checks that In/InQ equal layer i's first producer's
+// output (none for layer 0 and Const).
+func (g *Graph) checkFirstProducer(i int) error {
+	l := &g.Layers[i]
 	if i > 0 && l.Kind != Const {
 		ps, pq := g.output(g.producer(i, 0))
 		if l.In != ps {
@@ -231,17 +263,15 @@ func (g *Graph) checkLayer(i int, params bool) error {
 			return ErrQuant
 		}
 	}
+	return nil
+}
+
+// checkKindRules applies the per-kind shape and quantisation rules of layer i.
+func (g *Graph) checkKindRules(i int) error {
+	l := &g.Layers[i]
 	switch l.Kind {
 	case Add, Mul:
-		ps, pq := g.output(g.producer(i, 1))
-		bc := l.Kind == Mul && !l.PerPixel && (ps == qi8.Shape{H: 1, W: 1, C: l.In.C} || ps == qi8.Shape{H: 1, W: 1, C: 1})
-		pp := ps == qi8.Shape{H: l.In.H, W: l.In.W, C: 1} && l.In.C > 1 && l.In.H*l.In.W > 1
-		if l.PerPixel != (l.Kind == Mul && pp) || (!l.PerPixel && ps != l.In && !bc) {
-			return ErrShape
-		}
-		if !l.In2Q.valid() || l.In2Q != pq {
-			return ErrQuant
-		}
+		return g.checkSecondInput(i)
 	case Softmax:
 		if l.OutQ != SoftmaxOutQuant {
 			return ErrQuant
@@ -251,9 +281,7 @@ func (g *Graph) checkLayer(i int, params bool) error {
 			return ErrQuant
 		}
 	case Concat:
-		if err := g.checkConcat(i); err != nil {
-			return err
-		}
+		return g.checkConcat(i)
 	case Const:
 		if l.In != l.Out {
 			return ErrShape
@@ -268,21 +296,46 @@ func (g *Graph) checkLayer(i int, params bool) error {
 			return ErrQuant
 		}
 	}
-	if l.Kind == ReLU6 && qi8.Quantize6(l.InQ.Scale, l.InQ.ZP) < l.InQ.ZP {
-		return ErrActivation
+	return nil
+}
+
+// checkSecondInput checks the shape and quantisation of an Add or Mul layer
+// i's second producer (Mul may broadcast it).
+func (g *Graph) checkSecondInput(i int) error {
+	l := &g.Layers[i]
+	ps, pq := g.output(g.producer(i, 1))
+	bc := l.Kind == Mul && (ps == qi8.Shape{H: 1, W: 1, C: l.In.C} || ps == qi8.Shape{H: 1, W: 1, C: 1})
+	pp := ps == qi8.Shape{H: l.In.H, W: l.In.W, C: 1} && l.In.C > 1 && l.In.H*l.In.W > 1
+	if l.PerPixel != (l.Kind == Mul && pp) || (!l.PerPixel && ps != l.In && !bc) {
+		return ErrShape
 	}
+	if !l.In2Q.valid() || l.In2Q != pq {
+		return ErrQuant
+	}
+	return nil
+}
+
+// checkActivation checks the fused activation range (ErrActivation).
+func (l *Layer) checkActivation() error {
 	if (l.Kind.hasParams() || l.Kind == Add || l.Kind == Mul) && l.ActMin > l.ActMax {
 		return ErrActivation
 	}
+	return nil
+}
+
+// checkUnusedParams refuses parameters a kind does not use (ErrParams).
+func (l *Layer) checkUnusedParams() error {
 	if !l.Kind.hasParams() && ((l.Kind != Const && len(l.Weights) != 0) || len(l.Bias) != 0 || len(l.Requant) != 0 || l.WZP != 0) {
 		return ErrParams
 	}
 	if (l.TiesUp && l.Kind != AvgPool2D) || (l.Rescale != nil && l.Kind != Concat) {
 		return ErrParams
 	}
-	if !params {
-		return nil
-	}
+	return nil
+}
+
+// checkBound validates the bound parameters of the layer (ErrParams).
+func (l *Layer) checkBound() error {
 	switch l.Kind {
 	case Add:
 		if qi8.Add(nil, nil, nil, l.AddParams()) != nil {
@@ -300,11 +353,7 @@ func (g *Graph) checkLayer(i int, params bool) error {
 		}
 		return nil
 	case Mul, Mean, Requantize, LeakyReLU:
-		okRQ := func(r qi8.Requant) bool { return r == qi8.Requant{} || r.Valid() }
-		if (l.Round != qi8.RoundExact && l.Round != qi8.RoundTFLite) || !okRQ(l.RQ) || (l.Kind == LeakyReLU && !okRQ(l.RQAlpha)) {
-			return ErrParams
-		}
-		return nil
+		return l.checkRequantRound()
 	case Const:
 		if len(l.Weights) != l.Out.Len() {
 			return ErrParams
@@ -314,6 +363,22 @@ func (g *Graph) checkLayer(i int, params bool) error {
 	if !l.Kind.hasParams() {
 		return nil
 	}
+	return l.checkWeighted()
+}
+
+// checkRequantRound checks Round and the optional RQ (and RQAlpha for
+// LeakyReLU) of Mul, Mean, Requantize and LeakyReLU.
+func (l *Layer) checkRequantRound() error {
+	okRQ := func(r qi8.Requant) bool { return r == qi8.Requant{} || r.Valid() }
+	if (l.Round != qi8.RoundExact && l.Round != qi8.RoundTFLite) || !okRQ(l.RQ) || (l.Kind == LeakyReLU && !okRQ(l.RQAlpha)) {
+		return ErrParams
+	}
+	return nil
+}
+
+// checkWeighted checks Round and the weight, bias and requant counts of
+// Conv2D, DepthwiseConv2D and FullyConnected.
+func (l *Layer) checkWeighted() error {
 	if l.Round != qi8.RoundExact && l.Round != qi8.RoundTFLite {
 		return ErrParams
 	}
