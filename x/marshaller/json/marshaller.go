@@ -64,77 +64,85 @@ func (m *Marshaller) valueToJSON(value any) (*jsonValue, error) {
 		return nil, types.NewError("marshal", "json", "nil value", nil)
 	}
 
-	// Check for Model first (Model is also Layer)
-	if model, ok := value.(types.Model); ok {
-		jm := modelToJSON(model)
-		jm.Type = reflect.TypeOf(value).String()
-		return &jsonValue{
-			Kind:  "model",
-			Model: &jm,
-		}, nil
-	}
-
-	// Then check for Layer
-	if layer, ok := value.(types.Layer); ok {
-		jl := layerToJSON(layer)
-		jl.Type = reflect.TypeOf(value).String()
-		return &jsonValue{
-			Kind:  "layer",
-			Layer: &jl,
-		}, nil
-	}
-
-	// Check for Tensor
-	if tensor, ok := value.(types.Tensor); ok {
-		jt := tensorToJSON(tensor)
-		return &jsonValue{
-			Kind:   "tensor",
-			Tensor: jt,
-		}, nil
+	if v := netValue(value); v != nil {
+		return v, nil
 	}
 
 	// Check for Graph
-	if graph, ok := value.(graph.Graph[any, any]); ok {
-		jg, err := graphToJSON(graph)
+	if g, ok := value.(graph.Graph[any, any]); ok {
+		jg, err := graphToJSON(g)
 		if err != nil {
 			return nil, types.NewError("marshal", "json", "graph conversion", err)
 		}
-		kind := "graph"
-		if jg.Metadata != nil {
-			kind = jg.Metadata.Kind
-		}
-		return &jsonValue{
-			Kind:  kind,
-			Graph: jg,
-		}, nil
+		return graphValue(jg), nil
 	}
 
-	// Check for slices/arrays
-	rv := reflect.ValueOf(value)
-	if rv.Kind() == reflect.Slice || rv.Kind() == reflect.Array {
-		return &jsonValue{
-			Kind:      "slice",
-			SliceType: rv.Type().String(),
-			SliceData: value,
-		}, nil
+	if v := sliceValue(value); v != nil {
+		return v, nil
 	}
 
 	// Check for graphs using reflection
-	if reflect.TypeOf(value).String() != "" { // Always true, just to use reflection
-		if jg, err := graphToJSON(value); err == nil && jg != nil {
-			kind := "graph"
-			if jg.Metadata != nil {
-				kind = jg.Metadata.Kind
-			}
-			return &jsonValue{
-				Kind:  kind,
-				Graph: jg,
-			}, nil
-		}
+	if jg, err := graphToJSON(value); err == nil && jg != nil {
+		return graphValue(jg), nil
 	}
 
 	// Fallback to generic encoding
 	return &jsonValue{
 		Kind: "generic",
 	}, nil
+}
+
+// netValue wraps a model, a layer or a tensor; nil for any other value.
+// A Model is also a Layer, so it is tested first.
+func netValue(value any) *jsonValue {
+	if model, ok := value.(types.Model); ok {
+		jm := modelToJSON(model)
+		jm.Type = reflect.TypeOf(value).String()
+		return &jsonValue{
+			Kind:  "model",
+			Model: &jm,
+		}
+	}
+	if layer, ok := value.(types.Layer); ok {
+		jl := layerToJSON(layer)
+		jl.Type = reflect.TypeOf(value).String()
+		return &jsonValue{
+			Kind:  "layer",
+			Layer: &jl,
+		}
+	}
+	if tensor, ok := value.(types.Tensor); ok {
+		return &jsonValue{
+			Kind:   "tensor",
+			Tensor: tensorToJSON(tensor),
+		}
+	}
+	return nil
+}
+
+// graphValue wraps a captured graph; its kind is the metadata kind, or
+// "graph" without metadata.
+func graphValue(jg *jsonGraph) *jsonValue {
+	kind := "graph"
+	if jg.Metadata != nil {
+		kind = jg.Metadata.Kind
+	}
+	return &jsonValue{
+		Kind:  kind,
+		Graph: jg,
+	}
+}
+
+// sliceValue wraps a slice or an array, keeping the value; nil for any other
+// value.
+func sliceValue(value any) *jsonValue {
+	rv := reflect.ValueOf(value)
+	if rv.Kind() != reflect.Slice && rv.Kind() != reflect.Array {
+		return nil
+	}
+	return &jsonValue{
+		Kind:      "slice",
+		SliceType: rv.Type().String(),
+		SliceData: value,
+	}
 }
