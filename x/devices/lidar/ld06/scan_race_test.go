@@ -2,6 +2,7 @@ package ld06
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"runtime"
 	"sync"
@@ -13,36 +14,50 @@ import (
 	matTypes "github.com/itohio/EasyRobot/x/math/mat/types"
 )
 
-// rotationStream is n rotations of a sensor at 10 Hz as the bytes it sends: 38 packets of 12 points a rotation, packet k
-// covering 9.6k to 9.6k+8.8 degrees, every point of packet j of rotation r at distance 100r+j mm, so a scan that is
-// complete and from one rotation has dist/100 the same everywhere and dist%100 = packet number.
-func rotationStream(n int) []byte {
-	var s []byte
-	for k := 0; k < 38*n; k++ {
-		r, j := k/38, k%38
+// A sensor at 10 Hz sends 12-point packets 9.6 degrees apart, packet k covering 9.6k to 9.6k+8.8 degrees: 37.5 packets
+// to a turn. The decoder ends a scan with the packet whose end angle wraps past 360 (that packet is part of the finished
+// scan), so scans have 38 or 37 packets alternately.
+//
+// rotationStream is the bytes of n such scans, every point of the packet j of scan s at distance 100s+j mm, so a scan
+// that is whole and from one rotation has dist/100 the same everywhere and dist%100 = packet number, with firstK[s] the
+// number of its first packet (and so the angles 9.6k + 0.8i of its points).
+func rotationStream(n int) (data []byte, firstK []int) {
+	scan, j := 0, 0
+	firstK = append(firstK, 0)
+	prevEnd := -1
+	for len(firstK) <= n {
+		k := len(data) / 47
 		dist := make([]uint16, 12)
 		conf := make([]uint8, 12)
 		for i := range dist {
-			dist[i] = uint16(100*r + j)
+			dist[i] = uint16(100*scan + j)
 			conf[i] = 200
 		}
-		s = append(s, BuildMeasurementPacket(3600, 9.6*float64(k), 9.6*float64(k)+8.8, dist, conf)...)
+		data = append(data, BuildMeasurementPacket(3600, 9.6*float64(k), 9.6*float64(k)+8.8, dist, conf)...)
+		end := (96*k + 88) % 3600 // tenths of a degree
+		j++
+		if end < prevEnd { // the wrap: this packet ends the scan
+			scan++
+			j = 0
+			firstK = append(firstK, k+1)
+		}
+		prevEnd = end
 	}
-	return s
+	return data, firstK
 }
 
-// checkScan returns "" if the first n columns of m are exactly one rotation as rotationStream sends it, else what is wrong.
-func checkScan(m [][]float32, n int) string {
-	if n != 456 {
-		return "scan does not have 456 points"
+// checkScan returns "" if the first n columns of m are exactly one scan as rotationStream sends it, else what is wrong.
+func checkScan(m [][]float32, n int, firstK []int) string {
+	if n != 456 && n != 444 {
+		return fmt.Sprintf("scan has %d points, not 456 or 444", n)
 	}
-	r := int(m[0][0]) / 100
+	s := int(m[0][0]) / 100
 	for idx := 0; idx < n; idx++ {
 		j := idx / 12
-		if int(m[0][idx]) != 100*r+j {
-			return "a point from another rotation or packet: a scan that was being written"
+		if int(m[0][idx]) != 100*s+j {
+			return "a point from another scan or packet: a scan that was being written"
 		}
-		want := math.Mod(9.6*float64(38*r+j)+0.8*float64(idx%12), 360)
+		want := math.Mod(9.6*float64(firstK[s]+j)+0.8*float64(idx%12), 360)
 		if d := math.Abs(float64(m[1][idx]) - want); d > 0.02 && d < 359.98 {
 			return "an angle that does not belong to its point"
 		}
@@ -57,7 +72,8 @@ func TestReadWhileTheDecoderAssemblesTheNextRotation(t *testing.T) {
 	const rotations = 200
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ser := &stubSerial{data: rotationStream(rotations)}
+	data, firstK := rotationStream(rotations)
+	ser := &stubSerial{data: data}
 	dev := New(ctx, ser, nil, 0, 3600)
 
 	var done atomic.Int32
@@ -65,7 +81,7 @@ func TestReadWhileTheDecoderAssemblesTheNextRotation(t *testing.T) {
 	dev.OnRead(func(m matTypes.Matrix) {
 		// the view handed to the callback is valid for the callback; check it too
 		v := m.View().(mat.Matrix)
-		if msg := checkScan(v, m.Cols()); msg != "" {
+		if msg := checkScan(v, m.Cols(), firstK); msg != "" {
 			cbBad.Store("callback view: " + msg)
 		}
 		done.Add(1)
@@ -87,7 +103,7 @@ func TestReadWhileTheDecoderAssemblesTheNextRotation(t *testing.T) {
 					continue
 				}
 				reads.Add(1)
-				if msg := checkScan(dst, n); msg != "" {
+				if msg := checkScan(dst, n, firstK); msg != "" {
 					bad.Store(msg)
 					return
 				}
@@ -111,7 +127,8 @@ func TestCloseLeavesNoGoroutine(t *testing.T) {
 	defer deadline(t)()
 	before := runtime.NumGoroutine()
 	for i := 0; i < 5; i++ {
-		dev := New(context.Background(), &stubSerial{data: rotationStream(2)}, nil, 0, 3600)
+		data, _ := rotationStream(2)
+		dev := New(context.Background(), &stubSerial{data: data}, nil, 0, 3600)
 		_ = dev.Configure(false)
 		time.Sleep(20 * time.Millisecond)
 		dev.Close()
