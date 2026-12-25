@@ -91,6 +91,18 @@ func (t Tensor) Softmax(dim int, dst types.Tensor) types.Tensor {
 
 	switch t.Data().(type) {
 	case []float32:
+		if !t.IsContiguous() || (dst != nil && !dst.Empty() && !dst.IsContiguous()) {
+			// The kernels below run on the buffers linearly: a strided operand or destination (a column view, a
+			// transposed view) is worked on as a contiguous scratch copy and the result is copied back.
+			scratch := New(t.DataType(), t.Shape())
+			scratch.Copy(t)
+			scratch.Softmax(dim, nil)
+			var target types.Tensor = t
+			if dst != nil && !dst.Empty() {
+				target = dst
+			}
+			return target.Copy(scratch)
+		}
 		var tData []float32
 		var dstData []float32
 		var result types.Tensor
