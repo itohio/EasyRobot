@@ -202,7 +202,7 @@ func parseDMM(dmmStr, hemisphere string) (float32, error) {
 		}
 	}
 
-	if dotIdx < 0 {
+	if dotIdx < 2 { // no point, or fewer than the two minute digits before it
 		return 0, ErrInvalidSentence
 	}
 
