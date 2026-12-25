@@ -516,148 +516,22 @@ func (spd SPD) Reconstruct(sensorResponses []SensorResponse, useDampedLS bool, l
 //
 // Note: If weights is nil or all zeros, falls back to unweighted reconstruction.
 func (spd SPD) ReconstructWeighted(sensorResponses []SensorResponse, weights vecTypes.Vector, useDampedLS bool, lambda float32) error {
-	if spd.Matrix == nil {
-		return fmt.Errorf("SPD matrix cannot be nil")
+	S, readings, err := spd.sensorSystem(sensorResponses)
+	if err != nil {
+		return err
 	}
 
-	if len(sensorResponses) == 0 {
-		return fmt.Errorf("at least one sensor response required")
-	}
-
-	targetWlVec := spd.Wavelengths()
-	if targetWlVec.Len() == 0 {
-		return fmt.Errorf("SPD wavelengths must not be empty")
-	}
-
-	targetVals := spd.Values()
-	if targetVals.Len() != targetWlVec.Len() {
-		return fmt.Errorf("SPD values length (%d) must match wavelengths length (%d)", targetVals.Len(), targetWlVec.Len())
-	}
-
-	targetWl := vecTypes.Vector(targetWlVec)
-
-	// Build sensor response matrix S (num_sensors × num_wavelengths)
-	numSensors := len(sensorResponses)
-	numWavelengths := targetWlVec.Len()
-
-	S := mat.New(numSensors, numWavelengths)
-	readings := vec.New(numSensors)
-
-	for i, sensor := range sensorResponses {
-		if sensor.Response == nil {
-			return fmt.Errorf("sensor %d (%s) has nil response", i, sensor.Name)
-		}
-
-		// Interpolate sensor response to target wavelengths
-		sensorSPD := SPD{Matrix: sensor.Response}
-		interpResponse := sensorSPD.Interpolate(targetWl)
-
-		// Set row i of matrix S to the interpolated response
-		S.SetRow(i, interpResponse.Values())
-
-		// Store reading
-		readings[i] = sensor.Reading
-	}
-
-	// Process weights
-	w := weights
-	if w != nil {
-		wVec := w.View().(vec.Vector)
-		if wVec != nil && wVec.Len() == numSensors {
-			// Check if all weights are zero (unweighted)
-			hasNonZeroWeight := false
-			for i := 0; i < numSensors; i++ {
-				if wVec[i] > 0 {
-					hasNonZeroWeight = true
-					break
-				}
-			}
-			if !hasNonZeroWeight {
-				w = nil // Fall back to unweighted
-			}
-		} else {
-			w = nil // Invalid weights, fall back to unweighted
-		}
-	}
-
-	var X vec.Vector
-
-	if w == nil {
+	wVec := usableWeights(weights, len(sensorResponses))
+	if wVec == nil {
 		// Fall back to unweighted reconstruction
 		return spd.Reconstruct(sensorResponses, useDampedLS, lambda)
 	}
+	normalizeWeights(wVec)
 
-	// Weighted least squares
-	wVec := w.View().(vec.Vector)
-
-	// Normalize weights (optional - improves numerical stability)
-	// Find max weight for normalization
-	maxWeight := float32(0)
-	for i := 0; i < numSensors; i++ {
-		if wVec[i] > maxWeight {
-			maxWeight = wVec[i]
-		}
-	}
-	if maxWeight > 0 {
-		// Normalize weights (keep relative ratios)
-		for i := 0; i < numSensors; i++ {
-			wVec[i] /= maxWeight
-		}
-	}
-
-	// Build weight matrix W² (diagonal matrix: W²_ii = w_i²)
-	W2 := mat.New(numSensors, numSensors)
-	for i := 0; i < numSensors; i++ {
-		wSq := wVec[i] * wVec[i]
-		W2[i][i] = wSq
-	}
-
-	// Compute S^T
-	ST := mat.New(numWavelengths, numSensors)
-	ST.Transpose(S)
-
-	// Compute S^T · W²
-	ST_W2 := mat.New(numWavelengths, numSensors)
-	ST_W2.Mul(ST, W2)
-
-	// Compute S^T · W² · S
-	ST_W2_S := mat.New(numWavelengths, numWavelengths)
-	ST_W2_S.Mul(ST_W2, S)
-
-	// Compute S^T · W² · R
-	W2_R := vec.New(numSensors)
-	for i := 0; i < numSensors; i++ {
-		W2_R[i] = W2[i][i] * readings[i]
-	}
-	ST_W2_R := vec.New(numWavelengths)
-	ST.MulVec(W2_R, ST_W2_R)
-
-	if useDampedLS {
-		// Weighted damped least squares: (S^T · W² · S + λ²I)^(-1) · S^T · W² · R
-		lambdaSq := lambda * lambda
-		for i := 0; i < numWavelengths; i++ {
-			ST_W2_S[i][i] += lambdaSq
-		}
-
-		// Compute (S^T · W² · S + λ²I)^(-1)
-		ST_W2_S_Inv := mat.New(numWavelengths, numWavelengths)
-		if err := ST_W2_S.Inverse(ST_W2_S_Inv); err != nil {
-			return fmt.Errorf("failed to invert weighted regularized matrix: %w", err)
-		}
-
-		// Compute X = (S^T · W² · S + λ²I)^(-1) · S^T · W² · R
-		X = vec.New(numWavelengths)
-		ST_W2_S_Inv.MulVec(ST_W2_R, X)
-	} else {
-		// Weighted least squares: X = (S^T · W² · S)^(-1) · S^T · W² · R
-		ST_W2_S_Inv := mat.New(numWavelengths, numWavelengths)
-		if err := ST_W2_S.Inverse(ST_W2_S_Inv); err != nil {
-			return fmt.Errorf("failed to invert weighted matrix: %w", err)
-		}
-
-		// Compute X = (S^T · W² · S)^(-1) · S^T · W² · R
-		X = vec.New(numWavelengths)
-		ST_W2_S_Inv.MulVec(ST_W2_R, X)
+	A, b := weightedNormalEquations(S, readings, wVec)
+	X, err := solveWeighted(A, b, useDampedLS, lambda)
+	if err != nil {
+		return err
 	}
 
 	// Ensure non-negative values (physical constraint: SPD cannot be negative)
@@ -671,6 +545,122 @@ func (spd SPD) ReconstructWeighted(sensorResponses []SensorResponse, weights vec
 	spd.Matrix.SetRow(1, X)
 
 	return nil
+}
+
+// sensorSystem checks the SPD and builds the sensor response matrix S (num_sensors × num_wavelengths),
+// each row a sensor's response interpolated to the SPD's wavelengths, and the readings vector.
+func (spd SPD) sensorSystem(sensorResponses []SensorResponse) (mat.Matrix, vec.Vector, error) {
+	if spd.Matrix == nil {
+		return nil, nil, fmt.Errorf("SPD matrix cannot be nil")
+	}
+
+	if len(sensorResponses) == 0 {
+		return nil, nil, fmt.Errorf("at least one sensor response required")
+	}
+
+	targetWlVec := spd.Wavelengths()
+	if targetWlVec.Len() == 0 {
+		return nil, nil, fmt.Errorf("SPD wavelengths must not be empty")
+	}
+
+	targetVals := spd.Values()
+	if targetVals.Len() != targetWlVec.Len() {
+		return nil, nil, fmt.Errorf("SPD values length (%d) must match wavelengths length (%d)", targetVals.Len(), targetWlVec.Len())
+	}
+
+	targetWl := vecTypes.Vector(targetWlVec)
+	numSensors := len(sensorResponses)
+	S := mat.New(numSensors, targetWlVec.Len())
+	readings := vec.New(numSensors)
+
+	for i, sensor := range sensorResponses {
+		if sensor.Response == nil {
+			return nil, nil, fmt.Errorf("sensor %d (%s) has nil response", i, sensor.Name)
+		}
+		interpResponse := SPD{Matrix: sensor.Response}.Interpolate(targetWl)
+		S.SetRow(i, interpResponse.Values())
+		readings[i] = sensor.Reading
+	}
+	return S, readings, nil
+}
+
+// usableWeights returns the weights as a vector of length n, or nil (unweighted) when they are
+// nil, of another length or none positive.
+func usableWeights(w vecTypes.Vector, n int) vec.Vector {
+	if w == nil {
+		return nil
+	}
+	wVec := w.View().(vec.Vector)
+	if wVec == nil || wVec.Len() != n {
+		return nil
+	}
+	for i := 0; i < n; i++ {
+		if wVec[i] > 0 {
+			return wVec
+		}
+	}
+	return nil
+}
+
+// normalizeWeights divides w by its maximum in place (keeps the ratios, improves numerical stability).
+func normalizeWeights(w vec.Vector) {
+	maxWeight := float32(0)
+	for i := range w {
+		if w[i] > maxWeight {
+			maxWeight = w[i]
+		}
+	}
+	if maxWeight > 0 {
+		for i := range w {
+			w[i] /= maxWeight
+		}
+	}
+}
+
+// weightedNormalEquations returns A = S^T · W² · S and b = S^T · W² · R for the diagonal W²_ii = w_i².
+func weightedNormalEquations(S mat.Matrix, readings, w vec.Vector) (mat.Matrix, vec.Vector) {
+	numSensors, numWavelengths := len(w), S.Cols()
+
+	W2 := mat.New(numSensors, numSensors)
+	for i := 0; i < numSensors; i++ {
+		W2[i][i] = w[i] * w[i]
+	}
+
+	ST := mat.New(numWavelengths, numSensors)
+	ST.Transpose(S)
+
+	ST_W2 := mat.New(numWavelengths, numSensors)
+	ST_W2.Mul(ST, W2)
+	A := mat.New(numWavelengths, numWavelengths)
+	A.Mul(ST_W2, S)
+
+	W2_R := vec.New(numSensors)
+	for i := 0; i < numSensors; i++ {
+		W2_R[i] = W2[i][i] * readings[i]
+	}
+	b := vec.New(numWavelengths)
+	ST.MulVec(W2_R, b)
+	return A, b
+}
+
+// solveWeighted solves A·X = b, with λ²I added to A for damped (Tikhonov) least squares.
+func solveWeighted(A mat.Matrix, b vec.Vector, useDampedLS bool, lambda float32) (vec.Vector, error) {
+	n := len(b)
+	failure := "failed to invert weighted matrix: %w"
+	if useDampedLS {
+		failure = "failed to invert weighted regularized matrix: %w"
+		lambdaSq := lambda * lambda
+		for i := 0; i < n; i++ {
+			A[i][i] += lambdaSq
+		}
+	}
+	inv := mat.New(n, n)
+	if err := A.Inverse(inv); err != nil {
+		return nil, fmt.Errorf(failure, err)
+	}
+	X := vec.New(n)
+	inv.MulVec(b, X)
+	return X, nil
 }
 
 // parseCSV parses a CSV file with wavelength,value or wavelength,x,y,z format.
