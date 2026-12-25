@@ -16,18 +16,25 @@ import (
 
 // Device is a streaming LiDAR that fills a 2xN matrix:
 // row 0: distance (mm), row 1: angle (deg)
+//
+// The decoder assembles each rotation in one of two preallocated buffers and hands the completed one over when the
+// rotation ends, so a rotation is never read while it is being written. The scan a caller may look at is either the one
+// Read copies (from any goroutine, at any time) or the one passed to the OnRead callback (until the callback returns).
 type Device struct {
 	ser    devio.Serial
 	motor  devio.PWM
 	ctx    context.Context
 	cancel func()
 
-	// preallocated buffers
-	backing []float32  // length 2*maxSamples
-	mat2xN  mat.Matrix // 2 x maxSamples view into backing
+	// Two preallocated scan buffers. cur is the one the decoder goroutine writes, and only that goroutine touches cur and
+	// the buffer it names. done (guarded by mu) is the other one: the last completed scan, count points of it, which
+	// Read copies under mu. A rotation ends by swapping them under mu, so the decoder never writes the buffer Read reads.
+	bufs [2]scanBuffer
+	cur  int
+	done int // guarded by mu: index of the last completed scan, valid when count > 0
 
 	maxSamples int
-	count      int // number of valid columns in current scan
+	count      int // guarded by mu: number of valid columns in the last completed scan
 
 	onRead func(matTypes.Matrix)
 
@@ -54,6 +61,20 @@ type Device struct {
 	startOnce sync.Once
 }
 
+// scanBuffer is the storage of one scan: dist and ang are maxSamples long, and rows is the 2xN matrix handed to OnRead,
+// re-sliced to the scan's length when the scan completes (no allocation).
+type scanBuffer struct {
+	dist, ang []float32
+	rows      mat.Matrix
+}
+
+func newScanBuffer(maxPoints int) scanBuffer {
+	backing := make([]float32, 2*maxPoints) // [dist(0..max-1) | angle(0..max-1)]
+	b := scanBuffer{dist: backing[:maxPoints:maxPoints], ang: backing[maxPoints:]}
+	b.rows = mat.Matrix{b.dist, b.ang}
+	return b
+}
+
 // New creates a new LD06 LiDAR device with preallocated storage for up to maxPoints samples per rotation.
 // motor can be nil to disable PWM control (device will read data but not control motor speed).
 // If targetPoints is 0 and motor is not nil, the device will auto-calibrate the point count by sweeping PWM during Configure.
@@ -64,17 +85,12 @@ func New(ctx context.Context, ser devio.Serial, motor devio.PWM, targetPoints, m
 	}
 	cctx, cancel := context.WithCancel(ctx)
 
-	// backing: [dist(0..max-1) | angle(0..max-1)]
-	backing := make([]float32, 2*maxPoints)
-	m := mat.New(2, maxPoints, backing...)
-
 	d := &Device{
 		ser:          ser,
 		motor:        motor,
 		ctx:          cctx,
 		cancel:       cancel,
-		backing:      backing,
-		mat2xN:       m,
+		bufs:         [2]scanBuffer{newScanBuffer(maxPoints), newScanBuffer(maxPoints)},
 		maxSamples:   maxPoints,
 		targetPoints: targetPoints,
 		buf:          make([]byte, 0, 4096),
@@ -92,8 +108,12 @@ func (d *Device) Close() {
 	}
 }
 
-// OnRead registers a callback that is invoked with a view of the internal 2xN matrix
-// each time a full rotation is assembled. The matrix columns equal the number of angles in that scan.
+// OnRead registers a callback that is invoked with the 2xN matrix of a scan (row 0 distance in mm, row 1 angle in
+// degrees; N, its Cols, is the number of points in that scan) each time a full rotation is assembled.
+//
+// The callback runs on the decoder goroutine, which does not touch that scan while it runs. The matrix belongs to the
+// device: it is valid until the callback returns and must not be kept (copy what is needed, or call Read). A slow
+// callback delays decoding. Read may be called from the callback.
 func (d *Device) OnRead(fn func(matTypes.Matrix)) {
 	d.mu.Lock()
 	d.onRead = fn
@@ -102,6 +122,8 @@ func (d *Device) OnRead(fn func(matTypes.Matrix)) {
 
 // Read copies the latest completed scan into dst and returns number of valid angles copied.
 // Expects dst to be a 2xK matrix; copies min(K, available) columns.
+// It may be called from any goroutine at any time: it copies a scan the decoder has finished and no longer writes, so
+// the points it returns are one whole rotation. It returns 0 before the first rotation completes.
 func (d *Device) Read(dst matTypes.Matrix) int {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -115,10 +137,10 @@ func (d *Device) Read(dst matTypes.Matrix) int {
 	}
 
 	// Copy two rows, k columns
-	view := d.mat2xN.View().(mat.Matrix)
+	src := &d.bufs[d.done]
 	dstm := dst.View().(mat.Matrix)
-	copy(dstm[0][:k], view[0][:k])
-	copy(dstm[1][:k], view[1][:k])
+	copy(dstm[0][:k], src.dist[:k])
+	copy(dstm[1][:k], src.ang[:k])
 	return k
 }
 
@@ -274,8 +296,8 @@ func (d *Device) consumeOnePacket() int {
 	}
 
 	// Process data points
-	distRow := d.mat2xN[0][:]
-	angRow := d.mat2xN[1][:]
+	distRow := d.bufs[d.cur].dist
+	angRow := d.bufs[d.cur].ang
 
 	// Linear interpolation of angles between start and end
 	// Reference implementation: step = diff / (POINT_PER_PACK - 1) / 100.0
@@ -336,23 +358,26 @@ func normalizeAngle(deg float64) float64 {
 }
 
 func (d *Device) emitScan() {
+	// the rotation just written is complete: hand it over (it becomes the scan Read copies) and write the next
+	// rotation into the other buffer
+	b := &d.bufs[d.cur]
+	b.rows[0] = b.dist[:d.writeIdx] // 2 x count view of the scan: re-slice, no allocation
+	b.rows[1] = b.ang[:d.writeIdx]
 	d.mu.Lock()
+	d.done = d.cur
 	d.count = d.writeIdx
 	now := time.Now()
 	prev := d.lastRotTime
 	d.lastRotTime = now
-	// prepare view of size 2 x count (re-slice; zero-alloc)
-	view := d.mat2xN.View().(mat.Matrix)
-	view[0] = view[0][:d.count]
-	view[1] = view[1][:d.count]
 	cb := d.onRead
 	points := d.count
 	rotationDt := now.Sub(prev)
 	calibrating := d.calibrating
 	d.mu.Unlock()
+	d.cur ^= 1
 
 	if cb != nil {
-		cb(view)
+		cb(b.rows)
 	}
 
 	if d.motor != nil && rotationDt > 0 {

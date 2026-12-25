@@ -74,7 +74,8 @@ func decodeOne(t *testing.T, packet []byte) (consumed int, dist, ang []float32) 
 	d := New(ctx, &stubSerial{}, nil, 0, 3600)
 	d.buf = append(d.buf, packet...)
 	consumed = d.consumeOnePacket()
-	return consumed, append([]float32(nil), d.mat2xN[0][:d.writeIdx]...), append([]float32(nil), d.mat2xN[1][:d.writeIdx]...)
+	b := &d.bufs[d.cur]
+	return consumed, append([]float32(nil), b.dist[:d.writeIdx]...), append([]float32(nil), b.ang[:d.writeIdx]...)
 }
 
 // A packet from the device starts 54 2C: VerLen 0x2C is 12 points, the first three bits reserved. Taking the whole byte
