@@ -40,7 +40,8 @@ func TestPool_ZerothTierReuse(t *testing.T) {
 	}
 
 	secondPtr := &buf2[0]
-	if firstPtr != secondPtr {
+	// sync.Pool drops one Put in four at random under -race: reuse is not promised there
+	if !raceOn && firstPtr != secondPtr {
 		t.Fatalf("expected buffer reuse within zeroth tier")
 	}
 }
@@ -60,7 +61,8 @@ func TestPool_PutAfterZeroLengthSlice(t *testing.T) {
 		t.Fatalf("expected cap 64, got %d", cap(buf2))
 	}
 	secondPtr := &buf2[0]
-	if firstPtr != secondPtr {
+	// sync.Pool drops one Put in four at random under -race: reuse is not promised there
+	if !raceOn && firstPtr != secondPtr {
 		t.Fatalf("expected buffer reuse after zero-length put")
 	}
 }
@@ -85,7 +87,8 @@ func TestPool_UnboundedTierReuse(t *testing.T) {
 	}
 
 	secondPtr := &buf2[0]
-	if firstPtr != secondPtr {
+	// sync.Pool drops one Put in four at random under -race: reuse is not promised there
+	if !raceOn && firstPtr != secondPtr {
 		t.Fatalf("expected reuse in unbounded tier")
 	}
 }
