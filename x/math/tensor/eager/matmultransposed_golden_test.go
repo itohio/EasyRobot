@@ -216,7 +216,7 @@ func goldenCases() []mmCase {
 		}
 	}
 
-	// Inputs that are views: strides are looked at, and so is the offset (a view of A starts at its offset).
+	// Inputs that are views: strides are not looked at, the offset is (a view of A starts at its offset).
 	for _, c := range combos {
 		seed++
 		a, b := operands(seed, nil, 4, 6, 5, c.ta, c.tb)

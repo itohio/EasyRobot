@@ -14,8 +14,8 @@ import (
 // operation on separate contiguous tensors:
 //   - dst is a row view (offset, contiguous): the parent's other rows must keep their sentinel value;
 //   - dst is a column view (offset, strided);
-//   - the receiver is a row view;
-//   - the operand is a row view.
+//   - the receiver is a row view, or a column view;
+//   - the operand is a row view, or a column view.
 
 const viewSentinel = -77
 
@@ -26,9 +26,10 @@ type viewOp struct {
 	run       func(a, b, dst types.Tensor) types.Tensor
 }
 
-// stridedDstUnsupported are the operations that write their result as if the destination were contiguous (a defect of
-// their own, which is not about the view's offset): the column view cases skip them. Listed in ER-READ-CODE-21.
-var stridedDstUnsupported = map[string]bool{"AddScaled": true, "ReLU": true, "Sigmoid": true, "Tanh": true}
+// stridedInputUnsupported are the operations that read their operands as if they were contiguous (a defect of its own: not
+// about the offset, and not in the four operations ER-READ-CODE-21B fixes): the column view receiver and operand cases
+// skip them. Listed in ER-READ-CODE-21B.
+var stridedInputUnsupported = map[string]bool{"MatMul": true}
 
 func viewOps() []viewOp {
 	e := shape.NewShape(2, 4)
@@ -45,6 +46,7 @@ func viewOps() []viewOp {
 		{"Sqrt", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Sqrt(dst) }},
 		{"Exp", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Exp(dst) }},
 		{"Negative", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Negative(dst) }},
+		{"ReLU of the receiver", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.ReLU(dst) }},
 		{"ReLU", e, e, e, func(a, b, dst types.Tensor) types.Tensor {
 			diff := New(types.FP32, a.Shape())
 			return a.Subtract(diff, b).ReLU(dst)
@@ -99,6 +101,18 @@ func columnView(s shape.Shape) (parent, view Tensor) {
 	return parent, view
 }
 
+// columnViewOf returns a column view (offset and strides) holding the values of src, a rank 2 tensor.
+func columnViewOf(src types.Tensor) Tensor {
+	_, v := columnView(src.Shape())
+	sh := src.Shape()
+	for r := 0; r < sh[0]; r++ {
+		for c := 0; c < sh[1]; c++ {
+			v.SetAt(src.At(r, c), r, c)
+		}
+	}
+	return v
+}
+
 func close32(a, b float64) bool { return math.Abs(a-b) <= 1e-5*math.Max(1, math.Abs(b)) }
 
 func guardView(t *testing.T, f func()) {
@@ -140,9 +154,6 @@ func TestOpsOnSliceViews(t *testing.T) {
 			if len(op.out) != 2 {
 				t.Skip("rank 1 result has no column view")
 			}
-			if stridedDstUnsupported[op.name] {
-				t.Skip("the operation ignores the destination's strides (listed in ER-READ-CODE-21)")
-			}
 			guardView(t, func() {
 				parent, dst := columnView(op.out)
 				op.run(a, b, dst)
@@ -164,6 +175,34 @@ func TestOpsOnSliceViews(t *testing.T) {
 				_, av := rowView(op.a, a)
 				got := New(types.FP32, op.out)
 				op.run(av, b, got)
+				for i := 0; i < want.Size(); i++ {
+					if !close32(got.At(i), want.At(i)) {
+						t.Fatalf("element %d = %v, want %v", i, got.At(i), want.At(i))
+					}
+				}
+			})
+		})
+		t.Run(op.name+"/receiver column view", func(t *testing.T) {
+			if stridedInputUnsupported[op.name] {
+				t.Skip("the operation reads strided operands as contiguous (listed in ER-READ-CODE-21B)")
+			}
+			guardView(t, func() {
+				got := New(types.FP32, op.out)
+				op.run(columnViewOf(a), b, got)
+				for i := 0; i < want.Size(); i++ {
+					if !close32(got.At(i), want.At(i)) {
+						t.Fatalf("element %d = %v, want %v", i, got.At(i), want.At(i))
+					}
+				}
+			})
+		})
+		t.Run(op.name+"/operand column view", func(t *testing.T) {
+			if stridedInputUnsupported[op.name] {
+				t.Skip("the operation reads strided operands as contiguous (listed in ER-READ-CODE-21B)")
+			}
+			guardView(t, func() {
+				got := New(types.FP32, op.out)
+				op.run(a, columnViewOf(b), got)
 				for i := 0; i < want.Size(); i++ {
 					if !close32(got.At(i), want.At(i)) {
 						t.Fatalf("element %d = %v, want %v", i, got.At(i), want.At(i))
