@@ -196,7 +196,7 @@ func TestSearchLexDetectsBadStores(t *testing.T) {
 		{"ignore-filter", []string{"FilterBeforeTopK"}},
 		{"filter-after-top-k", []string{"FilterBeforeTopK"}},
 		{"drop-matched", []string{"Identifiers", "ORSemanticsAndMatched", "PathCounts"}},
-		{"zero-score", []string{"ORSemanticsAndMatched"}}, // NaN ratio slips through TermFrequencySaturates
+		{"zero-score", []string{"ORSemanticsAndMatched", "TermFrequencySaturates"}},
 		{"cube-score", []string{"TermFrequencySaturates"}},
 		{"and-semantics", []string{"Identifiers", "MoreTermsRankHigher", "ORSemanticsAndMatched", "RarerTermRanksHigher"}},
 		{"ties-by-doc-desc", []string{"TiesByDocThenOrd"}},
