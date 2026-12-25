@@ -75,7 +75,7 @@ const (
 	// FilterShapeSuperGaussian4 is the super-Gaussian response exp(-0.5·|d/σ|⁴) with σ = FWHM/2.176, steeper sides
 	// than a Gaussian; Asymmetry shifts its centre.
 	FilterShapeSuperGaussian4 FilterShapeModel = 1 // Super-Gaussian n=4 (steeper sides, better for interference filters)
-	// FilterShapeSuperGaussian6 is the super-Gaussian response exp(-0.5·|d/σ|⁶) with σ = FWHM/2.21, steeper still;
+	// FilterShapeSuperGaussian6 is the super-Gaussian response exp(-0.5·|d/σ|⁶) with σ = FWHM/2.1119, steeper still;
 	// Asymmetry shifts its centre.
 	FilterShapeSuperGaussian6 FilterShapeModel = 2 // Super-Gaussian n=6 (very steep sides)
 	// FilterShapeBoxcar is a flat top of 1 within FWHM/2 of the centre, with a very narrow Gaussian roll-off outside it
@@ -120,8 +120,8 @@ func FilterSPDFromChannel(channel SensorChannel, wavelengths vecTypes.Vector) SP
 		// So sigma ≈ FWHM / (2 * 1.088) ≈ FWHM / 2.176
 		sigma = channel.FWHM / 2.176
 	case FilterShapeSuperGaussian6:
-		// For n=6: FWHM ≈ 2 * sigma * 1.105
-		sigma = channel.FWHM / 2.21
+		// For n=6: FWHM = 2 * sigma * (2 ln 2)^(1/6) = 2.1119 * sigma
+		sigma = channel.FWHM / 2.1119
 	case FilterShapeBoxcar:
 		// For boxcar, use half-width at half-maximum as "sigma"
 		sigma = channel.FWHM / 2.0
