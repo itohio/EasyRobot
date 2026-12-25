@@ -8,10 +8,10 @@ import (
 	shp "github.com/itohio/EasyRobot/x/types/shape"
 )
 
-// clampBulk converts src[:n] into dst[:n]: what is above hi becomes dhi, what is below lo becomes dlo, the rest is
+// clampBulk converts src[:n] into dst[:n]: what is at or above hi becomes dhi, what is below lo becomes dlo, the rest is
 // converted as it is. It is the one loop of clampToInt8 ... clampToInt; they only name the bounds of their width.
-// The bounds are given in the source type (U(math.MaxInt32) is not the same number as math.MaxInt32 for a float32)
-// and so are compared there.
+// The bounds are given in the source type (U(math.MaxInt32) is not the same number as math.MaxInt32 for a float32:
+// it is 2^31, one past the range) and so are compared there; hi itself is out of range or equal to dhi, so >= is exact.
 func clampBulk[D Signed, U NumberReal](dst []D, src []U, n int, lo, hi U, dlo, dhi D) {
 	if n == 0 {
 		return
@@ -20,7 +20,7 @@ func clampBulk[D Signed, U NumberReal](dst []D, src []U, n int, lo, hi U, dlo, d
 	_ = src[n-1] // Bounds check elimination hint
 	for i := 0; i < n; i++ {
 		val := src[i]
-		if val > hi {
+		if val >= hi {
 			dst[i] = dhi
 		} else if val < lo {
 			dst[i] = dlo
@@ -79,7 +79,7 @@ func clampStrided[D Signed, U NumberReal](dst []D, src []U, shape []int, srcStri
 			sIdx := shp.ComputeStrideOffset(indices, srcStrides)
 			dIdx := shp.ComputeStrideOffset(indices, dstStrides)
 			val := src[sIdx]
-			if val > hi {
+			if val >= hi {
 				dst[dIdx] = dhi
 			} else if val < lo {
 				dst[dIdx] = dlo
