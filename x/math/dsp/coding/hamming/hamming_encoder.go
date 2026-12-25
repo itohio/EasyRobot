@@ -73,10 +73,10 @@ func countRemaining(src buffer.Reader[byte], buf []byte) int {
 // Processes bytes as nibbles (4-bit chunks), encoding each nibble to 7 bits.
 // If dst is nil, calculates and returns the theoretical maximum output size.
 // Process implements chain.Processor[byte, byte] interface.
-//
-// The output of each read of up to 256 bytes is written with one Write call. If dst takes less than all of it,
-// Process stops and returns the number of bytes written.
 func (h *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
+	// The output of each read of up to 256 bytes is written with one Write call. If dst takes less than all of it,
+	// Process stops and returns the number of bytes written.
+
 	// One slice for the bytes read and the codewords made from them; it is heap allocated once per call
 	// because it is passed to the interfaces src and dst, and sized to the input when src knows it.
 	size := src.Len()

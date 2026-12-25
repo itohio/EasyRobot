@@ -85,10 +85,10 @@ func (h *Decoder) decodeCodeword(codeword uint8) (uint8, bool) {
 // Processes pairs of bytes (2 codewords) to produce 1 output byte (2 nibbles).
 // If dst is nil, calculates and returns the theoretical maximum output size.
 // Process implements chain.Processor[byte, byte] interface.
-//
-// The output of each read of up to 256 bytes is written with one Write call. If dst takes less than all of it,
-// Process stops and returns the number of bytes written; the codewords not written are kept for the next call.
 func (h *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
+	// The output of each read of up to 256 bytes is written with one Write call. If dst takes less than all of it,
+	// Process stops and returns the number of bytes written; the codewords not written are kept for the next call.
+
 	// If dst is nil, calculate and return size
 	if dst == nil {
 		// Each 2 input bytes (2 codewords) → 1 output byte (2 nibbles)
