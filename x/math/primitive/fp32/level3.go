@@ -402,7 +402,13 @@ func Trmm(c, a, b []float32, ldC, ldA, ldB, M, N int, alpha, beta float32, side,
 			}
 			for j := 0; j < N; j++ {
 				sum := float32(0.0)
+				if unit { // the unit diagonal's term first, then the triangle without it
+					sum = b[i*ldB+j]
+				}
 				for k := k0; k <= k1; k++ {
+					if unit && k == i {
+						continue
+					}
 					sum += op(i, k) * b[k*ldB+j]
 				}
 				c[i*ldC+j] += alpha * sum
@@ -419,7 +425,13 @@ func Trmm(c, a, b []float32, ldC, ldA, ldB, M, N int, alpha, beta float32, side,
 				k0, k1 = 0, j
 			}
 			sum := float32(0.0)
+			if unit {
+				sum = b[i*ldB+j]
+			}
 			for k := k0; k <= k1; k++ {
+				if unit && k == j {
+					continue
+				}
 				sum += b[i*ldB+k] * op(k, j)
 			}
 			c[i*ldC+j] += alpha * sum
