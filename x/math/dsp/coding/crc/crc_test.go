@@ -9,19 +9,19 @@ import (
 )
 
 func TestCRCEncoder_NewEncoderCRC8(t *testing.T) {
-	encoder := NewEncoder()
+	encoder := NewEncoderCRC8()
 	require.NotNil(t, encoder)
 	assert.Equal(t, 8, encoder.Width())
 }
 
 func TestCRCEncoder_NewEncoderCRC16(t *testing.T) {
-	encoder := NewEncoder()
+	encoder := NewEncoderCRC16()
 	require.NotNil(t, encoder)
 	assert.Equal(t, 16, encoder.Width())
 }
 
 func TestCRCEncoder_NewEncoderCRC32(t *testing.T) {
-	encoder := NewEncoder()
+	encoder := NewEncoderCRC32()
 	require.NotNil(t, encoder)
 	assert.Equal(t, 32, encoder.Width())
 }
@@ -32,13 +32,13 @@ func TestCRCEncoder_Process(t *testing.T) {
 		encoder *Encoder
 		src     []byte
 	}{
-		{"CRC-8 empty", NewEncoder(), []byte{}},
-		{"CRC-8 single byte", NewEncoder(), []byte{0x12}},
-		{"CRC-8 multiple bytes", NewEncoder(), []byte{0x12, 0x34, 0x56}},
-		{"CRC-16 empty", NewEncoder(), []byte{}},
-		{"CRC-16 single byte", NewEncoder(), []byte{0x12}},
-		{"CRC-32 empty", NewEncoder(), []byte{}},
-		{"CRC-32 multiple bytes", NewEncoder(), []byte{0x12, 0x34, 0x56, 0x78}},
+		{"CRC-8 empty", NewEncoderCRC8(), []byte{}},
+		{"CRC-8 single byte", NewEncoderCRC8(), []byte{0x12}},
+		{"CRC-8 multiple bytes", NewEncoderCRC8(), []byte{0x12, 0x34, 0x56}},
+		{"CRC-16 empty", NewEncoderCRC16(), []byte{}},
+		{"CRC-16 single byte", NewEncoderCRC16(), []byte{0x12}},
+		{"CRC-32 empty", NewEncoderCRC32(), []byte{}},
+		{"CRC-32 multiple bytes", NewEncoderCRC32(), []byte{0x12, 0x34, 0x56, 0x78}},
 	}
 
 	for _, tt := range tests {
@@ -69,7 +69,7 @@ func TestCRCEncoder_Process(t *testing.T) {
 }
 
 func TestCRCEncoder_Process_SizeCalculation(t *testing.T) {
-	encoder := NewEncoder()
+	encoder := NewEncoderCRC8()
 
 	tests := []struct {
 		name     string
@@ -91,15 +91,15 @@ func TestCRCEncoder_Process_SizeCalculation(t *testing.T) {
 }
 
 func TestCRCDecoder_NewCRCDecoder(t *testing.T) {
-	decoder8 := NewDecoder()
+	decoder8 := NewDecoderCRC8()
 	require.NotNil(t, decoder8)
 	assert.Equal(t, 8, decoder8.Width())
 
-	decoder16 := NewDecoder()
+	decoder16 := NewDecoderCRC16()
 	require.NotNil(t, decoder16)
 	assert.Equal(t, 16, decoder16.Width())
 
-	decoder32 := NewDecoder()
+	decoder32 := NewDecoderCRC32()
 	require.NotNil(t, decoder32)
 	assert.Equal(t, 32, decoder32.Width())
 }
@@ -125,7 +125,7 @@ func TestCRCDecoder_Process(t *testing.T) {
 }
 
 func TestCRCDecoder_Process_SizeCalculation(t *testing.T) {
-	decoder := NewDecoder()
+	decoder := NewDecoderCRC8()
 
 	tests := []struct {
 		name     string
@@ -147,7 +147,7 @@ func TestCRCDecoder_Process_SizeCalculation(t *testing.T) {
 }
 
 func TestCRCDecoder_Process_InvalidCRC(t *testing.T) {
-	decoder := NewDecoder()
+	decoder := NewDecoderCRC8()
 	// Create invalid CRC data (corrupted)
 	invalidData := []byte{0x12, 0x34, 0x56, 0x99} // Last byte is wrong CRC
 	srcReader := buffer.New(invalidData)
