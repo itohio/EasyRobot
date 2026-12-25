@@ -308,3 +308,29 @@ func TestRandomFramesHash(t *testing.T) {
 }
 
 const randomFramesHash = "073d3a5a9e489a9d1c8cba9e9383f544" // measured on main 1b10c87e
+
+// lenReader reports a Len that is not the number of bytes it holds, as a stream may.
+type lenReader struct {
+	frameReader
+	reported int
+}
+
+func (r *lenReader) Len() int { return r.reported }
+
+// TestEncoderIgnoresWrongLen: the Encoder sizes its scratch by src.Len() when that is in 1..256; a Len that is 0,
+// too small or too big changes the number of Write calls, never the output.
+func TestEncoderIgnoresWrongLen(t *testing.T) {
+	frame := testFrame(300)
+	var want frameSink
+	NewEncoder().Process(&want, &frameReader{data: frame})
+	for _, reported := range []int{-5, 0, 1, 3, 255, 256, 257, 1 << 30} {
+		var got frameSink
+		n := NewEncoder().Process(&got, &lenReader{frameReader{data: frame}, reported})
+		if n != 600 || !bytes.Equal(got.b, want.b) {
+			t.Errorf("Len %d: returned %d, output equal to the reference: %v", reported, n, bytes.Equal(got.b, want.b))
+		}
+		if size := NewEncoder().Process(nil, &lenReader{frameReader{data: frame}, reported}); size != 600 {
+			t.Errorf("Len %d: size query returned %d, want 600", reported, size)
+		}
+	}
+}

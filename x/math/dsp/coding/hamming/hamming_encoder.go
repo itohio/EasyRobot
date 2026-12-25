@@ -77,10 +77,14 @@ func countRemaining(src buffer.Reader[byte], buf []byte) int {
 // The output of each read of up to 256 bytes is written with one Write call. If dst takes less than all of it,
 // Process stops and returns the number of bytes written.
 func (h *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
-	// One array for the bytes read and the codewords made from them; it is heap allocated once per call
-	// because it is passed to the interfaces src and dst.
-	var scratch [chunk + 2*chunk]byte
-	in, out := scratch[:chunk], scratch[chunk:]
+	// One slice for the bytes read and the codewords made from them; it is heap allocated once per call
+	// because it is passed to the interfaces src and dst, and sized to the input when src knows it.
+	size := src.Len()
+	if size <= 0 || size > chunk {
+		size = chunk
+	}
+	scratch := make([]byte, 3*size)
+	in, out := scratch[:size], scratch[size:]
 
 	// If dst is nil, calculate and return size
 	if dst == nil {
