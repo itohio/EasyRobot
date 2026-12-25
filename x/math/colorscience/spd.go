@@ -32,7 +32,7 @@ type ObserverCMF struct {
 	matTypes.Matrix
 }
 
-// NewSPD creates a new SPD from wavelength and value vectors.
+// NewSPD creates a new SPD from wavelength and value vectors. It panics if their lengths differ.
 func NewSPD(wavelengths, values vecTypes.Vector) SPD {
 	wl := wavelengths.View().(vec.Vector)
 	vals := values.View().(vec.Vector)

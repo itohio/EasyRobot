@@ -3,6 +3,7 @@ package colorscience
 import (
 	"testing"
 
+	"github.com/itohio/EasyRobot/x/math/mat"
 	"github.com/itohio/EasyRobot/x/math/vec"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -32,15 +33,35 @@ func TestNewWithOptions(t *testing.T) {
 	assert.NotNil(t, cs.illuminant)
 }
 
+// TestNewWithCustomIlluminant: New puts a custom illuminant on the CMF's wavelength grid (matchCMFAndIlluminantWavelengths:
+// "interpolate to the one with higher resolution"), by SPD.Interpolate: linear between points, the first or last value
+// held outside them. The custom SPD itself is not modified.
 func TestNewWithCustomIlluminant(t *testing.T) {
-	customWl := vec.NewFrom(400.0, 450.0, 500.0, 550.0, 600.0)
-	customVals := vec.NewFrom(1.0, 1.1, 1.2, 1.1, 1.0)
-	customSPD := NewSPD(customWl, customVals)
+	withDeadline(t, func() {
+		customWl := vec.NewFrom(400.0, 450.0, 500.0, 550.0, 600.0)
+		customVals := vec.NewFrom(1.0, 1.1, 1.2, 1.1, 1.0)
+		customSPD := NewSPD(customWl, customVals)
 
-	cs, err := New(WithIlluminantSPD(customSPD.Matrix))
-	require.NoError(t, err)
-	assert.NotNil(t, cs)
-	assert.Equal(t, customSPD.Matrix, cs.illuminant.Matrix)
+		cs, err := New(WithIlluminantSPD(customSPD.Matrix))
+		require.NoError(t, err)
+		require.NotNil(t, cs)
+
+		assert.Equal(t, vec.NewFrom(400.0, 450.0, 500.0, 550.0, 600.0), customSPD.Wavelengths(), "the custom SPD is not modified")
+		assert.Equal(t, vec.NewFrom(1.0, 1.1, 1.2, 1.1, 1.0), customSPD.Values(), "the custom SPD is not modified")
+
+		grid := cs.cmf.WavelengthsValues()
+		require.Equal(t, 471, grid.Len(), "the default 10° observer has 360-830 nm at 1 nm")
+		require.Equal(t, grid, cs.illuminant.Wavelengths(), "the illuminant is on the CMF grid")
+		vals := cs.illuminant.Values()
+		at := func(wl float32) float32 { return vals[int(wl-grid[0])] }
+		for i, wl := range customWl { // the custom points themselves
+			assert.Equal(t, customVals[i], at(wl), "value at %v nm", wl)
+		}
+		assert.InDelta(t, 1.05, at(425), 1e-6, "linear between 400 and 450 nm")
+		assert.InDelta(t, 1.15, at(475), 1e-6, "linear between 450 and 500 nm")
+		assert.Equal(t, customVals[0], at(360), "the first value is held below 400 nm")
+		assert.Equal(t, customVals[4], at(830), "the last value is held above 600 nm")
+	})
 }
 
 func TestLoadCMF(t *testing.T) {
@@ -132,19 +153,20 @@ func isNaN(f float32) bool {
 	return f != f
 }
 
+// TestComputeXYZMismatchedLengths: a 2-row matrix whose wavelength and value rows differ in length is refused with an error.
+// It is built from rows directly, as NewSPD panics on such input (it is a constructor precondition, see NewSPD).
 func TestComputeXYZMismatchedLengths(t *testing.T) {
-	cs, err := New()
-	require.NoError(t, err)
+	withDeadline(t, func() {
+		cs, err := New()
+		require.NoError(t, err)
 
-	wavelengths := vec.NewFrom(400.0, 450.0, 500.0)
-	spdValues := vec.NewFrom(0.5, 0.6) // Different length
+		wavelengths := vec.NewFrom(400.0, 450.0, 500.0)
+		spdValues := vec.NewFrom(0.5, 0.6) // Different length
 
-	// Create 2-row matrix: row 0 = wavelengths, row 1 = values
-	spdMatrix := NewSPD(wavelengths, spdValues)
-
-	_, err = cs.ComputeXYZ(spdMatrix.Matrix)
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "lengths must match")
+		_, err = cs.ComputeXYZ(mat.Matrix{wavelengths, spdValues})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "lengths must match")
+	})
 }
 
 func TestCalibrate(t *testing.T) {
