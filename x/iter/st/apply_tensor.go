@@ -51,10 +51,13 @@ func ElemApplyBinaryStrided[T Number](dst, a, b []T, shape []int, stridesDst, st
 		ElemVecApplyBinaryStrided(dst, a, b, shape[0], stridesDst[0], stridesA[0], stridesB[0], op)
 		return
 	case 2:
-		// 2D case: delegate to optimized matrix function
-		// Leading dimension is stride[0], inner dimension is stride[1]
-		ElemMatApplyBinaryStrided(dst, a, b, shape[0], shape[1], stridesDst[0], stridesA[0], stridesB[0], op)
-		return
+		// 2D case: the matrix routine steps columns by 1, so it takes only operands whose column stride is 1;
+		// any other layout (a transposed view) decomposes by rows to the vector routine with its real stride.
+		if unitColumn(shape[1], stridesDst[1]) && unitColumn(shape[1], stridesA[1]) && unitColumn(shape[1], stridesB[1]) {
+			ElemMatApplyBinaryStrided(dst, a, b, shape[0], shape[1], stridesDst[0], stridesA[0], stridesB[0], op)
+			return
+		}
+		fallthrough
 	default:
 		// Higher ranks: recursively decompose to leverage optimized lower-dim operations
 		// Iterate over first dimension, recursively process remaining dimensions
@@ -134,9 +137,13 @@ func ElemApplyUnaryStrided[T Number](dst, src []T, shape []int, stridesDst, stri
 		ElemVecApplyUnaryStrided(dst, src, shape[0], stridesDst[0], stridesSrc[0], op)
 		return
 	case 2:
-		// 2D case: delegate to optimized matrix function
-		ElemMatApplyUnaryStrided(dst, src, shape[0], shape[1], stridesDst[0], stridesSrc[0], op)
-		return
+		// 2D case: the matrix routine steps columns by 1, so it takes only operands whose column stride is 1;
+		// any other layout (a transposed view) decomposes by rows to the vector routine with its real stride.
+		if unitColumn(shape[1], stridesDst[1]) && unitColumn(shape[1], stridesSrc[1]) {
+			ElemMatApplyUnaryStrided(dst, src, shape[0], shape[1], stridesDst[0], stridesSrc[0], op)
+			return
+		}
+		fallthrough
 	default:
 		// Higher ranks: recursively decompose
 		n0 := shape[0]
@@ -217,9 +224,13 @@ func ElemApplyTernaryStrided[T Number](dst, condition, a, b []T, shape []int, st
 		ElemVecApplyTernaryStrided(dst, condition, a, b, shape[0], stridesDst[0], stridesCond[0], stridesA[0], stridesB[0], op)
 		return
 	case 2:
-		// 2D case: delegate to optimized matrix function
-		ElemMatApplyTernaryStrided(dst, condition, a, b, shape[0], shape[1], stridesDst[0], stridesCond[0], stridesA[0], stridesB[0], op)
-		return
+		// 2D case: the matrix routine steps columns by 1, so it takes only operands whose column stride is 1;
+		// any other layout (a transposed view) decomposes by rows to the vector routine with its real stride.
+		if unitColumn(shape[1], stridesDst[1]) && unitColumn(shape[1], stridesCond[1]) && unitColumn(shape[1], stridesA[1]) && unitColumn(shape[1], stridesB[1]) {
+			ElemMatApplyTernaryStrided(dst, condition, a, b, shape[0], shape[1], stridesDst[0], stridesCond[0], stridesA[0], stridesB[0], op)
+			return
+		}
+		fallthrough
 	default:
 		// Higher ranks: recursively decompose
 		n0 := shape[0]
@@ -302,9 +313,13 @@ func ElemApplyUnaryScalarStrided[T Number](dst, src []T, scalar T, shape []int, 
 		ElemVecApplyUnaryScalarStrided(dst, src, scalar, shape[0], stridesDst[0], stridesSrc[0], op)
 		return
 	case 2:
-		// 2D case: delegate to optimized matrix function
-		ElemMatApplyUnaryScalarStrided(dst, src, scalar, shape[0], shape[1], stridesDst[0], stridesSrc[0], op)
-		return
+		// 2D case: the matrix routine steps columns by 1, so it takes only operands whose column stride is 1;
+		// any other layout (a transposed view) decomposes by rows to the vector routine with its real stride.
+		if unitColumn(shape[1], stridesDst[1]) && unitColumn(shape[1], stridesSrc[1]) {
+			ElemMatApplyUnaryScalarStrided(dst, src, scalar, shape[0], shape[1], stridesDst[0], stridesSrc[0], op)
+			return
+		}
+		fallthrough
 	default:
 		// Higher ranks: recursively decompose
 		n0 := shape[0]
@@ -378,9 +393,13 @@ func ElemApplyBinaryScalarStrided[T Number](dst, a []T, scalar T, shape []int, s
 		ElemVecApplyBinaryScalarStrided(dst, a, scalar, shape[0], stridesDst[0], stridesA[0], op)
 		return
 	case 2:
-		// 2D case: delegate to optimized matrix function
-		ElemMatApplyBinaryScalarStrided(dst, a, scalar, shape[0], shape[1], stridesDst[0], stridesA[0], op)
-		return
+		// 2D case: the matrix routine steps columns by 1, so it takes only operands whose column stride is 1;
+		// any other layout (a transposed view) decomposes by rows to the vector routine with its real stride.
+		if unitColumn(shape[1], stridesDst[1]) && unitColumn(shape[1], stridesA[1]) {
+			ElemMatApplyBinaryScalarStrided(dst, a, scalar, shape[0], shape[1], stridesDst[0], stridesA[0], op)
+			return
+		}
+		fallthrough
 	default:
 		// Higher ranks: recursively decompose
 		n0 := shape[0]
@@ -457,9 +476,13 @@ func ElemApplyTernaryScalarStrided[T Number](dst, condition, a []T, scalar T, sh
 		ElemVecApplyTernaryScalarStrided(dst, condition, a, scalar, shape[0], stridesDst[0], stridesCond[0], stridesA[0], op)
 		return
 	case 2:
-		// 2D case: delegate to optimized matrix function
-		ElemMatApplyTernaryScalarStrided(dst, condition, a, scalar, shape[0], shape[1], stridesDst[0], stridesCond[0], stridesA[0], op)
-		return
+		// 2D case: the matrix routine steps columns by 1, so it takes only operands whose column stride is 1;
+		// any other layout (a transposed view) decomposes by rows to the vector routine with its real stride.
+		if unitColumn(shape[1], stridesDst[1]) && unitColumn(shape[1], stridesCond[1]) && unitColumn(shape[1], stridesA[1]) {
+			ElemMatApplyTernaryScalarStrided(dst, condition, a, scalar, shape[0], shape[1], stridesDst[0], stridesCond[0], stridesA[0], op)
+			return
+		}
+		fallthrough
 	default:
 		// Higher ranks: recursively decompose
 		n0 := shape[0]
