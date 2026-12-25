@@ -24,6 +24,8 @@ import (
 const (
 	// MinFrequencyMHz and MaxFrequencyMHz bound a frequency given without a band.
 	MinFrequencyMHz = 5300
+	// MaxFrequencyMHz is the highest frequency, in MHz, that SetFrequency accepts; above it SetFrequency returns an error
+	// wrapping devices.ErrInvalidValue.
 	MaxFrequencyMHz = 6000
 
 	// synthRegister is the address of the RTC6715 synthesizer register B.

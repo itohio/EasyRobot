@@ -31,7 +31,9 @@ import (
 
 const (
 	// Width and Height are the display's size in pixels.
-	Width  = 128
+	Width = 128
+	// Height is the display's height in pixels, 64: eight pages of eight rows. A frame of another height is refused with
+	// an error wrapping devices.ErrInvalidValue.
 	Height = 64
 	// Address is the usual 7-bit I2C address (0x3D when the module's SA0 pad is high).
 	Address = 0x3C
