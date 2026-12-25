@@ -123,12 +123,37 @@ func (t Tensor) Softmax(dim int, dst types.Tensor) types.Tensor {
 			result = dst
 		}
 
-		outer, n, inner := softmaxLane(t.shape, dim)
-		fp32.SoftmaxAxis(dstData, tData, outer, n, inner)
+		softmaxInto(dstData, tData, t.shape, dim)
 
 		return result
 	default:
 		panic(fmt.Sprintf("tensor.Softmax: unsupported data type: %T", t.Data()))
+	}
+}
+
+// softmaxInto applies softmax along dim to the contiguous src of the given shape, writing dst (src itself is allowed).
+// A vector and a matrix go to the dedicated kernels, which compute the same bits as the general axis kernel in fewer
+// instructions; the general kernel takes the other ranks.
+func softmaxInto(dst, src []float32, s shape.Shape, dim int) {
+	switch s.Rank() {
+	case 1:
+		fp32.Softmax1D(src, dst, s[0])
+	case 2:
+		size := s.Size()
+		if size == 0 {
+			return
+		}
+		if &dst[0] != &src[0] {
+			copy(dst[:size], src[:size]) // the matrix kernels work in place
+		}
+		if dim == 0 {
+			fp32.Softmax2DRows(dst, s[0], s[1])
+		} else {
+			fp32.Softmax2DCols(dst, s[0], s[1])
+		}
+	default:
+		outer, n, inner := softmaxLane(s, dim)
+		fp32.SoftmaxAxis(dst, src, outer, n, inner)
 	}
 }
 
