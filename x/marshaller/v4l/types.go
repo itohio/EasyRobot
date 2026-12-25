@@ -76,28 +76,94 @@ type Frame struct {
 type CapabilityFlags uint32
 
 const (
+	// CapVideoCapture is the CapabilityFlags bit 1<<0, named after V4L2_CAP_VIDEO_CAPTURE: single-planar video capture.
+	// The bits are numbered here in declaration order, consecutively from bit 0, and are not claimed to equal the kernel's
+	// V4L2_CAP_* values.
 	CapVideoCapture CapabilityFlags = 1 << iota
+	// CapVideoOutput is the CapabilityFlags bit 1<<1, named after V4L2_CAP_VIDEO_OUTPUT: single-planar video output. The
+	// bits are numbered here in declaration order, consecutively from bit 0, and are not claimed to equal the kernel's
+	// V4L2_CAP_* values.
 	CapVideoOutput
+	// CapVideoOverlay is the CapabilityFlags bit 1<<2, named after V4L2_CAP_VIDEO_OVERLAY: video overlay. The bits are
+	// numbered here in declaration order, consecutively from bit 0, and are not claimed to equal the kernel's V4L2_CAP_*
+	// values.
 	CapVideoOverlay
+	// CapVBI_CAPTURE is the CapabilityFlags bit 1<<3, named after V4L2_CAP_VBI_CAPTURE: raw VBI capture. The bits are
+	// numbered here in declaration order, consecutively from bit 0, and are not claimed to equal the kernel's V4L2_CAP_*
+	// values.
 	CapVBI_CAPTURE
+	// CapVBI_OUTPUT is the CapabilityFlags bit 1<<4, named after V4L2_CAP_VBI_OUTPUT: raw VBI output. The bits are
+	// numbered here in declaration order, consecutively from bit 0, and are not claimed to equal the kernel's V4L2_CAP_*
+	// values.
 	CapVBI_OUTPUT
+	// CapSLICED_VBI_CAPTURE is the CapabilityFlags bit 1<<5, named after V4L2_CAP_SLICED_VBI_CAPTURE: sliced VBI capture.
+	// The bits are numbered here in declaration order, consecutively from bit 0, and are not claimed to equal the kernel's
+	// V4L2_CAP_* values.
 	CapSLICED_VBI_CAPTURE
+	// CapSLICED_VBI_OUTPUT is the CapabilityFlags bit 1<<6, named after V4L2_CAP_SLICED_VBI_OUTPUT: sliced VBI output. The
+	// bits are numbered here in declaration order, consecutively from bit 0, and are not claimed to equal the kernel's
+	// V4L2_CAP_* values.
 	CapSLICED_VBI_OUTPUT
+	// CapRDS_CAPTURE is the CapabilityFlags bit 1<<7, named after V4L2_CAP_RDS_CAPTURE: RDS data capture. The bits are
+	// numbered here in declaration order, consecutively from bit 0, and are not claimed to equal the kernel's V4L2_CAP_*
+	// values.
 	CapRDS_CAPTURE
+	// CapVideoOutputOverlay is the CapabilityFlags bit 1<<8, named after V4L2_CAP_VIDEO_OUTPUT_OVERLAY: video output
+	// overlay. The bits are numbered here in declaration order, consecutively from bit 0, and are not claimed to equal the
+	// kernel's V4L2_CAP_* values.
 	CapVideoOutputOverlay
+	// CapHW_FREQ_SEEK is the CapabilityFlags bit 1<<9, named after V4L2_CAP_HW_FREQ_SEEK: hardware frequency seek. The
+	// bits are numbered here in declaration order, consecutively from bit 0, and are not claimed to equal the kernel's
+	// V4L2_CAP_* values.
 	CapHW_FREQ_SEEK
+	// CapRDS_OUTPUT is the CapabilityFlags bit 1<<10, named after V4L2_CAP_RDS_OUTPUT: RDS data output. The bits are
+	// numbered here in declaration order, consecutively from bit 0, and are not claimed to equal the kernel's V4L2_CAP_*
+	// values.
 	CapRDS_OUTPUT
+	// CapVideoCaptureMplane is the CapabilityFlags bit 1<<11, named after V4L2_CAP_VIDEO_CAPTURE_MPLANE: multi-planar
+	// video capture. The bits are numbered here in declaration order, consecutively from bit 0, and are not claimed to
+	// equal the kernel's V4L2_CAP_* values.
 	CapVideoCaptureMplane
+	// CapVideoOutputMplane is the CapabilityFlags bit 1<<12, named after V4L2_CAP_VIDEO_OUTPUT_MPLANE: multi-planar video
+	// output. The bits are numbered here in declaration order, consecutively from bit 0, and are not claimed to equal the
+	// kernel's V4L2_CAP_* values.
 	CapVideoOutputMplane
+	// CapVideoM2M is the CapabilityFlags bit 1<<13, named after V4L2_CAP_VIDEO_M2M: single-planar memory-to-memory. The
+	// bits are numbered here in declaration order, consecutively from bit 0, and are not claimed to equal the kernel's
+	// V4L2_CAP_* values.
 	CapVideoM2M
+	// CapVideoM2MMplane is the CapabilityFlags bit 1<<14, named after V4L2_CAP_VIDEO_M2M_MPLANE: multi-planar
+	// memory-to-memory. The bits are numbered here in declaration order, consecutively from bit 0, and are not claimed to
+	// equal the kernel's V4L2_CAP_* values.
 	CapVideoM2MMplane
+	// CapTuner is the CapabilityFlags bit 1<<15, named after V4L2_CAP_TUNER: has a tuner. The bits are numbered here in
+	// declaration order, consecutively from bit 0, and are not claimed to equal the kernel's V4L2_CAP_* values.
 	CapTuner
+	// CapAudio is the CapabilityFlags bit 1<<16, named after V4L2_CAP_AUDIO: has audio inputs or outputs. The bits are
+	// numbered here in declaration order, consecutively from bit 0, and are not claimed to equal the kernel's V4L2_CAP_*
+	// values.
 	CapAudio
+	// CapRadio is the CapabilityFlags bit 1<<17, named after V4L2_CAP_RADIO: a radio device. The bits are numbered here in
+	// declaration order, consecutively from bit 0, and are not claimed to equal the kernel's V4L2_CAP_* values.
 	CapRadio
+	// CapModulator is the CapabilityFlags bit 1<<18, named after V4L2_CAP_MODULATOR: has a modulator. The bits are
+	// numbered here in declaration order, consecutively from bit 0, and are not claimed to equal the kernel's V4L2_CAP_*
+	// values.
 	CapModulator
+	// CapReadWrite is the CapabilityFlags bit 1<<19, named after V4L2_CAP_READWRITE: read() and write() I/O. The bits are
+	// numbered here in declaration order, consecutively from bit 0, and are not claimed to equal the kernel's V4L2_CAP_*
+	// values.
 	CapReadWrite
+	// CapAsyncIO is the CapabilityFlags bit 1<<20, named after V4L2_CAP_ASYNCIO: asynchronous I/O. The bits are numbered
+	// here in declaration order, consecutively from bit 0, and are not claimed to equal the kernel's V4L2_CAP_* values.
 	CapAsyncIO
+	// CapStreaming is the CapabilityFlags bit 1<<21, named after V4L2_CAP_STREAMING: streaming I/O (mmap or user
+	// pointers). The bits are numbered here in declaration order, consecutively from bit 0, and are not claimed to equal
+	// the kernel's V4L2_CAP_* values.
 	CapStreaming
+	// CapDeviceCaps is the CapabilityFlags bit 1<<22, named after V4L2_CAP_DEVICE_CAPS: the per-node device_caps word is
+	// valid. The bits are numbered here in declaration order, consecutively from bit 0, and are not claimed to equal the
+	// kernel's V4L2_CAP_* values.
 	CapDeviceCaps
 )
 
@@ -144,15 +210,35 @@ type Fraction struct {
 type Field int
 
 const (
+	// FieldAny is the Field value 0, named after V4L2_FIELD_ANY: the driver picks the field order; the stream and device
+	// code convert the go4vl field type to Field unchanged.
 	FieldAny Field = iota
+	// FieldNone is the Field value 1, named after V4L2_FIELD_NONE: progressive, not interlaced; the stream and device code
+	// convert the go4vl field type to Field unchanged.
 	FieldNone
+	// FieldTop is the Field value 2, named after V4L2_FIELD_TOP: only the top field; the stream and device code convert
+	// the go4vl field type to Field unchanged.
 	FieldTop
+	// FieldBottom is the Field value 3, named after V4L2_FIELD_BOTTOM: only the bottom field; the stream and device code
+	// convert the go4vl field type to Field unchanged.
 	FieldBottom
+	// FieldInterlaced is the Field value 4, named after V4L2_FIELD_INTERLACED: both fields interleaved, the order set by
+	// the video standard; the stream and device code convert the go4vl field type to Field unchanged.
 	FieldInterlaced
+	// FieldSeqTB is the Field value 5, named after V4L2_FIELD_SEQ_TB: both fields one after the other in a buffer, top
+	// first; the stream and device code convert the go4vl field type to Field unchanged.
 	FieldSeqTB
+	// FieldSeqBT is the Field value 6, named after V4L2_FIELD_SEQ_BT: both fields one after the other in a buffer, bottom
+	// first; the stream and device code convert the go4vl field type to Field unchanged.
 	FieldSeqBT
+	// FieldAlternate is the Field value 7, named after V4L2_FIELD_ALTERNATE: the fields alternate, one per buffer; the
+	// stream and device code convert the go4vl field type to Field unchanged.
 	FieldAlternate
+	// FieldInterlacedTB is the Field value 8, named after V4L2_FIELD_INTERLACED_TB: interleaved, the top field first in
+	// time; the stream and device code convert the go4vl field type to Field unchanged.
 	FieldInterlacedTB
+	// FieldInterlacedBT is the Field value 9, named after V4L2_FIELD_INTERLACED_BT: interleaved, the bottom field first in
+	// time; the stream and device code convert the go4vl field type to Field unchanged.
 	FieldInterlacedBT
 )
 
@@ -228,14 +314,41 @@ const (
 type ControlType int
 
 const (
+	// CtrlTypeInteger is the ControlType value 0, named after V4L2_CTRL_TYPE_INTEGER: an integer control;
+	// controlTypeToString maps it to a name in the shared control info. The values are numbered from 0 here, and device.go
+	// and stream.go convert the go4vl control type to ControlType unchanged.
 	CtrlTypeInteger ControlType = iota
+	// CtrlTypeBoolean is the ControlType value 1, named after V4L2_CTRL_TYPE_BOOLEAN: a boolean control;
+	// controlTypeToString maps it to a name in the shared control info. The values are numbered from 0 here, and device.go
+	// and stream.go convert the go4vl control type to ControlType unchanged.
 	CtrlTypeBoolean
+	// CtrlTypeMenu is the ControlType value 2, named after V4L2_CTRL_TYPE_MENU: a menu of named choices;
+	// controlTypeToString maps it to a name in the shared control info. The values are numbered from 0 here, and device.go
+	// and stream.go convert the go4vl control type to ControlType unchanged.
 	CtrlTypeMenu
+	// CtrlTypeButton is the ControlType value 3, named after V4L2_CTRL_TYPE_BUTTON: a button that triggers an action;
+	// controlTypeToString maps it to a name in the shared control info. The values are numbered from 0 here, and device.go
+	// and stream.go convert the go4vl control type to ControlType unchanged.
 	CtrlTypeButton
+	// CtrlTypeInteger64 is the ControlType value 4, named after V4L2_CTRL_TYPE_INTEGER64: a 64-bit integer control;
+	// controlTypeToString maps it to a name in the shared control info. The values are numbered from 0 here, and device.go
+	// and stream.go convert the go4vl control type to ControlType unchanged.
 	CtrlTypeInteger64
+	// CtrlTypeCtrlClass is the ControlType value 5, named after V4L2_CTRL_TYPE_CTRL_CLASS: a control class header;
+	// controlTypeToString maps it to a name in the shared control info. The values are numbered from 0 here, and device.go
+	// and stream.go convert the go4vl control type to ControlType unchanged.
 	CtrlTypeCtrlClass
+	// CtrlTypeString is the ControlType value 6, named after V4L2_CTRL_TYPE_STRING: a string control; controlTypeToString
+	// maps it to a name in the shared control info. The values are numbered from 0 here, and device.go and stream.go
+	// convert the go4vl control type to ControlType unchanged.
 	CtrlTypeString
+	// CtrlTypeBitmask is the ControlType value 7, named after V4L2_CTRL_TYPE_BITMASK: a bitmask control;
+	// controlTypeToString maps it to a name in the shared control info. The values are numbered from 0 here, and device.go
+	// and stream.go convert the go4vl control type to ControlType unchanged.
 	CtrlTypeBitmask
+	// CtrlTypeIntegerMenu is the ControlType value 8, named after V4L2_CTRL_TYPE_INTEGER_MENU: a menu of integer choices;
+	// controlTypeToString maps it to a name in the shared control info. The values are numbered from 0 here, and device.go
+	// and stream.go convert the go4vl control type to ControlType unchanged.
 	CtrlTypeIntegerMenu
 )
 
