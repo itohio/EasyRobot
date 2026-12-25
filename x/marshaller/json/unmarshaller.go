@@ -181,50 +181,55 @@ func convertSliceData(data any, sliceType string) (any, error) {
 	// Convert based on slice type
 	switch sliceType {
 	case "[]float32":
-		return convertNumbers(anySlice, func(f float64) float32 { return float32(f) }), nil
+		return convertNumbers(anySlice, func(f float64) float32 { return float32(f) })
 	case "[]float64":
-		return convertNumbers(anySlice, func(f float64) float64 { return f }), nil
+		return convertNumbers(anySlice, func(f float64) float64 { return f })
 	case "[]int":
-		return convertNumbers(anySlice, func(f float64) int { return int(f) }), nil
+		return convertNumbers(anySlice, func(f float64) int { return int(f) })
 	case "[]int64":
-		return convertNumbers(anySlice, func(f float64) int64 { return int64(f) }), nil
+		return convertNumbers(anySlice, func(f float64) int64 { return int64(f) })
 	case "[]int32":
-		return convertNumbers(anySlice, func(f float64) int32 { return int32(f) }), nil
+		return convertNumbers(anySlice, func(f float64) int32 { return int32(f) })
 	case "[]complex64":
-		return convertComplex64s(anySlice), nil
+		return convertComplex64s(anySlice)
 	default:
 		return data, nil
 	}
 }
 
-// convertNumbers converts the float64 entries of s with conv; any other entry becomes the zero value.
-func convertNumbers[T any](s []any, conv func(float64) T) []T {
+// convertNumbers converts the entries of s with conv; an entry that is not a number is an error.
+func convertNumbers[T any](s []any, conv func(float64) T) ([]T, error) {
 	result := make([]T, len(s))
 	for i, v := range s {
-		if f, ok := v.(float64); ok {
-			result[i] = conv(f)
+		f, ok := v.(float64)
+		if !ok {
+			return nil, fmt.Errorf("slice element %d is %T, want a number", i, v)
 		}
+		result[i] = conv(f)
 	}
-	return result
+	return result, nil
 }
 
 // convertComplex64s converts [real, imag] pairs of float64 to complex64. JSON complex numbers are represented as
-// [real, imag] pairs; an entry that is not a two-element array becomes zero, and a part that is not a float64 becomes 0.
-func convertComplex64s(s []any) []complex64 {
+// [real, imag] pairs; an entry that is not a pair of numbers is an error.
+func convertComplex64s(s []any) ([]complex64, error) {
 	result := make([]complex64, len(s))
 	for i, v := range s {
-		if pair, ok := v.([]any); ok && len(pair) == 2 {
-			var real, imag float32
-			if r, ok := pair[0].(float64); ok {
-				real = float32(r)
-			}
-			if im, ok := pair[1].(float64); ok {
-				imag = float32(im)
-			}
-			result[i] = complex(real, imag)
+		pair, ok := v.([]any)
+		if !ok || len(pair) != 2 {
+			return nil, fmt.Errorf("slice element %d is not a [real, imag] pair", i)
 		}
+		re, ok := pair[0].(float64)
+		if !ok {
+			return nil, fmt.Errorf("slice element %d: real part is %T, want a number", i, pair[0])
+		}
+		im, ok := pair[1].(float64)
+		if !ok {
+			return nil, fmt.Errorf("slice element %d: imaginary part is %T, want a number", i, pair[1])
+		}
+		result[i] = complex(float32(re), float32(im))
 	}
-	return result
+	return result, nil
 }
 
 func (u *Unmarshaller) assignToDst(dst any, value any) error {
