@@ -87,7 +87,8 @@ func (i *IntentDestination) Start(ctx context.Context) error {
 	return nil
 }
 
-// AddFrame does nothing and returns nil, started or not: a Frame carries no LIDARReading here. Publish a reading with
+// AddFrame publishes nothing and returns nil: a Frame carries no LIDARReading here. A started destination with routes
+// and a router logs the frame's index at debug level first; any other returns at once. Publish a reading with
 // SetLIDARReading.
 func (i *IntentDestination) AddFrame(frame types.Frame) error {
 	if !i.started || len(i.routes) == 0 || i.router == nil {
