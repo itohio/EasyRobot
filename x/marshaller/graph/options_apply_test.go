@@ -125,10 +125,13 @@ func TestApplyOptions_BaseMetadata(t *testing.T) {
 	assert.Equal(t, "bm.edges.graph", cfg.edgePath)
 	assert.Equal(t, "v", opts.Metadata["k"])
 
-	// the base metadata map is shared and mutated by options
+	// options apply to a copy: the base metadata map is not mutated, so a later call does not see them
 	opts, _ = applyOptions(types.Options{Metadata: baseMeta}, config{}, []types.Option{WithEdgesPath("Z")})
-	assert.Equal(t, "Z", baseMeta["graph.edgePath"])
+	assert.NotContains(t, baseMeta, "graph.edgePath")
 	assert.Equal(t, "Z", opts.Metadata["graph.edgePath"])
+	opts, cfg = applyOptions(types.Options{Metadata: baseMeta}, config{}, nil)
+	assert.NotContains(t, opts.Metadata, "graph.edgePath")
+	assert.Equal(t, "bm.edges.graph", cfg.edgePath)
 
 	// nil base metadata: fresh map created
 	opts, _ = applyOptions(types.Options{}, config{}, []types.Option{WithPath("p")})
