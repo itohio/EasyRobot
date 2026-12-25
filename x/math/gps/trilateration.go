@@ -1,6 +1,7 @@
 package gps
 
 import (
+	"github.com/chewxy/math32"
 	mat "github.com/itohio/EasyRobot/x/math/mat"
 	"github.com/itohio/EasyRobot/x/math/vec"
 )
@@ -8,7 +9,10 @@ import (
 // Trilateration performs trilateration using three known points and their distances to an unknown point.
 // P1, P2, P3 are ECEF coordinates of the three known points.
 // DistA, DistB, DistC are distances from the unknown point to P1, P2, P3 respectively.
-// Returns the ECEF coordinates of the unknown point.
+// Returns the ECEF coordinates of the unknown point. Three spheres meet in two points, mirror images in the plane of
+// P1, P2 and P3; the one returned is on the side the cross product (P2-P1) x (P3-P1) points to. If the distances are
+// too short for the spheres to meet, the point in that plane nearest to them is returned. P1, P2 and P3 on a line,
+// or P1 and P2 the same, return the zero ECEF.
 func Trilateration(P1, P2, P3 ECEF, DistA, DistB, DistC float32) ECEF {
 	// Use stack arrays for temporary calculations (no allocations)
 	var P2P1, P3P1, ex, ey, iex, P3P1MinusIex vec.Vector3D
@@ -51,11 +55,17 @@ func Trilateration(P1, P2, P3 ECEF, DistA, DistB, DistC float32) ECEF {
 	x := (DistA*DistA - DistB*DistB + d*d) / (2.0 * d)
 	y := (DistA*DistA-DistC*DistC+i*i+j*j)/(2.0*j) - (i * x / j)
 
+	// The spheres meet in two points, mirror images in the plane of P1, P2, P3; this is the one on the side of
+	// ez = ex x ey. Ranges that do not quite meet (noise) give no real z: the point in the plane nearest to them.
+	z := math32.Sqrt(math32.Max(0, DistA*DistA-x*x-y*y))
+	ez := ex.Cross(ey).(vec.Vector3D)
+
 	// Transform back to ECEF coordinates using vector operations
 	var result vec.Vector3D
 	result = vec.Vector3D(P1)
 	result = result.Add(ex.MulC(x).(vec.Vector3D)).(vec.Vector3D)
 	result = result.Add(ey.MulC(y).(vec.Vector3D)).(vec.Vector3D)
+	result = result.Add(ez.MulC(z).(vec.Vector3D)).(vec.Vector3D)
 
 	return ECEF(result)
 }
