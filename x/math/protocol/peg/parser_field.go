@@ -19,7 +19,16 @@ func (p *parser) parseField() (node, error) {
 	}
 
 	name, hasName := p.parseOptionalName()
+	n, err := p.parseFieldAfterName(name, hasName, useStar)
+	if err == nil && hasName {
+		// declared once the field is built, so that a field's own expression does not see its own name
+		p.declare(name)
+	}
+	return n, err
+}
 
+// parseFieldAfterName parses what follows a field's optional name: an expression, a struct, or a typed field.
+func (p *parser) parseFieldAfterName(name string, hasName, useStar bool) (node, error) {
 	// Expression field
 	if p.peek() == '(' {
 		expr, err := p.parseExpressionBlock()
@@ -284,7 +293,8 @@ func (p *parser) buildExpressionNode(name, exprSrc string, isCondition bool) (no
 //   - Evaluate expression (uu-2000) where 'uu' refers to the decoded field value
 //   - Store result as field 'length'
 //
-// It is the first identifier in the expression that is a type token and stands alone: it is followed by an operator, a
+// It is the first identifier in the expression that is a type token, is not the name of a field declared earlier in the
+// pattern (a field named 'c' is referred to as c, not decoded again as a byte), and stands alone: it is followed by an operator, a
 // parenthesis, a space or the end (so '0xFF' and 'uuid' are not 'u' and 'uu'). The field may stand anywhere, as in
 // '50<uu && uu<1500' or '2*uu'. It runs when a pattern is compiled, not when a packet is decided.
 func (p *parser) findBaseTypeToken(exprSrc string) (string, error) {
@@ -299,12 +309,20 @@ func (p *parser) findBaseTypeToken(exprSrc string) (string, error) {
 			end++
 		}
 		token := string(runes[i:end])
-		if isTypeToken(token) && (end == len(runes) || endsBaseTypeToken(runes[end])) {
+		if isTypeToken(token) && !p.declared[token] && (end == len(runes) || endsBaseTypeToken(runes[end])) {
 			return token, nil
 		}
 		i = end
 	}
 	return "", nil
+}
+
+// declare records name as the name of a field of the pattern, for the expressions that follow it.
+func (p *parser) declare(name string) {
+	if p.declared == nil {
+		p.declared = make(map[string]bool)
+	}
+	p.declared[name] = true
 }
 
 // isTypeToken reports whether token is the name of a field type.

@@ -52,3 +52,19 @@ func TestExpressionTypeTokenMustStandAlone(t *testing.T) {
 		require.Contains(t, err.Error(), "unexpected token", pattern)
 	}
 }
+
+// TestExpressionOwnNameIsTheType: a field's name is declared once the field is built, not before, so an expression that
+// is named like the type it decodes still decodes it: `%u:(u*2)` is a field `u` holding twice a byte, as on main.
+func TestExpressionOwnNameIsTheType(t *testing.T) {
+	defer deadline(t)()
+	prog := mustCompile(t, "^%u:(u*2)$")
+	state := NewDefaultState()
+	state.AppendPacket(0x15)
+	got, err := prog.Decide(state)
+	require.NoError(t, err)
+	require.Equal(t, DecisionEmit, got)
+	fields := state.Fields()
+	require.Len(t, fields, 1)
+	require.Equal(t, "u", fields[0].Name)
+	require.EqualValues(t, 42, fields[0].Value)
+}
