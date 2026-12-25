@@ -192,9 +192,16 @@ func TestFixedMatricesTakePointerArguments(t *testing.T) {
 // (as Matrix3x3's methods already do), not with a bare failed type assertion.
 func TestFixedMatricesNameTheTypeTheyRefuse(t *testing.T) {
 	var foreign matTypes.Matrix = Matrix{{1, 2}, {3, 4}}
-	// Matrix4x4 Add and Sub, and Matrix4x3 and Matrix3x4 Add, Sub and Transpose, are small enough to be inlined into their callers only
-	// when their refusal is a panic with a constant text, so theirs does not name the type that was refused.
+	// Add, Sub and Transpose of every fixed type are small enough to be inlined into their callers only when their
+	// refusal is a panic with a constant text, so theirs does not name the type that was refused.
 	constantText := map[string]string{
+		"Matrix2x2.Transpose": "mat: Matrix2x2.Transpose: operand must be Matrix2x2 or *Matrix2x2",
+		"Matrix2x2.Add":       "mat: Matrix2x2.Add: operand must be Matrix2x2 or *Matrix2x2",
+		"Matrix2x2.Sub":       "mat: Matrix2x2.Sub: operand must be Matrix2x2 or *Matrix2x2",
+		"Matrix3x3.Transpose": "mat: Matrix3x3.Transpose: operand must be Matrix3x3 or *Matrix3x3",
+		"Matrix3x3.Add":       "mat: Matrix3x3.Add: operand must be Matrix3x3 or *Matrix3x3",
+		"Matrix3x3.Sub":       "mat: Matrix3x3.Sub: operand must be Matrix3x3 or *Matrix3x3",
+		"Matrix4x4.Transpose": "mat: Matrix4x4.Transpose: operand must be Matrix4x4 or *Matrix4x4",
 		"Matrix4x4.Add":       "mat: Matrix4x4.Add: operand must be Matrix4x4 or *Matrix4x4",
 		"Matrix4x4.Sub":       "mat: Matrix4x4.Sub: operand must be Matrix4x4 or *Matrix4x4",
 		"Matrix4x3.Transpose": "mat: Matrix4x3.Transpose: operand must be Matrix4x3 or *Matrix4x3",
@@ -208,6 +215,16 @@ func TestFixedMatricesNameTheTypeTheyRefuse(t *testing.T) {
 		method string
 		call   func()
 	}{
+		{"Matrix2x2.Transpose", func() { Matrix2x2{}.Transpose(foreign) }},
+		{"Matrix2x2.Add", func() { Matrix2x2{}.Add(foreign) }},
+		{"Matrix2x2.Sub", func() { Matrix2x2{}.Sub(foreign) }},
+		{"Matrix2x2.Mul", func() { Matrix2x2{}.Mul(Matrix2x2{}, foreign) }},
+		{"Matrix2x2.MulDiag", func() { Matrix2x2{}.MulDiag(foreign, vec.Vector2D{}) }},
+		{"Matrix3x3.Transpose", func() { Matrix3x3{}.Transpose(foreign) }},
+		{"Matrix3x3.Add", func() { Matrix3x3{}.Add(foreign) }},
+		{"Matrix3x3.Sub", func() { Matrix3x3{}.Sub(foreign) }},
+		{"Matrix3x3.Mul", func() { Matrix3x3{}.Mul(foreign, Matrix3x3{}) }},
+		{"Matrix3x3.MulDiag", func() { Matrix3x3{}.MulDiag(foreign, vec.Vector3D{}) }},
 		{"Matrix4x4.SetSubmatrix", func() { Matrix4x4{}.SetSubmatrix(0, 0, foreign) }},
 		{"Matrix4x4.Transpose", func() { Matrix4x4{}.Transpose(foreign) }},
 		{"Matrix4x4.Add", func() { Matrix4x4{}.Add(foreign) }},
