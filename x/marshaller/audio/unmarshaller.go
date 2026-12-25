@@ -422,6 +422,27 @@ func (u *Unmarshaller) fillTensorFromPCM(t types.Tensor, pcmData []int, numFrame
 	return nil
 }
 
+// approxBytesPerSample is the nominal sample size used for the approximate byte statistics.
+const approxBytesPerSample = 4
+
+// multiWAVFile holds one decoded WAV file taking part in a multi-file combine.
+type multiWAVFile struct {
+	tensor     types.Tensor
+	frames     int
+	channels   int
+	sampleRate int
+	dtype      tensortypes.DataType
+}
+
+// multiWAVSet is the collection of decoded files plus the layout of the combined tensor.
+type multiWAVSet struct {
+	files         []multiWAVFile
+	sampleRate    int // sample rate of the first file
+	dtype         tensortypes.DataType
+	maxFrames     int
+	totalChannels int
+}
+
 // readMultipleWAV reads multiple WAV files and combines them into a single tensor.
 // All files must have the same sample rate (no resampling).
 // Channels are concatenated: file 0 → ch 0..N, file 1 → ch N+1..M, etc.
@@ -430,26 +451,35 @@ func (u *Unmarshaller) readMultipleWAV(paths []string, cfg config, dstType tenso
 		return nil, types.NewError("unmarshal", "audio", "no WAV paths provided", nil)
 	}
 
-	// Read all files and collect metadata
-	type fileInfo struct {
-		tensor     types.Tensor
-		frames     int
-		channels   int
-		sampleRate int
-		dtype      tensortypes.DataType
+	set, err := u.readWAVSet(paths, cfg, dstType, tensorFactory)
+	if err != nil {
+		return nil, err
 	}
-	files := make([]fileInfo, 0, len(paths))
+
+	// Determine common dtype (already set from first file or dstType)
+	// Convert all tensors to common dtype if needed
+	if err := convertWAVSetDtype(set.files, set.dtype, tensorFactory); err != nil {
+		return nil, err
+	}
+
+	combined, err := combineWAVSet(set, tensorFactory)
+	if err != nil {
+		return nil, err
+	}
+
+	u.recordMultiWAVFormat(set)
+	return combined, nil
+}
+
+// readWAVSet reads every file, checks sample rate consistency and accumulates the combined layout.
+func (u *Unmarshaller) readWAVSet(paths []string, cfg config, dstType tensortypes.DataType, tensorFactory func(tensortypes.DataType, types.Shape) types.Tensor) (multiWAVSet, error) {
+	set := multiWAVSet{files: make([]multiWAVFile, 0, len(paths))}
 
 	// Read each file
-	var commonSampleRate int
-	var commonDtype tensortypes.DataType
-	maxFrames := 0
-	totalChannels := 0
-
 	for i, path := range paths {
 		t, err := u.readSingleWAV(path, cfg, dstType, tensorFactory)
 		if err != nil {
-			return nil, types.NewError("unmarshal", "audio", fmt.Sprintf("failed to read file %d (%s): %v", i, path, err), err)
+			return multiWAVSet{}, types.NewError("unmarshal", "audio", fmt.Sprintf("failed to read file %d (%s): %v", i, path, err), err)
 		}
 
 		shape := t.Shape()
@@ -458,25 +488,25 @@ func (u *Unmarshaller) readMultipleWAV(paths []string, cfg config, dstType tenso
 
 		// Verify sample rate consistency
 		if i == 0 {
-			commonSampleRate = u.lastSampleRate
+			set.sampleRate = u.lastSampleRate
 			if dstType != tensortypes.DT_UNKNOWN {
-				commonDtype = dstType
+				set.dtype = dstType
 			} else {
-				commonDtype = u.lastDataType
+				set.dtype = u.lastDataType
 			}
-		} else if u.lastSampleRate != commonSampleRate {
-			return nil, types.NewError("unmarshal", "audio",
+		} else if u.lastSampleRate != set.sampleRate {
+			return multiWAVSet{}, types.NewError("unmarshal", "audio",
 				fmt.Sprintf("sample rate mismatch: file %d has %d Hz, expected %d Hz (resampling not supported)",
-					i, u.lastSampleRate, commonSampleRate), nil)
+					i, u.lastSampleRate, set.sampleRate), nil)
 		}
 
 		// Track maximum frames (for padding)
-		if frames > maxFrames {
-			maxFrames = frames
+		if frames > set.maxFrames {
+			set.maxFrames = frames
 		}
-		totalChannels += channels
+		set.totalChannels += channels
 
-		files = append(files, fileInfo{
+		set.files = append(set.files, multiWAVFile{
 			tensor:     t,
 			frames:     frames,
 			channels:   channels,
@@ -484,32 +514,38 @@ func (u *Unmarshaller) readMultipleWAV(paths []string, cfg config, dstType tenso
 			dtype:      u.lastDataType,
 		})
 	}
+	return set, nil
+}
 
-	// Determine common dtype (already set from first file or dstType)
-	// Convert all tensors to common dtype if needed
+// convertWAVSetDtype copies every file whose dtype differs from dtype into a new tensor of dtype.
+func convertWAVSetDtype(files []multiWAVFile, dtype tensortypes.DataType, tensorFactory func(tensortypes.DataType, types.Shape) types.Tensor) error {
 	for i := range files {
-		if files[i].dtype != commonDtype {
+		if files[i].dtype != dtype {
 			// Create new tensor with target dtype and same shape
 			fileShape := files[i].tensor.Shape()
-			converted := tensorFactory(commonDtype, fileShape)
+			converted := tensorFactory(dtype, fileShape)
 			if converted == nil {
-				return nil, types.NewError("unmarshal", "audio", fmt.Sprintf("failed to create converted tensor from %v to %v", files[i].dtype, commonDtype), nil)
+				return types.NewError("unmarshal", "audio", fmt.Sprintf("failed to create converted tensor from %v to %v", files[i].dtype, dtype), nil)
 			}
 			// Copy with type conversion
 			converted.Copy(files[i].tensor)
 			files[i].tensor = converted
-			files[i].dtype = commonDtype
+			files[i].dtype = dtype
 		}
 	}
+	return nil
+}
 
+// combineWAVSet allocates the [maxFrames, totalChannels] tensor and fills it with every file's channels.
+func combineWAVSet(set multiWAVSet, tensorFactory func(tensortypes.DataType, types.Shape) types.Tensor) (types.Tensor, error) {
 	// Create combined tensor with shape [maxFrames, totalChannels]
-	combinedShape := tensor.NewShape(maxFrames, totalChannels)
+	combinedShape := tensor.NewShape(set.maxFrames, set.totalChannels)
 	if tensorFactory == nil {
 		tensorFactory = func(dtype tensortypes.DataType, shape types.Shape) types.Tensor {
 			return tensor.New(dtype, shape)
 		}
 	}
-	combined := tensorFactory(commonDtype, combinedShape)
+	combined := tensorFactory(set.dtype, combinedShape)
 	if combined == nil {
 		return nil, types.NewError("unmarshal", "audio", "failed to create combined tensor", nil)
 	}
@@ -520,86 +556,66 @@ func (u *Unmarshaller) readMultipleWAV(paths []string, cfg config, dstType tenso
 		return nil, types.NewError("unmarshal", "audio", "combined tensor data is nil", nil)
 	}
 
-	// Copy data from each file to appropriate channels
+	if err := copyWAVSetChannels(set, combinedData); err != nil {
+		return nil, err
+	}
+	return combined, nil
+}
+
+// copyWAVSetChannels copies data from each file to its channel range of combinedData.
+func copyWAVSetChannels(set multiWAVSet, combinedData any) error {
 	channelOffset := 0
-	for _, file := range files {
+	for _, file := range set.files {
 		srcData := file.tensor.Data()
 		if srcData == nil {
 			continue
 		}
 
 		// Copy frames from source to combined tensor
-		switch commonDtype {
+		switch set.dtype {
 		case tensortypes.INT16:
-			dst := combinedData.([]int16)
-			src := srcData.([]int16)
-			for frame := 0; frame < file.frames; frame++ {
-				for ch := 0; ch < file.channels; ch++ {
-					dst[frame*totalChannels+channelOffset+ch] = src[frame*file.channels+ch]
-				}
-			}
-			// Pad remaining frames with zeros
-			for frame := file.frames; frame < maxFrames; frame++ {
-				for ch := 0; ch < file.channels; ch++ {
-					dst[frame*totalChannels+channelOffset+ch] = 0
-				}
-			}
+			copyFileChannels(combinedData.([]int16), srcData.([]int16), file, channelOffset, set)
 		case tensortypes.INT32:
-			dst := combinedData.([]int32)
-			src := srcData.([]int32)
-			for frame := 0; frame < file.frames; frame++ {
-				for ch := 0; ch < file.channels; ch++ {
-					dst[frame*totalChannels+channelOffset+ch] = src[frame*file.channels+ch]
-				}
-			}
-			for frame := file.frames; frame < maxFrames; frame++ {
-				for ch := 0; ch < file.channels; ch++ {
-					dst[frame*totalChannels+channelOffset+ch] = 0
-				}
-			}
+			copyFileChannels(combinedData.([]int32), srcData.([]int32), file, channelOffset, set)
 		case tensortypes.FP32:
-			dst := combinedData.([]float32)
-			src := srcData.([]float32)
-			for frame := 0; frame < file.frames; frame++ {
-				for ch := 0; ch < file.channels; ch++ {
-					dst[frame*totalChannels+channelOffset+ch] = src[frame*file.channels+ch]
-				}
-			}
-			for frame := file.frames; frame < maxFrames; frame++ {
-				for ch := 0; ch < file.channels; ch++ {
-					dst[frame*totalChannels+channelOffset+ch] = 0
-				}
-			}
+			copyFileChannels(combinedData.([]float32), srcData.([]float32), file, channelOffset, set)
 		case tensortypes.UINT8:
-			dst := combinedData.([]uint8)
-			src := srcData.([]uint8)
-			for frame := 0; frame < file.frames; frame++ {
-				for ch := 0; ch < file.channels; ch++ {
-					dst[frame*totalChannels+channelOffset+ch] = src[frame*file.channels+ch]
-				}
-			}
-			for frame := file.frames; frame < maxFrames; frame++ {
-				for ch := 0; ch < file.channels; ch++ {
-					dst[frame*totalChannels+channelOffset+ch] = 0
-				}
-			}
+			copyFileChannels(combinedData.([]uint8), srcData.([]uint8), file, channelOffset, set)
 		default:
-			return nil, types.NewError("unmarshal", "audio", fmt.Sprintf("unsupported dtype for concatenation: %v", commonDtype), nil)
+			return types.NewError("unmarshal", "audio", fmt.Sprintf("unsupported dtype for concatenation: %v", set.dtype), nil)
 		}
 
 		channelOffset += file.channels
 	}
+	return nil
+}
 
+// copyFileChannels copies file's frames into dst at channelOffset and zero-pads up to set.maxFrames.
+func copyFileChannels[T any](dst, src []T, file multiWAVFile, channelOffset int, set multiWAVSet) {
+	var zero T
+	for frame := 0; frame < file.frames; frame++ {
+		for ch := 0; ch < file.channels; ch++ {
+			dst[frame*set.totalChannels+channelOffset+ch] = src[frame*file.channels+ch]
+		}
+	}
+	// Pad remaining frames with zeros
+	for frame := file.frames; frame < set.maxFrames; frame++ {
+		for ch := 0; ch < file.channels; ch++ {
+			dst[frame*set.totalChannels+channelOffset+ch] = zero
+		}
+	}
+}
+
+// recordMultiWAVFormat publishes the combined format and updates the statistics.
+func (u *Unmarshaller) recordMultiWAVFormat(set multiWAVSet) {
 	// Update format info
-	u.lastSampleRate = commonSampleRate
-	u.lastChannels = totalChannels
-	u.lastDataType = commonDtype
+	u.lastSampleRate = set.sampleRate
+	u.lastChannels = set.totalChannels
+	u.lastDataType = set.dtype
 
 	// Update statistics
-	atomic.AddInt64(&u.stats.frames, int64(maxFrames))
-	atomic.AddInt64(&u.stats.bytes, int64(maxFrames*totalChannels*4)) // Approximate
-
-	return combined, nil
+	atomic.AddInt64(&u.stats.frames, int64(set.maxFrames))
+	atomic.AddInt64(&u.stats.bytes, int64(set.maxFrames*set.totalChannels*approxBytesPerSample)) // Approximate
 }
 
 // unmarshalStream creates a FrameStream from audio device(s).
