@@ -266,9 +266,22 @@ func (v Quaternion) Roll() float32 {
 	return math32.Atan2(v[3]*v[0]+v[1]*v[2], 0.5-v[0]*v[0]-v[1]*v[1])
 }
 
-// Pitch returns the pitch angle in radians, assuming a unit quaternion in (x, y, z, w) order; the result is NaN if the asin argument falls outside [-1, 1] (e.g. a non-unit value).
+// Pitch returns the pitch angle in radians, assuming a unit quaternion in (x, y, z, w) order. At the poles (+-90 degrees) rounding can put 2(wy - xz) a step beyond +-1; a value within 1e-6 of the range is read as the pole, so a unit quaternion never gives NaN. The result is NaN if the asin argument is further outside [-1, 1] (e.g. a non-unit value).
 func (v Quaternion) Pitch() float32 {
-	return math32.Asin(-2.0 * (v[0]*v[2] - v[3]*v[1]))
+	return pitchOf(v[0], v[1], v[2], v[3])
+}
+
+// pitchOf is the pitch of the quaternion (x, y, z, w): Asin(2(wy - xz)), with an argument that rounding put up to poleSlack
+// beyond +-1 clamped to it.
+func pitchOf(x, y, z, w float32) float32 {
+	const poleSlack = 1e-6
+	s := -2.0 * (x*z - w*y)
+	if s > 1 && s <= 1+poleSlack {
+		s = 1
+	} else if s < -1 && s >= -1-poleSlack {
+		s = -1
+	}
+	return math32.Asin(s)
 }
 
 // Yaw returns the yaw angle in radians, assuming the value is a unit quaternion in (x, y, z, w) order.

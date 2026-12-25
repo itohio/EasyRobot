@@ -315,10 +315,10 @@ func (v Vector) Roll() float32 {
 	return math32.Atan2(v[3]*v[0]+v[1]*v[2], 0.5-v[0]*v[0]-v[1]*v[1])
 }
 
-// Pitch returns the rotation about Y of the quaternion [x y z w]. It panics if len(v) < 4.
+// Pitch returns the rotation about Y of the quaternion [x y z w], with the poles and the NaN of Quaternion.Pitch. It panics if len(v) < 4.
 func (v Vector) Pitch() float32 {
 	v.requireLen("Pitch", 4)
-	return math32.Asin(-2.0 * (v[0]*v[2] - v[3]*v[1]))
+	return pitchOf(v[0], v[1], v[2], v[3])
 }
 
 // Yaw returns the rotation about Z of the quaternion [x y z w]. It panics if len(v) < 4.

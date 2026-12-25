@@ -274,9 +274,9 @@ func (v Vector4D) Roll() float32 {
 	return math32.Atan2(v[3]*v[0]+v[1]*v[2], 0.5-v[0]*v[0]-v[1]*v[1])
 }
 
-// Pitch returns the pitch angle in radians, assuming a unit quaternion in (x, y, z, w) order; the result is NaN if the asin argument falls outside [-1, 1] (e.g. a non-unit value).
+// Pitch returns the pitch angle in radians, assuming a unit quaternion in (x, y, z, w) order; at the poles rounding can put 2(wy - xz) a step beyond +-1; a value within 1e-6 of the range is read as the pole, so a unit quaternion never gives NaN. The result is NaN if the asin argument is further outside [-1, 1] (e.g. a non-unit value).
 func (v Vector4D) Pitch() float32 {
-	return math32.Asin(-2.0 * (v[0]*v[2] - v[3]*v[1]))
+	return pitchOf(v[0], v[1], v[2], v[3])
 }
 
 // Yaw returns the yaw angle in radians, assuming the value is a unit quaternion in (x, y, z, w) order.
