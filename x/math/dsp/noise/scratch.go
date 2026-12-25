@@ -41,8 +41,11 @@ var scratchAngle = [15]angle{
 type RPM uint8
 
 const (
+	// RPM33 is a record speed of 33 1/3 revolutions per minute.
 	RPM33 RPM = iota // 33 1/3
+	// RPM45 is a record speed of 45 revolutions per minute.
 	RPM45
+	// RPM78 is a record speed of 78 revolutions per minute.
 	RPM78
 )
 
