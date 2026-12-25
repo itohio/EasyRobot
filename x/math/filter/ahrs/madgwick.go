@@ -9,6 +9,9 @@ import (
 	"github.com/itohio/EasyRobot/x/math/vec"
 )
 
+// MadgwickAHRS is Madgwick's gradient-descent orientation filter. Update takes the accelerometer, gyroscope (rad/s) and
+// optionally magnetometer rows and keeps the orientation as a unit quaternion [w, x, y, z]; Output returns it. It
+// embeds Options, so GainP and the Has* flags are fields of it. Not safe for concurrent use.
 type MadgwickAHRS struct {
 	Options
 	q            vec.Quaternion
@@ -20,6 +23,8 @@ type MadgwickAHRS struct {
 	outputQuat vec.Quaternion
 }
 
+// NewMadgwick returns a filter at the identity quaternion with the default Options (GainP 0.1, GainI 0.1, accelerometer
+// and gyroscope on, magnetometer off), changed by opts.
 func NewMadgwick(opts ...Option) *MadgwickAHRS {
 	m := &MadgwickAHRS{
 		Options:    defaultOptions(),
