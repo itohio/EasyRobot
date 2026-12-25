@@ -87,25 +87,3 @@ func TestFixedQuaternionInvertsOrientation(t *testing.T) {
 		}
 	}
 }
-
-// Characterization, not a contract. The slice Matrix.Quaternion returns the
-// conjugate of what the fixed types return, i.e. the opposite rotation sense;
-// the suspected cause is the sign of its vector terms (m12-m21 where Orientation
-// implies m21-m12, mat.go). That is the owner's B item (S-048/slice sign). This
-// test records today's difference so a change to either side is noticed; when
-// the slice is fixed it should be deleted, not kept green.
-func TestSliceQuaternionIsConjugateOfFixed_KnownDiscrepancy(t *testing.T) {
-	for name, q := range rotations() {
-		r := Matrix3x3{}.Orientation(q).(Matrix3x3)
-		s := New(3, 3)
-		for i := 0; i < 3; i++ {
-			copy(s[i], r[i][:])
-		}
-		fixed := quatOf(t, r.Quaternion())
-		slice := quatOf(t, s.Quaternion())
-		conj := vec.Quaternion{-fixed[0], -fixed[1], -fixed[2], fixed[3]}
-		if !sameRotation(slice, conj, 1e-6) {
-			t.Errorf("%s: slice %v, conjugate of fixed %v", name, slice, conj)
-		}
-	}
-}

@@ -74,12 +74,12 @@ func (m Matrix) Orientation(q vecTypes.Quaternion) matTypes.Matrix {
 	qjqk := qj * qk
 	return m.SetSubmatrixRaw(0, 0, 3, 3,
 		1.0-2.0*(qjqj+qkqk),
-		2.0*(qiqj+qkqr),
+		2.0*(qiqj-qkqr),
 		2.0*(qiqk+qjqr),
 		2.0*(qiqj+qkqr),
 		1.0-2.0*(qiqi+qkqk),
-		2.0*(qjqk+qiqr),
-		2.0*(qiqk+qjqr),
+		2.0*(qjqk-qiqr),
+		2.0*(qiqk-qjqr),
 		2.0*(qjqk+qiqr),
 		1.0-2.0*(qiqi+qjqj),
 	)

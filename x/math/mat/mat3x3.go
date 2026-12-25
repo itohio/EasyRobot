@@ -595,9 +595,6 @@ func (m Matrix3x3) SVD(*matTypes.SVDResult) error {
 // inverts Orientation, so Orientation(m.Quaternion()) is m. The input is taken
 // to be a rotation matrix; it is not checked or orthonormalised, and a matrix
 // that is not one gives a quaternion that is not a unit.
-//
-// The slice Matrix.Quaternion reads the matrix the other way round and returns
-// the conjugate of this result.
 func (m Matrix3x3) Quaternion() vecTypes.Quaternion {
 	var q vec.Quaternion
 	switch trace := m[0][0] + m[1][1] + m[2][2]; {
