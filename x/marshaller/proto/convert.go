@@ -144,93 +144,124 @@ func protoToTensor(pt *pb.Tensor, destType types.DataType, tensorFactory func(ty
 		t = tensorFactory(dtype, shape)
 	}
 
-	// Copy data from appropriate field based on source dtype
+	fillFromProto(t, pt, dtype, destType)
+
+	return t, nil
+}
+
+// fillFromProto copies the payload field that belongs to the source dtype
+// into t: directly when the destination has the same type, element by
+// element through SetAt otherwise.
+func fillFromProto(t types.Tensor, pt *pb.Tensor, dtype, destType types.DataType) {
+	same := destType == 0 || destType == dtype
 	switch dtype {
 	case types.FP32:
-		if len(pt.DataF32) > 0 {
-			// If types match, copy directly
-			if destType == 0 || destType == dtype {
-				if destData, ok := t.Data().([]float32); ok {
-					copy(destData, pt.DataF32)
-				}
-			} else {
-				// Type conversion needed - use SetAt for each element
-				for i, v := range pt.DataF32 {
-					t.SetAt(float64(v), i)
-				}
-			}
-		}
+		fillFP32(t, pt, same)
 	case types.FP64:
-		if len(pt.DataF64) > 0 {
-			if destType == 0 || destType == dtype {
-				if destData, ok := t.Data().([]float64); ok {
-					copy(destData, pt.DataF64)
-				}
-			} else {
-				for i, v := range pt.DataF64 {
-					t.SetAt(v, i)
-				}
-			}
-		}
+		fillFP64(t, pt, same)
 	case types.INT32:
-		if len(pt.DataI32) > 0 {
-			if destType == 0 || destType == dtype {
-				if destData, ok := t.Data().([]int32); ok {
-					copy(destData, pt.DataI32)
-				}
-			} else {
-				for i, v := range pt.DataI32 {
-					t.SetAt(float64(v), i)
-				}
-			}
-		}
+		fillINT32(t, pt, same)
 	case types.INT64:
-		if len(pt.DataI64) > 0 {
-			if destType == 0 || destType == dtype {
-				if destData, ok := t.Data().([]int64); ok {
-					copy(destData, pt.DataI64)
-				}
-			} else {
-				for i, v := range pt.DataI64 {
-					t.SetAt(float64(v), i)
-				}
-			}
-		}
+		fillINT64(t, pt, same)
 	case types.INT:
-		if len(pt.DataI64) > 0 {
-			if destType == 0 || destType == dtype {
-				if destData, ok := t.Data().([]int); ok {
-					for i, v := range pt.DataI64 {
-						destData[i] = int(v)
-					}
-				}
-			} else {
-				for i, v := range pt.DataI64 {
-					t.SetAt(float64(v), i)
-				}
-			}
-		}
+		fillINT(t, pt, same)
 	case types.C64:
-		// Complex64 is stored as pairs of float32 [real0, imag0, real1, imag1, ...]
-		if len(pt.DataF32) > 0 && len(pt.DataF32)%2 == 0 {
-			if destType == 0 || destType == dtype {
-				if destData, ok := t.Data().([]complex64); ok {
-					for i := 0; i < len(pt.DataF32)/2 && i < len(destData); i++ {
-						destData[i] = complex(pt.DataF32[i*2], pt.DataF32[i*2+1])
-					}
-				}
-			} else {
-				// Type conversion needed
-				for i := 0; i < len(pt.DataF32)/2 && i < t.Size(); i++ {
-					realVal := float64(pt.DataF32[i*2])
-					// For non-complex destinations, use real part
-					t.SetAt(realVal, i)
-				}
+		fillC64(t, pt, same)
+	}
+}
+
+func fillFP32(t types.Tensor, pt *pb.Tensor, same bool) {
+	if len(pt.DataF32) > 0 {
+		// If types match, copy directly
+		if same {
+			if destData, ok := t.Data().([]float32); ok {
+				copy(destData, pt.DataF32)
+			}
+		} else {
+			// Type conversion needed - use SetAt for each element
+			for i, v := range pt.DataF32 {
+				t.SetAt(float64(v), i)
 			}
 		}
 	}
+}
 
-	return t, nil
+func fillFP64(t types.Tensor, pt *pb.Tensor, same bool) {
+	if len(pt.DataF64) > 0 {
+		if same {
+			if destData, ok := t.Data().([]float64); ok {
+				copy(destData, pt.DataF64)
+			}
+		} else {
+			for i, v := range pt.DataF64 {
+				t.SetAt(v, i)
+			}
+		}
+	}
+}
+
+func fillINT32(t types.Tensor, pt *pb.Tensor, same bool) {
+	if len(pt.DataI32) > 0 {
+		if same {
+			if destData, ok := t.Data().([]int32); ok {
+				copy(destData, pt.DataI32)
+			}
+		} else {
+			for i, v := range pt.DataI32 {
+				t.SetAt(float64(v), i)
+			}
+		}
+	}
+}
+
+func fillINT64(t types.Tensor, pt *pb.Tensor, same bool) {
+	if len(pt.DataI64) > 0 {
+		if same {
+			if destData, ok := t.Data().([]int64); ok {
+				copy(destData, pt.DataI64)
+			}
+		} else {
+			for i, v := range pt.DataI64 {
+				t.SetAt(float64(v), i)
+			}
+		}
+	}
+}
+
+func fillINT(t types.Tensor, pt *pb.Tensor, same bool) {
+	if len(pt.DataI64) > 0 {
+		if same {
+			if destData, ok := t.Data().([]int); ok {
+				for i, v := range pt.DataI64 {
+					destData[i] = int(v)
+				}
+			}
+		} else {
+			for i, v := range pt.DataI64 {
+				t.SetAt(float64(v), i)
+			}
+		}
+	}
+}
+
+func fillC64(t types.Tensor, pt *pb.Tensor, same bool) {
+	// Complex64 is stored as pairs of float32 [real0, imag0, real1, imag1, ...]
+	if len(pt.DataF32) > 0 && len(pt.DataF32)%2 == 0 {
+		if same {
+			if destData, ok := t.Data().([]complex64); ok {
+				for i := 0; i < len(pt.DataF32)/2 && i < len(destData); i++ {
+					destData[i] = complex(pt.DataF32[i*2], pt.DataF32[i*2+1])
+				}
+			}
+		} else {
+			// Type conversion needed
+			for i := 0; i < len(pt.DataF32)/2 && i < t.Size(); i++ {
+				realVal := float64(pt.DataF32[i*2])
+				// For non-complex destinations, use real part
+				t.SetAt(realVal, i)
+			}
+		}
+	}
 }
 
 func parameterToProto(p types.Parameter) (*pb.Parameter, error) {
