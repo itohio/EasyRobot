@@ -4,31 +4,37 @@ import (
 	"math"
 )
 
-// Filter implements automatic gain control
+// Filter implements automatic gain control: it pulls its gain, within 0.1 to 10, towards targetLevel/|sample| with a smoothing
+// that has a time constant of timeConst seconds. Samples under 0.0001 in magnitude do not move the gain.
 type Filter struct {
 	gain        float32
 	targetLevel float32
-	timeConst   float32
-	alpha       float32 // Smoothing factor
+	timeConst   float32 // seconds
+	alpha       float32 // per-sample smoothing: 1 - exp(-1/(timeConst*sampleRate)), 1 (instant) until SetSampleRate
 }
 
-// New creates a new AGC filter
+// New creates a new AGC filter that holds samples at targetLevel. timeConst is in seconds: after a step in the level the
+// gain covers 1 - 1/e (63.2 %) of the way to its new value timeConst seconds later. The filter is instant (no smoothing) until
+// SetSampleRate gives the rate the samples arrive at.
 func New(targetLevel, timeConst float32) *Filter {
 	return &Filter{
 		gain:        1.0,
 		targetLevel: targetLevel,
 		timeConst:   timeConst,
-		alpha:       timeConst, // Will be updated based on sample rate
+		alpha:       1,
 	}
 }
 
-// SetSampleRate sets the sample rate for AGC time constant
+// SetSampleRate sets the rate, in Hz, at which Process is called, and with it the per-sample smoothing alpha = 1 -
+// exp(-1/(timeConst*sampleRate)). A time constant under one sample (timeConst*sampleRate < 1), a zero or negative one, or a
+// sample rate that is not positive is instant: alpha 1, the gain follows the level at the next sample.
 func (f *Filter) SetSampleRate(sampleRate float32) {
-	// Update alpha based on sample rate
-	f.alpha = f.timeConst * sampleRate
-	if f.alpha > 1.0 {
-		f.alpha = 1.0
+	samples := f.timeConst * sampleRate // the time constant in samples
+	if !(samples >= 1) {
+		f.alpha = 1
+		return
 	}
+	f.alpha = float32(1 - math.Exp(-1/float64(samples)))
 }
 
 // Process processes a sample with AGC

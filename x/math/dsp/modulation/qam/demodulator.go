@@ -97,7 +97,7 @@ func NewDemodulator(cfg Config) (*Demodulator, error) {
 	damping := cfg.OptimalLoopDamping(targetSNR)
 	pllLoop := pll.NewFromLoopBandwidth(loopBw, cfg.SymbolRate(), damping)
 
-	agcFilter := agc.New(1.0, 0.001)
+	agcFilter := agc.New(1.0, agcTimeConstant(cfg.SymbolRate()))
 	agcFilter.SetSampleRate(cfg.SymbolRate())
 
 	return &Demodulator{
@@ -410,4 +410,16 @@ func symbolEnergy(samples []float32) float32 {
 		return 0
 	}
 	return sum / float32(len(samples))
+}
+
+// agcTimeConstant returns the AGC's time constant, in seconds, for symbols arriving at symbolRate Hz. The AGC smoothed each symbol's gain by
+// alpha = min(0.001*symbolRate, 1) when its time constant was multiplied by the rate instead of being in seconds; this is the time constant that
+// gives the same alpha now (0, instant, when that was 1), so the demodulator's behaviour is unchanged to float32 rounding (3e-6 in alpha) at every symbol rate
+// except 634 to 992 Hz, where the old alpha (0.63 to 1) is not one an AGC time constant of under a sample can give: it is instant there.
+func agcTimeConstant(symbolRate float32) float32 {
+	alpha := 0.001 * symbolRate
+	if !(alpha < 1) {
+		return 0
+	}
+	return -1 / (symbolRate * math32.Log(1-alpha))
 }

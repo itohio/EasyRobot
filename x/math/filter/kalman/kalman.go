@@ -268,6 +268,9 @@ func (k *Kalman) PredictWithControl(u vec.Vector) *Kalman {
 
 // UpdateMeasurement performs the measurement update step.
 // This is a separate method to avoid name conflict with Filter interface.
+// A singular innovation covariance S = H*P*H^T + R (two readings of the same quantity with no noise, say) has no Kalman gain:
+// the update is skipped, and the state and covariance stay as the prediction left them. There is no error return to say so; the
+// state's covariance not shrinking is the sign.
 func (k *Kalman) UpdateMeasurement(z vec.Vector) *Kalman {
 	return k.update(z)
 }
@@ -313,8 +316,9 @@ func (k *Kalman) update(z vec.Vector) *Kalman {
 	// Compute S^-1
 	zeroMatrix(k.tempN)
 	if err := k.S.Inverse(k.tempN); err != nil {
-		// If inversion fails, use identity (fallback)
-		k.tempN.Eye()
+		// A singular innovation covariance has no gain: take no measurement. The state and covariance stay the prediction's.
+		copy(k.outputVec, k.x)
+		return k
 	}
 
 	// K = (P_pred * H^T) * S^-1

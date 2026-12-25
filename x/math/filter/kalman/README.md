@@ -566,7 +566,7 @@ func processVOIMU(
 
 4. **Angle Wrapping**: For heading angles, you may need to handle wrapping (2π → 0) outside the filter.
 
-5. **Numerical Stability**: If the innovation covariance `S` becomes singular, the filter will handle it by using identity matrix fallback, but you should monitor this.
+5. **Numerical Stability**: If the innovation covariance `S` becomes singular (for example two readings of the same quantity with `R` = 0), there is no gain: the measurement update is skipped and the state and covariance stay the prediction's. There is no error return; a covariance that does not shrink after measurements is the sign.
 
 6. **Testing**: Validate your filter with simulated data first, then move to real sensor data.
 
