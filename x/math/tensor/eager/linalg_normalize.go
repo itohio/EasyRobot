@@ -24,6 +24,12 @@ func (t Tensor) L2Normalize(dst types.Tensor, dim int) types.Tensor {
 
 	switch t.Data().(type) {
 	case []float32:
+		if !t.IsContiguous() {
+			// The helpers below index the buffer linearly: normalize a contiguous copy of a strided operand
+			contiguous := New(t.DataType(), shape)
+			contiguous.Copy(t)
+			return contiguous.L2Normalize(dst, dim)
+		}
 		var result types.Tensor
 		if shape.Rank() == 1 {
 			// Vector normalization

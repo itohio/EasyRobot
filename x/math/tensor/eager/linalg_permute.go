@@ -133,6 +133,7 @@ func (t Tensor) Permute(dst types.Tensor, dims []int) types.Tensor {
 			data:    t.data,        // Same backing array
 			strides: storedStrides, // Permuted strides (or nil if canonical)
 			offset:  t.offset,      // Same offset
+			view:    t.view,        // Same view of it
 		}
 	}
 
@@ -142,32 +143,27 @@ func (t Tensor) Permute(dst types.Tensor, dims []int) types.Tensor {
 		panic(fmt.Sprintf("tensor.Permute: destination shape mismatch: expected %v, got %v", newShape, dst.Shape()))
 	}
 
-	switch tData := t.Data().(type) {
-	case []float32:
-		resultData := types.GetTensorData[[]float32](dst)
-
-		// Compute source and destination strides
-		srcStrides := t.Strides(nil)
-		var dstStridesStatic [shape.MAX_DIMS]int
-		dstStrides := shape.NewShape(newShape...).Strides(dstStridesStatic[:rank])
-
-		// Compute permuted source strides (map through permutation)
-		permutedSrcStrides := make([]int, rank)
-		for i, d := range dims {
-			permutedSrcStrides[i] = srcStrides[d]
-		}
-
-		// Use fp32.ElemCopy with permuted strides
-		types1.CastClampedStridedAny(
-			resultData,
-			tData,
-			[]int(newShape),
-			dstStrides,
-			permutedSrcStrides,
-		)
-	default:
-		panic(fmt.Sprintf("tensor.Permute: unsupported data type: %T", tData))
+	// Source strides are those of t permuted; the destination's are its own (it may be a column range of a larger tensor)
+	srcStrides := t.Strides(nil)
+	var dstStridesStatic [shape.MAX_DIMS]int
+	var dstStrides []int
+	if dst.IsContiguous() {
+		dstStrides = shape.NewShape(newShape...).Strides(dstStridesStatic[:rank])
+	} else {
+		dstStrides = dst.Strides(nil)
 	}
+	permutedSrcStrides := make([]int, rank)
+	for i, d := range dims {
+		permutedSrcStrides[i] = srcStrides[d]
+	}
+	// Strided copy of any element type (the same type on both sides; a different one is converted)
+	types1.CastClampedStridedAny(
+		dst.Data(),
+		t.Data(),
+		[]int(newShape),
+		dstStrides,
+		permutedSrcStrides,
+	)
 
 	return dst
 }

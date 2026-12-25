@@ -16,6 +16,11 @@ func (t Tensor) Conv2DKernelGrad(dst types.Tensor, outputGrad types.Tensor, kern
 	if t.shape == nil || outputGrad == nil || outputGrad.Shape() == nil || kernel == nil || kernel.Shape() == nil {
 		return nil
 	}
+	if !t.IsContiguous() || !allContiguous(dst, outputGrad, kernel) {
+		dstOut, dstStrided := scratchFor(dst)
+		result := t.contiguous().Conv2DKernelGrad(dstOut, contiguousCopy(outputGrad), contiguousCopy(kernel), stride, padding)
+		return finishScratch(dst, result, dstStrided)
+	}
 
 	tShape := t.Shape()
 	outputGradShape := outputGrad.Shape()
@@ -121,6 +126,11 @@ func (t Tensor) Conv2DKernelGrad(dst types.Tensor, outputGrad types.Tensor, kern
 func (t Tensor) Conv1DKernelGrad(dst types.Tensor, outputGrad types.Tensor, kernel types.Tensor, stride, padding int) types.Tensor {
 	if t.shape == nil || outputGrad == nil || outputGrad.Shape() == nil || kernel == nil || kernel.Shape() == nil {
 		return nil
+	}
+	if !t.IsContiguous() || !allContiguous(dst, outputGrad, kernel) {
+		dstOut, dstStrided := scratchFor(dst)
+		result := t.contiguous().Conv1DKernelGrad(dstOut, contiguousCopy(outputGrad), contiguousCopy(kernel), stride, padding)
+		return finishScratch(dst, result, dstStrided)
 	}
 
 	tShape := t.Shape()

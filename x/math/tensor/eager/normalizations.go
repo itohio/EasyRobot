@@ -17,6 +17,11 @@ func (t Tensor) BatchNormForward(dst types.Tensor, gamma, beta types.Tensor, eps
 	if t.shape == nil {
 		return t
 	}
+	if !t.IsContiguous() || !allContiguous(dst, gamma, beta) {
+		dstOut, dstStrided := scratchFor(dst)
+		result := t.contiguous().BatchNormForward(dstOut, contiguousCopy(gamma), contiguousCopy(beta), eps)
+		return finishScratch(dst, result, dstStrided)
+	}
 	if IsNil(dst) {
 		dst = NewAs(t)
 	}
@@ -63,6 +68,13 @@ func (t Tensor) BatchNormForward(dst types.Tensor, gamma, beta types.Tensor, eps
 func (t Tensor) BatchNormGrad(gradInputDst, gradGammaDst, gradBetaDst, gradOutput, input, gamma types.Tensor, eps float64) (types.Tensor, types.Tensor, types.Tensor) {
 	if t.shape == nil {
 		return gradInputDst, gradGammaDst, gradBetaDst
+	}
+	if !t.IsContiguous() || !allContiguous(gradInputDst, gradGammaDst, gradBetaDst, gradOutput, input, gamma) {
+		gradInputDstOut, gradInputDstStrided := scratchFor(gradInputDst)
+		gradGammaDstOut, gradGammaDstStrided := scratchFor(gradGammaDst)
+		gradBetaDstOut, gradBetaDstStrided := scratchFor(gradBetaDst)
+		r0, r1, r2 := t.contiguous().BatchNormGrad(gradInputDstOut, gradGammaDstOut, gradBetaDstOut, contiguousCopy(gradOutput), contiguousCopy(input), contiguousCopy(gamma), eps)
+		return finishScratch(gradInputDst, r0, gradInputDstStrided), finishScratch(gradGammaDst, r1, gradGammaDstStrided), finishScratch(gradBetaDst, r2, gradBetaDstStrided)
 	}
 	if IsNil(gradOutput) || IsNil(input) {
 		return gradInputDst, gradGammaDst, gradBetaDst
@@ -137,6 +149,11 @@ func (t Tensor) LayerNormForward(dst types.Tensor, gamma, beta types.Tensor, eps
 	if t.shape == nil {
 		return t
 	}
+	if !t.IsContiguous() || !allContiguous(dst, gamma, beta) {
+		dstOut, dstStrided := scratchFor(dst)
+		result := t.contiguous().LayerNormForward(dstOut, contiguousCopy(gamma), contiguousCopy(beta), eps)
+		return finishScratch(dst, result, dstStrided)
+	}
 	if IsNil(dst) {
 		dst = NewAs(t)
 	}
@@ -177,6 +194,13 @@ func (t Tensor) LayerNormForward(dst types.Tensor, gamma, beta types.Tensor, eps
 func (t Tensor) LayerNormGrad(gradInputDst, gradGammaDst, gradBetaDst, gradOutput, input, gamma types.Tensor, eps float64) (types.Tensor, types.Tensor, types.Tensor) {
 	if t.shape == nil {
 		return gradInputDst, gradGammaDst, gradBetaDst
+	}
+	if !t.IsContiguous() || !allContiguous(gradInputDst, gradGammaDst, gradBetaDst, gradOutput, input, gamma) {
+		gradInputDstOut, gradInputDstStrided := scratchFor(gradInputDst)
+		gradGammaDstOut, gradGammaDstStrided := scratchFor(gradGammaDst)
+		gradBetaDstOut, gradBetaDstStrided := scratchFor(gradBetaDst)
+		r0, r1, r2 := t.contiguous().LayerNormGrad(gradInputDstOut, gradGammaDstOut, gradBetaDstOut, contiguousCopy(gradOutput), contiguousCopy(input), contiguousCopy(gamma), eps)
+		return finishScratch(gradInputDst, r0, gradInputDstStrided), finishScratch(gradGammaDst, r1, gradGammaDstStrided), finishScratch(gradBetaDst, r2, gradBetaDstStrided)
 	}
 	if IsNil(gradOutput) || IsNil(input) {
 		return gradInputDst, gradGammaDst, gradBetaDst
@@ -239,6 +263,11 @@ func (t Tensor) RMSNormForward(dst types.Tensor, gamma types.Tensor, eps float64
 	if t.shape == nil {
 		return t
 	}
+	if !t.IsContiguous() || !allContiguous(dst, gamma) {
+		dstOut, dstStrided := scratchFor(dst)
+		result := t.contiguous().RMSNormForward(dstOut, contiguousCopy(gamma), eps)
+		return finishScratch(dst, result, dstStrided)
+	}
 	if IsNil(dst) {
 		dst = NewAs(t)
 	}
@@ -274,6 +303,12 @@ func (t Tensor) RMSNormForward(dst types.Tensor, gamma types.Tensor, eps float64
 func (t Tensor) RMSNormGrad(gradInputDst, gradGammaDst, gradOutput, input, gamma types.Tensor, eps float64) (types.Tensor, types.Tensor) {
 	if t.shape == nil {
 		return gradInputDst, gradGammaDst
+	}
+	if !t.IsContiguous() || !allContiguous(gradInputDst, gradGammaDst, gradOutput, input, gamma) {
+		gradInputDstOut, gradInputDstStrided := scratchFor(gradInputDst)
+		gradGammaDstOut, gradGammaDstStrided := scratchFor(gradGammaDst)
+		r0, r1 := t.contiguous().RMSNormGrad(gradInputDstOut, gradGammaDstOut, contiguousCopy(gradOutput), contiguousCopy(input), contiguousCopy(gamma), eps)
+		return finishScratch(gradInputDst, r0, gradInputDstStrided), finishScratch(gradGammaDst, r1, gradGammaDstStrided)
 	}
 	if IsNil(gradOutput) || IsNil(input) {
 		return gradInputDst, gradGammaDst
@@ -329,6 +364,11 @@ func (t Tensor) InstanceNorm2D(dst types.Tensor, gamma, beta types.Tensor, eps f
 	if t.shape == nil {
 		return t
 	}
+	if !t.IsContiguous() || !allContiguous(dst, gamma, beta) {
+		dstOut, dstStrided := scratchFor(dst)
+		result := t.contiguous().InstanceNorm2D(dstOut, contiguousCopy(gamma), contiguousCopy(beta), eps)
+		return finishScratch(dst, result, dstStrided)
+	}
 	if IsNil(dst) {
 		dst = NewAs(t)
 	}
@@ -374,6 +414,13 @@ func (t Tensor) InstanceNorm2D(dst types.Tensor, gamma, beta types.Tensor, eps f
 func (t Tensor) InstanceNorm2DGrad(gradInputDst, gradGammaDst, gradBetaDst, gradOutput, input, gamma types.Tensor, eps float64) (types.Tensor, types.Tensor, types.Tensor) {
 	if t.shape == nil {
 		return gradInputDst, gradGammaDst, gradBetaDst
+	}
+	if !t.IsContiguous() || !allContiguous(gradInputDst, gradGammaDst, gradBetaDst, gradOutput, input, gamma) {
+		gradInputDstOut, gradInputDstStrided := scratchFor(gradInputDst)
+		gradGammaDstOut, gradGammaDstStrided := scratchFor(gradGammaDst)
+		gradBetaDstOut, gradBetaDstStrided := scratchFor(gradBetaDst)
+		r0, r1, r2 := t.contiguous().InstanceNorm2DGrad(gradInputDstOut, gradGammaDstOut, gradBetaDstOut, contiguousCopy(gradOutput), contiguousCopy(input), contiguousCopy(gamma), eps)
+		return finishScratch(gradInputDst, r0, gradInputDstStrided), finishScratch(gradGammaDst, r1, gradGammaDstStrided), finishScratch(gradBetaDst, r2, gradBetaDstStrided)
 	}
 	if IsNil(gradOutput) || IsNil(input) {
 		return gradInputDst, gradGammaDst, gradBetaDst
@@ -440,6 +487,11 @@ func (t Tensor) GroupNormForward(dst types.Tensor, gamma, beta types.Tensor, num
 	if t.shape == nil {
 		return t
 	}
+	if !t.IsContiguous() || !allContiguous(dst, gamma, beta) {
+		dstOut, dstStrided := scratchFor(dst)
+		result := t.contiguous().GroupNormForward(dstOut, contiguousCopy(gamma), contiguousCopy(beta), numGroups, eps)
+		return finishScratch(dst, result, dstStrided)
+	}
 	if IsNil(dst) {
 		dst = NewAs(t)
 	}
@@ -484,6 +536,13 @@ func (t Tensor) GroupNormForward(dst types.Tensor, gamma, beta types.Tensor, num
 func (t Tensor) GroupNormGrad(gradInputDst, gradGammaDst, gradBetaDst, gradOutput, input, gamma types.Tensor, numGroups int, eps float64) (types.Tensor, types.Tensor, types.Tensor) {
 	if t.shape == nil {
 		return gradInputDst, gradGammaDst, gradBetaDst
+	}
+	if !t.IsContiguous() || !allContiguous(gradInputDst, gradGammaDst, gradBetaDst, gradOutput, input, gamma) {
+		gradInputDstOut, gradInputDstStrided := scratchFor(gradInputDst)
+		gradGammaDstOut, gradGammaDstStrided := scratchFor(gradGammaDst)
+		gradBetaDstOut, gradBetaDstStrided := scratchFor(gradBetaDst)
+		r0, r1, r2 := t.contiguous().GroupNormGrad(gradInputDstOut, gradGammaDstOut, gradBetaDstOut, contiguousCopy(gradOutput), contiguousCopy(input), contiguousCopy(gamma), numGroups, eps)
+		return finishScratch(gradInputDst, r0, gradInputDstStrided), finishScratch(gradGammaDst, r1, gradGammaDstStrided), finishScratch(gradBetaDst, r2, gradBetaDstStrided)
 	}
 	if IsNil(gradOutput) || IsNil(input) {
 		return gradInputDst, gradGammaDst, gradBetaDst

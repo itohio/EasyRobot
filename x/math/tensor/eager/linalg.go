@@ -40,6 +40,28 @@ func (t Tensor) MatMul(dst types.Tensor, other types.Tensor) types.Tensor {
 	}
 }
 
+// gemmOperand returns the data and the leading dimension (the step between rows) of a matrix, or a batch of matrices, for
+// the GEMM kernels, which take a leading dimension but assume a unit step inside a row. A contiguous tensor, or a rank 2
+// view of rows or of a range of columns of a larger matrix (a Slice), is used in place; any other layout (a transposed
+// view, a strided batch) is copied into a contiguous scratch tensor first, only then.
+func gemmOperand(m types.Tensor) ([]float32, int) {
+	sh := m.Shape()
+	cols := sh[len(sh)-1]
+	if m.IsContiguous() {
+		return types.GetTensorData[[]float32](m), cols
+	}
+	if len(sh) == 2 {
+		var strides [shape.MAX_DIMS]int
+		st := m.Strides(strides[:2])
+		if st[1] == 1 && st[0] >= cols {
+			return types.GetTensorData[[]float32](m), st[0]
+		}
+	}
+	scratch := New(m.DataType(), sh)
+	scratch.Copy(m)
+	return types.GetTensorData[[]float32](scratch), cols
+}
+
 // matMul2D performs matrix multiplication for 2D tensors: [M, K] × [K, N] = [M, N]
 func (t Tensor) matMul2D(other types.Tensor, dst types.Tensor) types.Tensor {
 	tShape := t.Shape()
@@ -53,15 +75,13 @@ func (t Tensor) matMul2D(other types.Tensor, dst types.Tensor) types.Tensor {
 		panic(fmt.Sprintf("tensor.MatMul: dimension mismatch: %v × %v", tShape, otherShape))
 	}
 
-	ldA := K
-	ldB := N
 	ldC := N
 
 	resultShape := shape.NewShape(M, N)
 	target, resultData, copyBack := prepareMatMulTarget(t.DataType(), resultShape, dst)
 
-	tData := types.GetTensorData[[]float32](t)
-	otherData := types.GetTensorData[[]float32](other)
+	tData, ldA := gemmOperand(t)
+	otherData, ldB := gemmOperand(other)
 
 	fp32.Gemm_NN(
 		resultData,
@@ -83,6 +103,18 @@ func (t Tensor) matMulBatched(other types.Tensor, dst types.Tensor) types.Tensor
 	// Extract matrix dimensions (last two dimensions)
 	if len(tShape) < 2 || len(otherShape) < 2 {
 		panic(fmt.Sprintf("tensor.MatMul: need at least 2D tensors, got %v × %v", tShape, otherShape))
+	}
+
+	// The batched kernels step through the buffers by whole matrices: strided operands are copied first
+	if !t.IsContiguous() {
+		contiguous := New(t.DataType(), tShape)
+		contiguous.Copy(t)
+		t = contiguous
+	}
+	if !other.IsContiguous() {
+		contiguous := New(other.DataType(), otherShape)
+		contiguous.Copy(other)
+		other = contiguous
 	}
 
 	M, K := tShape[len(tShape)-2], tShape[len(tShape)-1]

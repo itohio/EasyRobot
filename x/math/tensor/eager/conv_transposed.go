@@ -20,6 +20,11 @@ func (t Tensor) Conv2DTransposed(dst types.Tensor, kernel, bias types.Tensor, st
 	if t.shape == nil || kernel == nil || kernel.Shape() == nil {
 		return nil
 	}
+	if !t.IsContiguous() || !allContiguous(dst, kernel, bias) {
+		dstOut, dstStrided := scratchFor(dst)
+		result := t.contiguous().Conv2DTransposed(dstOut, contiguousCopy(kernel), contiguousCopy(bias), stride, padding)
+		return finishScratch(dst, result, dstStrided)
+	}
 
 	c := newConvTransposed2D(t.Shape(), kernel.Shape(), stride, padding)
 	c.fitDestination(dst)
@@ -234,6 +239,10 @@ func (c *convTransposed2D) run(output, input, weights, bias []float32) {
 func (t Tensor) Conv1DTransposed(kernel types.Tensor, bias types.Tensor, stride, padding int) types.Tensor {
 	if t.shape == nil || kernel == nil || kernel.Shape() == nil {
 		return nil
+	}
+	if !t.IsContiguous() || !allContiguous(kernel, bias) {
+		result := t.contiguous().Conv1DTransposed(contiguousCopy(kernel), contiguousCopy(bias), stride, padding)
+		return result
 	}
 
 	tShape := t.Shape()

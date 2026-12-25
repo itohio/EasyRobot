@@ -46,8 +46,8 @@ func (t Tensor) Dot(other types.Tensor) float64 {
 			panic(fmt.Sprintf("tensor.Dot: shape mismatch for Frobenius product: %v vs %v", tShape, otherShape))
 		}
 
-		// Flatten and compute dot product
-		return t.dotFrobenius(other)
+		// Flatten and compute dot product: strided tensors are walked in order, as contiguous copies
+		return t.contiguous().dotFrobenius(contiguousCopy(other))
 	default:
 		panic(fmt.Sprintf("tensor.Dot: unsupported data type: %T", t.Data()))
 	}

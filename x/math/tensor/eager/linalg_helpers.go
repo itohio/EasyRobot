@@ -53,22 +53,22 @@ func (t Tensor) MatVecMulTransposed(dst types.Tensor, matrix types.Tensor, vecto
 
 	switch t.Data().(type) {
 	case []float32:
-		// Leading dimension of matrix (row-major: number of columns)
-		ldA := N
+		// The matrix is used in place through its row step (a view of rows or columns) or as a contiguous copy; the vector
+		// and the result are contiguous, or copied (the result back) when strided.
+		matrixData, ldA := gemmOperand(matrix)
+		vectorData := types.GetTensorData[[]float32](contiguousCopy(vector))
+		target, strided := scratchFor(result)
+		resultData := types.GetTensorData[[]float32](target)
 
 		// Use primitive.Gemv_T
-		alpha32 := float32(alpha)
-		beta32 := float32(beta)
-		matrixData := types.GetTensorData[[]float32](matrix)
-		vectorData := types.GetTensorData[[]float32](vector)
-		resultData := types.GetTensorData[[]float32](result)
 		fp32.Gemv_T(
 			resultData, // y (output)
 			matrixData, // A (matrix)
 			vectorData, // x (vector)
 			ldA, M, N,  // leading dimension, rows, cols
-			alpha32, beta32, // scaling factors
+			float32(alpha), float32(beta), // scaling factors
 		)
+		result = finishScratch(result, target, strided)
 	default:
 		panic(fmt.Sprintf("tensor.MatVecMulTransposed: unsupported data type: %T", t.Data()))
 	}
@@ -111,9 +111,17 @@ func (t Tensor) MatMulTransposed(dst types.Tensor, other types.Tensor, transpose
 	batches := matMulBatches(tShape, otherShape)
 	gemm := gemmFor(transposeA, transposeB)
 
-	// Leading dimensions are the stored row lengths: A and B as they are, before any transposition.
+	// Leading dimensions are the stored row lengths: A and B as they are, before any transposition. A strided
+	// operand is used in place when it is a view of rows or columns (its row step is the leading dimension), else
+	// as a contiguous copy.
 	ldA := tShape[len(tShape)-1]
 	ldB := otherShape[len(otherShape)-1]
+	if !t.IsContiguous() {
+		tData, ldA = gemmOperand(t)
+	}
+	if !other.IsContiguous() {
+		otherData, ldB = gemmOperand(other)
+	}
 	ldC := N
 	tStep, otherStep, resultStep := M*K, K*N, M*N
 	for b := 0; b < batches; b++ {
@@ -172,10 +180,10 @@ func matMulBatches(aShape, bShape shape.Shape) int {
 	return batches
 }
 
-// matMulTarget returns the tensor the product is written to: dst itself (inDst) when it is an eager Tensor
+// matMulTarget returns the tensor the product is written to: dst itself (inDst) when it is a contiguous eager Tensor
 // of the result's shape, so nothing is copied; else a new tensor of dtype.
 func matMulTarget(dst types.Tensor, dtype types.DataType, resultShape []int) (result Tensor, inDst bool) {
-	if dstTensor, ok := dst.(Tensor); ok && dstTensor.Shape().Equal(resultShape) {
+	if dstTensor, ok := dst.(Tensor); ok && dstTensor.IsContiguous() && dstTensor.Shape().Equal(resultShape) {
 		return dstTensor, true
 	}
 	return New(dtype, shape.NewShape(resultShape...)), false
@@ -218,6 +226,15 @@ func matMulReturn(dst types.Tensor, result Tensor, inDst, batched bool) types.Te
 	return result
 }
 
+// addScaledStrided does target += alpha * other for operands with any strides: other is copied (strides honoured) into
+// a contiguous scratch tensor, scaled, and added with Add, which honours the strides of target.
+func addScaledStrided(target, other types.Tensor, alpha float32) {
+	scratch := New(types.FP32, other.Shape())
+	scratch.Copy(other)
+	scratch.ScalarMul(nil, float64(alpha))
+	target.Add(target, scratch)
+}
+
 // AddScaled adds a scaled tensor to this tensor in-place: t = t + alpha * other
 // Uses fp32 primitive.Axpy internally.
 // Returns the tensor itself for method chaining.
@@ -252,11 +269,8 @@ func (t Tensor) AddScaled(dst types.Tensor, other types.Tensor, alpha float64) t
 				return &t
 			}
 
-			// Handle strided case manually
-			size := t.Size()
-			for i := 0; i < size; i++ {
-				tData[i] += alpha32 * otherData[i]
-			}
+			// Strided operand: the kernel above and a linear loop would pair the wrong elements
+			addScaledStrided(t, other, alpha32)
 			return &t
 		}
 
@@ -281,11 +295,8 @@ func (t Tensor) AddScaled(dst types.Tensor, other types.Tensor, alpha float64) t
 			return dst
 		}
 
-		// Handle strided case
-		size := t.Size()
-		for i := 0; i < size; i++ {
-			dstData[i] += alpha32 * otherData[i]
-		}
+		// Strided operand or destination
+		addScaledStrided(dst, other, alpha32)
 		return dst
 	default:
 		panic(fmt.Sprintf("tensor.AddScaled: unsupported data type: %T", t.Data()))
