@@ -82,11 +82,6 @@ func serializeData(data any) ([]byte, DataType, string, error) {
 		return serializeArrayOrSlice(rv)
 	}
 
-	// Default: treat as bytes
-	if bytes, ok := data.([]byte); ok {
-		return bytes, DataTypeBytes, "", nil
-	}
-
 	return nil, 0, "", fmt.Errorf("unsupported data type: %T", data)
 }
 

@@ -107,10 +107,36 @@ func TestMarshalModelReturnsTheWriteError(t *testing.T) {
 	}
 }
 
-// Pinned defect (not fixed): a layer whose Input or Output is a nil tensor (a real layer before its first forward)
-// makes marshalModel call Empty on a nil interface and panic; only the zero eager.Tensor reads as N/A.
-func TestMarshalModelPanicsOnALayerWithNoTensor(t *testing.T) {
+// learnerLayer is a fakeLayer that answers CanLearn, which a layer marshalled on its own is asked for.
+type learnerLayer struct{ fakeLayer }
+
+func (learnerLayer) CanLearn() bool { return false }
+
+// A layer that has not run yet (a nil Input or Output, as every real layer is before its first forward) is listed like
+// one with an empty tensor: N/A shapes in the model table.
+func TestMarshalModelListsALayerWithNoTensorAsNA(t *testing.T) {
 	m := testModel()
 	m.layers = []nntypes.Layer{fakeLayer{name: "unbuilt"}}
-	assert.Panics(t, func() { _ = NewMarshaller().Marshal(&bytes.Buffer{}, m) })
+	var buf bytes.Buffer
+	require.NotPanics(t, func() { require.NoError(t, NewMarshaller().Marshal(&buf, m)) })
+	var row string
+	for _, l := range strings.Split(buf.String(), "\n") {
+		if strings.HasPrefix(l, "unbuilt") {
+			row = l
+		}
+	}
+	require.NotEmpty(t, row, buf.String())
+	assert.Equal(t, fmt.Sprintf("%-40s %-30s %-20s %-20s %d", "unbuilt", "text.fakeLayer", "N/A", "N/A", 0), row)
+}
+
+// The same for a layer marshalled on its own: the shape lines are left out, as they are for an empty tensor.
+func TestMarshalLayerWithNoTensorOmitsTheShapes(t *testing.T) {
+	var buf bytes.Buffer
+	require.NotPanics(t, func() {
+		require.NoError(t, NewMarshaller().Marshal(&buf, learnerLayer{fakeLayer{name: "unbuilt"}}))
+	})
+	out := buf.String()
+	assert.Contains(t, out, "Layer: unbuilt\n")
+	assert.NotContains(t, out, "shape")
+	assert.Contains(t, out, "  Parameters: 0 (trainable: 0)\n")
 }
