@@ -19,7 +19,8 @@ func TestSlice_ZeroCopyView(t *testing.T) {
 	// Verify it's a view (same backing array)
 	originalData := original.Data().([]float32)
 	slicedData := sliced.Data().([]float32)
-	assert.Equal(t, uintptr(unsafe.Pointer(&originalData[0])), uintptr(unsafe.Pointer(&slicedData[0])))
+	// (Data of a view starts at the view's offset)
+	assert.Equal(t, uintptr(unsafe.Pointer(&originalData[sliced.offset])), uintptr(unsafe.Pointer(&slicedData[0])))
 
 	// Verify offset is adjusted
 	assert.Equal(t, 3, sliced.offset) // start=1, stride[0]=3, so offset = 0 + 1*3 = 3
@@ -271,8 +272,9 @@ func TestNestedViews(t *testing.T) {
 	slicedData := sliced.Data().([]float32)
 	transposedData := transposed.Data().([]float32)
 
-	assert.Equal(t, uintptr(unsafe.Pointer(&originalData[0])), uintptr(unsafe.Pointer(&slicedData[0])))
-	assert.Equal(t, uintptr(unsafe.Pointer(&originalData[0])), uintptr(unsafe.Pointer(&transposedData[0])))
+	// (Data of a view starts at the view's offset, which a Permute keeps)
+	assert.Equal(t, uintptr(unsafe.Pointer(&originalData[sliced.offset])), uintptr(unsafe.Pointer(&slicedData[0])))
+	assert.Equal(t, uintptr(unsafe.Pointer(&originalData[transposed.offset])), uintptr(unsafe.Pointer(&transposedData[0])))
 
 	// Verify modifying nested view modifies original
 	// transposed has shape [1, 4, 3], so we need 3 indices

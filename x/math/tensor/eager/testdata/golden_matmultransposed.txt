@@ -385,16 +385,16 @@
 383 dst empty, [2 2] TT 1x5x1 | panic: runtime error: slice bounds out of range [:4] with capacity 0
 384 A with strides NN | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=54239a2798c6 shares-dst=false dst=- inputs-unchanged=true
 385 B with strides NN | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=54239a2798c6 shares-dst=false dst=- inputs-unchanged=true
-386 A with an offset NN | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=aae3949f1758 shares-dst=false dst=- inputs-unchanged=true
+386 A with an offset NN | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=54239a2798c6 shares-dst=false dst=- inputs-unchanged=true
 387 A with strides NT | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=c2c9976a87a8 shares-dst=false dst=- inputs-unchanged=true
 388 B with strides NT | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=c2c9976a87a8 shares-dst=false dst=- inputs-unchanged=true
-389 A with an offset NT | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=e5be587ba40a shares-dst=false dst=- inputs-unchanged=true
+389 A with an offset NT | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=c2c9976a87a8 shares-dst=false dst=- inputs-unchanged=true
 390 A with strides TN | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=4f4598efbdbc shares-dst=false dst=- inputs-unchanged=true
 391 B with strides TN | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=4f4598efbdbc shares-dst=false dst=- inputs-unchanged=true
-392 A with an offset TN | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=0a0f203d74e7 shares-dst=false dst=- inputs-unchanged=true
+392 A with an offset TN | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=4f4598efbdbc shares-dst=false dst=- inputs-unchanged=true
 393 A with strides TT | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=53af7b6a07d1 shares-dst=false dst=- inputs-unchanged=true
 394 B with strides TT | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=53af7b6a07d1 shares-dst=false dst=- inputs-unchanged=true
-395 A with an offset TT | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=5bef1aefc568 shares-dst=false dst=- inputs-unchanged=true
+395 A with an offset TT | ret=eager.Tensor shape=[4 5] strides=[5 1] dtype=6 data=53af7b6a07d1 shares-dst=false dst=- inputs-unchanged=true
 396 1D x 2D | panic: tensor.MatMulTransposed: tensors must be at least 2D, got [5] × [3 4]
 397 2D x 1D | panic: tensor.MatMulTransposed: tensors must be at least 2D, got [3 4] × [5]
 398 1D x 1D | panic: tensor.MatMulTransposed: tensors must be at least 2D, got [5] × [5]

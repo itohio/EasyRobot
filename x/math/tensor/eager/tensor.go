@@ -112,14 +112,19 @@ func (t Tensor) DataType() types.DataType {
 	return types.TypeFromData(t.data)
 }
 
-// Data returns the backing slice itself, not a copy, as an any holding a slice of the element type. A tensor with no
-// data returns a nil []float32, so Data().([]float32) does not panic.
+// Data returns the backing slice itself, not a copy, as an any holding a slice of the element type. It starts at the
+// tensor's first element: for a view with a non-zero Offset (a Slice of a row range, say) that is the parent's memory
+// from the view's offset on, so that a kernel indexing it from 0 with the tensor's strides addresses the view. A tensor
+// with no data returns a nil []float32, so Data().([]float32) does not panic.
 func (t Tensor) Data() any {
 	if t.data == nil {
 		// Return typed nil slice to allow safe type assertion
 		// Default to float32 for empty tensors (most common case)
 		// This allows Data().([]float32) to work without panicking
 		return []float32(nil)
+	}
+	if t.offset != 0 {
+		return t.DataWithOffset()
 	}
 	return t.data
 }

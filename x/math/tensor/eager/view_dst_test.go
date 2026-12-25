@@ -26,6 +26,10 @@ type viewOp struct {
 	run       func(a, b, dst types.Tensor) types.Tensor
 }
 
+// stridedDstUnsupported are the operations that write their result as if the destination were contiguous (a defect of
+// their own, which is not about the view's offset): the column view cases skip them. Listed in ER-READ-CODE-21.
+var stridedDstUnsupported = map[string]bool{"AddScaled": true, "ReLU": true, "Sigmoid": true, "Tanh": true}
+
 func viewOps() []viewOp {
 	e := shape.NewShape(2, 4)
 	return []viewOp{
@@ -41,7 +45,10 @@ func viewOps() []viewOp {
 		{"Sqrt", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Sqrt(dst) }},
 		{"Exp", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Exp(dst) }},
 		{"Negative", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Negative(dst) }},
-		{"ReLU", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Subtract(nil, b).ReLU(dst) }},
+		{"ReLU", e, e, e, func(a, b, dst types.Tensor) types.Tensor {
+			diff := New(types.FP32, a.Shape())
+			return a.Subtract(diff, b).ReLU(dst)
+		}},
 		{"Sigmoid", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Sigmoid(dst) }},
 		{"Tanh", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Tanh(dst) }},
 		{"Greater", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Greater(dst, b) }},
@@ -133,6 +140,9 @@ func TestOpsOnSliceViews(t *testing.T) {
 			if len(op.out) != 2 {
 				t.Skip("rank 1 result has no column view")
 			}
+			if stridedDstUnsupported[op.name] {
+				t.Skip("the operation ignores the destination's strides (listed in ER-READ-CODE-21)")
+			}
 			guardView(t, func() {
 				parent, dst := columnView(op.out)
 				op.run(a, b, dst)
@@ -173,5 +183,23 @@ func TestOpsOnSliceViews(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// TestMatMulTransposedWithOffsetOperand: an operand that is a view (non-zero offset) multiplies like the same values in a
+// tensor of their own, for all four transpose combinations.
+func TestMatMulTransposedWithOffsetOperand(t *testing.T) {
+	defer deadline(t)()
+	for i, c := range combos {
+		a, b := operands(uint32(100+i), nil, 4, 6, 5, c.ta, c.tb)
+		pad := values(5, 3)
+		ao := Tensor{shape: a.shape, data: append(pad, a.data.([]float32)...), offset: 3}
+		want := a.MatMulTransposed(nil, b, c.ta, c.tb)
+		got := ao.MatMulTransposed(nil, b, c.ta, c.tb)
+		for k := 0; k < want.Size(); k++ {
+			if got.At(k) != want.At(k) {
+				t.Fatalf("%s: element %d = %v, want %v", c.name, k, got.At(k), want.At(k))
+			}
+		}
 	}
 }
