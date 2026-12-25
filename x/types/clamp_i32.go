@@ -9,7 +9,7 @@ import (
 // ClampToIntValue clamps a single value to int range (32-bit platform).
 // On 32-bit platforms, int64 also needs clamping when converting to int.
 func ClampToIntValue[U ClampableToInt](v U) int {
-	if v > U(math.MaxInt) {
+	if v >= U(math.MaxInt) { // U(MaxInt) rounds up to MaxInt+1 for a float: >= keeps that value out of int(v)
 		return math.MaxInt
 	}
 	if v < U(math.MinInt) {
@@ -23,7 +23,7 @@ func ClampToIntValue[U ClampableToInt](v U) int {
 // On 32-bit platforms, int64 and float32/float64 real parts need clamping.
 func ClampToIntComplex(v complex64) int {
 	realPart := real(v)
-	if realPart > float32(math.MaxInt) {
+	if realPart >= float32(math.MaxInt) { // float32(MaxInt) is MaxInt+1
 		return math.MaxInt
 	}
 	if realPart < float32(math.MinInt) {

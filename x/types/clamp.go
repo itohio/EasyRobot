@@ -28,7 +28,7 @@ func ClampToInt16Value[U ClampableToInt16](v U) int16 {
 
 // ClampToInt32Value clamps a single value to int32 range.
 func ClampToInt32Value[U ClampableToInt32](v U) int32 {
-	if v > U(math.MaxInt32) {
+	if v >= U(math.MaxInt32) { // for a float32, U(MaxInt32) is 2^31, already out of range: >= keeps it from reaching int32(v)
 		return math.MaxInt32
 	}
 	if v < U(math.MinInt32) {
@@ -39,7 +39,7 @@ func ClampToInt32Value[U ClampableToInt32](v U) int32 {
 
 // ClampToInt64Value clamps a single value to int64 range.
 func ClampToInt64Value[U ClampableToInt64](v U) int64 {
-	if v > U(int64(math.MaxInt64)) {
+	if v >= U(int64(math.MaxInt64)) { // for a float, U(MaxInt64) is 2^63, already out of range
 		return math.MaxInt64
 	}
 	if v < U(int64(math.MinInt64)) {
