@@ -18,6 +18,10 @@ type Pool[T any] struct {
 	Tiers     []int
 	bounds    []int
 	tierPools []sync.Pool // len(bounds)+1, last one is unbounded
+	// boxes holds the *[]T that carried a buffer out of a tier pool and are empty now: Put fills one with the buffer it
+	// is given and puts it in the tier pool. A sync.Pool stores interface values, and converting a slice to one
+	// allocates a copy of its header; a pointer does not allocate, so after warm-up Get and Put allocate nothing.
+	boxes sync.Pool
 }
 
 // Reconfigure replaces the pool's tier configuration.
@@ -56,7 +60,10 @@ func (p *Pool[T]) Get(n int) []T {
 
 	var buf []T
 	if raw != nil {
-		buf = raw.([]T)
+		box := raw.(*[]T)
+		buf = *box
+		*box = nil // the box no longer owns the buffer: it goes back to be filled by the next Put
+		p.boxes.Put(box)
 	}
 	if buf == nil || cap(buf) < n {
 		buf = make([]T, 0, capacity)
@@ -86,7 +93,12 @@ func (p *Pool[T]) Put(buf []T) {
 	pool := &p.tierPools[idx]
 	p.RUnlock()
 
-	pool.Put(buf[:0])
+	box, _ := p.boxes.Get().(*[]T)
+	if box == nil {
+		box = new([]T)
+	}
+	*box = buf[:0]
+	pool.Put(box)
 }
 
 func (p *Pool[T]) ensureDefault() {
@@ -167,7 +179,8 @@ func capacityFor(bounds []int, idx, n int) int {
 
 func makeTierFactory[T any](maxLen int) func() any {
 	return func() any {
-		return make([]T, 0, maxLen)
+		buf := make([]T, 0, maxLen)
+		return &buf
 	}
 }
 
