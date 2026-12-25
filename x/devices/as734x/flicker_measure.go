@@ -21,6 +21,9 @@ func (d *Device) MeasureFlickerFrequency(duration time.Duration, sampleRate int)
 	}
 
 	// Calculate sample interval
+	if sampleRate <= 0 {
+		return 0, errors.New("as734x: sample rate must be positive")
+	}
 	interval := time.Second / time.Duration(sampleRate)
 	numSamples := int(duration / interval)
 	if numSamples < 10 {
