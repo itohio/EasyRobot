@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/itohio/EasyRobot/x/math/tensor"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // TestGPTEmbedding_EmbeddingLearningNote contains information about embedding learning tests.
@@ -61,6 +62,8 @@ func TestGPTEmbedding_BasicFunctionality(t *testing.T) {
 
 // TestGPTEmbedding_ErrorCases tests error handling in GPTEmbedding.
 func TestGPTEmbedding_ErrorCases(t *testing.T) {
+	defer deadline(t)()
+
 	// Test invalid vocabSize
 	_, err := NewGPTEmbedding(0, 64)
 	assert.Error(t, err)
@@ -76,10 +79,14 @@ func TestGPTEmbedding_ErrorCases(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, embedding)
 
-	// Test invalid input shape for Init
-	err = embedding.Init(tensor.NewShape(2, 3, 4)) // 3D input not allowed
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "input must be 2D")
+	// Test invalid input shape for Init: the layer takes [seqLen] or [batchSize, seqLen] (see its doc), so 3D and
+	// 0D are refused and the error says so.
+	for _, bad := range []shape.Shape{tensor.NewShape(2, 3, 4), tensor.NewShape()} {
+		err = embedding.Init(bad)
+		require.Error(t, err, "Init(%v)", bad)
+		assert.Contains(t, err.Error(), "input must be 1D or 2D", "Init(%v)", bad)
+	}
+	require.NoError(t, embedding.Init(tensor.NewShape(5)), "a 1D input is accepted")
 
 	// Test out of bounds token ID
 	inputShape := tensor.NewShape(1, 1)
