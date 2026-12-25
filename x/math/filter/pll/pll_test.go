@@ -42,12 +42,15 @@ func TestLoop_FrequencyTracking(t *testing.T) {
 }
 
 func TestLoop_Rotate(t *testing.T) {
+	// One update moves the phase by (kp+ki)*error, not by the error (the loop is a PI filter, not a latch), so after a pi/2 error
+	// the phase is 0.11*pi/2 and Rotate(1, 0) is (cos, -sin) of that.
 	loop := New(0.1, 0.01, 1000)
 	loop.Update(float32(math.Pi / 2))
 
+	phase := 0.11 * math.Pi / 2
 	i, q := loop.Rotate(1, 0)
-	if math.Abs(float64(i)) > 1e-3 || math.Abs(float64(q+1)) > 1e-3 {
-		t.Fatalf("rotation incorrect (%f,%f)", i, q)
+	if math.Abs(float64(i)-math.Cos(phase)) > 1e-4 || math.Abs(float64(q)+math.Sin(phase)) > 1e-4 {
+		t.Fatalf("rotation incorrect (%f,%f), want (%f,%f)", i, q, math.Cos(phase), -math.Sin(phase))
 	}
 }
 
