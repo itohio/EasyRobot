@@ -7,13 +7,22 @@ package ladder
 type StepKind uint8
 
 const (
+	// StepClearBlack is a step: a GC full refresh to black. It is the zero StepKind.
 	StepClearBlack StepKind = iota // a GC full refresh to black
-	StepClearWhite                 // a GC full refresh to white
-	StepHoldWhite                  // a white page held 20 s for the camera (retention)
-	StepHoldBlack                  // a black page held 20 s for the camera (retention)
-	StepRate                       // one frame-rate probe run at FRS
-	StepLadder                     // one ladder run: base page, update, hold, white clear
-	StepP3                         // one refresh of the group form with byte 0 = P3Byte0
+	// StepClearWhite is a step: a GC full refresh to white.
+	StepClearWhite // a GC full refresh to white
+	// StepHoldWhite is a step: a white page held for the camera (the retention check); the firmware clears to white,
+	// announces it and sleeps for its hold time (20 s in the plan's comment).
+	StepHoldWhite // a white page held 20 s for the camera (retention)
+	// StepHoldBlack is a step: a black page held for the camera (the retention check); the firmware clears to black,
+	// announces it and sleeps for its hold time.
+	StepHoldBlack // a black page held 20 s for the camera (retention)
+	// StepRate is a step: one frame-rate probe run at the Step's FRS.
+	StepRate // one frame-rate probe run at FRS
+	// StepLadder is a step: one ladder run, the Step's Run: a base page, the update, a hold and a white clear.
+	StepLadder // one ladder run: base page, update, hold, white clear
+	// StepP3 is a step: one refresh of the group form with byte 0 set to P3Byte0, using P3Run.
+	StepP3 // one refresh of the group form with byte 0 = P3Byte0
 )
 
 // Step is one step with its parameters.
@@ -28,6 +37,7 @@ type Step struct {
 // a byte 0 of 0x41, at n = 6 (PANEL-GRAY-6, section 3).
 const P3Byte0 = 0x41
 
+// P3Run is the LadderRun of the P3 probe: 6 frames in all, with drive 2, 4 and 6 for bands B, C and D.
 var P3Run = LadderRun{6, [3]int{2, 4, 6}}
 
 // LadderPlan is the whole firmware run: a retention block (a black and a white
