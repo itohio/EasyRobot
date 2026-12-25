@@ -126,15 +126,23 @@ const minHorizontal = 0.1
 
 // Heading returns the direction, in radians counter-clockwise from the
 // world's x axis, of the body axis (sensor coordinates, any length) rotated
-// into the world by q = [w, x, y, z] (sensor to world, z up) and projected
-// onto the horizontal plane. ok is false when the axis is within about 6° of
-// vertical (no direction to project), or zero.
+// into the world by q = [w, x, y, z] (sensor to world, z up; any length but
+// zero: it is used as q/|q|) and projected onto the horizontal plane. ok is
+// false when the axis is within about 6° of vertical (no direction to
+// project), or zero, or when q is zero, or q or the axis has a NaN or an
+// infinity.
 func Heading(q [4]float32, axis [3]float32) (heading float32, ok bool) {
 	n := math32.Sqrt(axis[0]*axis[0] + axis[1]*axis[1] + axis[2]*axis[2])
-	if n == 0 {
+	if n == 0 || n-n != 0 {
 		return 0, false
 	}
 	w, x, y, z := q[0], q[1], q[2], q[3]
+	if n2 := w*w + x*x + y*y + z*z; !(n2 > 0) || n2-n2 != 0 {
+		return 0, false
+	} else if n2 < 1-unitTolerance || n2 > 1+unitTolerance {
+		s := 1 / math32.Sqrt(n2)
+		w, x, y, z = w*s, x*s, y*s, z*s
+	}
 	vx, vy, vz := axis[0]/n, axis[1]/n, axis[2]/n
 	// v' = v + w·t + u × t with t = 2·(u × v), u = (x, y, z)
 	tx, ty, tz := 2*(y*vz-z*vy), 2*(z*vx-x*vz), 2*(x*vy-y*vx)
@@ -145,6 +153,10 @@ func Heading(q [4]float32, axis [3]float32) (heading float32, ok bool) {
 	}
 	return math32.Atan2(hy, hx), true
 }
+
+// unitTolerance is how far |q|² may be from 1 before Heading rescales q: the attitude filters keep a float32 quaternion
+// unit to about 1e-6, and the rotation is exact for those; 1e-5 of |q|² turns the axis by under 0.002°.
+const unitTolerance = 1e-5
 
 // Track is a dead-reckoned 2D position in the heading's frame (x along
 // heading 0, y along heading +π/2), metres.
