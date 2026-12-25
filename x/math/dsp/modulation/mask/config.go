@@ -9,7 +9,11 @@ import (
 
 // Config holds all tunable parameters for the M-ASK modem.
 type Config struct {
-	SampleRate       float32
+	SampleRate float32
+	// CarrierHz is the carrier frequency in Hz: a signal at CarrierHz is passband, and 0 is baseband (no carrier: the
+	// amplitude is the signal itself, detected by its envelope). Validate keeps 0; a negative or NaN value is an error. The
+	// occupied band, CarrierHz +- RequiredBandwidth/2 (0 to RequiredBandwidth/2 for baseband), must lie within 0 to
+	// SampleRate/2.
 	CarrierHz        float32
 	BitsPerSymbol    int
 	SamplesPerSymbol int
@@ -73,8 +77,8 @@ func (c *Config) Validate() error {
 	if c.SampleRate <= 0 {
 		return errors.New("mask: sample rate must be positive")
 	}
-	if c.CarrierHz <= 0 {
-		c.CarrierHz = 1_000
+	if !(c.CarrierHz >= 0) { // negative, or NaN; 0 is baseband
+		return fmt.Errorf("mask: carrier %v Hz must be >= 0 (0 is baseband)", c.CarrierHz)
 	}
 	if c.BitsPerSymbol <= 0 || c.BitsPerSymbol > 8 {
 		return fmt.Errorf("mask: bits per symbol must be within 1..8, got %d", c.BitsPerSymbol)
@@ -297,6 +301,9 @@ func (c *Config) ensureWithinNyquist() error {
 	bw := c.RequiredBandwidth()
 	half := c.SampleRate / 2
 	low := c.CarrierHz - bw/2
+	if c.CarrierHz == 0 {
+		low = 0 // baseband: the band is 0 to bw/2
+	}
 	high := c.CarrierHz + bw/2
 	if low < 0 || high > half {
 		return fmt.Errorf("mask: carrier %.2fHz with bandwidth %.2fHz exceeds Nyquist %.2fHz", c.CarrierHz, bw, half)
