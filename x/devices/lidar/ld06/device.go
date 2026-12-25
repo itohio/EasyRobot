@@ -192,6 +192,9 @@ func (d *Device) readLoop() {
 	}
 }
 
+// measurementsPerSecond is the LD06's measurement rate (manual, section 1).
+const measurementsPerSecond = 4500.0
+
 // verLenPoints masks the number of points out of a packet's VerLen byte.
 const verLenPoints = 0x1F
 
@@ -229,9 +232,8 @@ func (d *Device) consumeOnePacket() int {
 	}
 
 	// Parse packet
-	// 2-3: radar speed (0.01 Hz units)
-	radarSpeedCentiHz := binary.LittleEndian.Uint16(packet[2:4])
-	_ = radarSpeedCentiHz // currently unused
+	// 2-3: radar speed (degrees per second)
+	radarSpeedDegPerSec := binary.LittleEndian.Uint16(packet[2:4])
 
 	// 4-5: start angle (0.01° units, int16)
 	startAngleRaw := int16(binary.LittleEndian.Uint16(packet[4:6]))
@@ -274,8 +276,9 @@ func (d *Device) consumeOnePacket() int {
 
 	// Validate angle span against speed (matches reference implementation)
 	// Reference checks: diff > (double)pkg->speed*POINT_PER_PACK / 4500 * 3 / 2
-	radarSpeedHz := float64(radarSpeedCentiHz) * 0.01
-	maxExpectedDiff := radarSpeedHz * float64(dataLen) / 4500.0 * 3.0 / 2.0
+	// The radar speed is in degrees per second; the sensor takes 4500 measurements a second, so dataLen points span
+	// speed*dataLen/4500 degrees, and 1.5 times that is allowed.
+	maxExpectedDiff := float64(radarSpeedDegPerSec) * float64(dataLen) / measurementsPerSecond * 3.0 / 2.0
 	if angleSpan > maxExpectedDiff {
 		// Invalid packet - angle span too large for given speed
 		return 1 // skip header
