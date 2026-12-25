@@ -1,0 +1,235 @@
+// Constant, ramp and Gaussian generators.
+
+package dsp
+
+import (
+	"github.com/chewxy/math32"
+)
+
+// ConstantGenerator generates a constant value
+type ConstantGenerator struct {
+	value float32
+}
+
+// NewConstantGenerator creates a new constant generator
+func NewConstantGenerator(value float32) ConstantGenerator {
+	return ConstantGenerator{
+		value: value,
+	}
+}
+
+// GenerateWithOp is the common generation function that takes a binary operation closure
+func (g *ConstantGenerator) GenerateWithOp(dst []float32, reverse bool, op GeneratorAssignOp) int {
+	n := len(dst)
+	if n == 0 {
+		return 0
+	}
+
+	// Bounds check elimination: prove to compiler that dst has at least n elements
+	_ = dst[n-1]
+	dst = dst[:n]
+
+	// Reverse doesn't make sense for constant, but we support it for interface consistency
+	if reverse {
+		for i := range n {
+			idx := n - 1 - i
+			op(&dst[idx], g.value)
+		}
+	} else {
+		for i := range n {
+			op(&dst[i], g.value)
+		}
+	}
+	return n
+}
+
+// Generate fills dst with constant value
+func (g *ConstantGenerator) Generate(dst []float32) int {
+	return g.GenerateWithOp(dst, false, func(d *float32, value float32) {
+		*d = value
+	})
+}
+
+// Add adds constant value to dst (additive generation)
+func (g *ConstantGenerator) Add(dst []float32) int {
+	return g.GenerateWithOp(dst, false, func(d *float32, value float32) {
+		*d += value
+	})
+}
+
+// RampGenerator generates a linear ramp signal
+type RampGenerator struct {
+	start     float32
+	increment float32
+	current   float32
+}
+
+// NewRampGenerator creates a new ramp generator
+func NewRampGenerator(start, increment float32) RampGenerator {
+	return RampGenerator{
+		start:     start,
+		increment: increment,
+		current:   start,
+	}
+}
+
+// GenerateWithOp is the common generation function that takes a binary operation closure and reverse flag
+func (g *RampGenerator) GenerateWithOp(dst []float32, reverse bool, op GeneratorAssignOp) int {
+	n := len(dst)
+	if n == 0 {
+		return 0
+	}
+
+	// Bounds check elimination: prove to compiler that dst has at least n elements
+	_ = dst[n-1]
+	dst = dst[:n]
+
+	if reverse {
+		// Reverse path: generate samples in reverse order
+		// Start from end value and work backwards
+		endValue := g.current + float32(n-1)*g.increment
+		for i := range n {
+			idx := n - 1 - i
+			value := endValue - float32(i)*g.increment
+			op(&dst[idx], value)
+		}
+		g.current += float32(n) * g.increment
+	} else {
+		// Forward path: generate samples in normal order
+		for i := range n {
+			value := g.current
+			op(&dst[i], value)
+			g.current += g.increment
+		}
+	}
+	return n
+}
+
+// Generate fills dst with ramp samples
+func (g *RampGenerator) Generate(dst []float32) int {
+	return g.GenerateWithOp(dst, false, func(d *float32, value float32) {
+		*d = value
+	})
+}
+
+// Add adds ramp samples to dst (additive generation)
+func (g *RampGenerator) Add(dst []float32) int {
+	return g.GenerateWithOp(dst, false, func(d *float32, value float32) {
+		*d += value
+	})
+}
+
+// Reset resets the ramp to its start value
+func (g *RampGenerator) Reset() {
+	g.current = g.start
+}
+
+// GaussianGenerator generates a Gaussian (normal) distribution function
+// Used for pulse shaping and symbol envelope shaping in digital communications
+// Gaussian(x) = amplitude × exp(-(x - center)² / (2 × sigma²))
+type GaussianGenerator struct {
+	center    float32 // Center position (mean)
+	sigma     float32 // Standard deviation (controls width)
+	amplitude float32 // Amplitude scaling
+}
+
+// NewGaussianGenerator creates a new Gaussian generator
+// center: center position of the Gaussian (mean)
+// sigma: standard deviation (controls the width, larger = wider)
+// amplitude: amplitude scaling factor
+func NewGaussianGenerator(center, sigma, amplitude float32) GaussianGenerator {
+	return GaussianGenerator{
+		center:    center,
+		sigma:     sigma,
+		amplitude: amplitude,
+	}
+}
+
+// GenerateWithOp is the common generation function that takes a binary operation closure and reverse flag
+func (g *GaussianGenerator) GenerateWithOp(dst []float32, reverse bool, op GeneratorAssignOp) int {
+	n := len(dst)
+	if n == 0 {
+		return 0
+	}
+
+	// Bounds check elimination: prove to compiler that dst has at least n elements
+	_ = dst[n-1]
+	dst = dst[:n]
+
+	if g.sigma <= 0 {
+		// Invalid sigma, return zeros
+		if reverse {
+			for i := range n {
+				idx := n - 1 - i
+				op(&dst[idx], 0)
+			}
+		} else {
+			for i := range n {
+				op(&dst[i], 0)
+			}
+		}
+		return n
+	}
+
+	// Pre-compute 1/(2*sigma²) for efficiency
+	invTwoSigmaSq := 1.0 / (2.0 * g.sigma * g.sigma)
+
+	if reverse {
+		// Reverse path: generate samples in reverse order (from end to start)
+		// Start at i=n-1: x = (n-1) - center
+		x := float32(n-1) - g.center
+		xSq := x * x
+		twoX := 2.0 * x
+
+		for i := range n {
+			idx := n - 1 - i
+			// Gaussian: exp(-x²/(2σ²))
+			exponent := -xSq * invTwoSigmaSq
+			value := g.amplitude * math32.Exp(exponent)
+			op(&dst[idx], value)
+			// Decrement for next iteration: x²_new = x²_old - 2*x_old + 1 (going backwards)
+			// (x-1)² = x² - 2x + 1, so xSq_new = xSq_old - 2*x_old + 1
+			xSq -= twoX - 1.0
+			x -= 1.0
+			twoX -= 2.0
+		}
+	} else {
+		// Forward path: generate samples in normal order
+		// Incremental computation: avoid float32(i) and x*x multiplication in hot path
+		// Start at i=0: x = 0 - center
+		x := -g.center
+		xSq := x * x // Initial x² = center²
+		// When x increments by 1: x_new = x_old + 1
+		// x²_new = (x_old + 1)² = x_old² + 2*x_old + 1
+		// So: xSq_new = xSq_old + 2*x_old + 1
+		// We compute this BEFORE incrementing x, so we use x_old
+		twoX := 2.0 * x // Pre-compute 2*x for the increment formula
+
+		for i := range n {
+			// Gaussian: exp(-x²/(2σ²))
+			exponent := -xSq * invTwoSigmaSq
+			value := g.amplitude * math32.Exp(exponent)
+			op(&dst[i], value)
+			// Increment for next iteration: x²_new = x²_old + 2*x_old + 1
+			// Compute using OLD x value before incrementing
+			xSq += twoX + 1.0
+			x += 1.0
+			twoX += 2.0 // twoX_new = 2*(x_old + 1) = 2*x_old + 2 = twoX_old + 2
+		}
+	}
+	return n
+}
+
+// Generate fills dst with Gaussian function samples
+func (g *GaussianGenerator) Generate(dst []float32) int {
+	return g.GenerateWithOp(dst, false, func(d *float32, value float32) {
+		*d = value
+	})
+}
+
+// Add adds Gaussian function samples to dst (additive generation)
+func (g *GaussianGenerator) Add(dst []float32) int {
+	return g.GenerateWithOp(dst, false, func(d *float32, value float32) {
+		*d += value
+	})
+}
