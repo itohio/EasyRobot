@@ -25,66 +25,42 @@ func gobToTensor(gt gobTensor, tensorFactory func(types.DataType, types.Shape) t
 		t = tensor.New(dtype, shape)
 	}
 
-	// Copy data from gob struct to tensor
-	// The data is already in the correct type from gob decoding
+	copyGobData(t, dtype, gt.Data)
+	return t
+}
+
+// copyGobData copies the gob struct's data into t. The data is already in the right type from gob decoding: data of
+// another element type than dtype names, or of a dtype this does not handle, is left out and t stays as it was.
+func copyGobData(t types.Tensor, dtype types.DataType, data any) {
 	switch dtype {
 	case types.FP32:
-		if data, ok := gt.Data.([]float32); ok {
-			if dst, ok := t.Data().([]float32); ok {
-				copy(dst, data)
-			}
-		}
+		copyAs[float32](t, data)
 	case types.FP64:
-		if data, ok := gt.Data.([]float64); ok {
-			if dst, ok := t.Data().([]float64); ok {
-				copy(dst, data)
-			}
-		}
+		copyAs[float64](t, data)
 	case types.INT8:
-		if data, ok := gt.Data.([]int8); ok {
-			if dst, ok := t.Data().([]int8); ok {
-				copy(dst, data)
-			}
-		}
+		copyAs[int8](t, data)
 	case types.INT16:
-		if data, ok := gt.Data.([]int16); ok {
-			if dst, ok := t.Data().([]int16); ok {
-				copy(dst, data)
-			}
-		}
+		copyAs[int16](t, data)
 	case types.INT32:
-		if data, ok := gt.Data.([]int32); ok {
-			if dst, ok := t.Data().([]int32); ok {
-				copy(dst, data)
-			}
-		}
+		copyAs[int32](t, data)
 	case types.INT64:
-		if data, ok := gt.Data.([]int64); ok {
-			if dst, ok := t.Data().([]int64); ok {
-				copy(dst, data)
-			}
-		}
+		copyAs[int64](t, data)
 	case types.INT:
-		if data, ok := gt.Data.([]int); ok {
-			if dst, ok := t.Data().([]int); ok {
-				copy(dst, data)
-			}
-		}
+		copyAs[int](t, data)
 	case types.UINT8:
-		if data, ok := gt.Data.([]uint8); ok {
-			if dst, ok := t.Data().([]uint8); ok {
-				copy(dst, data)
-			}
-		}
+		copyAs[uint8](t, data)
 	case types.C64:
-		if data, ok := gt.Data.([]complex64); ok {
-			if dst, ok := t.Data().([]complex64); ok {
-				copy(dst, data)
-			}
+		copyAs[complex64](t, data)
+	}
+}
+
+// copyAs copies data into t's data when both are []T.
+func copyAs[T any](t types.Tensor, data any) {
+	if src, ok := data.([]T); ok {
+		if dst, ok := t.Data().([]T); ok {
+			copy(dst, src)
 		}
 	}
-
-	return t
 }
 
 func gobToTensorWithConversion(gt gobTensor, destType types.DataType, tensorFactory func(types.DataType, types.Shape) types.Tensor) (types.Tensor, error) {
