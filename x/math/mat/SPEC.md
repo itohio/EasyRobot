@@ -148,10 +148,9 @@ Each fixed-size type only implements the methods that are meaningful for its dim
 
 - `Rotation2D`, `RotationX/Y/Z`, and `Orientation` (quaternion) fill the rotational block using trigonometric identities.
 - `Matrix` variants use `SetSubmatrixRaw`, which requires the receiver to be pre-sized appropriately.
-- Quaternion conversion on `Matrix` returns an axis-angle derived quaternion (see `Quaternion()` in `mat.go`).
 - A vector argument of a fixed-size method (`SetRow`, `SetCol`, `SetColFromRow`, `SetDiagonal`, `MulDiag`, `MulVec`, `MulVecT`) is the `vec.VectorN` of the right length or a pointer to it, except `Matrix4x4.MulVec` and `Matrix4x4.MulVecT`, which take the value only (a pointer panics: the pointer case costs their inlined value path 2-4 %, measured); any other type panics at the type assertion (the Go runtime's text: a text that names the method would keep `MulVec`, `MulVecT` and `SetDiagonal` from being inlined).
 - `Orientation` on the fixed-size matrices takes a `vec.Quaternion`, a pointer to one, or any other `vec` quaternion of 4 components (read through `XYZW`); anything else panics naming the method and the type. The quaternion argument escapes (it may be called through its interface), so passing a `vec.Quaternion` value allocates it on the heap at each call; passing a pointer does not.
-- `Quaternion()` on `Matrix3x3` inverts `Orientation`; on `Matrix4x4`, `Matrix3x4` and `Matrix4x3` it reads the upper-left 3x3 rotation block. It does not check or orthonormalise its input. The slice `Matrix.Quaternion()` returns the conjugate of the fixed-size result (the opposite rotation sense).
+- `Quaternion()` on `Matrix3x3` inverts `Orientation`; on `Matrix4x4`, `Matrix3x4` and `Matrix4x3` it reads the upper-left 3x3 rotation block. It does not check or orthonormalise its input. The slice `Matrix.Quaternion()` reads the upper-left 3x3 block and returns the same quaternion as the fixed-size types (Hamilton, active rotation).
 - Homogeneous helpers on `*Matrix4x4` (`Homogenous`, `HomogenousFromQuaternion`, `HomogenousFromEuler`, `SetRotation`, `SetTranslation`, `GetRotation`, `GetTranslation`, `Col3D`) combine rotation/translation blocks and normalise the fourth row/column.
 
 ### Linear Algebra & Solvers (Variable-Size)

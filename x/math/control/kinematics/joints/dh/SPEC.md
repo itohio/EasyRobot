@@ -255,9 +255,8 @@ function InverseKinematics(target_pos, target_quat):
 ## Known Issues
 
 1. **Orientation targets ignored**: IK is position only.
-2. **Quaternion output**: `Forward` rows 3–6 come from `Matrix.Quaternion`, which returns the inverse rotation (tracked separately).
-3. **Local method**: from a cold seed some targets end at a limit (`ErrJointLimit` with best effort); seed from the previous solution when tracking.
-4. **No Multiple Solutions**: one solution per call, chosen by the seed.
+2. **Local method**: from a cold seed some targets end at a limit (`ErrJointLimit` with best effort); seed from the previous solution when tracking.
+3. **No Multiple Solutions**: one solution per call, chosen by the seed.
 
 ## Potential Improvements
 
