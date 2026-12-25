@@ -81,7 +81,7 @@ func (t Tensor) Empty() bool {
 }
 
 // ID returns the address of element 0 of the tensor's backing slice. It is 0 for a tensor without elements, the zero
-// Tensor included, and for a backing slice of a type other than float32, float64, int8, int16, int32, int64 or int.
+// Tensor included, and for a backing slice of a type other than float32, float64, int8, uint8, int16, int32, int64, int or complex64.
 func (t Tensor) ID() uintptr {
 	switch data := t.data.(type) {
 	case []float32:
@@ -91,6 +91,10 @@ func (t Tensor) ID() uintptr {
 	case []int16:
 		return addressOfFirst(data)
 	case []int8:
+		return addressOfFirst(data)
+	case []uint8:
+		return addressOfFirst(data)
+	case []complex64:
 		return addressOfFirst(data)
 	case []int32:
 		return addressOfFirst(data)

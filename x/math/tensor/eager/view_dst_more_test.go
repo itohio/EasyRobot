@@ -113,3 +113,42 @@ func TestStridedDstOfWrongShapePanicsLikeContiguous(t *testing.T) {
 		}
 	}
 }
+
+// TestReshapeSharesStorageWhenItCan: a contiguous tensor (an offset view of rows included) and a strided tensor reshaped
+// to its own shape are reshaped as views of the same data; any other strided tensor is copied, with its elements in order.
+func TestReshapeSharesStorageWhenItCan(t *testing.T) {
+	defer deadline(t)()
+	for _, dt := range []types.DataType{types.FP32, types.INT8, types.UINT8} {
+		viewDType = dt
+		a := filled(shape.NewShape(2, 4), 1)
+		_, rows := rowView(a.Shape(), a)
+		_, cols := columnView(a.Shape())
+		eachIndex(a.Shape(), func(idx []int) { cols.SetAt(a.At(idx...), idx...) })
+		for _, c := range []struct {
+			name   string
+			x      Tensor
+			to     shape.Shape
+			shares bool
+		}{
+			{"contiguous", a, shape.NewShape(4, 2), true},
+			{"rows of a larger tensor", rows, shape.NewShape(8), true},
+			{"columns of a larger tensor, same shape", cols, shape.NewShape(2, 4), true},
+			{"columns of a larger tensor, other shape", cols, shape.NewShape(4, 2), false},
+			{"columns of a larger tensor, other rank", cols, shape.NewShape(8), false},
+		} {
+			got := c.x.Reshape(nil, c.to).(Tensor)
+			if shares := got.ID() == c.x.ID(); c.shares && !shares {
+				t.Errorf("%v %s: copied, want a view of the same data", dt, c.name)
+			} else if !c.shares && shares {
+				t.Errorf("%v %s: a view, but its strides cannot describe the new shape", dt, c.name)
+			}
+			var want, have []float64
+			eachIndex(c.x.Shape(), func(idx []int) { want = append(want, c.x.At(idx...)) })
+			eachIndex(got.Shape(), func(idx []int) { have = append(have, got.At(idx...)) })
+			if fmt.Sprint(have) != fmt.Sprint(want) {
+				t.Fatalf("%v %s: elements %v, want %v", dt, c.name, have, want)
+			}
+		}
+	}
+	viewDType = types.FP32
+}
