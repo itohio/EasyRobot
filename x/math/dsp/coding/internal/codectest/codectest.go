@@ -8,6 +8,7 @@ package codectest
 import (
 	"crypto/md5"
 	"encoding/hex"
+	"errors"
 	"io"
 	"testing"
 
@@ -48,18 +49,26 @@ func (r *Reader) Len() int { return len(r.Data) - r.off }
 // Cap is the length of the data.
 func (r *Reader) Cap() int { return len(r.Data) }
 
-// Sink is a buffer.Writer[byte] that appends to B and counts the Write calls. Reset keeps B's capacity.
+// Sink is a buffer.Writer[byte] that appends to B and counts the Write calls. Reset keeps B's capacity. When Limit is
+// above 0 it takes at most Limit bytes in all, and returns the count it took with an error for the rest, as io.Writer
+// asks of a writer that cannot take all of p.
 type Sink struct {
 	B      []byte
 	Writes int
+	Limit  int
 }
 
 // Reset empties the sink, keeping its capacity.
 func (s *Sink) Reset() { s.B, s.Writes = s.B[:0], 0 }
 
-// Write appends p; it takes all of it.
+// Write appends p, or as much of it as fits under Limit.
 func (s *Sink) Write(p []byte) (int, error) {
 	s.Writes++
+	if s.Limit > 0 && len(s.B)+len(p) > s.Limit {
+		room := max(s.Limit-len(s.B), 0)
+		s.B = append(s.B, p[:room]...)
+		return room, errFull
+	}
 	s.B = append(s.B, p...)
 	return len(p), nil
 }
@@ -69,6 +78,8 @@ func (s *Sink) Len() int { return len(s.B) }
 
 // Cap is the capacity of B.
 func (s *Sink) Cap() int { return cap(s.B) }
+
+var errFull = errors.New("codectest: sink full")
 
 var (
 	_ buffer.Reader[byte] = (*Reader)(nil)
