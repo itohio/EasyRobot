@@ -71,11 +71,13 @@ func (d *Demodulator) windowHasSignal(energy float32) bool {
 	}
 	base := d.energyThreshold()
 	if d.belowCoarseThreshold(energy, base) {
+		d.idleSeen = true
 		return false
 	}
 	threshold := d.idleThreshold(base)
 	d.trackPower(energy, energy >= threshold)
 	if !(d.preambleDetected && !d.lockLost) && energy < threshold {
+		d.idleSeen = true
 		d.countSilence()
 		return false
 	}
