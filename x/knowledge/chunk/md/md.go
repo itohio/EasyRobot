@@ -89,13 +89,25 @@ func (c *Chunker) Chunk(d knowledge.Doc, src []byte) (knowledge.ChunkResult, err
 	props, lists, bodyStart := parseFrontmatter(lines)
 	code := fencedLines(lines, bodyStart)
 
-	res := knowledge.ChunkResult{Props: props}
+	heads := findHeadings(lines, code, bodyStart)
+	res := knowledge.ChunkResult{Props: props, Title: docTitle(props, heads, d)}
+	secs := rawSections(res.Title, heads, bodyStart, len(lines))
+	secs = trimSections(lines, secs)
+	secs = mergeTinySections(secs, c.minTokens)
+	c.emitSections(&res, d.ID, lines, code, secs)
 
-	// Headings and title.
-	type heading struct {
-		line, level int
-		text        string
-	}
+	res.Edges, res.Links = extract(d.ID, lines, code, bodyStart, props, lists)
+	return res, nil
+}
+
+// heading is one ATX heading outside code fences; line is 0-based.
+type heading struct {
+	line, level int
+	text        string
+}
+
+// findHeadings lists the ATX headings of lines[bodyStart:] that are not inside code.
+func findHeadings(lines []string, code []bool, bodyStart int) []heading {
 	var heads []heading
 	for i := bodyStart; i < len(lines); i++ {
 		if code[i] {
@@ -105,22 +117,25 @@ func (c *Chunker) Chunk(d knowledge.Doc, src []byte) (knowledge.ChunkResult, err
 			heads = append(heads, heading{i, lvl, txt})
 		}
 	}
-	res.Title = strings.TrimSpace(props["title"])
-	if res.Title == "" {
-		for _, h := range heads {
-			if h.level == 1 && h.text != "" {
-				res.Title = h.text
-				break
-			}
+	return heads
+}
+
+// docTitle is the frontmatter title, else the first non-empty H1, else the file's base name.
+func docTitle(props map[string]string, heads []heading, d knowledge.Doc) string {
+	if title := strings.TrimSpace(props["title"]); title != "" {
+		return title
+	}
+	for _, h := range heads {
+		if h.level == 1 && h.text != "" {
+			return h.text
 		}
 	}
-	if res.Title == "" {
-		res.Title = baseName(d)
-	}
+	return baseName(d)
+}
 
-	// Raw sections.
-	var secs []section
-	secs = append(secs, section{level: 0, crumbs: []string{res.Title}, start: bodyStart})
+// rawSections cuts the body at every heading: a level-0 preamble first, then one section per heading with its breadcrumb.
+func rawSections(title string, heads []heading, bodyStart, nLines int) []section {
+	secs := []section{{level: 0, crumbs: []string{title}, start: bodyStart}}
 	type frame struct {
 		level int
 		text  string
@@ -138,8 +153,12 @@ func (c *Chunker) Chunk(d knowledge.Doc, src []byte) (knowledge.ChunkResult, err
 		}
 		secs = append(secs, section{level: h.level, crumbs: crumbs, start: h.line})
 	}
-	secs[len(secs)-1].end = len(lines) - 1
+	secs[len(secs)-1].end = nLines - 1
+	return secs
+}
 
+// trimSections trims blank lines off each section, drops empty ones and counts the body tokens (heading line excluded).
+func trimSections(lines []string, secs []section) []section {
 	kept := secs[:0]
 	for i, s := range secs {
 		for s.start <= s.end && isBlank(lines[s.start]) {
@@ -160,9 +179,11 @@ func (c *Chunker) Chunk(d knowledge.Doc, src []byte) (knowledge.ChunkResult, err
 		}
 		kept = append(kept, s)
 	}
-	secs = kept
+	return kept
+}
 
-	// Merge tiny sections into the following sibling or child.
+// mergeTinySections folds a section under minTokens into the following sibling or child.
+func mergeTinySections(secs []section, minTokens int) []section {
 	var merged []section
 	carry, carryBody := -1, 0
 	for i, s := range secs {
@@ -170,21 +191,24 @@ func (c *Chunker) Chunk(d knowledge.Doc, src []byte) (knowledge.ChunkResult, err
 			s.start, s.body = carry, s.body+carryBody
 			carry, carryBody = -1, 0
 		}
-		if s.body < c.minTokens && i+1 < len(secs) && secs[i+1].level >= s.level {
+		if s.body < minTokens && i+1 < len(secs) && secs[i+1].level >= s.level {
 			carry, carryBody = s.start, s.body
 			continue
 		}
 		merged = append(merged, s)
 	}
+	return merged
+}
 
-	// Split long sections and emit chunks.
-	for _, s := range merged {
+// emitSections splits each section above maxTokens and appends its chunks to res.
+func (c *Chunker) emitSections(res *knowledge.ChunkResult, doc knowledge.DocID, lines []string, code []bool, secs []section) {
+	for _, s := range secs {
 		for _, p := range splitSection(lines, code, s.start, s.end, c.maxTokens) {
 			text := strings.Join(lines[p[0]:p[1]+1], "\n")
 			ord := len(res.Chunks)
 			res.Chunks = append(res.Chunks, knowledge.Chunk{
-				ID:      knowledge.NewChunkID(d.ID, ord, text),
-				Doc:     d.ID,
+				ID:      knowledge.NewChunkID(doc, ord, text),
+				Doc:     doc,
 				Ord:     ord,
 				Heading: slices.Clone(s.crumbs),
 				Lines:   [2]int{p[0] + 1, p[1] + 1},
@@ -194,9 +218,6 @@ func (c *Chunker) Chunk(d knowledge.Doc, src []byte) (knowledge.ChunkResult, err
 			})
 		}
 	}
-
-	res.Edges, res.Links = extract(d.ID, lines, code, bodyStart, props, lists)
-	return res, nil
 }
 
 // extract finds Defines/Tagged/Mentions edges and raw links.
