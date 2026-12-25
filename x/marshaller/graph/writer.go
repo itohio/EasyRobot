@@ -194,17 +194,7 @@ func writeDataFile(storage types.MappedStorage, nodeEntries, edgeEntries []seria
 		return nil, nil, 0, err
 	}
 
-	currentSize, err := storage.Size()
-	if err != nil {
-		return nil, nil, 0, err
-	}
-	if totalSize > currentSize {
-		if err := storage.Grow(totalSize); err != nil {
-			return nil, nil, 0, err
-		}
-	}
-
-	region, err := storage.Map(0, totalSize)
+	region, err := mapGrown(storage, totalSize)
 	if err != nil {
 		return nil, nil, 0, err
 	}
@@ -239,6 +229,20 @@ func writeDataFile(storage types.MappedStorage, nodeEntries, edgeEntries []seria
 	}
 
 	return nodeOffsets, edgeOffsets, metadataOffset, nil
+}
+
+// mapGrown grows storage to at least size bytes and maps its first size bytes.
+func mapGrown(storage types.MappedStorage, size int64) (types.MappedRegion, error) {
+	currentSize, err := storage.Size()
+	if err != nil {
+		return nil, err
+	}
+	if size > currentSize {
+		if err := storage.Grow(size); err != nil {
+			return nil, err
+		}
+	}
+	return storage.Map(0, size)
 }
 
 // dataFileSize is the header plus the size of every entry, refusing an entry too large to encode.
