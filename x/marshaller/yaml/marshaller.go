@@ -66,77 +66,85 @@ func (m *Marshaller) valueToYAML(value any) (*yamlValue, error) {
 		return nil, types.NewError("marshal", "yaml", "nil value", nil)
 	}
 
-	// Check for Model first (Model is also Layer)
-	if model, ok := value.(types.Model); ok {
-		ym := modelToYAML(model)
-		ym.Type = reflect.TypeOf(value).String()
-		return &yamlValue{
-			Kind:  "model",
-			Model: &ym,
-		}, nil
-	}
-
-	// Then check for Layer
-	if layer, ok := value.(types.Layer); ok {
-		yl := layerToYAML(layer)
-		yl.Type = reflect.TypeOf(value).String()
-		return &yamlValue{
-			Kind:  "layer",
-			Layer: &yl,
-		}, nil
-	}
-
-	// Check for Tensor
-	if tensor, ok := value.(types.Tensor); ok {
-		yt := tensorToYAML(tensor)
-		return &yamlValue{
-			Kind:   "tensor",
-			Tensor: yt,
-		}, nil
+	if v := netValue(value); v != nil {
+		return v, nil
 	}
 
 	// Check for Graph
-	if graph, ok := value.(graph.Graph[any, any]); ok {
-		yg, err := graphToYAML(graph)
+	if g, ok := value.(graph.Graph[any, any]); ok {
+		yg, err := graphToYAML(g)
 		if err != nil {
 			return nil, types.NewError("marshal", "yaml", "graph conversion", err)
 		}
-		kind := "graph"
-		if yg.Metadata != nil {
-			kind = yg.Metadata.Kind
-		}
-		return &yamlValue{
-			Kind:  kind,
-			Graph: yg,
-		}, nil
+		return graphValue(yg), nil
 	}
 
-	// Check for slices/arrays
-	rv := reflect.ValueOf(value)
-	if rv.Kind() == reflect.Slice || rv.Kind() == reflect.Array {
-		return &yamlValue{
-			Kind:      "slice",
-			SliceType: rv.Type().String(),
-			SliceData: value,
-		}, nil
+	if v := sliceValue(value); v != nil {
+		return v, nil
 	}
 
 	// Check for graphs using reflection
-	if reflect.TypeOf(value).String() != "" { // Always true, just to use reflection
-		if yg, err := graphToYAML(value); err == nil && yg != nil {
-			kind := "graph"
-			if yg.Metadata != nil {
-				kind = yg.Metadata.Kind
-			}
-			return &yamlValue{
-				Kind:  kind,
-				Graph: yg,
-			}, nil
-		}
+	if yg, err := graphToYAML(value); err == nil && yg != nil {
+		return graphValue(yg), nil
 	}
 
 	// Fallback to generic encoding
 	return &yamlValue{
 		Kind: "generic",
 	}, nil
+}
+
+// netValue wraps a model, a layer or a tensor; nil for any other value.
+// A Model is also a Layer, so it is tested first.
+func netValue(value any) *yamlValue {
+	if model, ok := value.(types.Model); ok {
+		ym := modelToYAML(model)
+		ym.Type = reflect.TypeOf(value).String()
+		return &yamlValue{
+			Kind:  "model",
+			Model: &ym,
+		}
+	}
+	if layer, ok := value.(types.Layer); ok {
+		yl := layerToYAML(layer)
+		yl.Type = reflect.TypeOf(value).String()
+		return &yamlValue{
+			Kind:  "layer",
+			Layer: &yl,
+		}
+	}
+	if tensor, ok := value.(types.Tensor); ok {
+		return &yamlValue{
+			Kind:   "tensor",
+			Tensor: tensorToYAML(tensor),
+		}
+	}
+	return nil
+}
+
+// graphValue wraps a captured graph; its kind is the metadata kind, or
+// "graph" without metadata.
+func graphValue(yg *yamlGraph) *yamlValue {
+	kind := "graph"
+	if yg.Metadata != nil {
+		kind = yg.Metadata.Kind
+	}
+	return &yamlValue{
+		Kind:  kind,
+		Graph: yg,
+	}
+}
+
+// sliceValue wraps a slice or an array, keeping the value; nil for any other
+// value.
+func sliceValue(value any) *yamlValue {
+	rv := reflect.ValueOf(value)
+	if rv.Kind() != reflect.Slice && rv.Kind() != reflect.Array {
+		return nil
+	}
+	return &yamlValue{
+		Kind:      "slice",
+		SliceType: rv.Type().String(),
+		SliceData: value,
+	}
 }
