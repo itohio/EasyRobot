@@ -9,7 +9,7 @@ import "unsafe"
 // y: M × 1 vector
 // Result: y = alpha*A*x + beta*y
 func Gemv_N(y []float32, a, x []float32, ldA, M, N int, alpha, beta float32) {
-	if M == 0 || N == 0 {
+	if M == 0 {
 		return
 	}
 
@@ -26,8 +26,8 @@ func Gemv_N(y []float32, a, x []float32, ldA, M, N int, alpha, beta float32) {
 		}
 	}
 
-	// If alpha is zero, we're done
-	if alpha == 0.0 {
+	// If alpha is zero, or A has no columns (A*x is 0 whatever alpha is), y is just beta*y: done
+	if alpha == 0.0 || N == 0 {
 		return
 	}
 
@@ -57,7 +57,7 @@ func Gemv_N(y []float32, a, x []float32, ldA, M, N int, alpha, beta float32) {
 // y: N × 1 vector
 // Result: y = alpha*A^T*x + beta*y
 func Gemv_T(y []float32, a, x []float32, ldA, M, N int, alpha, beta float32) {
-	if M == 0 || N == 0 {
+	if N == 0 {
 		return
 	}
 
@@ -74,8 +74,8 @@ func Gemv_T(y []float32, a, x []float32, ldA, M, N int, alpha, beta float32) {
 		}
 	}
 
-	// If alpha is zero, we're done
-	if alpha == 0.0 {
+	// If alpha is zero, or A has no rows (A^T*x is 0 whatever alpha is), y is just beta*y: done
+	if alpha == 0.0 || M == 0 {
 		return
 	}
 
