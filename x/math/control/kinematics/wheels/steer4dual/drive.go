@@ -11,6 +11,9 @@ import (
 
 const eps = 1e-6
 
+// Config describes a four-wheel platform that steers both axles: WheelRadius, Track (between left and right wheels),
+// and FrontOffset and RearOffset, the distances of the front and rear axles from the origin (the rear one is placed at
+// minus its offset), in one length unit. WheelRadius must be above 0 and Track must not be 0, or New panics.
 type Config struct {
 	WheelRadius float32
 	Track       float32
@@ -34,6 +37,9 @@ type drive struct {
 
 var _ kintypes.Bidirectional = (*drive)(nil)
 
+// New returns a four-wheel dual-steer drive for cfg, a kintypes.Bidirectional with an 8×1 state [ω_fl, ω_fr, ω_rl,
+// ω_rr, δ_fl, δ_fr, δ_rl, δ_rr] and the chassis velocity [v, ω, δ_fl, δ_fr, δ_rl, δ_rr]. It panics if
+// cfg.WheelRadius is 0 or less or cfg.Track is 0. The returned type is unexported.
 func New(cfg Config) *drive {
 	if cfg.WheelRadius <= 0 {
 		panic("steer4dual: WheelRadius must be > 0")
