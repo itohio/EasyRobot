@@ -152,8 +152,10 @@ func (p *p2d) solve(x, y, z float32) error {
 	l0, l1 := p.c[0].Length, p.c[1].Length
 	tol := reachTol * l1
 
-	rho := math32.Sqrt(x*x + y*y)
 	yaw := math32.Atan2(y, x)
+	// y*y + x*x, not x*x + y*y: on arm64 the compiler fuses the sum into a multiply-add and the operand order decides the
+	// last bit of rho, so this order keeps the controls the bits the previous solver gave.
+	rho := math32.Sqrt(y*y + x*x)
 
 	var best [2]float32
 	bestViolation := float32(-1)
