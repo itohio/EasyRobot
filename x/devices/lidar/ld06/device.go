@@ -235,13 +235,13 @@ func (d *Device) consumeOnePacket() int {
 	// 2-3: radar speed (degrees per second)
 	radarSpeedDegPerSec := binary.LittleEndian.Uint16(packet[2:4])
 
-	// 4-5: start angle (0.01° units, int16)
-	startAngleRaw := int16(binary.LittleEndian.Uint16(packet[4:6]))
+	// 4-5: start angle (0.01° units, unsigned: 0 to 35999)
+	startAngleRaw := binary.LittleEndian.Uint16(packet[4:6])
 	startAngleDeg := float64(startAngleRaw) * 0.01
 
 	// 6..(6+3n-1): data points
 	// (6+3n)..(6+3n+1): end angle
-	endAngleRaw := int16(binary.LittleEndian.Uint16(packet[6+3*dataLen : 6+3*dataLen+2]))
+	endAngleRaw := binary.LittleEndian.Uint16(packet[6+3*dataLen : 6+3*dataLen+2])
 	endAngleDeg := float64(endAngleRaw) * 0.01
 
 	// Normalize angles to [0, 360)
