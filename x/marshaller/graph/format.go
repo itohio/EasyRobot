@@ -8,7 +8,9 @@ import (
 const (
 	// Magic numbers for file format identification
 	NodeMagic = "GRAPHND1" // 8 bytes
+	// EdgeMagic is the 8 bytes "GRAPHED1" that start an edge file; the header read refuses any other.
 	EdgeMagic = "GRAPHED1" // 8 bytes
+	// DataMagic is the 8 bytes "GRAPHDT1" that start a data file.
 	DataMagic = "GRAPHDT1" // 8 bytes
 
 	// Format version
@@ -16,11 +18,14 @@ const (
 
 	// Record sizes
 	NodeRecordSize = 32
+	// EdgeRecordSize is the size of one edge record in bytes, 32.
 	EdgeRecordSize = 32
 
 	// Header sizes
 	NodeHeaderSize = 64
+	// EdgeHeaderSize is the size of the edge file header in bytes, 64.
 	EdgeHeaderSize = 64
+	// DataHeaderSize is the size of the data file header in bytes, 64.
 	DataHeaderSize = 64
 )
 
