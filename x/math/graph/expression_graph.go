@@ -135,7 +135,7 @@ func (g *GenericExpressionGraph[N, E, Input, Output]) NumEdges() int {
 
 // Compute evaluates the graph starting from the provided node for each input.
 //
-// With a nil start the graph is evaluated from its root, in an order that is worked out once and kept until a node or an edge
+// With a nil start the graph is evaluated from its root, in an order that is worked out once and kept until an edge
 // is added; the operations are looked up on every call, so SetNodeOpByID takes effect at once. The map an operation receives
 // holds the outputs of its node's children and is reused for the next node: an operation must not keep it after it returns.
 func (g *GenericExpressionGraph[N, E, Input, Output]) Compute(
