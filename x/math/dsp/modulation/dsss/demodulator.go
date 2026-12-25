@@ -207,8 +207,11 @@ func (d *Demodulator) processSymbol(dst buffer.BitsWriter, samples []float32) in
 		d.silenceSymbols = 0
 	}
 
-	// Track statistics for decoded symbols
-	d.trackSymbolStatistics(samples, symbol)
+	// Track statistics for decoded symbols that carry signal: the quiet windows of the timeout after a packet are not signal, and their
+	// despread amplitude of about 0 would count as noise of the size of the signal.
+	if energy >= d.config.EnergyThreshold {
+		d.trackSymbolStatistics(samples, symbol)
+	}
 
 	bits, err := dst.Write([]byte{byte(symbol)})
 	if err != nil {
