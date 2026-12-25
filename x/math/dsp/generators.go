@@ -1,7 +1,7 @@
 package dsp
 
 import (
-	"github.com/chewxy/math32"
+	"math"
 )
 
 // GeneratorAssignOp is the operation function type for GenerateWithOp
@@ -51,24 +51,28 @@ var (
 	_ Correlator = (*RaisedCosineGenerator)(nil)
 )
 
+// cycleFraction returns the position of sample n (n >= 0) within the period of a wave of the given frequency, in [0, 1).
+// It is computed from the sample count in float64, so it does not drift however long the generator runs: accumulating the
+// time or the phase in float32 loses a sample's worth of phase within seconds at audio rates.
+func cycleFraction(n int64, frequency, sampleRate float32) float64 {
+	c := float64(n) * float64(frequency) / float64(sampleRate)
+	return c - math.Floor(c)
+}
+
 // SquareGenerator generates a square wave signal
 type SquareGenerator struct {
 	sampleRate float32
 	frequency  float32
 	amplitude  float32
-	period     float32
-	time       float32
+	count      int64 // samples generated so far
 }
 
 // NewSquareGenerator creates a new square wave generator
 func NewSquareGenerator(sampleRate, frequency, amplitude float32) SquareGenerator {
-	period := sampleRate / frequency
 	return SquareGenerator{
 		sampleRate: sampleRate,
 		frequency:  frequency,
 		amplitude:  amplitude,
-		period:     period,
-		time:       0,
 	}
 }
 
@@ -83,54 +87,20 @@ func (g *SquareGenerator) GenerateWithOp(dst []float32, reverse bool, op Generat
 	_ = dst[n-1]
 	dst = dst[:n]
 
-	dt := 1.0 / g.sampleRate
-	period := 1.0 / g.frequency
-	halfPeriod := period * 0.5
-
-	if reverse {
-		// Reverse path: generate samples in reverse time order
-		startTime := g.time + float32(n-1)*dt
-		for i := range n {
-			t := startTime - float32(i)*dt
-			// Wrap time to [0, period)
-			for t >= period {
-				t -= period
-			}
-			for t < 0 {
-				t += period
-			}
-			var value float32
-			if t < halfPeriod {
-				value = g.amplitude
-			} else {
-				value = -g.amplitude
-			}
-			op(&dst[n-1-i], value)
+	// The first half of each period is +amplitude, the second half -amplitude. dst[i] is sample count+i
+	// whichever way the loop runs.
+	for j := range n {
+		idx := j
+		if reverse {
+			idx = n - 1 - j
 		}
-		g.time += float32(n) * dt
-	} else {
-		// Forward path: generate samples in normal time order
-		for i := range n {
-			// Avoid Mod by using direct time wrapping (faster than Mod)
-			t := g.time
-			if t >= period {
-				// Fast path: subtract period until in range
-				t -= period * math32.Floor(t/period)
-			} else if t < 0 {
-				// Handle negative (shouldn't happen normally)
-				t += period * math32.Ceil(-t/period)
-			}
-
-			var value float32
-			if t < halfPeriod {
-				value = g.amplitude
-			} else {
-				value = -g.amplitude
-			}
-			op(&dst[i], value)
-			g.time += dt
+		value := g.amplitude
+		if cycleFraction(g.count+int64(idx), g.frequency, g.sampleRate) >= 0.5 {
+			value = -g.amplitude
 		}
+		op(&dst[idx], value)
 	}
+	g.count += int64(n)
 
 	return n
 }
@@ -154,19 +124,15 @@ type TriangleGenerator struct {
 	sampleRate float32
 	frequency  float32
 	amplitude  float32
-	period     float32
-	time       float32
+	count      int64 // samples generated so far
 }
 
 // NewTriangleGenerator creates a new triangle wave generator
 func NewTriangleGenerator(sampleRate, frequency, amplitude float32) TriangleGenerator {
-	period := sampleRate / frequency
 	return TriangleGenerator{
 		sampleRate: sampleRate,
 		frequency:  frequency,
 		amplitude:  amplitude,
-		period:     period,
-		time:       0,
 	}
 }
 
@@ -181,41 +147,16 @@ func (g *TriangleGenerator) GenerateWithOp(dst []float32, reverse bool, op Gener
 	_ = dst[n-1]
 	dst = dst[:n]
 
-	dt := 1.0 / g.sampleRate
-
-	if reverse {
-		// Reverse path: generate samples in reverse time order
-		startTime := g.time + float32(n-1)*dt
-		for i := range n {
-			t := (startTime - float32(i)*dt) * g.frequency
-			// Wrap to [0, 1)
-			for t >= 1.0 {
-				t -= 1.0
-			}
-			for t < 0 {
-				t += 1.0
-			}
-			value := triangleValue(g.amplitude, t)
-			op(&dst[n-1-i], value)
+	// dst[i] is sample count+i whichever way the loop runs.
+	for j := range n {
+		idx := j
+		if reverse {
+			idx = n - 1 - j
 		}
-		g.time += float32(n) * dt
-	} else {
-		// Forward path: generate samples in normal time order
-		for i := range n {
-			// Avoid Mod by using direct time wrapping
-			t := g.time * g.frequency
-			if t >= 1.0 {
-				// Fast path: subtract period until in range
-				t -= math32.Floor(t)
-			} else if t < 0 {
-				// Handle negative (shouldn't happen normally)
-				t += math32.Ceil(-t)
-			}
-			value := triangleValue(g.amplitude, t)
-			op(&dst[i], value)
-			g.time += dt
-		}
+		phase := float32(cycleFraction(g.count+int64(idx), g.frequency, g.sampleRate))
+		op(&dst[idx], triangleValue(g.amplitude, phase))
 	}
+	g.count += int64(n)
 
 	return n
 }

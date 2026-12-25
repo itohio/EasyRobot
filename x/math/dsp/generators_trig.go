@@ -1,6 +1,8 @@
 package dsp
 
 import (
+	"math"
+
 	"github.com/chewxy/math32"
 )
 
@@ -10,20 +12,16 @@ type SineGenerator struct {
 	frequency  float32
 	amplitude  float32
 	phase      float32
-	omega      float32
-	time       float32
+	count      int64 // samples generated so far
 }
 
-// NewSineGenerator creates a new sinusoid generator
+// NewSineGenerator creates a new sine generator
 func NewSineGenerator(sampleRate, frequency, amplitude, phase float32) SineGenerator {
-	omega := 2 * math32.Pi * frequency
 	return SineGenerator{
 		sampleRate: sampleRate,
 		frequency:  frequency,
 		amplitude:  amplitude,
 		phase:      phase,
-		omega:      omega,
-		time:       0,
 	}
 }
 
@@ -38,61 +36,17 @@ func (g *SineGenerator) GenerateWithOp(dst []float32, reverse bool, op Generator
 	_ = dst[n-1]
 	dst = dst[:n]
 
-	dt := 1.0 / g.sampleRate
-	twoPi := 2 * math32.Pi
-	phaseIncrement := g.omega * dt // Pre-compute phase increment
-
-	if reverse {
-		// Reverse path: generate samples in reverse time order
-		startTime := g.time + float32(n-1)*dt
-		// Initialize phase for first sample (last in output)
-		phase := g.omega*startTime + g.phase
-		// Wrap phase to [0, 2π) - use faster method than Mod
-		// Only wrap if phase is significantly outside range to avoid expensive loops
-		if phase >= twoPi || phase < 0 {
-			phase = math32.Mod(phase, twoPi)
-			if phase < 0 {
-				phase += twoPi
-			}
+	// dst[i] is sample count+i, amplitude*Sin(2*pi*frequency*(count+i)/sampleRate + phase), whichever way the loop runs.
+	for j := range n {
+		idx := j
+		if reverse {
+			idx = n - 1 - j
 		}
-		for i := range n {
-			idx := n - 1 - i
-			value := g.amplitude * math32.Sin(phase)
-			op(&dst[idx], value)
-			// Decrement phase for next iteration (going backwards in time)
-			phase -= phaseIncrement
-			// Wrap phase only when necessary (not every iteration)
-			if phase < 0 {
-				phase += twoPi
-			}
-		}
-		g.time += float32(n) * dt
-	} else {
-		// Forward path: generate samples in normal time order
-		// Initialize phase for first sample
-		phase := g.omega*g.time + g.phase
-		// Wrap phase to [0, 2π) - use Mod only if needed
-		// Only wrap if phase is significantly outside range to avoid expensive operations
-		if phase >= twoPi || phase < 0 {
-			phase = math32.Mod(phase, twoPi)
-			if phase < 0 {
-				phase += twoPi
-			}
-		}
-
-		for i := range n {
-			value := g.amplitude * math32.Sin(phase)
-			op(&dst[i], value)
-			// Increment phase for next iteration
-			phase += phaseIncrement
-			// Wrap phase only when necessary (not every iteration)
-			// Since phaseIncrement is small, we only need to wrap occasionally
-			if phase >= twoPi {
-				phase -= twoPi
-			}
-		}
-		g.time += float32(n) * dt
+		angle := 2*math.Pi*cycleFraction(g.count+int64(idx), g.frequency, g.sampleRate) + float64(g.phase)
+		angle -= 2 * math.Pi * math.Floor(angle/(2*math.Pi)) // into [0, 2*pi): a large phase offset stays accurate
+		op(&dst[idx], g.amplitude*math32.Sin(float32(angle)))
 	}
+	g.count += int64(n)
 
 	return n
 }
@@ -178,20 +132,16 @@ type CosineGenerator struct {
 	frequency  float32
 	amplitude  float32
 	phase      float32
-	omega      float32
-	time       float32
+	count      int64 // samples generated so far
 }
 
 // NewCosineGenerator creates a new cosine generator
 func NewCosineGenerator(sampleRate, frequency, amplitude, phase float32) CosineGenerator {
-	omega := 2 * math32.Pi * frequency
 	return CosineGenerator{
 		sampleRate: sampleRate,
 		frequency:  frequency,
 		amplitude:  amplitude,
 		phase:      phase,
-		omega:      omega,
-		time:       0,
 	}
 }
 
@@ -206,57 +156,17 @@ func (g *CosineGenerator) GenerateWithOp(dst []float32, reverse bool, op Generat
 	_ = dst[n-1]
 	dst = dst[:n]
 
-	dt := 1.0 / g.sampleRate
-	twoPi := 2 * math32.Pi
-	phaseIncrement := g.omega * dt // Pre-compute phase increment
-
-	if reverse {
-		// Reverse path: generate samples in reverse time order
-		startTime := g.time + float32(n-1)*dt
-		// Initialize phase for first sample (last in output)
-		phase := g.omega*startTime + g.phase
-		// Wrap phase to [0, 2π) - use Mod only if needed
-		if phase >= twoPi || phase < 0 {
-			phase = math32.Mod(phase, twoPi)
-			if phase < 0 {
-				phase += twoPi
-			}
+	// dst[i] is sample count+i, amplitude*Cos(2*pi*frequency*(count+i)/sampleRate + phase), whichever way the loop runs.
+	for j := range n {
+		idx := j
+		if reverse {
+			idx = n - 1 - j
 		}
-		for i := range n {
-			idx := n - 1 - i
-			value := g.amplitude * math32.Cos(phase)
-			op(&dst[idx], value)
-			// Decrement phase for next iteration (going backwards in time)
-			phase -= phaseIncrement
-			// Wrap phase only when necessary (not every iteration)
-			if phase < 0 {
-				phase += twoPi
-			}
-		}
-		g.time += float32(n) * dt
-	} else {
-		// Forward path: generate samples in normal time order
-		// Initialize phase for first sample
-		phase := g.omega*g.time + g.phase
-		// Wrap phase to [0, 2π) - use Mod only if needed
-		if phase >= twoPi || phase < 0 {
-			phase = math32.Mod(phase, twoPi)
-			if phase < 0 {
-				phase += twoPi
-			}
-		}
-		for i := range n {
-			value := g.amplitude * math32.Cos(phase)
-			op(&dst[i], value)
-			// Increment phase for next iteration
-			phase += phaseIncrement
-			// Wrap phase only when necessary (not every iteration)
-			if phase >= twoPi {
-				phase -= twoPi
-			}
-		}
-		g.time += float32(n) * dt
+		angle := 2*math.Pi*cycleFraction(g.count+int64(idx), g.frequency, g.sampleRate) + float64(g.phase)
+		angle -= 2 * math.Pi * math.Floor(angle/(2*math.Pi)) // into [0, 2*pi): a large phase offset stays accurate
+		op(&dst[idx], g.amplitude*math32.Cos(float32(angle)))
 	}
+	g.count += int64(n)
 
 	return n
 }
