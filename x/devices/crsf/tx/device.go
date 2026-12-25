@@ -70,11 +70,13 @@ func (d *Device) OnAttitude(fn func(*crsf.Attitude))         { d.onAttitude = fn
 // updated; the *FlightMode is a new value. Set it before Start; it is not synchronised. A nil fn removes it.
 func (d *Device) OnFlightMode(fn func(*crsf.FlightMode))     { d.onFlightMode = fn }
 // OnLinkStats registers fn, called from the read loop with each decoded link statistics frame (type 0x14) after
-// LinkStats has been updated. Frames of type 0x1C and 0x1D are routed to the same handler but fail to decode as 0x14,
-// so they reach neither fn nor OnFrame. Set it before Start; it is not synchronised. A nil fn removes it.
+// LinkStats has been updated. Frames of type 0x1C and 0x1D are not 0x14 frames: they do not reach fn or change
+// LinkStats, they go to OnFrame (decode them with crsf.DecodeLinkStatsRX and crsf.DecodeLinkStatsTX). Set it before
+// Start; it is not synchronised. A nil fn removes it.
 func (d *Device) OnLinkStats(fn func(*crsf.LinkStatistics))  { d.onLinkStats = fn }
 
-// OnFrame registers a catch-all for frame types not handled internally. The
+// OnFrame registers a catch-all for frame types not handled internally: every type except battery, GPS, attitude,
+// flight mode and link statistics (0x14); so link statistics frames of type 0x1C and 0x1D arrive here. The
 // frame and its Payload are only valid during the callback (they alias the
 // decoder buffer); copy them to keep them.
 func (d *Device) OnFrame(fn func(*crsf.Frame)) { d.onFrame = fn }
@@ -164,7 +166,7 @@ func (d *Device) dispatch(f *crsf.Frame) {
 		d.handleAttitude(f)
 	case crsf.TypeFlightMode:
 		d.handleFlightMode(f)
-	case crsf.TypeLinkStats, crsf.TypeLinkStatsRX, crsf.TypeLinkStatsTX:
+	case crsf.TypeLinkStats:
 		d.handleLinkStats(f)
 	default:
 		if d.onFrame != nil {

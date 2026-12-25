@@ -51,7 +51,9 @@ func (c *Config) valid() bool {
 }
 
 // Filter is an estimator.Motion that wraps another and shows a body at rest
-// as still (SPEC.md). It reads the wrapped estimator and never writes it.
+// as still (SPEC.md). It reads the wrapped estimator through estimator.Motion and changes it in two ways only: Update
+// hands it each sample unchanged, and Reset restarts it (if it is an estimator.Resetter). It never alters the wrapped
+// estimator's output; the offsets are the Filter's own.
 type Filter struct {
 	inner estimator.Motion
 	cfg   Config
