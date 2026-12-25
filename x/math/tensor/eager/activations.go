@@ -88,13 +88,13 @@ func (t Tensor) Softmax(dim int, dst types.Tensor) types.Tensor {
 	}
 
 	if dim < 0 || dim >= t.shape.Rank() {
-		panic("tensor.Softmax: dimension out of range")
+		panic(fmt.Sprintf("tensor.Softmax: dimension %d out of range for shape %v", dim, t.shape))
 	}
 
 	switch t.Data().(type) {
 	case []float32:
 		if dst != nil && !dst.Empty() && !t.Shape().Equal(dst.Shape()) {
-			panic(fmt.Sprintf("tensor.Softmax: destination shape mismatch: expected %v, got %v", t.Shape(), dst.Shape()))
+			panic(fmt.Sprintf("tensor.Softmax: destination shape mismatch along dim %d: expected %v, got %v", dim, t.Shape(), dst.Shape()))
 		}
 		if !t.IsContiguous() || (dst != nil && !dst.Empty() && !dst.IsContiguous()) {
 			// The kernels below run on the buffers linearly: a strided operand or destination (a column view, a
