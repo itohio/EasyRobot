@@ -1,5 +1,7 @@
 package fp32
 
+import "unsafe"
+
 // Gemv_N computes: y = alpha*A*x + beta*y (no transpose)
 // This is BLAS GEMV_N operation
 // A: M × N matrix (row-major, ldA ≥ N)
@@ -192,114 +194,125 @@ func Symv(y []float32, a, x []float32, ldA, N int, alpha, beta float32, uplo byt
 	}
 }
 
-// Trmv computes: y = A*x (triangular matrix-vector multiply)
-// This is BLAS TRMV operation
-// A: N × N triangular matrix (row-major, ldA ≥ N)
+// Trmv computes y = op(A)*x for a triangular matrix A (BLAS TRMV).
+// A: N × N triangular matrix (row-major, ldA ≥ N); only the triangle named by uplo is read, and with diag 'U' the diagonal
+// is taken as 1 and not read.
 // x: N × 1 vector (input)
-// y: N × 1 vector (output; must not be the same slice as x)
-// uplo: 'U' for upper triangle, 'L' for lower triangle
-// trans: 'N' for no transpose, 'T' for transpose
-// diag: 'N' for non-unit diagonal, 'U' for unit diagonal
+// y: N × 1 vector (output). It may be the same slice as x (in place); any other overlap with x is not supported.
+// uplo: 'U' for the upper triangle, 'L' for the lower triangle
+// trans: 'N' for op(A) = A, 'T' for op(A) = Aᵀ
+// diag: 'N' for a non-unit diagonal, 'U' for a unit diagonal
 func Trmv(y, a, x []float32, ldA, N int, uplo, trans, diag byte) {
 	if N == 0 {
 		return
 	}
+	upper := uplo == 'U' || uplo == 'u'
+	unit := diag == 'U' || diag == 'u'
+	if trans == 'T' || trans == 't' {
+		trmvT(y, a, x, ldA, N, upper, unit)
+		return
+	}
 
-	if uplo == 'U' || uplo == 'u' {
-		// Upper triangular matrix
-		if trans == 'T' || trans == 't' {
-			// A^T * x (lower triangular after transpose)
-			if diag == 'U' || diag == 'u' {
-				// Unit diagonal
-				for i := N - 1; i >= 0; i-- {
-					sum := x[i]
-					pa := i * ldA
-					for j := i + 1; j < N; j++ {
-						sum += a[pa+j] * x[j]
-					}
-					y[i] = sum
+	if upper {
+		// Row i reads x[j] for j >= i, so ascending rows never clobber an x[j] a later row needs: y may be x.
+		if unit {
+			for i := 0; i < N; i++ {
+				sum := x[i]
+				pa := i * ldA
+				for j := i + 1; j < N; j++ {
+					sum += a[pa+j] * x[j]
 				}
-			} else {
-				// Non-unit diagonal
-				for i := N - 1; i >= 0; i-- {
-					sum := float32(0.0)
-					pa := i * ldA
-					for j := i; j < N; j++ {
-						sum += a[pa+j] * x[j]
-					}
-					y[i] = sum
-				}
+				y[i] = sum
 			}
 		} else {
-			// A * x (upper triangular)
-			if diag == 'U' || diag == 'u' {
-				// Unit diagonal
-				for i := 0; i < N; i++ {
-					sum := x[i]
-					pa := i * ldA
-					for j := i + 1; j < N; j++ {
-						sum += a[pa+j] * x[j]
-					}
-					y[i] = sum
+			for i := 0; i < N; i++ {
+				sum := float32(0.0)
+				pa := i * ldA
+				for j := i; j < N; j++ {
+					sum += a[pa+j] * x[j]
 				}
-			} else {
-				// Non-unit diagonal
-				for i := 0; i < N; i++ {
-					sum := float32(0.0)
-					pa := i * ldA
-					for j := i; j < N; j++ {
-						sum += a[pa+j] * x[j]
-					}
-					y[i] = sum
-				}
+				y[i] = sum
 			}
+		}
+		return
+	}
+
+	if sameMemory(y[:N], x[:N]) {
+		// Row i reads x[j] for j <= i, so in place the rows must run downward.
+		for i := N - 1; i >= 0; i-- {
+			sum := float32(0.0)
+			j1 := i
+			if unit {
+				sum = x[i]
+				j1 = i - 1
+			}
+			pa := i * ldA
+			for j := 0; j <= j1; j++ {
+				sum += a[pa+j] * x[j]
+			}
+			y[i] = sum
+		}
+		return
+	}
+	if unit {
+		for i := 0; i < N; i++ {
+			sum := x[i]
+			pa := i * ldA
+			for j := 0; j < i; j++ {
+				sum += a[pa+j] * x[j]
+			}
+			y[i] = sum
 		}
 	} else {
-		// Lower triangular matrix
-		if trans == 'T' || trans == 't' {
-			// A^T * x (upper triangular after transpose)
-			if diag == 'U' || diag == 'u' {
-				// Unit diagonal
-				for i := 0; i < N; i++ {
-					sum := x[i]
-					for j := 0; j < i; j++ {
-						sum += a[j*ldA+i] * x[j]
-					}
-					y[i] = sum
-				}
-			} else {
-				// Non-unit diagonal
-				for i := 0; i < N; i++ {
-					sum := float32(0.0)
-					for j := 0; j <= i; j++ {
-						sum += a[j*ldA+i] * x[j]
-					}
-					y[i] = sum
-				}
+		for i := 0; i < N; i++ {
+			sum := float32(0.0)
+			pa := i * ldA
+			for j := 0; j <= i; j++ {
+				sum += a[pa+j] * x[j]
 			}
-		} else {
-			// A * x (lower triangular)
-			if diag == 'U' || diag == 'u' {
-				// Unit diagonal
-				for i := 0; i < N; i++ {
-					sum := x[i]
-					pa := i * ldA
-					for j := 0; j < i; j++ {
-						sum += a[pa+j] * x[j]
-					}
-					y[i] = sum
-				}
-			} else {
-				// Non-unit diagonal
-				for i := 0; i < N; i++ {
-					sum := float32(0.0)
-					pa := i * ldA
-					for j := 0; j <= i; j++ {
-						sum += a[pa+j] * x[j]
-					}
-					y[i] = sum
-				}
-			}
+			y[i] = sum
 		}
 	}
+}
+
+// trmvT is Trmv for trans = 'T': y[i] = sum over j of A[j][i]*x[j], with j <= i for the upper triangle of A and j >= i for
+// the lower one. The rows run in the order that never overwrites an x[j] a later row needs, so y may be x.
+func trmvT(y, a, x []float32, ldA, N int, upper, unit bool) {
+	if upper {
+		for i := N - 1; i >= 0; i-- {
+			sum := float32(0.0)
+			j1 := i
+			if unit {
+				sum = x[i]
+				j1 = i - 1
+			}
+			for j := 0; j <= j1; j++ {
+				sum += a[j*ldA+i] * x[j]
+			}
+			y[i] = sum
+		}
+		return
+	}
+	for i := 0; i < N; i++ {
+		sum := float32(0.0)
+		j0 := i
+		if unit {
+			sum = x[i]
+			j0 = i + 1
+		}
+		for j := j0; j < N; j++ {
+			sum += a[j*ldA+i] * x[j]
+		}
+		y[i] = sum
+	}
+}
+
+// sameMemory reports whether x and y share any element.
+func sameMemory(x, y []float32) bool {
+	if len(x) == 0 || len(y) == 0 {
+		return false
+	}
+	xs, xe := uintptr(unsafe.Pointer(&x[0])), uintptr(unsafe.Pointer(&x[len(x)-1]))
+	ys, ye := uintptr(unsafe.Pointer(&y[0])), uintptr(unsafe.Pointer(&y[len(y)-1]))
+	return xs <= ye && ys <= xe
 }
