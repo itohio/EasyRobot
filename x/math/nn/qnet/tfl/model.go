@@ -21,10 +21,12 @@ type OpError struct {
 	Reason string
 }
 
+// Error returns "tfl: operator <Index> <Op>: <Reason>".
 func (e *OpError) Error() string {
 	return "tfl: operator " + strconv.Itoa(e.Index) + " " + e.Op + ": " + e.Reason
 }
 
+// Unwrap returns ErrUnsupported, so errors.Is(err, ErrUnsupported) holds for every OpError.
 func (e *OpError) Unwrap() error { return ErrUnsupported }
 
 // Model is a parsed view of a TFLite flatbuffer. It aliases the bytes it was
@@ -73,8 +75,10 @@ func Open(b []byte) (*Model, error) {
 // Version returns the schema version (3 for current models).
 func (m *Model) Version() uint32 { return m.version }
 
-// NumTensors and NumOperators count the first subgraph's tensors and ops.
-func (m *Model) NumTensors() int   { return m.tensors.n }
+// NumTensors returns the number of tensors in the first subgraph.
+func (m *Model) NumTensors() int { return m.tensors.n }
+
+// NumOperators returns the number of operators in the first subgraph.
 func (m *Model) NumOperators() int { return m.ops.n }
 
 // tensor is one tensor's metadata.
