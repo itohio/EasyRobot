@@ -248,15 +248,13 @@ func (d *Device) consumeOnePacket() int {
 	startAngleDeg = normalizeAngle(startAngleDeg)
 	endAngleDeg = normalizeAngle(endAngleDeg)
 
-	// Check for rotation completion (matching reference implementation)
-	// Reference uses: if (n.angle - last_angle < (-350.f)) in AssemblePacket()
-	// We check if the angle has wrapped around significantly
+	// Check for rotation completion: the angle grows by one packet's step (under 15 degrees at 12 turns a second) from
+	// packet to packet, so an end angle more than half a turn below the last one is the wrap past 360. (The reference
+	// implementation tests -350 per point; per packet that is only met below 10.4 turns a second.)
 	rotationComplete := false
 	if d.rotationStarted && d.lastEndAngleDeg >= 0 {
-		// Check for wraparound: if end angle is significantly less than last end angle
-		// Reference threshold is -350°, meaning we've wrapped around
 		lastAngleDiff := endAngleDeg - d.lastEndAngleDeg
-		if lastAngleDiff < -350.0 {
+		if lastAngleDiff < -180.0 {
 			// Wrapped around (e.g., lastEnd=359°, end=5°)
 			rotationComplete = true
 		}
