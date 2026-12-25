@@ -1,7 +1,7 @@
 // Package layercheck holds the import-layer rule of the repository as a test.
 //
 // Every package belongs to a group (x/<name> under x/, otherwise its first
-// path element) and every group to a layer. An import must point to the same
+// path element; internal/<name> under internal/) and every group to a layer. An import must point to the same
 // layer or a lower one, and the group graph must have no cycle. The layers,
 // bottom up, are the ones in ux/easyrobot/arch/V3/V3-DELAYER.md section 3.
 package layercheck
@@ -24,7 +24,10 @@ var layers = map[string]int{
 	"x/devices":    2,
 	"x/marshaller": 3, "x/vision": 3, "x/knowledge": 3,
 	"drivers": 4,
-	"cmd":     5, "docs": 5, "internal": 5,
+	"cmd":     5, "docs": 5,
+	// Each internal package is its own group, since they differ: layercheck is a test with no importers; graphopt holds only
+	// interfaces and no imports, which x/math/graph and the packages built on it implement, so it sits at the bottom.
+	"internal/layercheck": 5, "internal/graphopt": 0,
 }
 
 // excluded importers are not checked. drivers/lidar has not compiled since
@@ -41,8 +44,8 @@ type edge struct{ From, To string }
 func group(path string) string {
 	rel := strings.TrimPrefix(path, module+"/")
 	parts := strings.Split(rel, "/")
-	if parts[0] == "x" && len(parts) > 1 {
-		return "x/" + parts[1]
+	if (parts[0] == "x" || parts[0] == "internal") && len(parts) > 1 {
+		return parts[0] + "/" + parts[1]
 	}
 	return parts[0]
 }
@@ -237,5 +240,20 @@ func TestCheckFindsAnUpwardImportAndACycle(t *testing.T) {
 	}
 	if len(unknown) != 1 || unknown[0] != "tools" {
 		t.Errorf("unknown = %v, want [tools]", unknown)
+	}
+}
+
+// TestInternalOptInPackageIsBelowX: x/math may import internal/graphopt (the opt-in interfaces of x/math/graph), and an
+// internal package that is not placed is reported.
+func TestInternalOptInPackageIsBelowX(t *testing.T) {
+	p := func(path string, imports ...string) pkg {
+		for i := range imports {
+			imports[i] = module + "/" + imports[i]
+		}
+		return pkg{ImportPath: module + "/" + path, Imports: imports}
+	}
+	red, unknown, cycles := check([]pkg{p("x/math/graph", "internal/graphopt"), p("internal/graphopt"), p("internal/other")})
+	if len(red) != 0 || len(cycles) != 0 || len(unknown) != 1 || unknown[0] != "internal/other" {
+		t.Errorf("red = %v, unknown = %v, cycles = %v; want only internal/other unplaced", red, unknown, cycles)
 	}
 }

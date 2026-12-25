@@ -1,12 +1,19 @@
 package peg
 
 import (
+	"github.com/itohio/EasyRobot/internal/graphopt"
 	"github.com/itohio/EasyRobot/x/math/graph"
 )
+
+var _ graphopt.ChildMapReuser = nodeData{}
 
 type nodeData struct {
 	Description string
 }
+
+// ReusesChildMap opts the program's graph into x/math/graph's reused child-output map (graphopt.ChildMapReuser): the root
+// operation (newRootOp) ignores the map it is called with, so it cannot keep it.
+func (nodeData) ReusesChildMap() {}
 
 // Program represents a compiled PEG pattern backed by an expression tree.
 type Program struct {
