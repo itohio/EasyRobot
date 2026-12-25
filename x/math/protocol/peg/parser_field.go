@@ -61,6 +61,9 @@ func (p *parser) parseField() (node, error) {
 		return nil, err
 	}
 	if hasCount {
+		if token == "s" && !useStar && !hasStride {
+			return p.fixedString(name, hasName, count)
+		}
 		if hasStride {
 			return p.parseArrayWithStride(name, count, stride, token)
 		}
@@ -83,6 +86,22 @@ func (p *parser) requireTypeToken() (string, error) {
 		return "", fmt.Errorf("missing field type at %d", p.pos)
 	}
 	return token, nil
+}
+
+// fixedString returns the field for "%Ns": a string of exactly size bytes (SPEC.md: string := NUMBER "s"), called name
+// when there is a name.
+func (p *parser) fixedString(name string, hasName bool, size int) (node, error) {
+	if size <= 0 {
+		return nil, fmt.Errorf("fixed string size must be positive, got %d", size)
+	}
+	specs, err := p.fieldSpec(strconv.Itoa(size)+"s", 1)
+	if err != nil {
+		return nil, err
+	}
+	if hasName {
+		specs[0].Name = name
+	}
+	return &fieldNode{spec: specs[0]}, nil
 }
 
 // countedFields returns count fields of type token as a sequence, or the field itself when count is 1; with a name

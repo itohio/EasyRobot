@@ -99,6 +99,7 @@ func TestParseFieldCharacterisation(t *testing.T) {
 		{"%2:4", "nil", "missing field type at 4", 4},
 		{"%2s", fmt.Sprintf("&fieldNode{spec=FieldSpec{Name=\"field_1\" Type=%d Size=2}}", FieldStringFixed), "", 3},
 		{"%n:12s", fmt.Sprintf("&fieldNode{spec=FieldSpec{Name=\"n\" Type=%d Size=12}}", FieldStringFixed), "", 6},
+		{"%2:4s", "&arrayStrideNode{spec=FieldSpec{Name=\"field_1\" Type=18} count=2 stride=4}", "", 5},
 		{"%0s", "nil", "fixed string size must be positive, got 0", 3},
 		{"%*2s", "&sequenceNode{children=[&fieldNode{spec=FieldSpec{Name=\"field_1\" Type=18}}, &fieldNode{spec=FieldSpec{Name=\"field_2\" Type=18}}]}", "", 4},
 		{"%*12s", "&sequenceNode{children=[&fieldNode{spec=FieldSpec{Name=\"field_1\" Type=18}}, &fieldNode{spec=FieldSpec{Name=\"field_2\" Type=18}}, &fieldNode{spec=FieldSpec{Name=\"field_3\" Type=18}}, &fieldNode{spec=FieldSpec{Name=\"field_4\" Type=18}}, &fieldNode{spec=FieldSpec{Name=\"field_5\" Type=18}}, &fieldNode{spec=FieldSpec{Name=\"field_6\" Type=18}}, &fieldNode{spec=FieldSpec{Name=\"field_7\" Type=18}}, &fieldNode{spec=FieldSpec{Name=\"field_8\" Type=18}}, &fieldNode{spec=FieldSpec{Name=\"field_9\" Type=18}}, &fieldNode{spec=FieldSpec{Name=\"field_10\" Type=18}}, &fieldNode{spec=FieldSpec{Name=\"field_11\" Type=18}}, &fieldNode{spec=FieldSpec{Name=\"field_12\" Type=18}}]}", "", 5},
@@ -114,19 +115,35 @@ func TestParseFieldCharacterisation(t *testing.T) {
 	}
 }
 
-// "%4s" end to end: four bytes, trailing NULs trimmed.
+// "%4s" end to end: four bytes, trailing NULs trimmed; fewer bytes wait for more.
 func TestFixedStringPatternDecodes(t *testing.T) {
 	prog, err := Compile("^AA%4s$")
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := NewDefaultState()
-	for _, b := range []byte{0xAA, 'a', 'b', 0, 0} {
-		state.AppendPacket(b)
-	}
-	decision, err := prog.Decide(state)
-	fields := state.Fields()
-	if err != nil || decision != DecisionEmit || len(fields) != 1 || fields[0].Value != "ab" {
-		t.Errorf("decision %v err %v fields %v, want emit and one field \"ab\"", decision, err, fields)
+	for _, c := range []struct {
+		name     string
+		data     []byte
+		decision Decision
+		field    string // "" for no field decoded
+	}{
+		{"nul padded", []byte{0xAA, 'a', 'b', 0, 0}, DecisionEmit, "ab"},
+		{"full", []byte{0xAA, 'a', 'b', 'c', 'd'}, DecisionEmit, "abcd"},
+		{"short waits", []byte{0xAA, 'a', 'b', 'c'}, DecisionContinue, ""},
+		{"long drops", []byte{0xAA, 'a', 'b', 'c', 'd', 'e'}, DecisionDrop, "abcd"},
+	} {
+		state := NewDefaultState()
+		for _, b := range c.data {
+			state.AppendPacket(b)
+		}
+		decision, err := prog.Decide(state)
+		fields := state.Fields()
+		got := ""
+		if len(fields) == 1 {
+			got, _ = fields[0].Value.(string)
+		}
+		if err != nil || decision != c.decision || got != c.field {
+			t.Errorf("%s: decision %v err %v fields %v, want decision %v field %q", c.name, decision, err, fields, c.decision, c.field)
+		}
 	}
 }
