@@ -221,10 +221,16 @@ func TestLossesOnRank2Rank3Rank4(t *testing.T) {
 	}
 }
 
-// The gradient of CategoricalCrossEntropy(true) on rank 3 logits is the derivative of its loss: central differences of
-// Compute, per logit.
-func TestCategoricalCrossEntropyGradientIsTheDerivativeOnRank3(t *testing.T) {
-	s := tensor.NewShape(2, 3, 4)
+// The gradient of CategoricalCrossEntropy(true) on rank 2 and rank 3 logits is the derivative of its loss: central
+// differences of Compute, per logit.
+func TestCategoricalCrossEntropyGradientIsTheDerivative(t *testing.T) {
+	for _, s := range []shape.Shape{tensor.NewShape(4, 5), tensor.NewShape(2, 3, 4)} {
+		t.Run(fmt.Sprint([]int(s)), func(t *testing.T) { checkCategoricalCrossEntropyGradient(t, s) })
+	}
+}
+
+func checkCategoricalCrossEntropyGradient(t *testing.T, s shape.Shape) {
+	t.Helper()
 	logits, oneHot, _ := lossData(s, 7)
 	target := tensor.FromFloat32(s, oneHot)
 	lf := NewCategoricalCrossEntropy(true)
