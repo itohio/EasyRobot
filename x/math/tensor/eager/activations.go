@@ -12,12 +12,14 @@ import (
 // that are contiguous go straight to the kernel; a strided t or dst (a column view, a transposed view) goes through
 // contiguous scratch copies, because the kernel indexes both linearly.
 func applyUnary(name string, t Tensor, dst types.Tensor, kernel func(dst, src []float32, n int)) types.Tensor {
-	var result types.Tensor = t
+	var result types.Tensor
 	if dst != nil && !dst.Empty() {
 		if !t.Shape().Equal(dst.Shape()) {
 			panic("tensor." + name + ": destination shape mismatch")
 		}
 		result = dst
+	} else {
+		result = t // the only path that returns the receiver, and so the only one that boxes it
 	}
 	size := t.Size()
 	if t.IsContiguous() && result.IsContiguous() {
