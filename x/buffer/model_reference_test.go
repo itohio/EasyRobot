@@ -398,3 +398,45 @@ func TestPoolHandsOutDisjointBuffersOfTheLengthAsked(t *testing.T) {
 		}
 	}
 }
+
+// Values: Next, Truncate and UnreadByte against the slice.
+func TestValuesNextTruncateUnread(t *testing.T) {
+	v := New(make([]int, 0, 4))
+	v.Write([]int{1, 2, 3, 4, 5, 6})
+	if got := v.Next(2); !slices.Equal(got, []int{1, 2}) {
+		t.Fatalf("Next(2) = %v", got)
+	}
+	if err := v.UnreadByte(); err != nil || v.Len() != 5 {
+		t.Fatalf("UnreadByte: %v, Len %d, want nil and 5", err, v.Len())
+	}
+	v.Truncate(3)
+	if got := v.Items(); !slices.Equal(got, []int{2, 3, 4}) {
+		t.Fatalf("Truncate(3) leaves %v, want [2 3 4]", got)
+	}
+	if got := v.Next(10); !slices.Equal(got, []int{2, 3, 4}) || v.Len() != 0 {
+		t.Fatalf("Next(10) = %v, Len %d", got, v.Len())
+	}
+	if n, err := v.Read(make([]int, 1)); n != 0 || err != io.EOF {
+		t.Fatalf("Read of an empty buffer: %d, %v", n, err)
+	}
+	v.Reset()
+	v.Write([]int{9})
+	if got := v.Items(); !slices.Equal(got, []int{9}) {
+		t.Fatalf("after Reset and Write: %v", got)
+	}
+}
+
+// Init starts a buffer afresh, whatever it held: a zero-capacity Init must not leave the old bytes behind.
+func TestBitsInitDropsWhatItHeld(t *testing.T) {
+	b, err := NewBits(4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Write([]byte{1, 2, 3})
+	if err := b.Init(4, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if b.Len() != 0 || b.Bits() != 0 || len(b.ToBytes()) != 0 {
+		t.Fatalf("after Init(4, 0, 0): Len %d Bits %d ToBytes %v, want an empty buffer", b.Len(), b.Bits(), b.ToBytes())
+	}
+}

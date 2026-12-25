@@ -97,6 +97,8 @@ func (bb *Bits) Init(numBits, bufLen, bufCap int) error {
 	bb.bitLength = numBits
 	if bufCap > 0 {
 		bb.data = make([]byte, bufLen, bufCap)
+	} else {
+		bb.data = nil
 	}
 	bb.pos = 0
 	bb.writtenBits = 0
