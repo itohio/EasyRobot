@@ -48,6 +48,9 @@ func TestCRCEncoder_Process(t *testing.T) {
 			expectedSize := tt.encoder.Process(nil, srcReader)
 			crcBytes := tt.encoder.Width() / 8
 			expected := len(tt.src) + crcBytes
+			if len(tt.src) == 0 {
+				expected = 0 // no data, no frame: nothing is written
+			}
 			assert.Equal(t, expected, expectedSize)
 
 			// Test actual encoding
@@ -76,7 +79,7 @@ func TestCRCEncoder_Process_SizeCalculation(t *testing.T) {
 		src      []byte
 		expected int
 	}{
-		{"empty", []byte{}, 1},                          // CRC-8: 1 byte
+		{"empty", []byte{}, 0},                          // no data, no frame
 		{"single byte", []byte{0x12}, 2},                // 1 data + 1 CRC
 		{"multiple bytes", []byte{0x12, 0x34, 0x56}, 4}, // 3 data + 1 CRC
 	}

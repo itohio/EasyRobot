@@ -159,8 +159,9 @@ func (c *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 	// share.
 	var scratch [256 + 4]byte
 	srcBuf := scratch[:256]
-	crc := c.initial // running CRC of the data written so far
+	crc := c.initial // running CRC of the data read so far
 	totalRead := 0
+	totalWritten := 0
 	var readErr error
 	crcBytes := c.width / 8
 
@@ -191,10 +192,11 @@ func (c *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 		crc = c.update(crc, srcBuf[:n])
 
 		// Write data to destination
-		_, writeErr := dst.Write(srcBuf[:n])
-		if writeErr != nil {
-			// Return bytes written so far (data only, CRC not appended yet)
-			return totalRead
+		written, writeErr := dst.Write(srcBuf[:n])
+		totalWritten += written
+		if writeErr != nil || written < n {
+			// dst is full: the count is what it took (data only, CRC not appended)
+			return totalWritten
 		}
 
 		if err == io.EOF {
@@ -205,23 +207,24 @@ func (c *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 		}
 	}
 
+	// Nothing read, nothing to frame: no data and no CRC, and the size is 0.
+	if totalRead == 0 {
+		return 0
+	}
+
 	// If dst was nil, return calculated size
 	if dst == nil {
 		return totalRead + crcBytes
 	}
 
-	// Append the CRC if we read any data
-	if totalRead > 0 {
-		// Append CRC bytes (little-endian)
-		crc = c.finish(crc)
-		crcData := scratch[256 : 256+crcBytes]
-		for i := 0; i < crcBytes; i++ {
-			crcData[i] = byte(crc >> (i * 8))
-		}
-		_, _ = dst.Write(crcData)
+	// Append the CRC bytes (little-endian)
+	crc = c.finish(crc)
+	crcData := scratch[256 : 256+crcBytes]
+	for i := 0; i < crcBytes; i++ {
+		crcData[i] = byte(crc >> (i * 8))
 	}
-
-	return totalRead + crcBytes
+	written, _ := dst.Write(crcData)
+	return totalWritten + written
 }
 
 // update folds data into a running CRC that started at c.initial.
