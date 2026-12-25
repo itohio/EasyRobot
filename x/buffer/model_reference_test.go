@@ -290,7 +290,7 @@ func TestBitRingMatchesAValueFIFO(t *testing.T) {
 				case 0: // WriteByte
 					v := byte(r.Intn(256))
 					err := ring.WriteByte(v)
-					if len(m)/bitLen >= capacity {
+					if len(m)+bitLen > capacity*bitLen {
 						if err == nil {
 							t.Fatalf("bitLen %d seed %d step %d: WriteByte to a full ring succeeded", bitLen, seed, step)
 						}

@@ -31,8 +31,9 @@ type BitRing struct {
 	// tailPos is the bit position where the next read will occur (0-based)
 	tailPos int
 
-	// len is the number of values currently stored
-	len int
+	// bits is the number of bits currently stored. WriteBit and ReadBit move single bits of the same stream as WriteByte and ReadByte, so the
+	// stored bits need not be a whole number of values; Len counts the whole values.
+	bits int
 }
 
 // NewBitRing creates a new BitRing with the specified bit length per value and capacity in values.
@@ -54,21 +55,16 @@ func NewBitRing(bitLength, capacity int) (*BitRing, error) {
 		return nil, &InitError{Message: "capacity must be non-negative"}
 	}
 
-	totalBits := capacity * bitLength
-	bytesNeeded := (totalBits + 7) >> 3
-
-	if err := br.Init(bitLength, 0, bytesNeeded); err != nil {
+	if err := br.Init(bitLength, 0, capacity); err != nil {
 		return nil, err
 	}
-
-	br.capacity = capacity
-	br.totalBits = totalBits
 
 	return br, nil
 }
 
 // Init initializes the ring buffer with the given parameters.
-// For BitRing buffer, numBits is the bitLength per value.
+// For BitRing buffer, numBits is the bitLength per value and bufCap the capacity in VALUES (Cap counts values); the ring starts empty, whatever bufLen
+// (which must still not exceed bufCap).
 // Returns an error if parameters are invalid.
 func (br *BitRing) Init(numBits, bufLen, bufCap int) error {
 	if numBits < 1 || numBits > 8 {
@@ -82,12 +78,12 @@ func (br *BitRing) Init(numBits, bufLen, bufCap int) error {
 	}
 
 	br.bitLength = numBits
-	if bufCap > 0 {
-		br.data = make([]byte, bufCap)
-	}
+	br.capacity = bufCap
+	br.totalBits = bufCap * numBits
+	br.data = make([]byte, (br.totalBits+7)>>3)
 	br.headPos = 0
 	br.tailPos = 0
-	br.len = 0
+	br.bits = 0
 
 	return nil
 }
@@ -99,19 +95,19 @@ func (br *BitRing) BitsLength() int {
 
 // Bits returns the number of bits written.
 func (br *BitRing) Bits() int {
-	return br.len * br.bitLength
+	return br.bits
 }
 
 // WriteBit writes a single bit to the ring buffer.
 // Returns an error if the buffer is full.
 func (br *BitRing) WriteBit(bit bool) error {
-	if br.len >= br.capacity {
+	if br.bits >= br.totalBits {
 		return io.ErrShortWrite
 	}
 
 	br.writeBitAt(br.headPos, bit)
 	br.headPos = (br.headPos + 1) % br.totalBits
-	br.len++
+	br.bits++
 
 	return nil
 }
@@ -119,7 +115,7 @@ func (br *BitRing) WriteBit(bit bool) error {
 // WriteByte writes a byte value using bitLength bits to the ring buffer.
 // Returns an error if the buffer is full.
 func (br *BitRing) WriteByte(value byte) error {
-	if br.len >= br.capacity {
+	if br.totalBits-br.bits < br.bitLength {
 		return io.ErrShortWrite
 	}
 
@@ -134,7 +130,7 @@ func (br *BitRing) WriteByte(value byte) error {
 	}
 
 	br.headPos = (br.headPos + br.bitLength) % br.totalBits
-	br.len++
+	br.bits += br.bitLength
 
 	return nil
 }
@@ -155,13 +151,13 @@ func (br *BitRing) Write(p []byte) (n int, err error) {
 // ReadBit reads a single bit from the ring buffer.
 // Returns the bit and an error if the buffer is empty.
 func (br *BitRing) ReadBit() (bool, error) {
-	if br.len == 0 {
+	if br.bits == 0 {
 		return false, io.EOF
 	}
 
 	bit := br.readBitAt(br.tailPos)
 	br.tailPos = (br.tailPos + 1) % br.totalBits
-	br.len--
+	br.bits--
 
 	return bit, nil
 }
@@ -169,7 +165,7 @@ func (br *BitRing) ReadBit() (bool, error) {
 // ReadByte reads a byte value using bitLength bits from the ring buffer.
 // Returns the value and an error if the buffer is empty.
 func (br *BitRing) ReadByte() (byte, error) {
-	if br.len == 0 {
+	if br.bits < br.bitLength {
 		return 0, io.EOF
 	}
 
@@ -184,7 +180,7 @@ func (br *BitRing) ReadByte() (byte, error) {
 	}
 
 	br.tailPos = (br.tailPos + br.bitLength) % br.totalBits
-	br.len--
+	br.bits -= br.bitLength
 
 	return value, nil
 }
@@ -196,13 +192,13 @@ func (br *BitRing) Read(p []byte) (n int, err error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
-	if br.len == 0 {
+	if br.bits < br.bitLength {
 		return 0, io.EOF
 	}
 
 	valuesRead := 0
 	for i := range p {
-		if br.len == 0 {
+		if br.bits < br.bitLength {
 			if valuesRead > 0 {
 				return valuesRead * br.bitLength, io.EOF
 			}
@@ -245,9 +241,9 @@ func (br *BitRing) readBitAt(bitPos int) bool {
 	return (br.data[byteIdx]>>bitIdx)&1 != 0
 }
 
-// Len returns the number of values currently in the buffer.
+// Len returns the number of whole values currently in the buffer.
 func (br *BitRing) Len() int {
-	return br.len
+	return br.bits / br.bitLength
 }
 
 // Cap returns the capacity of the ring buffer in values.
@@ -257,17 +253,17 @@ func (br *BitRing) Cap() int {
 
 // Available returns the number of values that can be written without overwriting unread data.
 func (br *BitRing) Available() int {
-	return br.capacity - br.len
+	return (br.totalBits - br.bits) / br.bitLength
 }
 
 // Full returns true if the buffer is full (no space available).
 func (br *BitRing) Full() bool {
-	return br.len >= br.capacity
+	return br.Available() == 0
 }
 
 // Empty returns true if the buffer is empty.
 func (br *BitRing) Empty() bool {
-	return br.len == 0
+	return br.bits == 0
 }
 
 // Grow grows the buffer's capacity to guarantee space for n more values.
@@ -293,44 +289,10 @@ func (br *BitRing) Grow(n int) {
 	// Allocate new buffer
 	newBuf := make([]byte, newBytesNeeded)
 
-	// Copy existing data preserving bit order
-	if br.len > 0 {
-		valuesToCopy := br.len
-		readPos := br.tailPos
-
-		// Copy bits value by value
-		for i := range valuesToCopy {
-			// Read value from old buffer
-			var value byte
-			pos := readPos
-			for range br.bitLength {
-				value <<= 1
-				if br.readBitAt(pos) {
-					value |= 1
-				}
-				pos = (pos + 1) % br.totalBits
-			}
-
-			// Write value to new buffer at position i
-			writePos := i * br.bitLength
-			val := value
-			mask := byte((1 << br.bitLength) - 1)
-			val &= mask
-
-			for j := br.bitLength - 1; j >= 0; j-- {
-				bit := (val >> uint(j)) & 1
-				byteIdx := (writePos >> 3) % len(newBuf)
-				bitOffset := writePos & 7
-				bitIdx := 7 - bitOffset
-				if bit != 0 {
-					newBuf[byteIdx] |= 1 << bitIdx
-				} else {
-					newBuf[byteIdx] &^= 1 << bitIdx
-				}
-				writePos++
-			}
-
-			readPos = (readPos + br.bitLength) % br.totalBits
+	// Copy the stored bits in order, from the tail to the start of the new buffer
+	for i := 0; i < br.bits; i++ {
+		if br.readBitAt((br.tailPos + i) % br.totalBits) {
+			newBuf[i>>3] |= 0x80 >> (i & 7)
 		}
 	}
 
@@ -339,12 +301,12 @@ func (br *BitRing) Grow(n int) {
 	br.capacity = newCapacity
 	br.totalBits = newTotalBits
 	br.tailPos = 0
-	br.headPos = br.len * br.bitLength
+	br.headPos = br.bits
 }
 
 // Reset clears the buffer by resetting head, tail positions and length.
 func (br *BitRing) Reset() {
 	br.headPos = 0
 	br.tailPos = 0
-	br.len = 0
+	br.bits = 0
 }
