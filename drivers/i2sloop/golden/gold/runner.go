@@ -76,8 +76,12 @@ func (r *Runner) Ready() bool { return r.ready }
 func (r *Runner) Lag() int { return r.lag }
 
 // Checked is the words compared with the stream since the lag was found, and Bad the ones that differed, First the stream index of the first.
-func (r *Runner) Checked() uint32  { return r.checked }
-func (r *Runner) Bad() uint32      { return r.bad }
+func (r *Runner) Checked() uint32 { return r.checked }
+
+// Bad is the number of words, since the lag was found, that differed from the stream (see Checked).
+func (r *Runner) Bad() uint32 { return r.bad }
+
+// FirstBad is the stream index of the first word that differed; it is meaningful only when Bad is above 0.
 func (r *Runner) FirstBad() uint32 { return r.first }
 
 // Capture is the window as a Capture, for Write. Only after Ready.
