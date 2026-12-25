@@ -15,7 +15,11 @@ var dataFiles embed.FS
 type ObserverType string
 
 const (
-	Observer2Deg  ObserverType = "2"  // CIE 1931 2 Degree Standard Observer
+	// Observer2Deg is the CIE 1931 2° standard observer, the ObserverType "2"; its colour matching functions come from
+	// the embedded CIE_xyz_1931_2deg.csv.
+	Observer2Deg ObserverType = "2" // CIE 1931 2 Degree Standard Observer
+	// Observer10Deg is the CIE 1964 10° standard observer, the ObserverType "10"; it is the default observer of a
+	// ColorScience.
 	Observer10Deg ObserverType = "10" // CIE 1964 10 Degree Standard Observer
 )
 
