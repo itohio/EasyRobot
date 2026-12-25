@@ -1,7 +1,7 @@
 package compile
 
 import (
-	"fmt"
+	"errors"
 
 	"github.com/itohio/EasyRobot/x/math/nn/qnet"
 )
@@ -13,16 +13,22 @@ import (
 // exports its feature maps' heads after the whole backbone; run this way the
 // heads read a feature map while the backbone has not yet overwritten it in
 // KPU memory (see CompileChained). A graph without such a fork comes back in its
-// own order. g is not changed; the result shares its layers' parameters.
+// own order. g is not changed; the result shares its layers' parameters. It returns
+// an error, and no graph, if a layer reads a layer the graph does not have or the
+// layers read each other in a cycle, and the error of g.Validate if the result is
+// not valid.
 func Schedule(g *qnet.Graph) (*qnet.Graph, []int, error) {
 	n := len(g.Layers)
-	st := newSchedState(g)
+	st, err := newSchedState(g)
+	if err != nil {
+		return nil, nil, err
+	}
 	perm := make([]int, 0, n)
 	pos := make([]int, n)
 	for len(perm) < n {
 		next := st.pick()
 		if next < 0 {
-			return nil, nil, fmt.Errorf("compile: schedule: the graph has a cycle or a missing producer")
+			return nil, nil, errSchedule
 		}
 		st.done[next], pos[next] = true, len(perm)
 		perm = append(perm, next)
@@ -32,6 +38,10 @@ func Schedule(g *qnet.Graph) (*qnet.Graph, []int, error) {
 	return out, perm, out.Validate()
 }
 
+// errSchedule is returned for a graph that cannot be scheduled: a layer reads a layer the graph does not have, or
+// the layers read each other in a cycle.
+var errSchedule = errors.New("compile: schedule: the graph has a cycle or a missing producer")
+
 // schedState is the dependency graph of the layers and which of them are scheduled.
 type schedState struct {
 	deps    [][]int // producing layers of each layer; the graph input needs none
@@ -40,7 +50,8 @@ type schedState struct {
 }
 
 // newSchedState reads each layer's producers from From (the layer before it when From is nil, none for layer 0).
-func newSchedState(g *qnet.Graph) *schedState {
+// It returns errSchedule if a producer is not a layer of g.
+func newSchedState(g *qnet.Graph) (*schedState, error) {
 	n := len(g.Layers)
 	st := &schedState{deps: make([][]int, n), readers: make([][]int, n), done: make([]bool, n)}
 	for i, l := range g.Layers {
@@ -49,13 +60,16 @@ func newSchedState(g *qnet.Graph) *schedState {
 			from = []int{i - 1}
 		}
 		for _, p := range from {
+			if p >= n {
+				return nil, errSchedule
+			}
 			if p >= 0 {
 				st.deps[i] = append(st.deps[i], p)
 				st.readers[p] = append(st.readers[p], i)
 			}
 		}
 	}
-	return st
+	return st, nil
 }
 
 // ready reports whether layer i is not scheduled and all its producers are.
