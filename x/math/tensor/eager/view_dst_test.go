@@ -72,6 +72,18 @@ func viewOps() []viewOp {
 		{"Mean over rows", e, e, shape.NewShape(4), func(a, b, dst types.Tensor) types.Tensor { return a.Mean(dst, []int{0}) }},
 		{"Max over columns", e, e, shape.NewShape(2), func(a, b, dst types.Tensor) types.Tensor { return a.Max(dst, []int{1}) }},
 		{"L2Normalize dim 1", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.L2Normalize(dst, 1) }},
+		{"MatMulTransposed NN", shape.NewShape(2, 3), shape.NewShape(3, 4), shape.NewShape(2, 4), func(a, b, dst types.Tensor) types.Tensor {
+			return a.MatMulTransposed(dst, b, false, false)
+		}},
+		{"MatMulTransposed TN", shape.NewShape(3, 2), shape.NewShape(3, 4), shape.NewShape(2, 4), func(a, b, dst types.Tensor) types.Tensor {
+			return a.MatMulTransposed(dst, b, true, false)
+		}},
+		{"MatMulTransposed NT", shape.NewShape(2, 3), shape.NewShape(4, 3), shape.NewShape(2, 4), func(a, b, dst types.Tensor) types.Tensor {
+			return a.MatMulTransposed(dst, b, false, true)
+		}},
+		{"MatMulTransposed TT", shape.NewShape(3, 2), shape.NewShape(4, 3), shape.NewShape(2, 4), func(a, b, dst types.Tensor) types.Tensor {
+			return a.MatMulTransposed(dst, b, true, true)
+		}},
 		{"Sigmoid", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Sigmoid(dst) }},
 		{"Tanh", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Tanh(dst) }},
 		{"Greater", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Greater(dst, b) }},
@@ -128,19 +140,39 @@ func columnView(s shape.Shape) (parent, view Tensor) {
 	return parent, view
 }
 
-// columnViewOf returns a column view (offset and strides) holding the values of src, a rank 2 tensor.
-func columnViewOf(src types.Tensor) Tensor {
-	_, v := columnView(src.Shape())
-	sh := src.Shape()
-	for r := 0; r < sh[0]; r++ {
-		for c := 0; c < sh[1]; c++ {
-			v.SetAt(src.At(r, c), r, c)
+// eachIndex calls f with every index of a tensor of shape s, in row-major order.
+func eachIndex(s shape.Shape, f func(idx []int)) {
+	idx := make([]int, len(s))
+	for n := s.Size(); n > 0; n-- {
+		f(idx)
+		for d := len(s) - 1; d >= 0; d-- {
+			if idx[d]++; idx[d] < s[d] {
+				break
+			}
+			idx[d] = 0
 		}
 	}
+}
+
+// columnViewOf returns a column view (offset and strides) holding the values of src, of any rank.
+func columnViewOf(src types.Tensor) Tensor {
+	_, v := columnView(src.Shape())
+	eachIndex(src.Shape(), func(idx []int) { v.SetAt(src.At(idx...), idx...) })
 	return v
 }
 
+// noDstOps return a new tensor and take no destination: only their receiver and operand modes run, and their run
+// function copies the result into the dst it is given.
+var noDstOps = map[string]bool{}
+
 func close32(a, b float64) bool { return math.Abs(a-b) <= 1e-5*math.Max(1, math.Abs(b)) }
+
+// runRecovered runs f and returns what it panicked with, or nil.
+func runRecovered(f func()) (panicked any) {
+	defer func() { panicked = recover() }()
+	f()
+	return nil
+}
 
 func guardView(t *testing.T, f func()) {
 	t.Helper()
@@ -154,7 +186,7 @@ func guardView(t *testing.T, f func()) {
 
 func TestOpsOnSliceViews(t *testing.T) {
 	defer deadline(t)()
-	for _, op := range viewOps() {
+	for _, op := range append(viewOps(), layerViewOps()...) {
 		op := op
 		a, b := filled(op.a, 1), filled(op.b, 2)
 		if signedOps[op.name] {
@@ -165,9 +197,15 @@ func TestOpsOnSliceViews(t *testing.T) {
 			}
 		}
 		want := New(types.FP32, op.out)
-		op.run(a, b, want)
+		if r := runRecovered(func() { op.run(a, b, want) }); r != nil {
+			t.Errorf("%s: the run on contiguous tensors panics: %v", op.name, r)
+			continue
+		}
 
 		t.Run(op.name+"/dst row view", func(t *testing.T) {
+			if noDstOps[op.name] {
+				t.Skip("no destination")
+			}
 			guardView(t, func() {
 				parent, dst := rowView(op.out, nil)
 				op.run(a, b, dst)
@@ -185,23 +223,25 @@ func TestOpsOnSliceViews(t *testing.T) {
 			})
 		})
 		t.Run(op.name+"/dst column view", func(t *testing.T) {
-			if len(op.out) != 2 {
-				t.Skip("rank 1 result has no column view")
+			if len(op.out) < 2 || noDstOps[op.name] {
+				t.Skip("no destination, or a rank 1 result has no column view")
 			}
 			guardView(t, func() {
 				parent, dst := columnView(op.out)
 				op.run(a, b, dst)
-				cols := op.out[1]
-				for r := 0; r < op.out[0]; r++ {
-					for c := 0; c < cols; c++ {
-						if got := parent.At(r, c); got != viewSentinel {
-							t.Fatalf("parent[%d,%d] = %v: the left columns were written (want them untouched)", r, c, got)
-						}
-						if got := parent.At(r, cols+c); !close32(got, want.At(r, c)) {
-							t.Fatalf("view[%d,%d] = %v, want %v", r, c, got, want.At(r, c))
-						}
+				last := len(op.out) - 1
+				cols := op.out[last]
+				eachIndex(op.out, func(idx []int) {
+					left := append([]int(nil), idx...)
+					if got := parent.At(left...); got != viewSentinel {
+						t.Fatalf("parent%v = %v: the left columns were written (want them untouched)", left, got)
 					}
-				}
+					right := append([]int(nil), idx...)
+					right[last] += cols
+					if got := parent.At(right...); !close32(got, want.At(idx...)) {
+						t.Fatalf("view%v = %v, want %v", idx, got, want.At(idx...))
+					}
+				})
 			})
 		})
 		t.Run(op.name+"/receiver row view", func(t *testing.T) {
