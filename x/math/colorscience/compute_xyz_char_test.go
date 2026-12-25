@@ -62,9 +62,8 @@ func computeXYZReport() string {
 }
 
 // TestComputeXYZCharacterisation pins ComputeXYZ against testdata/compute_xyz.golden (set COMPUTEXYZ_GOLDEN_UPDATE=1 to
-// rewrite it after an intended change), under a 20 s deadline. Pinned defect, not endorsed: with the default 10°
-// observer the result contains NaN (a known problem of its CMF data; TestComputeXYZ fails on it); the 2° observer gives
-// numbers.
+// rewrite it after an intended change), under a 20 s deadline. Both observers give numbers (the 10° z̄ is zero above 559
+// nm, see data/README.md).
 func TestComputeXYZCharacterisation(t *testing.T) {
 	got := make(chan string, 1)
 	go func() { got <- computeXYZReport() }()

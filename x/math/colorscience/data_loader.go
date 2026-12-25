@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/itohio/EasyRobot/x/math/mat"
+	"github.com/itohio/EasyRobot/x/math/vec"
 )
 
 //go:embed data/*.csv
@@ -88,6 +89,12 @@ func (dl *DataLoader) loadObservers() error {
 		return fmt.Errorf("CIE_xyz_1964_10deg.csv must have at least 3 value columns")
 	}
 
+	// The CIE defines z̄₁₀ for 360-559 nm only and writes NaN above; its metadata says so:
+	//   "zbar_10(lambda)": "wavelength_last": 559, and "extrapolationMethod": "zero"
+	//   (https://files.cie.co.at/Publications-datasets/CIE_xyz_1964_10deg.csv_metadata.json, DOI 10.25039/CIE.DS.sqksu2n5).
+	// So the undefined values are 0. See data/README.md.
+	zeroNaN(values10[2])
+
 	// Create 4-row matrix: row0=wavelengths, row1=XBar, row2=YBar, row3=ZBar
 	cmf10 := mat.New(4, wavelengths10.Len())
 	cmf10.SetRow(0, wavelengths10)
@@ -98,6 +105,15 @@ func (dl *DataLoader) loadObservers() error {
 	dl.observers[Observer10Deg] = ObserverCMF{Matrix: cmf10}
 
 	return nil
+}
+
+// zeroNaN sets every NaN in v to 0.
+func zeroNaN(v vec.Vector) {
+	for i, x := range v {
+		if x != x {
+			v[i] = 0
+		}
+	}
 }
 
 // loadIlluminants loads illuminant SPD data from embedded files.
