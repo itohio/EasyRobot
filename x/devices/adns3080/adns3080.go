@@ -286,22 +286,18 @@ func (d *Device) FrameCapture(data []byte) (int, error) {
 	return PixelsX * PixelsY, nil
 }
 
-// Read8 reads an 8-bit register.
+// Read8 reads an 8-bit register: it sends the address, waits 20 µs, and returns the byte the sensor answers to a dummy
+// byte. A bus error is returned with 0.
 func (d *Device) Read8(reg uint8) (uint8, error) {
 	d.csPin.Low()
 	defer d.csPin.High()
 
-	var value uint8
 	// Read: send register address with read bit, then read value
 	if _, err := d.bus.Transfer(reg & 0x7F); err != nil {
 		return 0, err
 	}
 	time.Sleep(20 * time.Microsecond)
-	if _, err := d.bus.Transfer(0xFF); err != nil {
-		return 0, err
-	}
-	// Note: Need to capture the received byte properly
-	return value, nil
+	return d.bus.Transfer(0xFF)
 }
 
 // Write8 writes an 8-bit register.
