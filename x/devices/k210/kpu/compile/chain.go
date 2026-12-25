@@ -132,56 +132,7 @@ func (gi graphInfo) planPlacement(segs []*Segment, chain bool) []placement {
 		cands = gi.candidates(segs)
 	}
 	for {
-		pls := make([]placement, len(segs))
-		var live []*chainCand
-		failed := false
-	plan:
-		for k, s := range segs {
-			var rd *chainCand // the tensor this segment reads in place
-			for _, c := range live {
-				if containsInt(c.readers, k) {
-					rd = c
-				}
-			}
-			in, inTop := s.uploaded()
-			if rd != nil {
-				in, inTop = uint32(rd.where.lo), rd.top
-			}
-			pl := s.place(in, inTop)
-			// The memory this segment writes: its upload, if it has one, and
-			// every group's output.
-			writes := s.outputs(pl)
-			if rd == nil {
-				writes = append(writes, region{int(in), int(in) + lines(s.kin)})
-			}
-			for _, c := range live {
-				if c == rd && k == c.last {
-					continue // the last reader may overwrite what it reads
-				}
-				for _, w := range writes {
-					if w.overlaps(c.where) {
-						c.on = false
-						failed = true
-						break plan
-					}
-				}
-			}
-			pls[k] = pl
-			var keep []*chainCand
-			for _, c := range live {
-				if k < c.last {
-					keep = append(keep, c)
-				}
-			}
-			live = keep
-			for _, c := range cands {
-				if c.on && c.prod == k {
-					outs := s.outputs(pl)
-					c.where, c.top = outs[len(outs)-1], pl.outTop
-					live = append(live, c)
-				}
-			}
-		}
+		pls, failed := planPass(segs, cands)
 		if failed {
 			continue
 		}
@@ -195,4 +146,73 @@ func (gi graphInfo) planPlacement(segs []*Segment, chain bool) []placement {
 		}
 		return pls
 	}
+}
+
+// planPass places the segments in order with the candidates that are still on kept in KPU memory. It stops at the first
+// segment that would write over a kept tensor it does not read as its last reader, turns that candidate off and
+// returns failed; the caller plans again.
+func planPass(segs []*Segment, cands []*chainCand) (pls []placement, failed bool) {
+	pls = make([]placement, len(segs))
+	var live []*chainCand
+	for k, s := range segs {
+		rd := readInPlace(live, k) // the tensor this segment reads in place
+		in, inTop := s.uploaded()
+		if rd != nil {
+			in, inTop = uint32(rd.where.lo), rd.top
+		}
+		pl := s.place(in, inTop)
+		// The memory this segment writes: its upload, if it has one, and
+		// every group's output.
+		writes := s.outputs(pl)
+		if rd == nil {
+			writes = append(writes, region{int(in), int(in) + lines(s.kin)})
+		}
+		if overwritten(live, rd, k, writes) {
+			return nil, true
+		}
+		pls[k] = pl
+		var keep []*chainCand
+		for _, c := range live {
+			if k < c.last {
+				keep = append(keep, c)
+			}
+		}
+		live = keep
+		for _, c := range cands {
+			if c.on && c.prod == k {
+				outs := s.outputs(pl)
+				c.where, c.top = outs[len(outs)-1], pl.outTop
+				live = append(live, c)
+			}
+		}
+	}
+	return pls, false
+}
+
+// readInPlace returns the live tensor that segment k reads in place, or nil.
+func readInPlace(live []*chainCand, k int) *chainCand {
+	var rd *chainCand
+	for _, c := range live {
+		if containsInt(c.readers, k) {
+			rd = c
+		}
+	}
+	return rd
+}
+
+// overwritten turns off the first live candidate whose memory segment k writes over, as the regions in writes, and
+// reports whether there was one. The last reader rd of a tensor may overwrite what it reads.
+func overwritten(live []*chainCand, rd *chainCand, k int, writes []region) bool {
+	for _, c := range live {
+		if c == rd && k == c.last {
+			continue
+		}
+		for _, w := range writes {
+			if w.overlaps(c.where) {
+				c.on = false
+				return true
+			}
+		}
+	}
+	return false
 }
