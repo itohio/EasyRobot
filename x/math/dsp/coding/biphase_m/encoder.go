@@ -5,6 +5,7 @@ import (
 
 	"github.com/itohio/EasyRobot/x/buffer"
 	"github.com/itohio/EasyRobot/x/chain"
+	"github.com/itohio/EasyRobot/x/math/dsp/coding/internal/scratch"
 )
 
 // Encoder implements Differential Manchester (Biphase-M) encoding.
@@ -13,6 +14,10 @@ import (
 // This combines differential encoding with Manchester clock recovery.
 // Each input byte produces 2 output bytes (1 byte -> 2 bytes, same as Manchester).
 type Encoder struct {
+	// Scratch kept between calls so that Process allocates nothing once warm: the bytes read and the bytes
+	// made from them. A Encoder keeps state and is not for concurrent use.
+	srcBuf    [256]byte
+	outBuf    []byte
 	lastState bool // Last output state (for transitions)
 }
 
@@ -29,7 +34,6 @@ func NewEncoder() *Encoder {
 // If dst is nil, calculates and returns the theoretical maximum output size.
 // Process implements chain.Processor[byte, byte] interface.
 func (d *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
-	var srcBuf [256]byte
 	totalWritten := 0
 	var readErr error
 
@@ -37,7 +41,7 @@ func (d *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 	if dst == nil {
 		totalRead := 0
 		for readErr == nil {
-			read, err := src.Read(srcBuf[:])
+			read, err := src.Read(d.srcBuf[:])
 			if read == 0 {
 				if err == io.EOF {
 					break
@@ -60,7 +64,7 @@ func (d *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 
 	// Process bytes
 	for readErr == nil {
-		read, err := src.Read(srcBuf[:])
+		read, err := src.Read(d.srcBuf[:])
 		if read == 0 {
 			if err == io.EOF {
 				break
@@ -72,11 +76,11 @@ func (d *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 		}
 
 		// Each input byte produces 2 output bytes (16 bits for 8 bits)
-		encodedBuf := make([]byte, read*2)
+		encodedBuf := scratch.Bytes(&d.outBuf, read*2)
 		encodedIdx := 0
 
 		for i := range read {
-			byteVal := srcBuf[i]
+			byteVal := d.srcBuf[i]
 
 			// Process each bit (MSB first)
 			for bit := 7; bit >= 0; bit-- {

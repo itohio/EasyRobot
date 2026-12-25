@@ -5,6 +5,7 @@ import (
 
 	"github.com/itohio/EasyRobot/x/buffer"
 	"github.com/itohio/EasyRobot/x/chain"
+	"github.com/itohio/EasyRobot/x/math/dsp/coding/internal/scratch"
 )
 
 // Decoder implements Non-Return-to-Zero Inverted (NRZI) decoding.
@@ -12,6 +13,10 @@ import (
 // NRZI decodes transitions: transition = '1', no transition = '0'.
 // Decodes data by converting NRZI values back to binary (1:1 mapping, no size change).
 type Decoder struct {
+	// Scratch kept between calls so that Process allocates nothing once warm: the bytes read and the bytes
+	// made from them. A Decoder keeps state and is not for concurrent use.
+	srcBuf    [256]byte
+	outBuf    []byte
 	lastState bool // Last input state (for detecting transitions)
 }
 
@@ -27,7 +32,6 @@ func NewDecoder() *Decoder {
 // If dst is nil, calculates and returns the theoretical maximum output size.
 // Process implements chain.Processor[byte, byte] interface.
 func (n *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
-	var srcBuf [256]byte
 	totalWritten := 0
 	var readErr error
 
@@ -35,7 +39,7 @@ func (n *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 	if dst == nil {
 		totalRead := 0
 		for readErr == nil {
-			read, err := src.Read(srcBuf[:])
+			read, err := src.Read(n.srcBuf[:])
 			if read == 0 {
 				if err == io.EOF {
 					break
@@ -59,7 +63,7 @@ func (n *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 
 	// Process bytes
 	for readErr == nil {
-		read, err := src.Read(srcBuf[:])
+		read, err := src.Read(n.srcBuf[:])
 		if read == 0 {
 			if err == io.EOF {
 				break
@@ -71,9 +75,9 @@ func (n *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 		}
 
 		// Process each byte bit by bit
-		decodedBuf := make([]byte, read)
+		decodedBuf := scratch.Bytes(&n.outBuf, read)
 		for i := range read {
-			nrziByte := srcBuf[i]
+			nrziByte := n.srcBuf[i]
 			var decodedByte byte
 
 			// Process each bit (MSB first)
@@ -116,4 +120,3 @@ func (n *Decoder) Reset() {
 
 // Verify interface compliance
 var _ chain.Processor[byte, byte] = (*Decoder)(nil)
-

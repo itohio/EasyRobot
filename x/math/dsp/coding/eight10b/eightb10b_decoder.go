@@ -5,6 +5,7 @@ import (
 
 	"github.com/itohio/EasyRobot/x/buffer"
 	"github.com/itohio/EasyRobot/x/chain"
+	"github.com/itohio/EasyRobot/x/math/dsp/coding/internal/scratch"
 )
 
 // Decoder implements 8b/10b decoding.
@@ -13,6 +14,10 @@ import (
 // Each 2 input bytes (10 bits) produce 1 output byte.
 // Input size: output_size * 2 (2 bytes per output byte)
 type Decoder struct {
+	// Scratch kept between calls so that Process allocates nothing once warm: the bytes read and the bytes
+	// made from them. A Decoder keeps state and is not for concurrent use.
+	srcBuf      [256]byte
+	outBuf      []byte
 	decodeTable [1024]byte // Lookup table for 10-bit to 8-bit mapping
 	buffer      []byte     // Buffer for partial symbols
 }
@@ -30,7 +35,6 @@ func NewDecoder() *Decoder {
 // If dst is nil, calculates and returns the theoretical maximum output size.
 // Process implements chain.Processor[byte, byte] interface.
 func (e *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
-	var srcBuf [256]byte
 	totalWritten := 0
 	var readErr error
 
@@ -38,7 +42,7 @@ func (e *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 	if dst == nil {
 		totalRead := len(e.buffer)
 		for readErr == nil {
-			read, err := src.Read(srcBuf[:])
+			read, err := src.Read(e.srcBuf[:])
 			if read == 0 {
 				if err == io.EOF {
 					break
@@ -62,7 +66,7 @@ func (e *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 
 	// Process bytes incrementally
 	for readErr == nil {
-		read, err := src.Read(srcBuf[:])
+		read, err := src.Read(e.srcBuf[:])
 		if read == 0 {
 			if err == io.EOF {
 				break
@@ -78,17 +82,17 @@ func (e *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 		if cap(e.buffer) < combinedSize {
 			combined := make([]byte, combinedSize, combinedSize*2)
 			copy(combined, e.buffer)
-			copy(combined[len(e.buffer):], srcBuf[:read])
+			copy(combined[len(e.buffer):], e.srcBuf[:read])
 			e.buffer = combined
 		} else {
 			oldLen := len(e.buffer)
 			e.buffer = e.buffer[:combinedSize]
-			copy(e.buffer[oldLen:], srcBuf[:read])
+			copy(e.buffer[oldLen:], e.srcBuf[:read])
 		}
 
 		// Process complete pairs (2 bytes = 10-bit symbol -> 1 output byte)
 		processedIdx := 0
-		decodedBuf := make([]byte, len(e.buffer)/2)
+		decodedBuf := scratch.Bytes(&e.outBuf, len(e.buffer)/2)
 		decodedIdx := 0
 
 		for processedIdx+2 <= len(e.buffer) {
@@ -147,4 +151,3 @@ func (e *Decoder) Reset() {
 
 // Verify interface compliance
 var _ chain.Processor[byte, byte] = (*Decoder)(nil)
-

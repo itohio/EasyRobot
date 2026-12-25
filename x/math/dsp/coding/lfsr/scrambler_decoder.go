@@ -5,6 +5,7 @@ import (
 
 	"github.com/itohio/EasyRobot/x/buffer"
 	"github.com/itohio/EasyRobot/x/chain"
+	"github.com/itohio/EasyRobot/x/math/dsp/coding/internal/scratch"
 )
 
 // Decoder implements LFSR-based descrambling.
@@ -13,6 +14,10 @@ import (
 // Decodes data by XORing with pseudo-random sequence (1:1 mapping, no size change).
 // Must use the same polynomial and initial state as the encoder.
 type Decoder struct {
+	// Scratch kept between calls so that Process allocates nothing once warm: the bytes read and the bytes
+	// made from them. A Decoder keeps state and is not for concurrent use.
+	srcBuf     [256]byte
+	outBuf     []byte
 	polynomial uint32 // LFSR polynomial (must match encoder)
 	state      uint32 // Current LFSR state (must match encoder)
 	width      int    // LFSR width in bits
@@ -55,7 +60,6 @@ func (s *Decoder) nextBit() byte {
 // If dst is nil, calculates and returns the theoretical maximum output size.
 // Process implements chain.Processor[byte, byte] interface.
 func (s *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
-	var srcBuf [256]byte
 	totalWritten := 0
 	var readErr error
 
@@ -63,7 +67,7 @@ func (s *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 	if dst == nil {
 		totalRead := 0
 		for readErr == nil {
-			read, err := src.Read(srcBuf[:])
+			read, err := src.Read(s.srcBuf[:])
 			if read == 0 {
 				if err == io.EOF {
 					break
@@ -87,7 +91,7 @@ func (s *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 
 	// Process bytes
 	for readErr == nil {
-		read, err := src.Read(srcBuf[:])
+		read, err := src.Read(s.srcBuf[:])
 		if read == 0 {
 			if err == io.EOF {
 				break
@@ -99,9 +103,9 @@ func (s *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 		}
 
 		// Process each byte bit by bit
-		descrambledBuf := make([]byte, read)
+		descrambledBuf := scratch.Bytes(&s.outBuf, read)
 		for i := range read {
-			scrambledByte := srcBuf[i]
+			scrambledByte := s.srcBuf[i]
 			var descrambledByte byte
 
 			// Process each bit (MSB first)
@@ -143,4 +147,3 @@ func (s *Decoder) Reset() {
 
 // Verify interface compliance
 var _ chain.Processor[byte, byte] = (*Decoder)(nil)
-
