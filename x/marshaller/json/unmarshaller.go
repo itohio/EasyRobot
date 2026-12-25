@@ -181,64 +181,50 @@ func convertSliceData(data any, sliceType string) (any, error) {
 	// Convert based on slice type
 	switch sliceType {
 	case "[]float32":
-		result := make([]float32, len(anySlice))
-		for i, v := range anySlice {
-			if f, ok := v.(float64); ok {
-				result[i] = float32(f)
-			}
-		}
-		return result, nil
+		return convertNumbers(anySlice, func(f float64) float32 { return float32(f) }), nil
 	case "[]float64":
-		result := make([]float64, len(anySlice))
-		for i, v := range anySlice {
-			if f, ok := v.(float64); ok {
-				result[i] = f
-			}
-		}
-		return result, nil
+		return convertNumbers(anySlice, func(f float64) float64 { return f }), nil
 	case "[]int":
-		result := make([]int, len(anySlice))
-		for i, v := range anySlice {
-			if f, ok := v.(float64); ok {
-				result[i] = int(f)
-			}
-		}
-		return result, nil
+		return convertNumbers(anySlice, func(f float64) int { return int(f) }), nil
 	case "[]int64":
-		result := make([]int64, len(anySlice))
-		for i, v := range anySlice {
-			if f, ok := v.(float64); ok {
-				result[i] = int64(f)
-			}
-		}
-		return result, nil
+		return convertNumbers(anySlice, func(f float64) int64 { return int64(f) }), nil
 	case "[]int32":
-		result := make([]int32, len(anySlice))
-		for i, v := range anySlice {
-			if f, ok := v.(float64); ok {
-				result[i] = int32(f)
-			}
-		}
-		return result, nil
+		return convertNumbers(anySlice, func(f float64) int32 { return int32(f) }), nil
 	case "[]complex64":
-		// JSON complex numbers are represented as [real, imag] pairs
-		result := make([]complex64, len(anySlice))
-		for i, v := range anySlice {
-			if pair, ok := v.([]any); ok && len(pair) == 2 {
-				var real, imag float32
-				if r, ok := pair[0].(float64); ok {
-					real = float32(r)
-				}
-				if im, ok := pair[1].(float64); ok {
-					imag = float32(im)
-				}
-				result[i] = complex(real, imag)
-			}
-		}
-		return result, nil
+		return convertComplex64s(anySlice), nil
 	default:
 		return data, nil
 	}
+}
+
+// convertNumbers converts the float64 entries of s with conv; any other entry becomes the zero value.
+func convertNumbers[T any](s []any, conv func(float64) T) []T {
+	result := make([]T, len(s))
+	for i, v := range s {
+		if f, ok := v.(float64); ok {
+			result[i] = conv(f)
+		}
+	}
+	return result
+}
+
+// convertComplex64s converts [real, imag] pairs of float64 to complex64. JSON complex numbers are represented as
+// [real, imag] pairs; an entry that is not a two-element array becomes zero, and a part that is not a float64 becomes 0.
+func convertComplex64s(s []any) []complex64 {
+	result := make([]complex64, len(s))
+	for i, v := range s {
+		if pair, ok := v.([]any); ok && len(pair) == 2 {
+			var real, imag float32
+			if r, ok := pair[0].(float64); ok {
+				real = float32(r)
+			}
+			if im, ok := pair[1].(float64); ok {
+				imag = float32(im)
+			}
+			result[i] = complex(real, imag)
+		}
+	}
+	return result
 }
 
 func (u *Unmarshaller) assignToDst(dst any, value any) error {
