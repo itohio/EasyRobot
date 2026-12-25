@@ -28,6 +28,8 @@ func Gnnls(x, a, b []float32, ldA, M, N int) (rNorm float32, err error) {
 	if len(x) < N {
 		return 0, ErrBadDimensions
 	}
+	// The Householder helpers take the row count as len(a)/ldA: show them exactly the M rows, not what follows in a larger buffer.
+	a = a[:M*ldA]
 
 	const (
 		zero   = float32(0.0)
