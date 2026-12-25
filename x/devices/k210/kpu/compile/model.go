@@ -127,58 +127,77 @@ func Resize(g *qnet.Graph, h, w int) (*qnet.Graph, error) {
 			in = r.Layers[l.From[0]].Out
 		}
 		l.In = in
-		switch l.Kind {
-		case qnet.Conv2D, qnet.DepthwiseConv2D:
-			l.Out.H, l.Out.W = 0, 0
-		case qnet.Pad:
-			p := l.Pads
-			l.Out = qi8.Shape{H: in.H + p[0] + p[1], W: in.W + p[2] + p[3], C: in.C + p[4] + p[5]}
-			continue
-		case qnet.MaxPool2D, qnet.AvgPool2D:
-			if l.KH == old.H && l.KW == old.W && l.Padding == qi8.PaddingValid { // global
-				l.KH, l.KW = in.H, in.W
-			}
-		case qnet.ReLU, qnet.ReLU6, qnet.LeakyReLU, qnet.Logistic, qnet.Softmax, qnet.Requantize, qnet.Add, qnet.Mul:
-			l.Out = in
-			continue
-		case qnet.Mean:
-			l.Out = qi8.Shape{H: 1, W: 1, C: in.C}
-			continue
-		case qnet.Reshape:
-			out, ok := reshaped(g.Layers[i].Out, old, in)
-			if !ok {
-				return nil, fmt.Errorf("%w: layer %d (reshape %v → %v) at %v: only a reshape keeping its channels with one of H, W at 1 follows the input size", ErrUnsupported, i, old, l.Out, in)
-			}
-			l.Out = out
-			continue
-		case qnet.Concat:
-			d := [3]int{in.H, in.W, in.C}
-			if l.Axis < 0 || l.Axis > 2 {
-				return nil, fmt.Errorf("compile: layer %d (concat): axis %d", i, l.Axis)
-			}
-			d[l.Axis] = 0
-			for _, p := range l.From {
-				s := qi8.Shape{H: h, W: w, C: g.Layers[0].In.C} // −1: the graph input
-				if p >= i {
-					return nil, fmt.Errorf("compile: layer %d (concat) reads layer %d", i, p)
-				}
-				if p >= 0 {
-					s = r.Layers[p].Out
-				}
-				d[l.Axis] += [3]int{s.H, s.W, s.C}[l.Axis]
-			}
-			l.Out = qi8.Shape{H: d[0], W: d[1], C: d[2]}
-			continue
-		default:
-			return nil, fmt.Errorf("%w: layer %d (%v) depends on the input size", ErrUnsupported, i, l.Kind)
+		if err := resizeLayer(g, r, i, old, h, w); err != nil {
+			return nil, err
 		}
-		out, err := l.OutShape()
-		if err != nil {
-			return nil, fmt.Errorf("compile: layer %d (%v) at %v: %w", i, l.Kind, in, err)
-		}
-		l.Out = out
 	}
 	return r, r.Validate()
+}
+
+// resizeLayer re-derives layer i of r (its In already set to the new input shape; old is its In in g, the graph input
+// h×w): its Out, and a global pool's kernel.
+func resizeLayer(g, r *qnet.Graph, i int, old qi8.Shape, h, w int) error {
+	l := &r.Layers[i]
+	in := l.In
+	switch l.Kind {
+	case qnet.Conv2D, qnet.DepthwiseConv2D:
+		l.Out.H, l.Out.W = 0, 0
+	case qnet.Pad:
+		p := l.Pads
+		l.Out = qi8.Shape{H: in.H + p[0] + p[1], W: in.W + p[2] + p[3], C: in.C + p[4] + p[5]}
+		return nil
+	case qnet.MaxPool2D, qnet.AvgPool2D:
+		if l.KH == old.H && l.KW == old.W && l.Padding == qi8.PaddingValid { // global
+			l.KH, l.KW = in.H, in.W
+		}
+	case qnet.ReLU, qnet.ReLU6, qnet.LeakyReLU, qnet.Logistic, qnet.Softmax, qnet.Requantize, qnet.Add, qnet.Mul:
+		l.Out = in
+		return nil
+	case qnet.Mean:
+		l.Out = qi8.Shape{H: 1, W: 1, C: in.C}
+		return nil
+	case qnet.Reshape:
+		out, ok := reshaped(g.Layers[i].Out, old, in)
+		if !ok {
+			return fmt.Errorf("%w: layer %d (reshape %v → %v) at %v: only a reshape keeping its channels with one of H, W at 1 follows the input size", ErrUnsupported, i, old, l.Out, in)
+		}
+		l.Out = out
+		return nil
+	case qnet.Concat:
+		out, err := resizeConcat(g, r, i, h, w)
+		l.Out = out
+		return err
+	default:
+		return fmt.Errorf("%w: layer %d (%v) depends on the input size", ErrUnsupported, i, l.Kind)
+	}
+	out, err := l.OutShape()
+	if err != nil {
+		return fmt.Errorf("compile: layer %d (%v) at %v: %w", i, l.Kind, in, err)
+	}
+	l.Out = out
+	return nil
+}
+
+// resizeConcat is the output of Concat layer i of r: its inputs' sum along its axis, the other dimensions those of its
+// In. A graph-input source (−1) is the resized h×w input of g's channel count.
+func resizeConcat(g, r *qnet.Graph, i, h, w int) (qi8.Shape, error) {
+	l := &r.Layers[i]
+	d := [3]int{l.In.H, l.In.W, l.In.C}
+	if l.Axis < 0 || l.Axis > 2 {
+		return qi8.Shape{}, fmt.Errorf("compile: layer %d (concat): axis %d", i, l.Axis)
+	}
+	d[l.Axis] = 0
+	for _, p := range l.From {
+		s := qi8.Shape{H: h, W: w, C: g.Layers[0].In.C} // −1: the graph input
+		if p >= i {
+			return qi8.Shape{}, fmt.Errorf("compile: layer %d (concat) reads layer %d", i, p)
+		}
+		if p >= 0 {
+			s = r.Layers[p].Out
+		}
+		d[l.Axis] += [3]int{s.H, s.W, s.C}[l.Axis]
+	}
+	return qi8.Shape{H: d[0], W: d[1], C: d[2]}, nil
 }
 
 // reshaped returns a Reshape's output for the input shape in, given its
