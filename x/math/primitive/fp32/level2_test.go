@@ -480,7 +480,7 @@ func TestTrmv(t *testing.T) {
 			// y[0] = sum of row 0: a[0*3+0]*x[0] + a[0*3+1]*x[1] + a[0*3+2]*x[2] = 1*1 + 2*1 + 3*1 = 6
 			// y[1] = sum of row 1: a[1*3+1]*x[1] + a[1*3+2]*x[2] = 4*1 + 5*1 = 9
 			// y[2] = sum of row 2: a[2*3+2]*x[2] = 6*1 = 6
-			wantY: []float32{6, 9, 6}, // Actually computes row sums when transposed
+			wantY: []float32{1, 6, 14}, // A^T is lower triangular: [1, 2+4, 3+5+6]
 		},
 		{
 			name: "lower triangular, no transpose, non-unit diagonal",
@@ -520,16 +520,11 @@ func TestTrmv(t *testing.T) {
 			uplo:  'L',
 			trans: 'T',
 			diag:  'N',
-			// For lower transposed (A^T where A is lower), it accesses columns of A (rows of A^T)
-			// Row 0 of A^T (column 0 of A): a[j*ldA+i] = a[j*3+0] for j from 0 to i
-			// y[0] = a[0*3+0]*x[0] = 1*1 = 1
-			// y[1] = a[0*3+1]*x[0] + a[1*3+1]*x[1] = 0*1 + 4*1 = 4
-			// y[2] = a[0*3+2]*x[0] + a[1*3+2]*x[1] + a[2*3+2]*x[2] = 0*1 + 0*1 + 6*1 = 6
-			// Actually, for lower transposed, accessing a[j*ldA+i] with j from 0 to i gives columns
-			// y[0] = sum_{j=0}^{0} a[j*3+0]*x[j] = a[0]*x[0] = 1*1 = 1
-			// y[1] = sum_{j=0}^{1} a[j*3+1]*x[j] = a[0*3+1]*x[0] + a[1*3+1]*x[1] = 0*1 + 4*1 = 4
-			// y[2] = sum_{j=0}^{2} a[j*3+2]*x[j] = a[0]*x[0] + a[4]*x[1] + a[8]*x[2] = 0*1 + 0*1 + 6*1 = 6
-			wantY: []float32{1, 4, 6}, // Corrected based on implementation
+			// A^T is upper triangular, so row i of A^T*x sums a[j*ldA+i]*x[j] for j >= i:
+			// y[0] = 1*1 + 2*1 + 3*1 = 6
+			// y[1] = 4*1 + 5*1 = 9
+			// y[2] = 6*1 = 6
+			wantY: []float32{6, 9, 6},
 		},
 		{
 			name: "upper triangular, unit diagonal",
