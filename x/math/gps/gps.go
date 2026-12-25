@@ -105,7 +105,9 @@ func HaversineDistance(lat1, lon1, lat2, lon2 float32) float32 {
 }
 
 // CourseAndDistanceBetween calculates both the distance and course (bearing) between two points.
-// Returns distance in meters and course in degrees (0-360).
+// Returns distance in meters and course in degrees (0-360), clockwise from north. The distance is the great-circle
+// (Haversine) distance; the course is that of a flat map of the neighbourhood, atan2(dlon*cos(lat1), dlat) with dlon
+// the short way round the antimeridian, which is the great-circle bearing only for points a few hundred kilometres apart.
 func CourseAndDistanceBetween(lat1, lon1, lat2, lon2 float32) CourseAndDistance {
 	lat1Rad := lat1 * math32.Pi / 180.0
 	lat2Rad := lat2 * math32.Pi / 180.0
@@ -123,7 +125,12 @@ func CourseAndDistanceBetween(lat1, lon1, lat2, lon2 float32) CourseAndDistance 
 	c := 2.0 * math32.Atan2(math32.Sqrt(a), math32.Sqrt(1.0-a))
 	distance := EarthRadius * c
 
-	// Course calculation
+	// Course calculation: the longitude difference the short way round (179 to -179 degrees is 2 east, not 358 west)
+	if dlon > math32.Pi {
+		dlon -= 2.0 * math32.Pi
+	} else if dlon < -math32.Pi {
+		dlon += 2.0 * math32.Pi
+	}
 	course := math32.Atan2(dlon*math32.Cos(lat1Rad), dlat)
 	course = math32.Mod(course, 2.0*math32.Pi)
 	if course < 0 {
