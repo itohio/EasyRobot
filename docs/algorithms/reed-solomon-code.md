@@ -1,6 +1,6 @@
 ---
 type: algorithm
-status: stub
+status: implemented
 tags: [easyrobot, dsp, coding, fec]
 workstream: W7
 module: "[[line-coding-and-fec]]"
@@ -8,14 +8,16 @@ source: [x/math/dsp/coding/rs/rs_library.go, x/math/dsp/coding/rs/rs_encoder.go,
 tests: [x/math/dsp/coding/rs/rs_test.go, x/math/dsp/coding/rs/rs_roundtrip_test.go, x/math/dsp/coding/rs/rs_lossy_test.go, x/math/dsp/coding/rs/rs_streaming_test.go, x/math/dsp/coding/rs/rs_utils_test.go]
 test_result: pass
 complete: no
-correct: no
-evidence: "go test -count=1 ./x/math/dsp/coding/rs → ok, 36/36 PASS (2026-11-09) but lossy tests assert only bytesDecoded >= 0; probe: RS(15,11) and RS(255,223) correct 0/200 single-symbol errors (all dropped), two equal-delta errors pass undetected"
+correct: yes
+evidence: "ER-READ-CODE-36 (2026-12-25): real RS over GF(2^8), 0x11D, first root alpha^0; encoder parity equals Python reedsolo for 8 vectors (incl. its README hello world) and RS(255,223); 0..t random byte errors corrected in RS(32,16), (20,10), (255,223), (15,9), (255,251) (400 blocks per error count); t+1..2t errors dropped in 1000 of 1000 trials per count (RS(32,16), (20,10)). The 2026-11-09 stub findings below are history."
 ---
-# Reed–Solomon codec (placeholder)
+# Reed–Solomon codec
 
 **What it claims:** systematic RS(n,k) over GF(2^8), n ≤ 255, correcting t = (n−k)/2 symbol errors per block.
 
-**What it actually does:** no Galois-field arithmetic. Parity byte i = XOR of all data bytes XOR (constants i+j+1) (`rs/rs_library.go:21-47`, comments say "placeholder", "not real RS"). Every parity byte therefore carries the same information (the XOR sum of the block). Decoding counts mismatching parity bytes; any data-byte error changes all n−k parity bytes → "too many errors" → block dropped (`:66-123`, :92). The "correction" loop (:96-121) only decrements a counter and never changes data.
+**What it does (since ER-READ-CODE-36):** systematic RS(n,k) over GF(2^8), field polynomial 0x11D, generator α = 2, first consecutive root α^0 (the reedsolo / QR / Wikiversity convention; not the CCSDS/DVB RS(255,223), which uses 0x187 and a dual basis). The encoder appends n−k parity bytes (shift-register division by g(x)); the decoder computes syndromes, Berlekamp–Massey, Chien search and Forney, corrects up to t = (n−k)/2 byte errors per block and drops a block it cannot correct (locator degree > t, roots not all in the block, or a non-zero syndrome after correction). A block within t errors of a *different* codeword is decoded to that codeword (undetectable); for RS(32,16) that is about 1e-12 of random blocks. The 2026-11-09 stub it replaced computed XOR parity and never corrected; the wire output changed (the n−k parity bytes of every block; the data bytes are the same), which also affects `cmd/audio --encoding rs`, both ends of which are in this repo.
+
+**Stream sync:** the decoder still searches for block boundaries inside a read. A window that is not at the start of the read, nor a whole number of blocks on, is accepted only if it is already a codeword (RS(255,k) is cyclic: a window shifted by up to t bytes is within t errors of a codeword and would otherwise decode to the wrong data). A failed block is dropped without a signal; the options for reporting it are listed in ER-READ-CODE-36.
 
 **Where:** `Encoder.Process` `rs_encoder.go:77-180` (k-byte blocks, encodes each through `rsEncoderImpl`), `Decoder.Process` `rs_decoder.go:76-219` (block alignment search at :153: tries offsets 0..n−1 until a block "decodes"), helpers `rs_utils.go` (`CalculateRSParams`, `CalculateCodeRate`, `CalculateOverhead`, `MaxCorrectableErrors`, `CalculateOptimalBlockSize`, `EstimateErrorCorrectionCapability` :130, `CalculateBlockCount/EncodedLength/DecodedLength`).
 
@@ -31,10 +33,10 @@ evidence: "go test -count=1 ./x/math/dsp/coding/rs → ok, 36/36 PASS (2026-11-0
 
 ## TODOs
 
-- [ ] Implement real RS over GF(256): generator polynomial, syndromes, Berlekamp–Massey, Chien search, Forney; support erasures — rs/rs_library.go:21-123 #p1 #ER-023
+- [x] Implement real RS over GF(256): generator polynomial, syndromes, Berlekamp–Massey, Chien search, Forney (done in ER-READ-CODE-36; erasures not supported) — rs/rs_library.go #p1 #ER-023
 - [ ] Flush/pad the final partial block (with length header) — rs/rs_encoder.go:164-176 #p1 #ER-023
 - [ ] Replace `EstimateErrorCorrectionCapability` with the binomial tail — rs/rs_utils.go:130-160 #p1 #ER-023
-- [ ] Make lossy tests assert corrected output for ≤ t errors and failure for > t — rs/rs_lossy_test.go:53-257 #p2
+- [x] Tests assert corrected output for ≤ t errors and failure for > t — rs/rs_correct_test.go, rs_known_test.go (the old lossy tests still assert only bytesDecoded >= 0) #p2
 - [ ] Emit erasure/failed-block info instead of silently skipping; frame sync via marker, not offset search — rs/rs_decoder.go:150-200 #p2
 - [ ] Add block interleaving (depth D) for burst errors on audio — rs/ #p2
 

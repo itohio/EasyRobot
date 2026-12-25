@@ -35,7 +35,8 @@ type Decoder struct {
 
 // rsDecoderImpl is the internal decoder implementation interface.
 type rsDecoderImpl interface {
-	Decode(dst, data []byte) ([]byte, error)
+	// Decode returns the k data bytes of an n-byte block, corrected; with exact, only if it needs no correction.
+	Decode(dst, data []byte, exact bool) ([]byte, error)
 	Reset()
 }
 
@@ -144,17 +145,13 @@ func (rs *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int
 		// Try to find valid blocks by attempting to decode at different offsets
 		// This handles cases where data doesn't start at a block boundary
 		processedIdx := 0
-		maxOffset := rs.n - 1
-		if maxOffset >= len(combined) {
-			maxOffset = len(combined) - 1
-		}
-		if maxOffset < 0 {
-			maxOffset = 0
-		}
+		// Every window of n bytes in the read is a candidate: a block that cannot be corrected must not cost the
+		// blocks after it.
+		maxOffset := len(combined) - rs.n
 
 		// Try decoding starting at different offsets to find block boundaries
 		foundAlignment := false
-		for offset := 0; offset <= maxOffset && !foundAlignment && offset+rs.n <= len(combined); offset++ {
+		for offset := 0; offset <= maxOffset && !foundAlignment; offset++ {
 			currentIdx := offset
 			offsetWritten := 0
 
@@ -163,7 +160,12 @@ func (rs *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int
 				block := combined[currentIdx : currentIdx+rs.n]
 
 				// Attempt to decode block
-				decoded, decodeErr := rs.decoder.Decode(rs.outBuf, block)
+				// A window that is neither at the start of the read nor a whole number of blocks on is not trusted
+				// as a block boundary if it needs correcting: RS(255,k) is cyclic, so a window shifted by up to t
+				// bytes is within t errors of a codeword and would decode to the wrong data. Only an error-free
+				// window resynchronises the stream there.
+				exact := offsetWritten == 0 && offset%rs.n != 0
+				decoded, decodeErr := rs.decoder.Decode(rs.outBuf, block, exact)
 				if decodeErr == nil {
 					rs.outBuf = decoded // keep the grown scratch
 				}
