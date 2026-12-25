@@ -182,7 +182,9 @@ func (d *Device) Reset() error {
 	return nil
 }
 
-// ReadMotion reads motion data from the sensor.
+// ReadMotion sends the motion burst command and reads six bytes: motion, delta X, delta Y, SQUAL, then the shutter
+// low and high bytes, in that order. MaxPixel is not read. It returns devices.ErrInvalidState before Configure(true)
+// succeeded.
 func (d *Device) ReadMotion() (*MotionData, error) {
 	if !d.initialized {
 		return nil, devices.ErrInvalidState
@@ -200,13 +202,11 @@ func (d *Device) ReadMotion() (*MotionData, error) {
 
 	// Read 6 bytes
 	for i := range buf {
-		var b byte
-		if _, err := d.bus.Transfer(0xFF); err != nil {
+		b, err := d.bus.Transfer(0xFF)
+		if err != nil {
 			d.csPin.High()
 			return nil, err
 		}
-		// Note: Transfer returns the received byte, but we need to read it properly
-		// This is a simplified version - actual implementation may need adjustment
 		buf[i] = b
 	}
 	d.csPin.High()
