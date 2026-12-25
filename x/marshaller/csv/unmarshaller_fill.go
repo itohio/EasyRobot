@@ -69,6 +69,9 @@ func fillRow[T any](data any, elem string, row []string, parse func(string) (T, 
 		return types.NewError("unmarshal", "csv", "tensor data is not []"+elem, nil)
 	}
 	for i, cell := range row {
+		if i >= len(dst) {
+			return types.NewError("unmarshal", "csv", fmt.Sprintf("col %d: row has more cells than the tensor's %d elements", i, len(dst)), nil)
+		}
 		val, err := parse(cell)
 		if err != nil {
 			return types.NewError("unmarshal", "csv", fmt.Sprintf("col %d: %v", i, err), err)
@@ -87,6 +90,9 @@ func fillRows[T any](data any, elem string, rows [][]string, numCols, startRow i
 	}
 	for i, row := range rows {
 		for j, cell := range row {
+			if i*numCols+j >= len(dst) {
+				return types.NewError("unmarshal", "csv", fmt.Sprintf("row %d, col %d: outside the tensor's %d elements", i+startRow, j, len(dst)), nil)
+			}
 			val, err := parse(cell)
 			if err != nil {
 				return types.NewError("unmarshal", "csv", fmt.Sprintf("row %d, col %d: %v", i+startRow, j, err), err)
