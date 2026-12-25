@@ -175,59 +175,14 @@ func detectTreeType(graphVal reflect.Value) string {
 }
 
 func captureDecisionMetadata(graphVal reflect.Value) (*marshalpb.DecisionMetadata, error) {
-	meta := &marshalpb.DecisionMetadata{
-		NodeOps: make(map[int64]string),
-	}
-	if err := visitNodes(graphVal, func(nodeVal reflect.Value, id int64) error {
-		nodeVal = concreteValue(nodeVal)
-		method := nodeVal.MethodByName("DecisionFunction")
-		if !method.IsValid() {
-			return nil
-		}
-		fnResults := method.Call(nil)
-		if len(fnResults) != 1 {
-			return nil
-		}
-		fnVal := fnResults[0]
-		if !fnVal.IsValid() || fnVal.IsNil() || fnVal.Kind() != reflect.Func {
-			return nil
-		}
-		name, err := functionName(fnVal)
-		if err != nil {
-			return err
-		}
-		meta.NodeOps[id] = name
-		return nil
-	}); err != nil {
+	nodeOps, err := captureNodeOps(graphVal)
+	if err != nil {
 		return nil, err
 	}
+	meta := &marshalpb.DecisionMetadata{NodeOps: nodeOps}
 
-	edgeOps := make([]*marshalpb.DecisionEdgeOp, 0)
-	if err := visitEdges(graphVal, func(edgeVal reflect.Value, fromID, toID int64, _ any) error {
-		edgeVal = concreteValue(edgeVal)
-		method := edgeVal.MethodByName("CriteriaFunction")
-		if !method.IsValid() {
-			return nil
-		}
-		fnResults := method.Call(nil)
-		if len(fnResults) != 1 {
-			return nil
-		}
-		fnVal := fnResults[0]
-		if !fnVal.IsValid() || fnVal.IsNil() || fnVal.Kind() != reflect.Func {
-			return nil
-		}
-		name, err := functionName(fnVal)
-		if err != nil {
-			return err
-		}
-		edgeOps = append(edgeOps, &marshalpb.DecisionEdgeOp{
-			ParentId: fromID,
-			ChildId:  toID,
-			OpName:   name,
-		})
-		return nil
-	}); err != nil {
+	edgeOps, err := captureEdgeOps(graphVal)
+	if err != nil {
 		return nil, err
 	}
 	if len(edgeOps) > 0 {
@@ -238,6 +193,66 @@ func captureDecisionMetadata(graphVal reflect.Value) (*marshalpb.DecisionMetadat
 		return nil, nil
 	}
 	return meta, nil
+}
+
+// captureNodeOps maps each node id to the name of its DecisionFunction;
+// nodes without a usable function are left out.
+func captureNodeOps(graphVal reflect.Value) (map[int64]string, error) {
+	ops := make(map[int64]string)
+	err := visitNodes(graphVal, func(nodeVal reflect.Value, id int64) error {
+		name, ok, err := methodFuncName(nodeVal, "DecisionFunction")
+		if ok {
+			ops[id] = name
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ops, nil
+}
+
+// captureEdgeOps lists the edges that have a CriteriaFunction, with its name.
+func captureEdgeOps(graphVal reflect.Value) ([]*marshalpb.DecisionEdgeOp, error) {
+	ops := make([]*marshalpb.DecisionEdgeOp, 0)
+	err := visitEdges(graphVal, func(edgeVal reflect.Value, fromID, toID int64, _ any) error {
+		name, ok, err := methodFuncName(edgeVal, "CriteriaFunction")
+		if ok {
+			ops = append(ops, &marshalpb.DecisionEdgeOp{
+				ParentId: fromID,
+				ChildId:  toID,
+				OpName:   name,
+			})
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ops, nil
+}
+
+// methodFuncName calls the no-argument method of val and returns the name of
+// the function it returns. ok is false when there is no such method or it
+// does not return exactly one non-nil function.
+func methodFuncName(val reflect.Value, method string) (name string, ok bool, err error) {
+	m := concreteValue(val).MethodByName(method)
+	if !m.IsValid() {
+		return "", false, nil
+	}
+	results := m.Call(nil)
+	if len(results) != 1 {
+		return "", false, nil
+	}
+	fnVal := results[0]
+	if !fnVal.IsValid() || fnVal.IsNil() || fnVal.Kind() != reflect.Func {
+		return "", false, nil
+	}
+	name, err = functionName(fnVal)
+	if err != nil {
+		return "", false, err
+	}
+	return name, true, nil
 }
 
 func captureExpressionMetadata(graphVal reflect.Value, nodes []capturedNode, edges []capturedEdge) (*marshalpb.ExpressionMetadata, error) {
