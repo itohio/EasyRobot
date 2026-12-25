@@ -359,114 +359,7 @@ func captureGenericGraphStringFloat32YAML(g *graph.GenericGraph[string, float32]
 func captureGenericTreeViaReflectionYAML(value any) (*yamlGraph, error) {
 	// Try to use the tree as a Graph interface to access Nodes() and Edges()
 	// Since GenericTree implements Graph[N, E], we can try type assertion
-	val := reflect.ValueOf(value)
-	if val.Kind() == reflect.Ptr {
-		val = val.Elem()
-		value = val.Addr().Interface()
-		val = reflect.ValueOf(value)
-	}
-
-	nodes := make([]yamlGraphNode, 0)
-	edges := make([]yamlGraphEdge, 0)
-
-	// Try to call Nodes() using reflection and iterate
-	nodesMethod := val.MethodByName("Nodes")
-	if nodesMethod.IsValid() {
-		// Nodes() returns iter.Seq[Node[N, E]] which is a function
-		seqFunc := nodesMethod.Call(nil)[0]
-		if seqFunc.Kind() == reflect.Func {
-			// Get the yield function type from the iterator function signature
-			seqFuncType := seqFunc.Type()
-			if seqFuncType.NumIn() == 1 {
-				yieldType := seqFuncType.In(0)
-				// Create a yield function that matches the iterator's expected type
-				nodeSlice := reflect.MakeSlice(reflect.SliceOf(reflect.TypeOf((*any)(nil)).Elem()), 0, 0)
-				yieldFunc := reflect.MakeFunc(
-					yieldType,
-					func(args []reflect.Value) []reflect.Value {
-						if len(args) > 0 && !args[0].IsNil() {
-							nodeSlice = reflect.Append(nodeSlice, args[0])
-						}
-						return []reflect.Value{reflect.ValueOf(true)}
-					},
-				)
-				seqFunc.Call([]reflect.Value{yieldFunc})
-
-				// Convert collected nodes to yamlGraphNode
-				for i := 0; i < nodeSlice.Len(); i++ {
-					node := nodeSlice.Index(i).Interface()
-					nodeVal := reflect.ValueOf(node)
-					if idMethod := nodeVal.MethodByName("ID"); idMethod.IsValid() {
-						idResults := idMethod.Call(nil)
-						if len(idResults) > 0 {
-							nodes = append(nodes, yamlGraphNode{
-								ID:   idResults[0].Int(),
-								Data: getNodeData(node),
-							})
-						}
-					}
-				}
-			}
-		}
-	}
-
-	// Similarly for Edges()
-	edgesMethod := val.MethodByName("Edges")
-	if edgesMethod.IsValid() {
-		seqFunc := edgesMethod.Call(nil)[0]
-		if seqFunc.Kind() == reflect.Func {
-			// Get the yield function type from the iterator function signature
-			seqFuncType := seqFunc.Type()
-			if seqFuncType.NumIn() == 1 {
-				yieldType := seqFuncType.In(0)
-				// Create a yield function that matches the iterator's expected type
-				edgeSlice := reflect.MakeSlice(reflect.SliceOf(reflect.TypeOf((*any)(nil)).Elem()), 0, 0)
-				yieldFunc := reflect.MakeFunc(
-					yieldType,
-					func(args []reflect.Value) []reflect.Value {
-						if len(args) > 0 && !args[0].IsNil() {
-							edgeSlice = reflect.Append(edgeSlice, args[0])
-						}
-						return []reflect.Value{reflect.ValueOf(true)}
-					},
-				)
-				seqFunc.Call([]reflect.Value{yieldFunc})
-
-				for i := 0; i < edgeSlice.Len(); i++ {
-					edge := edgeSlice.Index(i).Interface()
-					edgeVal := reflect.ValueOf(edge)
-					fromMethod := edgeVal.MethodByName("From")
-					toMethod := edgeVal.MethodByName("To")
-					if fromMethod.IsValid() && toMethod.IsValid() {
-						fromNode := fromMethod.Call(nil)[0].Interface()
-						toNode := toMethod.Call(nil)[0].Interface()
-						fromID := reflect.ValueOf(fromNode).MethodByName("ID").Call(nil)[0].Int()
-						toID := reflect.ValueOf(toNode).MethodByName("ID").Call(nil)[0].Int()
-						edges = append(edges, yamlGraphEdge{
-							FromID: fromID,
-							ToID:   toID,
-							Data:   getEdgeData(edge),
-						})
-					}
-				}
-			}
-		}
-	}
-
-	metadata, err := captureGraphMetadata(value)
-	if err != nil {
-		return nil, err
-	}
-	// Ensure metadata kind is "tree"
-	if metadata != nil {
-		metadata.Kind = "tree"
-	}
-
-	return &yamlGraph{
-		Nodes:    nodes,
-		Edges:    edges,
-		Metadata: metadata,
-	}, nil
+	return captureViaReflectionYAML(value, "tree")
 }
 
 func captureGenericDecisionTreeViaReflectionYAML(value any) (*yamlGraph, error) {
@@ -484,6 +377,12 @@ func captureGenericDecisionTreeViaReflectionYAML(value any) (*yamlGraph, error) 
 func captureGenericExpressionGraphViaReflectionYAML(value any) (*yamlGraph, error) {
 	// Similar to GenericGraph but for expression graphs
 	// Use the same approach as captureGenericTreeViaReflectionYAML
+	return captureViaReflectionYAML(value, "expression_graph")
+}
+
+// captureViaReflectionYAML captures value through its Nodes() and Edges()
+// methods and metadata, and forces the metadata kind.
+func captureViaReflectionYAML(value any, kind string) (*yamlGraph, error) {
 	val := reflect.ValueOf(value)
 	if val.Kind() == reflect.Ptr {
 		val = val.Elem()
@@ -491,99 +390,15 @@ func captureGenericExpressionGraphViaReflectionYAML(value any) (*yamlGraph, erro
 		val = reflect.ValueOf(value)
 	}
 
-	nodes := make([]yamlGraphNode, 0)
-	edges := make([]yamlGraphEdge, 0)
-
-	// Try to call Nodes() using reflection and iterate
-	nodesMethod := val.MethodByName("Nodes")
-	if nodesMethod.IsValid() {
-		// Nodes() returns iter.Seq[Node[N, E]] which is a function
-		seqFunc := nodesMethod.Call(nil)[0]
-		if seqFunc.Kind() == reflect.Func {
-			// Get the yield function type from the iterator function signature
-			seqFuncType := seqFunc.Type()
-			if seqFuncType.NumIn() == 1 {
-				yieldType := seqFuncType.In(0)
-				// Create a yield function that matches the iterator's expected type
-				nodeSlice := reflect.MakeSlice(reflect.SliceOf(reflect.TypeOf((*any)(nil)).Elem()), 0, 0)
-				yieldFunc := reflect.MakeFunc(
-					yieldType,
-					func(args []reflect.Value) []reflect.Value {
-						if len(args) > 0 && !args[0].IsNil() {
-							nodeSlice = reflect.Append(nodeSlice, args[0])
-						}
-						return []reflect.Value{reflect.ValueOf(true)}
-					},
-				)
-				seqFunc.Call([]reflect.Value{yieldFunc})
-
-				// Convert collected nodes to yamlGraphNode
-				for i := 0; i < nodeSlice.Len(); i++ {
-					node := nodeSlice.Index(i).Interface()
-					nodeVal := reflect.ValueOf(node)
-					if idMethod := nodeVal.MethodByName("ID"); idMethod.IsValid() {
-						idResults := idMethod.Call(nil)
-						if len(idResults) > 0 {
-							nodes = append(nodes, yamlGraphNode{
-								ID:   idResults[0].Int(),
-								Data: getNodeData(node),
-							})
-						}
-					}
-				}
-			}
-		}
-	}
-
-	// Similarly for Edges()
-	edgesMethod := val.MethodByName("Edges")
-	if edgesMethod.IsValid() {
-		seqFunc := edgesMethod.Call(nil)[0]
-		if seqFunc.Kind() == reflect.Func {
-			// Get the yield function type from the iterator function signature
-			seqFuncType := seqFunc.Type()
-			if seqFuncType.NumIn() == 1 {
-				yieldType := seqFuncType.In(0)
-				// Create a yield function that matches the iterator's expected type
-				edgeSlice := reflect.MakeSlice(reflect.SliceOf(reflect.TypeOf((*any)(nil)).Elem()), 0, 0)
-				yieldFunc := reflect.MakeFunc(
-					yieldType,
-					func(args []reflect.Value) []reflect.Value {
-						if len(args) > 0 && !args[0].IsNil() {
-							edgeSlice = reflect.Append(edgeSlice, args[0])
-						}
-						return []reflect.Value{reflect.ValueOf(true)}
-					},
-				)
-				seqFunc.Call([]reflect.Value{yieldFunc})
-
-				for i := 0; i < edgeSlice.Len(); i++ {
-					edge := edgeSlice.Index(i).Interface()
-					edgeVal := reflect.ValueOf(edge)
-					fromMethod := edgeVal.MethodByName("From")
-					toMethod := edgeVal.MethodByName("To")
-					if fromMethod.IsValid() && toMethod.IsValid() {
-						fromNode := fromMethod.Call(nil)[0].Interface()
-						toNode := toMethod.Call(nil)[0].Interface()
-						fromID := reflect.ValueOf(fromNode).MethodByName("ID").Call(nil)[0].Int()
-						toID := reflect.ValueOf(toNode).MethodByName("ID").Call(nil)[0].Int()
-						edges = append(edges, yamlGraphEdge{
-							FromID: fromID,
-							ToID:   toID,
-							Data:   getEdgeData(edge),
-						})
-					}
-				}
-			}
-		}
-	}
+	nodes := reflectedNodes(val)
+	edges := reflectedEdges(val)
 
 	metadata, err := captureGraphMetadata(value)
 	if err != nil {
 		return nil, err
 	}
 	if metadata != nil {
-		metadata.Kind = "expression_graph"
+		metadata.Kind = kind
 	}
 
 	return &yamlGraph{
@@ -591,6 +406,92 @@ func captureGenericExpressionGraphViaReflectionYAML(value any) (*yamlGraph, erro
 		Edges:    edges,
 		Metadata: metadata,
 	}, nil
+}
+
+// reflectedSeq calls the iterator method (Nodes or Edges) of val and
+// collects what it yields; the zero Value when val has no such method, or it does not
+// return a one-argument iterator function.
+func reflectedSeq(val reflect.Value, method string) reflect.Value {
+	m := val.MethodByName(method)
+	if !m.IsValid() {
+		return reflect.Value{}
+	}
+	// The method returns iter.Seq[...] which is a function
+	seqFunc := m.Call(nil)[0]
+	if seqFunc.Kind() != reflect.Func {
+		return reflect.Value{}
+	}
+	// Get the yield function type from the iterator function signature
+	seqFuncType := seqFunc.Type()
+	if seqFuncType.NumIn() != 1 {
+		return reflect.Value{}
+	}
+	yieldType := seqFuncType.In(0)
+	// Create a yield function that matches the iterator's expected type
+	items := reflect.MakeSlice(reflect.SliceOf(reflect.TypeOf((*any)(nil)).Elem()), 0, 0)
+	yieldFunc := reflect.MakeFunc(
+		yieldType,
+		func(args []reflect.Value) []reflect.Value {
+			if len(args) > 0 && !args[0].IsNil() {
+				items = reflect.Append(items, args[0])
+			}
+			return []reflect.Value{reflect.ValueOf(true)}
+		},
+	)
+	seqFunc.Call([]reflect.Value{yieldFunc})
+	return items
+}
+
+// reflectedNodes converts the nodes val yields through Nodes() to
+// yamlGraphNodes; a node without an ID method is skipped.
+func reflectedNodes(val reflect.Value) []yamlGraphNode {
+	nodes := make([]yamlGraphNode, 0)
+	nodeSlice := reflectedSeq(val, "Nodes")
+	if !nodeSlice.IsValid() {
+		return nodes
+	}
+	for i := 0; i < nodeSlice.Len(); i++ {
+		node := nodeSlice.Index(i).Interface()
+		nodeVal := reflect.ValueOf(node)
+		if idMethod := nodeVal.MethodByName("ID"); idMethod.IsValid() {
+			idResults := idMethod.Call(nil)
+			if len(idResults) > 0 {
+				nodes = append(nodes, yamlGraphNode{
+					ID:   idResults[0].Int(),
+					Data: getNodeData(node),
+				})
+			}
+		}
+	}
+	return nodes
+}
+
+// reflectedEdges converts the edges val yields through Edges() to
+// yamlGraphEdges; an edge without From and To methods is skipped.
+func reflectedEdges(val reflect.Value) []yamlGraphEdge {
+	edges := make([]yamlGraphEdge, 0)
+	edgeSlice := reflectedSeq(val, "Edges")
+	if !edgeSlice.IsValid() {
+		return edges
+	}
+	for i := 0; i < edgeSlice.Len(); i++ {
+		edge := edgeSlice.Index(i).Interface()
+		edgeVal := reflect.ValueOf(edge)
+		fromMethod := edgeVal.MethodByName("From")
+		toMethod := edgeVal.MethodByName("To")
+		if fromMethod.IsValid() && toMethod.IsValid() {
+			fromNode := fromMethod.Call(nil)[0].Interface()
+			toNode := toMethod.Call(nil)[0].Interface()
+			fromID := reflect.ValueOf(fromNode).MethodByName("ID").Call(nil)[0].Int()
+			toID := reflect.ValueOf(toNode).MethodByName("ID").Call(nil)[0].Int()
+			edges = append(edges, yamlGraphEdge{
+				FromID: fromID,
+				ToID:   toID,
+				Data:   getEdgeData(edge),
+			})
+		}
+	}
+	return edges
 }
 
 func captureGraphMetadata(value any) (*yamlGraphMetadata, error) {

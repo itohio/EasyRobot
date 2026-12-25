@@ -178,87 +178,111 @@ func convertSliceData(data any, sliceType string) (any, error) {
 	// Convert based on slice type
 	switch sliceType {
 	case "[]float32":
-		result := make([]float32, len(anySlice))
-		for i, v := range anySlice {
-			switch v := v.(type) {
-			case float64:
-				result[i] = float32(v)
-			case int:
-				result[i] = float32(v)
-			}
-		}
-		return result, nil
+		return toFloat32Slice(anySlice), nil
 	case "[]float64":
-		result := make([]float64, len(anySlice))
-		for i, v := range anySlice {
-			switch v := v.(type) {
-			case float64:
-				result[i] = v
-			case int:
-				result[i] = float64(v)
-			}
-		}
-		return result, nil
+		return toFloat64Slice(anySlice), nil
 	case "[]int":
-		result := make([]int, len(anySlice))
-		for i, v := range anySlice {
-			switch v := v.(type) {
-			case int:
-				result[i] = v
-			case float64:
-				result[i] = int(v)
-			}
-		}
-		return result, nil
+		return toIntSlice(anySlice), nil
 	case "[]int64":
-		result := make([]int64, len(anySlice))
-		for i, v := range anySlice {
-			switch v := v.(type) {
-			case int64:
-				result[i] = v
-			case int:
-				result[i] = int64(v)
-			case float64:
-				result[i] = int64(v)
-			}
-		}
-		return result, nil
+		return toInt64Slice(anySlice), nil
 	case "[]int32":
-		result := make([]int32, len(anySlice))
-		for i, v := range anySlice {
-			switch v := v.(type) {
-			case int32:
-				result[i] = v
-			case int:
-				result[i] = int32(v)
-			case float64:
-				result[i] = int32(v)
-			}
-		}
-		return result, nil
+		return toInt32Slice(anySlice), nil
 	case "[]complex64":
-		// YAML complex numbers are represented as [real, imag] pairs
-		result := make([]complex64, len(anySlice))
-		for i, v := range anySlice {
-			if pair, ok := v.([]any); ok && len(pair) == 2 {
-				var real, imag float32
-				if r, ok := pair[0].(float64); ok {
-					real = float32(r)
-				} else if r, ok := pair[0].(int); ok {
-					real = float32(r)
-				}
-				if im, ok := pair[1].(float64); ok {
-					imag = float32(im)
-				} else if im, ok := pair[1].(int); ok {
-					imag = float32(im)
-				}
-				result[i] = complex(real, imag)
-			}
-		}
-		return result, nil
+		return toComplex64Slice(anySlice), nil
 	default:
 		return data, nil
 	}
+}
+
+func toFloat32Slice(anySlice []any) []float32 {
+	result := make([]float32, len(anySlice))
+	for i, v := range anySlice {
+		switch v := v.(type) {
+		case float64:
+			result[i] = float32(v)
+		case int:
+			result[i] = float32(v)
+		}
+	}
+	return result
+}
+
+func toFloat64Slice(anySlice []any) []float64 {
+	result := make([]float64, len(anySlice))
+	for i, v := range anySlice {
+		switch v := v.(type) {
+		case float64:
+			result[i] = v
+		case int:
+			result[i] = float64(v)
+		}
+	}
+	return result
+}
+
+func toIntSlice(anySlice []any) []int {
+	result := make([]int, len(anySlice))
+	for i, v := range anySlice {
+		switch v := v.(type) {
+		case int:
+			result[i] = v
+		case float64:
+			result[i] = int(v)
+		}
+	}
+	return result
+}
+
+func toInt64Slice(anySlice []any) []int64 {
+	result := make([]int64, len(anySlice))
+	for i, v := range anySlice {
+		switch v := v.(type) {
+		case int64:
+			result[i] = v
+		case int:
+			result[i] = int64(v)
+		case float64:
+			result[i] = int64(v)
+		}
+	}
+	return result
+}
+
+func toInt32Slice(anySlice []any) []int32 {
+	result := make([]int32, len(anySlice))
+	for i, v := range anySlice {
+		switch v := v.(type) {
+		case int32:
+			result[i] = v
+		case int:
+			result[i] = int32(v)
+		case float64:
+			result[i] = int32(v)
+		}
+	}
+	return result
+}
+
+// toComplex64Slice reads YAML complex numbers, which are [real, imag] pairs.
+func toComplex64Slice(anySlice []any) []complex64 {
+	result := make([]complex64, len(anySlice))
+	for i, v := range anySlice {
+		if pair, ok := v.([]any); ok && len(pair) == 2 {
+			var real, imag float32
+			if r, ok := pair[0].(float64); ok {
+				real = float32(r)
+			} else if r, ok := pair[0].(int); ok {
+				real = float32(r)
+			}
+			if im, ok := pair[1].(float64); ok {
+				imag = float32(im)
+			} else if im, ok := pair[1].(int); ok {
+				imag = float32(im)
+			}
+			result[i] = complex(real, imag)
+		}
+	}
+	return result
 }
 
 func (u *Unmarshaller) assignToDst(dst any, value any) error {
