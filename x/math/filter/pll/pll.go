@@ -97,13 +97,10 @@ func (l *Loop) Reset() {
 	l.cos = 1
 }
 
+// wrapPi maps an angle to [-pi, pi], however many turns it is off: an error that is already in range is returned as it is.
 func wrapPi(x float32) float32 {
-	switch {
-	case x > math32.Pi:
-		return x - 2*math32.Pi
-	case x < -math32.Pi:
-		return x + 2*math32.Pi
-	default:
-		return x
+	if x > math32.Pi || x < -math32.Pi {
+		x -= 2 * math32.Pi * math32.Floor((x+math32.Pi)/(2*math32.Pi))
 	}
+	return x
 }

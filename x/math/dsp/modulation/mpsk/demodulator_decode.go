@@ -90,11 +90,7 @@ func (d *Demodulator) resetForNextTransmission() {
 // markSignal records the power of a window with signal, as signal once the PLL is locked and as silence before, and starts the transmission if it
 // was not active.
 func (d *Demodulator) markSignal(energy float32) {
-	if d.pllLocked {
-		d.recordSignalStrength(energy)
-	} else {
-		d.recordSilenceStrength(energy)
-	}
+	d.recordSignalStrength(energy)
 	if !d.active {
 		d.active = true
 		if d.transmissionStartIdx == 0 {

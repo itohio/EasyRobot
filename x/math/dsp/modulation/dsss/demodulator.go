@@ -207,8 +207,11 @@ func (d *Demodulator) processSymbol(dst buffer.BitsWriter, samples []float32) in
 		d.silenceSymbols = 0
 	}
 
-	// Track statistics for decoded symbols
-	d.trackSymbolStatistics(samples, symbol)
+	// Track statistics for decoded symbols that carry signal: the quiet windows of the timeout after a packet are not signal, and their
+	// despread amplitude of about 0 would count as noise of the size of the signal.
+	if energy >= d.config.EnergyThreshold {
+		d.trackSymbolStatistics(samples, symbol)
+	}
 
 	bits, err := dst.Write([]byte{byte(symbol)})
 	if err != nil {
@@ -310,16 +313,11 @@ func (d *Demodulator) trackSymbolStatistics(samples []float32, detectedSymbol in
 	// Track correlation magnitude for signal level estimation
 	d.corrSum += math32.Abs(corrMagnitude)
 
-	// Estimate ideal signal amplitude from average correlation
-	var idealAmplitude float32
-	if d.snrSampleCount > 10 {
-		// Use average correlation to estimate signal amplitude
-		avgCorr := d.corrSum / float32(d.snrSampleCount+1)
-		idealAmplitude = avgCorr / normalizationFactor
-	} else {
-		// Use configured amplitude as initial estimate
-		idealAmplitude = d.config.Amplitude
-	}
+	// The ideal amplitude is the running mean of the despread amplitude, this symbol included: the received amplitude is the configured
+	// one times the receiver's own gain (the mixer halves it, the filter shapes it), so the configured amplitude is no estimate of it and,
+	// used as a prior for the first symbols, put the whole gain mismatch into the noise power.
+	avgCorr := d.corrSum / float32(d.snrSampleCount+1)
+	idealAmplitude := avgCorr / normalizationFactor
 
 	// Calculate amplitude error (noise component)
 	amplitudeError := math32.Abs(signalAmplitude - idealAmplitude)

@@ -184,8 +184,10 @@ func runRoundtrip(t *testing.T, cfg Config, payload []byte, snrDb float32) {
 	)
 	require.Greaterf(t, totalDecoded, 0, "bits=%d snr=%.1f", cfg.BitsPerSymbol, snrDb)
 
-	// Verify receiver stats
-	require.Greater(t, finalTransmission.LockCount, 0, "Demodulator should have locked at least once during transmission")
+	// Verify receiver stats. The PLL locks on the preamble: without one (payloadReady: every window is payload) there is nothing to lock on.
+	if cfg.PreambleLength > 0 {
+		require.Greater(t, finalTransmission.LockCount, 0, "Demodulator should have locked at least once during transmission")
+	}
 
 	if wasLocked && snrDb < math32.Inf(1) {
 		require.InDeltaf(t, snrDb, lockedQuality.SNR, 8.0,

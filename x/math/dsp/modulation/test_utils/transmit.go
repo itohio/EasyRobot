@@ -2,6 +2,7 @@ package test_utils
 
 import (
 	"fmt"
+	"math/rand"
 
 	"github.com/chewxy/math32"
 	"github.com/itohio/EasyRobot/x/buffer"
@@ -25,7 +26,14 @@ type TransmitOptions struct {
 	ChunkParts int
 	// Inspect is an optional callback called after processing each packet for validation/inspection
 	Inspect InspectTransmitter
+	// Noise is where the noise draws its uniform random numbers. Nil is a source seeded with DefaultNoiseSeed for every call of Transmit, so
+	// that a run adds the same noise every time: the tests of modems at their SNR limits decode or fail by the draw, and an unseeded one
+	// failed a run in ten at 10 dB.
+	Noise dsp.NoiseSource
 }
+
+// DefaultNoiseSeed seeds the noise of a Transmit call that gives no source of its own.
+const DefaultNoiseSeed = 1
 
 // DefaultTransmitOptions returns default options
 func DefaultTransmitOptions() TransmitOptions {
@@ -84,7 +92,11 @@ func Transmit(
 	samples = make([]float32, layout.total)
 	signalRegions = renderPackets(samples, layout, modulator, data, bytesToBits, opts.Inspect)
 
-	addNoiseToTransmission(samples, signalRegions, snrDb)
+	noise := opts.Noise
+	if noise == nil {
+		noise = rand.New(rand.NewSource(DefaultNoiseSeed))
+	}
+	addNoiseToTransmission(samples, signalRegions, snrDb, noise)
 	printTransmitterParams(modulator)
 
 	return samples, signalRegions
@@ -222,7 +234,7 @@ func inspectPacket(inspect InspectTransmitter, modulator chain.Processor[float32
 
 // addNoiseToTransmission adds noise to the entire buffer (signal and padding) at the SNR of the
 // signal regions: padding with noise in it is more realistic than silence.
-func addNoiseToTransmission(samples []float32, signalRegions [][]float32, snrDb float32) {
+func addNoiseToTransmission(samples []float32, signalRegions [][]float32, snrDb float32, noise dsp.NoiseSource) {
 	if len(signalRegions) == 0 {
 		return
 	}
@@ -230,7 +242,7 @@ func addNoiseToTransmission(samples []float32, signalRegions [][]float32, snrDb 
 	for _, region := range signalRegions {
 		combinedSignal = append(combinedSignal, region...)
 	}
-	addNoiseToBuffer(samples, combinedSignal, snrDb)
+	addNoiseToBuffer(samples, combinedSignal, snrDb, noise)
 }
 
 // printTransmitterParams prints the modulator's parameters if it is a Transmitter.
@@ -244,13 +256,13 @@ func printTransmitterParams(modulator chain.Processor[float32, byte]) {
 
 // addNoiseToBuffer adds noise to the entire buffer at the same SNR level as the signal region.
 // This ensures padding has noise too, not pure silence, which is more realistic for noise tests.
-func addNoiseToBuffer(buffer []float32, signalRegion []float32, snrDb float32) {
+func addNoiseToBuffer(buffer []float32, signalRegion []float32, snrDb float32, noise dsp.NoiseSource) {
 	if math32.IsInf(snrDb, 1) || snrDb <= 0 {
 		return
 	}
 	if len(signalRegion) == 0 {
 		// If no signal region, just add noise to buffer
-		addNoise(buffer, snrDb)
+		addNoise(buffer, snrDb, noise)
 		return
 	}
 	// Calculate signal power from the signal region only (non-zero samples)
@@ -264,7 +276,7 @@ func addNoiseToBuffer(buffer []float32, signalRegion []float32, snrDb float32) {
 	}
 	if signalSamples == 0 {
 		// No signal, just add noise
-		addNoise(buffer, snrDb)
+		addNoise(buffer, snrDb, noise)
 		return
 	}
 	signalPower /= float32(signalSamples)
@@ -276,12 +288,12 @@ func addNoiseToBuffer(buffer []float32, signalRegion []float32, snrDb float32) {
 	noiseAmp := math32.Sqrt(noisePower)
 
 	// Generate noise for entire buffer (signal + padding) at same level
-	gen := dsp.NewNoiseWhiteGenerator(noiseAmp)
+	gen := dsp.NewNoiseWhiteGeneratorWithSource(noiseAmp, noise)
 	gen.Add(buffer)
 }
 
 // addNoise adds noise to samples, calculating SNR from the samples themselves.
-func addNoise(samples []float32, snrDb float32) {
+func addNoise(samples []float32, snrDb float32, noise dsp.NoiseSource) {
 	if math32.IsInf(snrDb, 1) || snrDb <= 0 {
 		return
 	}
@@ -298,6 +310,6 @@ func addNoise(samples []float32, snrDb float32) {
 	}
 	noisePower := signalPower / math32.Pow(10, snrDb/10)
 	noiseAmp := math32.Sqrt(noisePower)
-	gen := dsp.NewNoiseWhiteGenerator(noiseAmp)
+	gen := dsp.NewNoiseWhiteGeneratorWithSource(noiseAmp, noise)
 	gen.Add(samples)
 }
