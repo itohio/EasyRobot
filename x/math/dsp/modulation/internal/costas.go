@@ -28,9 +28,11 @@ type CostasLoop struct {
 
 // NewCostasLoop creates a new Costas loop processor.
 // symbolRate: symbol rate in Hz
-// loopBandwidth: loop bandwidth in Hz (typical: 0.01 to 0.1 * symbolRate)
-// dampingRatio: damping ratio (typical: 0.707 for critical damping)
-// modulationOrder: modulation order for phase detector (2 for QPSK, 4 for 16-QAM)
+// loopBandwidth: natural frequency of the loop in Hz (typical: 0.01 to 0.1 * symbolRate), not its noise bandwidth: omegaN = 2π*loopBandwidth/symbolRate,
+// kp = 2*dampingRatio*omegaN, ki = omegaN^2, and the loop updates once per input sample, which is taken to be one per symbol
+// dampingRatio: damping ratio (typical: 0.707)
+// modulationOrder: M of the M-PSK the detector assumes, whose error is arg(z^M)/M: 2 for BPSK, 4 for QPSK, 8 for 8-PSK, with the points on the axes for M=4
+// (points at odd multiples of π/M read a constant error of π/M). The sign is that a signal rotated by +θ gives a positive error, and FrequencyOffset is in Hz.
 func NewCostasLoop(symbolRate, loopBandwidth, dampingRatio float32, modulationOrder int) CostasLoop {
 	return NewCostasLoopWithBatchSize(symbolRate, loopBandwidth, dampingRatio, modulationOrder, 16)
 }
