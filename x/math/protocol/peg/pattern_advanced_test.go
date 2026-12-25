@@ -489,6 +489,7 @@ func TestExpressionErrorCases(t *testing.T) {
 
 // TestOffsetJumpEdgeCases tests edge cases for offset jumps
 func TestOffsetJumpEdgeCases(t *testing.T) {
+	defer deadline(t)()
 	require := require.New(t)
 
 	t.Run("offset jump beyond packet length", func(t *testing.T) {
@@ -504,17 +505,19 @@ func TestOffsetJumpEdgeCases(t *testing.T) {
 		prog, err := Compile("^AA#1000%u$100") // MaxLength=100 via $100 syntax
 		require.NoError(err)
 		state := NewDefaultState()
-		state.AppendPacket(make([]byte, 100)...) // Fill to MaxLength
+		packet := make([]byte, 100) // Fill to MaxLength; it must start with the literal AA or the literal mismatch drops it
+		packet[0] = 0xAA
+		state.AppendPacket(packet...)
 		decision, err := prog.Decide(state)
 		require.NoError(err)
-		// Might continue or drop depending on implementation
-		if decision == DecisionContinue {
-			// Append more to trigger drop
-			state.AppendPacket(0x01)
-			decision, err = prog.Decide(state)
-			require.NoError(err)
-		}
-		require.Equal(DecisionContinue, decision, "should continue or drop when jump beyond MaxLength")
+		// A packet of exactly MaxLength bytes is not too long yet (exceedsMaxLength is len > maxLen)...
+		require.Equal(DecisionContinue, decision, "100 bytes do not exceed MaxLength 100")
+		// ...and one byte more is: the pattern drops it (program_test.go TestDecisionWithOffsetJumps "should Drop when jump beyond
+		// MaxLength" asserts the same).
+		state.AppendPacket(0x01)
+		decision, err = prog.Decide(state)
+		require.NoError(err)
+		require.Equal(DecisionDrop, decision, "101 bytes exceed MaxLength 100")
 	})
 
 	t.Run("multiple consecutive offset jumps", func(t *testing.T) {
