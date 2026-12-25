@@ -7,15 +7,16 @@ import (
 )
 
 // TestMatMulTransposedAllocations pins the allocations of one call. Before MatMulTransposed was split they were
-// 9, 5, 11, 10 and 7, in the order below; the data of t and of the result is now taken without converting each
-// Tensor to a types.Tensor (a copy on the heap), and the batched path no longer takes it twice.
+// 9, 5, 11, 10 and 7, in the order below, and 7, 3, 8, 6 and 3 (counting the conversion of b to a types.Tensor, a copy
+// on the heap, which is the caller's and is not counted now) before it stopped taking the result's shape and the
+// result itself to the heap for a dst it can write to: with a dst that is an eager Tensor a call allocates nothing.
 func TestMatMulTransposedAllocations(t *testing.T) {
 	a2, b2 := operands(1, nil, 16, 8, 12, false, true)
 	a3, b3 := operands(2, []int{3}, 16, 8, 12, true, false)
 	for _, c := range []struct {
 		name string
 		a    Tensor
-		b    Tensor
+		b    types.Tensor
 		dst  types.Tensor
 		ta   bool
 		tb   bool
@@ -37,9 +38,9 @@ func TestMatMulTransposedAllocations(t *testing.T) {
 
 // Allocations of one call.
 const (
-	matMulAllocs2D         = 7
-	matMulAllocs2DDst      = 3
-	matMulAllocs2DWrapped  = 8
-	matMulAllocsBatched    = 6
-	matMulAllocsBatchedDst = 3
+	matMulAllocs2D         = 5
+	matMulAllocs2DDst      = 0
+	matMulAllocs2DWrapped  = 6
+	matMulAllocsBatched    = 5
+	matMulAllocsBatchedDst = 0
 )
