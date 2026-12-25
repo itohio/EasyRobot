@@ -1,0 +1,130 @@
+fork1:
+  layer 0: First 0 Count 1 Widened false pad 125 in {16 16 4} out {16 16 4} kin {16 16 4} kout {16 16 4}
+    group 0+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 1: First 1 Count 1 Widened false pad 125 in {16 16 4} out {16 16 4} kin {16 16 4} kout {16 16 4}
+    group 1+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 2: First 2 Count 1 Widened false pad 125 in {16 16 4} out {16 16 8} kin {16 16 4} kout {16 16 8}
+    group 2+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+fork3:
+  layer 0: First 0 Count 1 Widened false pad 125 in {16 16 4} out {16 16 4} kin {16 16 4} kout {16 16 4}
+    group 0+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 1: First 1 Count 3 Widened false pad 125 in {16 16 4} out {16 16 4} kin {16 16 4} kout {16 16 4}
+    group 1+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+    group 2+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+    group 3+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 2: First 2 Count 2 Widened false pad 125 in {16 16 4} out {16 16 4} kin {16 16 4} kout {16 16 4}
+    group 2+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+    group 3+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 3: First 3 Count 1 Widened false pad 125 in {16 16 4} out {16 16 4} kin {16 16 4} kout {16 16 4}
+    group 3+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 4: First 4 Count 1 Widened false pad 125 in {16 16 4} out {16 16 8} kin {16 16 4} kout {16 16 8}
+    group 4+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+fork3 scheduled:
+  layer 0: First 0 Count 1 Widened false pad 125 in {16 16 4} out {16 16 4} kin {16 16 4} kout {16 16 4}
+    group 0+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 1: First 1 Count 1 Widened false pad 125 in {16 16 4} out {16 16 8} kin {16 16 4} kout {16 16 8}
+    group 1+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 2: First 2 Count 3 Widened false pad 125 in {16 16 4} out {16 16 4} kin {16 16 4} kout {16 16 4}
+    group 2+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+    group 3+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+    group 4+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 3: First 3 Count 2 Widened false pad 125 in {16 16 4} out {16 16 4} kin {16 16 4} kout {16 16 4}
+    group 3+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+    group 4+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 4: First 4 Count 1 Widened false pad 125 in {16 16 4} out {16 16 4} kin {16 16 4} kout {16 16 4}
+    group 4+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+stride chain 8:
+  layer 0: First 0 Count 1 Widened false pad 121 in {8 8 3} out {4 4 4} kin {8 8 3} kout {4 4 4}
+    group 0+1 mode {Full:true Subsample:false OddSample:false Sampler:false} wide false
+    group 1+0 mode {Full:false Subsample:true OddSample:true Sampler:true} wide false
+  layer 1: no segment
+  layer 2: no segment
+  layer 3: no segment
+  layer 4: no segment
+stride chain 16:
+  layer 0: First 0 Count 3 Widened false pad 121 in {16 16 3} out {4 4 6} kin {16 16 3} kout {4 4 6}
+    group 0+1 mode {Full:true Subsample:false OddSample:false Sampler:false} wide false
+    group 1+0 mode {Full:false Subsample:true OddSample:true Sampler:true} wide false
+    group 1+1 mode {Full:true Subsample:false OddSample:false Sampler:false} wide false
+    group 2+1 mode {Full:false Subsample:true OddSample:true Sampler:false} wide true
+  layer 1: First 1 Count 2 Widened false pad 121 in {8 8 4} out {4 4 6} kin {8 8 4} kout {4 4 6}
+    group 1+1 mode {Full:true Subsample:false OddSample:false Sampler:false} wide false
+    group 2+1 mode {Full:false Subsample:true OddSample:true Sampler:false} wide true
+  layer 2: First 2 Count 1 Widened false pad 121 in {4 4 4} out {4 4 6} kin {4 4 4} kout {4 4 6}
+    group 2+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 3: no segment
+  layer 4: no segment
+stride chain 64:
+  layer 0: First 0 Count 3 Widened false pad 121 in {64 64 3} out {16 16 6} kin {64 64 3} kout {16 16 6}
+    group 0+1 mode {Full:true Subsample:false OddSample:false Sampler:false} wide false
+    group 1+0 mode {Full:false Subsample:true OddSample:true Sampler:true} wide false
+    group 1+1 mode {Full:true Subsample:false OddSample:false Sampler:false} wide false
+    group 2+1 mode {Full:false Subsample:true OddSample:true Sampler:false} wide true
+  layer 1: First 1 Count 2 Widened false pad 121 in {32 32 4} out {16 16 6} kin {32 32 4} kout {16 16 6}
+    group 1+1 mode {Full:true Subsample:false OddSample:false Sampler:false} wide false
+    group 2+1 mode {Full:false Subsample:true OddSample:true Sampler:false} wide true
+  layer 2: First 2 Count 1 Widened false pad 121 in {16 16 4} out {16 16 6} kin {16 16 4} kout {16 16 6}
+    group 2+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 3: First 3 Count 2 Widened false pad 121 in {16 16 6} out {8 8 5} kin {16 16 6} kout {8 8 5}
+    group 3+1 mode {Full:true Subsample:false OddSample:false Sampler:false} wide false
+    group 4+0 mode {Full:false Subsample:true OddSample:true Sampler:true} wide false
+    group 4+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 4: First 4 Count 1 Widened false pad 121 in {8 8 6} out {8 8 5} kin {8 8 6} kout {8 8 5}
+    group 4+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+ssd heads 8x8:
+  layer 0: First 0 Count 1 Widened false pad 125 in {8 8 4} out {8 8 4} kin {8 8 4} kout {8 8 4}
+    group 0+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 1: First 1 Count 1 Widened false pad 125 in {8 8 4} out {4 4 4} kin {8 8 4} kout {4 4 4}
+    group 1+1 mode {Full:true Subsample:false OddSample:false Sampler:false} wide false
+    group 2+0 mode {Full:false Subsample:true OddSample:true Sampler:true} wide false
+  layer 2: First 2 Count 1 Widened false pad 125 in {8 8 4} out {8 8 8} kin {8 8 4} kout {8 8 8}
+    group 2+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 3: no segment
+  layer 4: First 4 Count 1 Widened false pad 125 in {4 4 4} out {4 4 8} kin {4 4 4} kout {4 4 8}
+    group 4+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 5: no segment
+  layer 6: First 6 Count 1 Widened false pad 125 in {8 8 4} out {8 8 6} kin {8 8 4} kout {8 8 6}
+    group 6+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 7: no segment
+  layer 8: First 8 Count 1 Widened false pad 125 in {4 4 4} out {4 4 6} kin {4 4 4} kout {4 4 6}
+    group 8+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 9: no segment
+  layer 10: no segment
+  layer 11: no segment
+  layer 12: no segment
+  layer 13: no segment
+ssd heads 16x24:
+  layer 0: First 0 Count 1 Widened false pad 125 in {16 24 4} out {16 24 4} kin {16 24 4} kout {16 24 4}
+    group 0+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 1: First 1 Count 1 Widened false pad 125 in {16 24 4} out {8 12 4} kin {16 24 4} kout {8 12 4}
+    group 1+1 mode {Full:true Subsample:false OddSample:false Sampler:false} wide false
+    group 2+0 mode {Full:false Subsample:true OddSample:true Sampler:true} wide false
+  layer 2: First 2 Count 1 Widened false pad 125 in {16 24 4} out {16 24 8} kin {16 24 4} kout {16 24 8}
+    group 2+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 3: no segment
+  layer 4: First 4 Count 1 Widened false pad 125 in {8 12 4} out {8 12 8} kin {8 12 4} kout {8 12 8}
+    group 4+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 5: no segment
+  layer 6: First 6 Count 1 Widened false pad 125 in {16 24 4} out {16 24 6} kin {16 24 4} kout {16 24 6}
+    group 6+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 7: no segment
+  layer 8: First 8 Count 1 Widened false pad 125 in {8 12 4} out {8 12 6} kin {8 12 4} kout {8 12 6}
+    group 8+1 mode {Full:false Subsample:false OddSample:false Sampler:false} wide false
+  layer 9: no segment
+  layer 10: no segment
+  layer 11: no segment
+  layer 12: no segment
+  layer 13: no segment
+tail:
+  layer 0: no segment
+  layer 1: no segment
+  layer 2: no segment
+  layer 3: no segment
+  layer 4: no segment
+  layer 5: no segment
+  layer 6: no segment
+  layer 7: no segment
+  layer 8: no segment
+  layer 9: no segment
+  layer 10: no segment
+  layer 11: no segment
