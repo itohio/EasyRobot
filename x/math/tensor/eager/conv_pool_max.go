@@ -1,0 +1,260 @@
+// Max pooling: forward, with indices, and backward.
+
+package eager
+
+import (
+	"fmt"
+
+	"github.com/itohio/EasyRobot/x/math/primitive/fp32"
+	"github.com/itohio/EasyRobot/x/math/tensor/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
+)
+
+// MaxPool2D performs max pooling operation
+// Input shape: [batch, channels, height, width]
+// Output shape: [batch, channels, outHeight, outWidth]
+func (t Tensor) MaxPool2D(dst types.Tensor, kernelSize, stride, padding []int) types.Tensor {
+	if t.shape == nil {
+		return nil
+	}
+
+	tShape := t.Shape()
+	if len(tShape) != 4 {
+		panic(fmt.Sprintf("tensor.MaxPool2D: input must be 4D [batch, channels, height, width], got %v", tShape))
+	}
+
+	if len(kernelSize) != 2 {
+		panic(fmt.Sprintf("tensor.MaxPool2D: kernelSize must have 2 elements [kernelH, kernelW], got %v", kernelSize))
+	}
+	if len(stride) != 2 {
+		panic(fmt.Sprintf("tensor.MaxPool2D: stride must have 2 elements [strideH, strideW], got %v", stride))
+	}
+	if len(padding) != 2 {
+		panic(fmt.Sprintf("tensor.MaxPool2D: padding must have 2 elements [padH, padW], got %v", padding))
+	}
+
+	batchSize := tShape[0]
+	channels := tShape[1]
+	inHeight := tShape[2]
+	inWidth := tShape[3]
+
+	kernelH := kernelSize[0]
+	kernelW := kernelSize[1]
+	strideH := stride[0]
+	strideW := stride[1]
+	padH := padding[0]
+	padW := padding[1]
+
+	// Calculate output dimensions
+	outHeight := (inHeight+2*padH-kernelH)/strideH + 1
+	outWidth := (inWidth+2*padW-kernelW)/strideW + 1
+	outputShape := shape.NewShape(batchSize, channels, outHeight, outWidth)
+
+	switch t.Data().(type) {
+	case []float32:
+		// Handle destination
+		var result types.Tensor
+		var resultData []float32
+		if IsNil(dst) {
+			result = New(t.DataType(), outputShape)
+			resultData = types.GetTensorData[[]float32](result)
+		} else {
+			if !outputShape.Equal(dst.Shape()) {
+				panic(fmt.Sprintf("tensor.MaxPool2D: destination shape mismatch: expected %v, got %v", outputShape, dst.Shape()))
+			}
+			result = dst
+			resultData = types.GetTensorData[[]float32](dst)
+		}
+
+		// Perform max pooling using fp32
+		tData := types.GetTensorData[[]float32](t)
+		fp32.MaxPool2D(
+			resultData,
+			tData,
+			batchSize, channels, inHeight, inWidth,
+			kernelH, kernelW, strideH, strideW, padH, padW,
+		)
+
+		return result
+	default:
+		panic(fmt.Sprintf("tensor.MaxPool2D: unsupported data type: %T", t.Data()))
+	}
+}
+
+// MaxPool2DWithIndices performs max pooling and returns both output and indices
+// Input shape: [batch, channels, height, width]
+// Output shape: [batch, channels, outHeight, outWidth]
+// Indices shape: [batch, channels, outHeight, outWidth] as int32 (linear indices into input)
+// Returns: (output Tensor, indices Tensor)
+func (t Tensor) MaxPool2DWithIndices(dst types.Tensor, indicesDst types.Tensor, kernelSize, stride, padding []int) (types.Tensor, types.Tensor) {
+	if t.shape == nil {
+		return nil, nil
+	}
+
+	tShape := t.Shape()
+	if len(tShape) != 4 {
+		panic(fmt.Sprintf("tensor.MaxPool2DWithIndices: input must be 4D [batch, channels, height, width], got %v", tShape))
+	}
+
+	if len(kernelSize) != 2 {
+		panic(fmt.Sprintf("tensor.MaxPool2DWithIndices: kernelSize must have 2 elements [kernelH, kernelW], got %v", kernelSize))
+	}
+	if len(stride) != 2 {
+		panic(fmt.Sprintf("tensor.MaxPool2DWithIndices: stride must have 2 elements [strideH, strideW], got %v", stride))
+	}
+	if len(padding) != 2 {
+		panic(fmt.Sprintf("tensor.MaxPool2DWithIndices: padding must have 2 elements [padH, padW], got %v", padding))
+	}
+
+	batchSize := tShape[0]
+	channels := tShape[1]
+	inHeight := tShape[2]
+	inWidth := tShape[3]
+
+	kernelH := kernelSize[0]
+	kernelW := kernelSize[1]
+	strideH := stride[0]
+	strideW := stride[1]
+	padH := padding[0]
+	padW := padding[1]
+
+	// Calculate output dimensions
+	outHeight := (inHeight+2*padH-kernelH)/strideH + 1
+	outWidth := (inWidth+2*padW-kernelW)/strideW + 1
+	outputShape := shape.NewShape(batchSize, channels, outHeight, outWidth)
+	indicesShape := outputShape
+
+	switch t.Data().(type) {
+	case []float32:
+		// Handle destination for output
+		var result types.Tensor
+		var resultData []float32
+		if IsNil(dst) {
+			result = New(t.DataType(), outputShape)
+			resultData = types.GetTensorData[[]float32](result)
+		} else {
+			if !outputShape.Equal(dst.Shape()) {
+				panic(fmt.Sprintf("tensor.MaxPool2DWithIndices: destination shape mismatch: expected %v, got %v", outputShape, dst.Shape()))
+			}
+			result = dst
+			resultData = types.GetTensorData[[]float32](dst)
+		}
+
+		// Handle destination for indices
+		var indices types.Tensor
+		var indicesDataInt32 []int32
+		if IsNil(indicesDst) {
+			indicesSize := batchSize * channels * outHeight * outWidth
+			indicesDataInt32 = make([]int32, indicesSize)
+			indices = FromArray(indicesShape, indicesDataInt32)
+		} else {
+			if !indicesShape.Equal(indicesDst.Shape()) {
+				panic(fmt.Sprintf("tensor.MaxPool2DWithIndices: indices destination shape mismatch: expected %v, got %v", indicesShape, indicesDst.Shape()))
+			}
+			indices = indicesDst
+			indicesDataInt32 = types.GetTensorData[[]int32](indicesDst)
+		}
+
+		// Perform max pooling with indices using fp32
+		tData := types.GetTensorData[[]float32](t)
+		fp32.MaxPool2DWithIndices(
+			resultData,
+			tData,
+			indicesDataInt32,
+			batchSize, channels, inHeight, inWidth,
+			kernelH, kernelW, strideH, strideW, padH, padW,
+		)
+
+		return result, indices
+	default:
+		panic(fmt.Sprintf("tensor.MaxPool2DWithIndices: unsupported data type: %T", t.Data()))
+	}
+}
+
+// MaxPool2DBackward performs backward pass for max pooling using stored indices
+// gradOutput: input gradient [batch, channels, outHeight, outWidth]
+// indices: indices from forward pass [batch, channels, outHeight, outWidth] as int32
+// kernelSize, stride, padding: pooling parameters
+// Returns: gradient w.r.t. input [batch, channels, inHeight, inWidth]
+func (t Tensor) MaxPool2DBackward(dst types.Tensor, gradOutput types.Tensor, indices types.Tensor, kernelSize, stride, padding []int) types.Tensor {
+	if t.shape == nil || gradOutput == nil || gradOutput.Shape() == nil || indices == nil || indices.Shape() == nil {
+		return nil
+	}
+
+	tShape := t.Shape()
+	gradOutputShape := gradOutput.Shape()
+	indicesShape := indices.Shape()
+
+	if len(tShape) != 4 {
+		panic(fmt.Sprintf("tensor.MaxPool2DBackward: input must be 4D [batch, channels, height, width], got %v", tShape))
+	}
+	if len(gradOutputShape) != 4 {
+		panic(fmt.Sprintf("tensor.MaxPool2DBackward: gradOutput must be 4D [batch, channels, outHeight, outWidth], got %v", gradOutputShape))
+	}
+	if len(indicesShape) != 4 {
+		panic(fmt.Sprintf("tensor.MaxPool2DBackward: indices must be 4D [batch, channels, outHeight, outWidth], got %v", indicesShape))
+	}
+
+	if len(kernelSize) != 2 {
+		panic(fmt.Sprintf("tensor.MaxPool2DBackward: kernelSize must have 2 elements [kernelH, kernelW], got %v", kernelSize))
+	}
+	if len(stride) != 2 {
+		panic(fmt.Sprintf("tensor.MaxPool2DBackward: stride must have 2 elements [strideH, strideW], got %v", stride))
+	}
+	if len(padding) != 2 {
+		panic(fmt.Sprintf("tensor.MaxPool2DBackward: padding must have 2 elements [padH, padW], got %v", padding))
+	}
+
+	batchSize := tShape[0]
+	channels := tShape[1]
+	inHeight := tShape[2]
+	inWidth := tShape[3]
+
+	outHeight := gradOutputShape[2]
+	outWidth := gradOutputShape[3]
+	expectedShape := shape.NewShape(batchSize, channels, inHeight, inWidth)
+
+	kernelH := kernelSize[0]
+	kernelW := kernelSize[1]
+	strideH := stride[0]
+	strideW := stride[1]
+	padH := padding[0]
+	padW := padding[1]
+
+	switch t.Data().(type) {
+	case []float32:
+		// Handle destination
+		var result types.Tensor
+		var gradInputData []float32
+		if IsNil(dst) {
+			result = New(t.DataType(), expectedShape)
+			gradInputData = types.GetTensorData[[]float32](result)
+		} else {
+			if !expectedShape.Equal(dst.Shape()) {
+				panic(fmt.Sprintf("tensor.MaxPool2DBackward: destination shape mismatch: expected %v, got %v", expectedShape, dst.Shape()))
+			}
+			result = dst
+			gradInputData = types.GetTensorData[[]float32](dst)
+		}
+
+		// Get data
+		gradOutputData := types.GetTensorData[[]float32](gradOutput)
+		indicesDataInt32 := types.GetTensorData[[]int32](indices)
+		tData := types.GetTensorData[[]float32](t)
+
+		// Call fp32.MaxPool2DBackward
+		fp32.MaxPool2DBackward(
+			gradInputData,
+			gradOutputData,
+			indicesDataInt32,
+			tData,
+			batchSize, channels, inHeight, inWidth,
+			outHeight, outWidth,
+			kernelH, kernelW, strideH, strideW, padH, padW,
+		)
+
+		return result
+	default:
+		panic(fmt.Sprintf("tensor.MaxPool2DBackward: unsupported data type: %T", t.Data()))
+	}
+}
