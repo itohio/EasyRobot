@@ -28,62 +28,83 @@ func (x *run) hits(sel []*cand) ([]knowledge.Hit, error) {
 		}
 		c.sections = secs
 		h := knowledge.Hit{
-			Doc:   c.id,
-			Path:  c.doc.Path,
-			Kind:  c.doc.Kind,
-			Title: c.doc.Title,
-			Score: c.score,
-		}
-		for _, s := range secs {
-			sc := knowledge.Section{
-				Heading: strings.Join(s.chunk.Heading, " › "),
-				Lines:   s.chunk.Lines,
-				Snippet: snippet(s.chunk.Text, s.matched),
-			}
-			if sc.Heading == "" {
-				sc.Heading = s.chunk.Symbol
-			}
-			if len(s.matched) > 0 {
-				sc.Why = []string{"terms: " + strings.Join(s.matched, ", ")}
-			}
-			h.Sections = append(h.Sections, sc)
-		}
-		h.Why = append(h.Why, c.exact...)
-		h.Why = append(h.Why, c.graphWhy...)
-		if c.weight != 1 {
-			h.Why = append(h.Why, fmt.Sprintf("weight ×%.3g", c.weight))
-		}
-		if c.recency >= 1.005 {
-			h.Why = append(h.Why, fmt.Sprintf("recency ×%.3g", c.recency))
-		}
-		switch {
-		case len(c.supersededBy) > 0:
-			by := make([]string, len(c.supersededBy))
-			for i, id := range c.supersededBy {
-				by[i] = string(id)
-			}
-			h.Why = append(h.Why, fmt.Sprintf("superseded by %s ×%.3g", strings.Join(by, ", "), c.status))
-		case c.status != 1:
-			h.Why = append(h.Why, fmt.Sprintf("status %s ×%.3g", strings.ToLower(strings.TrimSpace(c.doc.Props["status"])), c.status))
+			Doc:      c.id,
+			Path:     c.doc.Path,
+			Kind:     c.doc.Kind,
+			Title:    c.doc.Title,
+			Score:    c.score,
+			Sections: hitSections(secs),
+			Why:      hitWhy(c),
 		}
 		if x.q.Explain {
-			exact := 0.0
-			if len(c.exact) > 0 {
-				exact = 1
-			}
-			h.Signals = map[string]float64{
-				"bm25_rank": float64(c.bm25Rank),
-				"exact":     exact,
-				"fused":     c.fused,
-				"graph":     c.boost,
-				"weight":    c.weight,
-				"recency":   c.recency,
-				"status":    c.status,
-			}
+			h.Signals = hitSignals(c)
 		}
 		out = append(out, h)
 	}
 	return out, nil
+}
+
+// hitSections renders the chosen chunks of a hit: heading (the symbol when the chunk has no heading), lines, the matched
+// terms and a snippet around the first match.
+func hitSections(secs []section) []knowledge.Section {
+	var out []knowledge.Section
+	for _, s := range secs {
+		sc := knowledge.Section{
+			Heading: strings.Join(s.chunk.Heading, " › "),
+			Lines:   s.chunk.Lines,
+			Snippet: snippet(s.chunk.Text, s.matched),
+		}
+		if sc.Heading == "" {
+			sc.Heading = s.chunk.Symbol
+		}
+		if len(s.matched) > 0 {
+			sc.Why = []string{"terms: " + strings.Join(s.matched, ", ")}
+		}
+		out = append(out, sc)
+	}
+	return out
+}
+
+// hitWhy lists why c was returned: its exact and graph reasons, then the weight, recency, supersedes and status
+// factors that are not neutral.
+func hitWhy(c *cand) []string {
+	var why []string
+	why = append(why, c.exact...)
+	why = append(why, c.graphWhy...)
+	if c.weight != 1 {
+		why = append(why, fmt.Sprintf("weight ×%.3g", c.weight))
+	}
+	if c.recency >= 1.005 {
+		why = append(why, fmt.Sprintf("recency ×%.3g", c.recency))
+	}
+	switch {
+	case len(c.supersededBy) > 0:
+		by := make([]string, len(c.supersededBy))
+		for i, id := range c.supersededBy {
+			by[i] = string(id)
+		}
+		why = append(why, fmt.Sprintf("superseded by %s ×%.3g", strings.Join(by, ", "), c.status))
+	case c.status != 1:
+		why = append(why, fmt.Sprintf("status %s ×%.3g", strings.ToLower(strings.TrimSpace(c.doc.Props["status"])), c.status))
+	}
+	return why
+}
+
+// hitSignals is the score breakdown of c, returned with Query.Explain.
+func hitSignals(c *cand) map[string]float64 {
+	exact := 0.0
+	if len(c.exact) > 0 {
+		exact = 1
+	}
+	return map[string]float64{
+		"bm25_rank": float64(c.bm25Rank),
+		"exact":     exact,
+		"fused":     c.fused,
+		"graph":     c.boost,
+		"weight":    c.weight,
+		"recency":   c.recency,
+		"status":    c.status,
+	}
 }
 
 // sections returns up to maxSections best fused chunks of c, or its first
