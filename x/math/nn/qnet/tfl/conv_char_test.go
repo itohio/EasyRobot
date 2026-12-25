@@ -139,6 +139,7 @@ func TestConvRefusals(t *testing.T) {
 		{"depthwise dilation", build(opDepthwiseConv2D, optDepthwiseConv2D, optsDepthwiseConv2D(padSame, 1, 1, 1, actNone, 2, 1), []int32{1, 3, 3, 2}, 3, 2, 2), false, "dilation is not supported"},
 		{"rank 3 weights", build(opConv2D, optConv2D, optsConv2D(padSame, 1, 1, actNone, 1, 1), []int32{3, 3, 2}, 0, 2, 2), false, "weights must be rank 4"},
 		{"multiplier 2 over two channels", build(opDepthwiseConv2D, optDepthwiseConv2D, optsDepthwiseConv2D(padSame, 1, 1, 2, actNone, 1, 1), []int32{1, 3, 3, 4}, 3, 2, 4), false, "depthwise channel multiplier > 1 on a multi-channel input is not supported"},
+		{"one channel, multiplier 2, three outputs", build(opDepthwiseConv2D, optDepthwiseConv2D, optsDepthwiseConv2D(padSame, 1, 1, 2, actNone, 1, 1), []int32{1, 3, 3, 3}, 3, 1, 3), false, "depthwise channel multiplier > 1 on a multi-channel input is not supported"},
 	}
 	for _, c := range cases {
 		_, err := Load(c.model)
