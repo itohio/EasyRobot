@@ -63,9 +63,18 @@ func fixedVectorArgCases() []vectorArgCase {
 	return cases
 }
 
-// Every method of the fixed matrices that takes a vector takes it as a value or as a pointer, and answers the same.
+// valueOnlyVectorArgs are the methods that take the vector as a value only: a pointer would cost Matrix4x4.MulVec and
+// MulVecT about 2-4 % on the value path (one more zeroing store, and the inliner's budget leaves no room to move the
+// pointer case out of line), measured against the value-only methods of main.
+var valueOnlyVectorArgs = map[string]bool{"Matrix4x4.MulVec": true, "Matrix4x4.MulVecT": true}
+
+// Every method of the fixed matrices that takes a vector takes it as a value or as a pointer, and answers the same;
+// except the value-only ones.
 func TestFixedMatricesTakePointerVectorArguments(t *testing.T) {
 	for _, c := range fixedVectorArgCases() {
+		if valueOnlyVectorArgs[c.name] {
+			continue
+		}
 		t.Run(c.name, func(t *testing.T) {
 			var want, got any
 			require.Nil(t, panicOf(func() { want = c.call(asValue) }), "the value panicked")
@@ -73,6 +82,22 @@ func TestFixedMatricesTakePointerVectorArguments(t *testing.T) {
 			require.Equal(t, want, got)
 		})
 	}
+}
+
+// The value-only methods take the vector as a value and refuse a pointer with a panic.
+func TestValueOnlyVectorArgumentsRefuseAPointer(t *testing.T) {
+	seen := 0
+	for _, c := range fixedVectorArgCases() {
+		if !valueOnlyVectorArgs[c.name] {
+			continue
+		}
+		seen++
+		t.Run(c.name, func(t *testing.T) {
+			require.Nil(t, panicOf(func() { c.call(asValue) }), "the value panicked")
+			require.NotNil(t, panicOf(func() { c.call(asPointer) }), "the pointer was accepted")
+		})
+	}
+	require.Equal(t, len(valueOnlyVectorArgs), seen)
 }
 
 // A vector of a type that is neither the matrix's own vec.VectorN nor a pointer to it is still refused with a panic.
@@ -96,8 +121,6 @@ func TestFixedVectorPointerArgumentsAllocateNothingWhenTheResultStaysLocal(t *te
 		"Matrix3x3.MulVec (pointer)":      func() { zeroAllocAcc += m3.MulVec(&v3, nil).(vec.Vector3D)[0] },
 		"Matrix3x3.MulVecT (pointer)":     func() { zeroAllocAcc += m3.MulVecT(&v3, nil).(vec.Vector3D)[0] },
 		"Matrix3x3.SetDiagonal (pointer)": func() { zeroAllocAcc += m3.SetDiagonal(&v3).(Matrix3x3)[0][0] },
-		"Matrix4x4.MulVec (pointer)":      func() { zeroAllocAcc += m4.MulVec(&v4, nil).(vec.Vector4D)[0] },
-		"Matrix4x4.MulVecT (pointer)":     func() { zeroAllocAcc += m4.MulVecT(&v4, nil).(vec.Vector4D)[0] },
 		"Matrix4x4.SetDiagonal (pointer)": func() { zeroAllocAcc += m4.SetDiagonal(&v4).(Matrix4x4)[0][0] },
 		"Matrix3x4.MulVec (pointer)":      func() { zeroAllocAcc += m34.MulVec(&v4, nil).(vec.Vector3D)[0] },
 		"Matrix3x4.MulVecT (pointer)":     func() { zeroAllocAcc += m34.MulVecT(&v3, nil).(vec.Vector4D)[0] },

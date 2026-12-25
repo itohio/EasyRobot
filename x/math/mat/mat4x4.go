@@ -466,33 +466,24 @@ func mulDiag4x4(dst *Matrix4x4, a matTypes.Matrix, b vecTypes.Vector) {
 	dst[3][3] = src[3][3] * diag[3]
 }
 
-// MulVec returns m*v as a vec.Vector4D; v must be a vec.Vector4D value or a *vec.Vector4D, anything else panics. The
-// destination argument is ignored.
+// MulVec returns m*v as a vec.Vector4D; v must be a vec.Vector4D value, anything else (a pointer too) panics. The
+// destination argument is ignored. It takes no pointer, unlike the other fixed-size methods: the pointer case would
+// cost this inlined value path a zeroing store.
 func (m Matrix4x4) MulVec(v vecTypes.Vector, _ vecTypes.Vector) vecTypes.Vector {
-	var vecVal vec.Vector4D
-	if p, ok := v.(*vec.Vector4D); ok {
-		vecVal = *p
-	} else {
-		vecVal = v.(vec.Vector4D)
-	}
+	vecVal := v.(vec.Vector4D)
 	var res vec.Vector4D
-	for i := range res {
+	for i := 0; i < 4; i++ {
 		res[i] = m[i][0]*vecVal[0] + m[i][1]*vecVal[1] + m[i][2]*vecVal[2] + m[i][3]*vecVal[3]
 	}
 	return res
 }
 
-// MulVecT returns the transpose of m times v, mᵀ*v, as a vec.Vector4D; v must be a vec.Vector4D value or a
-// *vec.Vector4D, anything else panics. The destination argument is ignored.
+// MulVecT returns the transpose of m times v, mᵀ*v, as a vec.Vector4D; v must be a vec.Vector4D value, anything else (a
+// pointer too) panics. The destination argument is ignored. It takes no pointer, for the reason MulVec does not.
 func (m Matrix4x4) MulVecT(v vecTypes.Vector, _ vecTypes.Vector) vecTypes.Vector {
-	var vecVal vec.Vector4D
-	if p, ok := v.(*vec.Vector4D); ok {
-		vecVal = *p
-	} else {
-		vecVal = v.(vec.Vector4D)
-	}
+	vecVal := v.(vec.Vector4D)
 	var res vec.Vector4D
-	for j := range res {
+	for j := 0; j < 4; j++ {
 		res[j] = m[0][j]*vecVal[0] + m[1][j]*vecVal[1] + m[2][j]*vecVal[2] + m[3][j]*vecVal[3]
 	}
 	return res
