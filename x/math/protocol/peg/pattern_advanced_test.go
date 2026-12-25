@@ -467,8 +467,8 @@ func TestExpressionErrorCases(t *testing.T) {
 			pattern:          "^%uu%(((uu+1)+1)+1)$",
 			data:             []byte{0x05, 0x00, 0x05, 0x00},
 			expectedError:    false,
-			expectedDecision: DecisionDrop, // Might fail due to complexity
-			description:      "Deep nesting might cause issues",
+			expectedDecision: DecisionEmit, // the expression decodes its own uu (2 more bytes), like the shallower ones above
+			description:      "Nesting depth does not change which field the expression decodes",
 		},
 	}
 
