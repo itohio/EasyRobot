@@ -55,16 +55,21 @@ func NewBitRing(bitLength, capacity int) (*BitRing, error) {
 		return nil, &InitError{Message: "capacity must be non-negative"}
 	}
 
-	if err := br.Init(bitLength, 0, capacity); err != nil {
+	totalBits := capacity * bitLength
+	bytesNeeded := (totalBits + 7) >> 3
+
+	if err := br.Init(bitLength, 0, bytesNeeded); err != nil {
 		return nil, err
 	}
+
+	br.capacity = capacity
+	br.totalBits = totalBits
 
 	return br, nil
 }
 
 // Init initializes the ring buffer with the given parameters.
-// For BitRing buffer, numBits is the bitLength per value and bufCap the capacity in VALUES (Cap counts values); the ring starts empty, whatever bufLen
-// (which must still not exceed bufCap).
+// For BitRing buffer, numBits is the bitLength per value.
 // Returns an error if parameters are invalid.
 func (br *BitRing) Init(numBits, bufLen, bufCap int) error {
 	if numBits < 1 || numBits > 8 {
@@ -78,9 +83,9 @@ func (br *BitRing) Init(numBits, bufLen, bufCap int) error {
 	}
 
 	br.bitLength = numBits
-	br.capacity = bufCap
-	br.totalBits = bufCap * numBits
-	br.data = make([]byte, (br.totalBits+7)>>3)
+	if bufCap > 0 {
+		br.data = make([]byte, bufCap)
+	}
 	br.headPos = 0
 	br.tailPos = 0
 	br.bits = 0

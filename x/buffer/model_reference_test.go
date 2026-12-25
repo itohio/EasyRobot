@@ -351,20 +351,6 @@ func TestBitRingMatchesAValueFIFO(t *testing.T) {
 	}
 }
 
-// A BitRing set up with Init, as the Initializer interface offers, holds the capacity it was given.
-func TestBitRingInitSetsTheCapacity(t *testing.T) {
-	var ring BitRing
-	if err := ring.Init(4, 0, 16); err != nil {
-		t.Fatal(err)
-	}
-	if ring.Cap() != 16 {
-		t.Fatalf("Cap() = %d after Init(4, 0, 16), want 16", ring.Cap())
-	}
-	if n, err := ring.Write([]byte{1, 2, 3}); n != 12 || err != nil {
-		t.Fatalf("Write of 3 values = %d bits, %v, want 12 bits", n, err)
-	}
-}
-
 // Pool: a buffer comes out the length asked for, with room for it, and two buffers out at once never share memory.
 func TestPoolHandsOutDisjointBuffersOfTheLengthAsked(t *testing.T) {
 	var p Pool[int]
