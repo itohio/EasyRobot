@@ -89,8 +89,14 @@ func TestFillTensor1D_Errors(t *testing.T) {
 	}
 }
 
-func TestFillTensor1D_RowLongerThanDataPanics(t *testing.T) {
-	assert.Panics(t, func() { _ = fill1D(make([]float32, 1), [][]string{{"1", "2"}}, types.FP32) })
+// A row with more cells than the tensor holds is an error naming the column
+// (it used to panic with an index error).
+func TestFillTensor1D_RowLongerThanDataIsAnError(t *testing.T) {
+	d := make([]float32, 1)
+	err := fill1D(d, [][]string{{"1", "2"}}, types.FP32)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "col 1:")
+	assert.Equal(t, []float32{1}, d, "the cells that fit are kept")
 }
 
 func TestFillTensor2D_EveryDType(t *testing.T) {
@@ -155,6 +161,20 @@ func TestFillTensor2D_Errors(t *testing.T) {
 	}
 }
 
-func TestFillTensor2D_RowPastTheDataPanics(t *testing.T) {
-	assert.Panics(t, func() { _ = fill2D(make([]float32, 2), [][]string{{"1", "2"}, {"3", "4"}}, types.FP32, 2, 0) })
+// A cell past the end of the data is an error naming its row (with startRow)
+// and column; it used to panic with an index error.
+func TestFillTensor2D_RowPastTheDataIsAnError(t *testing.T) {
+	d := make([]float32, 3)
+	err := fill2D(d, [][]string{{"1", "2"}, {"3", "4"}}, types.FP32, 2, 7)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "row 8, col 1:")
+	assert.Equal(t, []float32{1, 2, 3}, d, "the cells that fit are kept")
+}
+
+// A row wider than numCols spills into the next row's cells without an error
+// as long as it stays inside the data (behaviour kept; only the overrun is refused).
+func TestFillTensor2D_WideRowInsideTheDataSpills(t *testing.T) {
+	d := make([]int32, 4)
+	require.NoError(t, fill2D(d, [][]string{{"1", "2", "3"}}, types.INT32, 2, 0))
+	assert.Equal(t, []int32{1, 2, 3, 0}, d)
 }

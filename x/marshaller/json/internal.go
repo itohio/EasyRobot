@@ -148,8 +148,13 @@ func stringToDtype(s string) types.DataType {
 	}
 }
 
+// noTensor reports whether t has nothing to encode: a layer's Input is nil
+// until its first forward pass and a parameter's Grad is nil until its first
+// backward pass, and a tensor may be empty.
+func noTensor(t types.Tensor) bool { return t == nil || t.Empty() }
+
 func tensorToJSON(t types.Tensor) *jsonTensor {
-	if t.Empty() {
+	if noTensor(t) {
 		return nil
 	}
 
@@ -165,12 +170,8 @@ func parameterToJSON(p types.Parameter) jsonParameter {
 		RequiresGrad: p.RequiresGrad,
 	}
 
-	if !p.Data.Empty() {
-		result.Data = tensorToJSON(p.Data)
-	}
-	if !p.Grad.Empty() {
-		result.Grad = tensorToJSON(p.Grad)
-	}
+	result.Data = tensorToJSON(p.Data)
+	result.Grad = tensorToJSON(p.Grad)
 
 	return result
 }
@@ -184,7 +185,7 @@ func layerToJSON(layer types.Layer) jsonLayer {
 
 	// Get input shape if available
 	input := layer.Input()
-	if !input.Empty() {
+	if !noTensor(input) {
 		result.InputShape = input.Shape()
 	}
 

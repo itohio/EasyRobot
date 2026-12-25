@@ -60,7 +60,7 @@ func (m *Marshaller) Marshal(w io.Writer, value any, opts ...types.Option) error
 }
 
 func (m *Marshaller) valueToJSON(value any) (*jsonValue, error) {
-	if value == nil {
+	if value == nil || isNilPointer(value) {
 		return nil, types.NewError("marshal", "json", "nil value", nil)
 	}
 
@@ -81,15 +81,14 @@ func (m *Marshaller) valueToJSON(value any) (*jsonValue, error) {
 		return v, nil
 	}
 
-	// Check for graphs using reflection
-	if jg, err := graphToJSON(value); err == nil && jg != nil {
-		return graphValue(jg), nil
+	// Any other value is captured by reflection. The capture cannot fail for a
+	// non-nil value (its only error source, captureGraphMetadata, always returns
+	// nil), so there is no generic fallback to fall to.
+	jg, err := graphToJSON(value)
+	if err != nil {
+		return nil, types.NewError("marshal", "json", "graph conversion", err)
 	}
-
-	// Fallback to generic encoding
-	return &jsonValue{
-		Kind: "generic",
-	}, nil
+	return graphValue(jg), nil
 }
 
 // netValue wraps a model, a layer or a tensor; nil for any other value.
@@ -145,4 +144,11 @@ func sliceValue(value any) *jsonValue {
 		SliceType: rv.Type().String(),
 		SliceData: value,
 	}
+}
+
+// isNilPointer reports whether value is a nil pointer of some type, which has
+// no content to encode and no usable methods.
+func isNilPointer(value any) bool {
+	rv := reflect.ValueOf(value)
+	return rv.Kind() == reflect.Pointer && rv.IsNil()
 }

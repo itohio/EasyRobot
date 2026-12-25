@@ -157,13 +157,42 @@ func TestCaptureDecisionMetadataNeedsNodesAndEdges(t *testing.T) {
 	}
 }
 
-// A DecisionFunction that returns a type which cannot be nil-tested makes the
-// capture panic (defect pinned, not fixed here).
-func TestCaptureDecisionMetadataNonFunctionResultPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Fatal("expected a panic")
+// A DecisionFunction or CriteriaFunction that does not return a function is
+// skipped, like one that returns nothing usable (it used to panic in the IsNil
+// test of a non-nilable result, e.g. a string).
+func TestCaptureDecisionMetadataNonFunctionResultIsSkipped(t *testing.T) {
+	a, b := &dNode{id: 1}, &dNode{id: 2}
+	for name, g := range map[string]any{
+		"string node function": dGraph[*notFuncNode]{nodes: []*notFuncNode{{1}}},
+		"string edge function": dGraphWithEdges{nodes: []*dNode{a, b}, edges: []*notFuncEdge{{a, b}}},
+	} {
+		meta, err := captureDecisionMetadata(reflect.ValueOf(g))
+		if err != nil || meta != nil {
+			t.Errorf("%s: meta %v err %v, want nil, nil", name, meta, err)
 		}
-	}()
-	_, _ = captureDecisionMetadata(reflect.ValueOf(dGraph[*notFuncNode]{nodes: []*notFuncNode{{1}}}))
+	}
+}
+
+// notFuncEdge's CriteriaFunction returns a string.
+type notFuncEdge struct{ from, to *dNode }
+
+func (e *notFuncEdge) From() *dNode             { return e.from }
+func (e *notFuncEdge) To() *dNode               { return e.to }
+func (e *notFuncEdge) Data() int                { return 0 }
+func (e *notFuncEdge) CriteriaFunction() string { return "x" }
+
+type dGraphWithEdges struct {
+	nodes []*dNode
+	edges []*notFuncEdge
+}
+
+func (g dGraphWithEdges) Nodes() iter.Seq[*dNode] { return dGraph[*dNode]{nodes: g.nodes}.Nodes() }
+func (g dGraphWithEdges) Edges() iter.Seq[*notFuncEdge] {
+	return func(yield func(*notFuncEdge) bool) {
+		for _, e := range g.edges {
+			if !yield(e) {
+				return
+			}
+		}
+	}
 }

@@ -245,7 +245,7 @@ func methodFuncName(val reflect.Value, method string) (name string, ok bool, err
 		return "", false, nil
 	}
 	fnVal := results[0]
-	if !fnVal.IsValid() || fnVal.IsNil() || fnVal.Kind() != reflect.Func {
+	if !fnVal.IsValid() || fnVal.Kind() != reflect.Func || fnVal.IsNil() {
 		return "", false, nil
 	}
 	name, err = functionName(fnVal)

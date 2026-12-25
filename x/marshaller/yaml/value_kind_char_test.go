@@ -120,13 +120,57 @@ func TestValueToYAMLSliceKeepsTheValue(t *testing.T) {
 	}
 }
 
-// A layer that has not seen an input yet has no Input tensor; converting it
-// dereferences nil (defect pinned, not fixed here).
-func TestValueToYAMLLayerWithoutInputPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Fatal("expected a panic")
+// A layer that has not run yet has no Input tensor: its shape is left out, as
+// the text marshaller does, instead of dereferencing nil.
+func TestValueToYAMLLayerWithoutInputHasNoShape(t *testing.T) {
+	v, err := NewMarshaller().valueToYAML(layers.NewReLU("relu"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Kind != "layer" || v.Layer == nil || v.Layer.Name != "relu" || v.Layer.InputShape != nil {
+		t.Errorf("layer = %+v", v.Layer)
+	}
+}
+
+// A freshly built Dense has weights but no gradients yet: the parameter keeps
+// its data and leaves the gradient out.
+func TestValueToYAMLUnrunDenseKeepsDataAndOmitsGrad(t *testing.T) {
+	dense, err := layers.NewDense(2, 3, layers.UseBias(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := NewMarshaller().valueToYAML(dense)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Layer.Parameters) == 0 {
+		t.Fatal("no parameters")
+	}
+	for k, p := range v.Layer.Parameters {
+		if p.Data == nil {
+			t.Errorf("parameter %q lost its data", k)
 		}
-	}()
-	_, _ = NewMarshaller().valueToYAML(layers.NewReLU("relu"))
+		if p.Grad != nil {
+			t.Errorf("parameter %q has a gradient before any backward pass", k)
+		}
+	}
+}
+
+func TestValueToYAMLNilValueIsAnError(t *testing.T) {
+	if _, err := NewMarshaller().valueToYAML(nil); err == nil {
+		t.Fatal("nil value accepted")
+	}
+}
+// A typed nil pointer has a type string, so the dropped reflect.TypeOf guard
+// never protected it; it used to panic in the reflection capture (and, for a
+// layer, in its methods). It is refused like a nil value.
+func TestValueToYAMLTypedNilPointerIsAnError(t *testing.T) {
+	var np *struct{ A int }
+	var nl *layers.ReLU
+	for name, v := range map[string]any{"struct pointer": np, "layer pointer": nl} {
+		got, err := NewMarshaller().valueToYAML(v)
+		if err == nil || got != nil {
+			t.Errorf("%s: got %v, %v; want an error", name, got, err)
+		}
+	}
 }

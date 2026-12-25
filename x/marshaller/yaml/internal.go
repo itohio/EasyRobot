@@ -152,8 +152,13 @@ func stringToDtype(s string) types.DataType {
 	}
 }
 
+// noTensor reports whether t has nothing to encode: a layer's Input is nil
+// until its first forward pass and a parameter's Grad is nil until its first
+// backward pass, and a tensor may be empty.
+func noTensor(t types.Tensor) bool { return t == nil || t.Empty() }
+
 func tensorToYAML(t types.Tensor) *yamlTensor {
-	if t.Empty() {
+	if noTensor(t) {
 		return nil
 	}
 
@@ -169,12 +174,8 @@ func parameterToYAML(p types.Parameter) yamlParameter {
 		RequiresGrad: p.RequiresGrad,
 	}
 
-	if !p.Data.Empty() {
-		result.Data = tensorToYAML(p.Data)
-	}
-	if !p.Grad.Empty() {
-		result.Grad = tensorToYAML(p.Grad)
-	}
+	result.Data = tensorToYAML(p.Data)
+	result.Grad = tensorToYAML(p.Grad)
 
 	return result
 }
@@ -188,7 +189,7 @@ func layerToYAML(layer types.Layer) yamlLayer {
 
 	// Get input shape if available
 	input := layer.Input()
-	if !input.Empty() {
+	if !noTensor(input) {
 		result.InputShape = input.Shape()
 	}
 
