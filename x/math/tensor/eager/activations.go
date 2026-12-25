@@ -91,6 +91,9 @@ func (t Tensor) Softmax(dim int, dst types.Tensor) types.Tensor {
 
 	switch t.Data().(type) {
 	case []float32:
+		if dst != nil && !dst.Empty() && !t.Shape().Equal(dst.Shape()) {
+			panic(fmt.Sprintf("tensor.Softmax: destination shape mismatch: expected %v, got %v", t.Shape(), dst.Shape()))
+		}
 		if !t.IsContiguous() || (dst != nil && !dst.Empty() && !dst.IsContiguous()) {
 			// The kernels below run on the buffers linearly: a strided operand or destination (a column view, a
 			// transposed view) is worked on as a contiguous scratch copy and the result is copied back.
@@ -111,10 +114,6 @@ func (t Tensor) Softmax(dim int, dst types.Tensor) types.Tensor {
 			dstData = types.GetTensorData[[]float32](t)
 			result = t // Return input tensor when dst is nil
 		} else {
-			if !t.Shape().Equal(dst.Shape()) {
-				panic("tensor.Softmax: destination shape mismatch")
-			}
-
 			tData = types.GetTensorData[[]float32](t)
 			dstData = types.GetTensorData[[]float32](dst)
 			result = dst

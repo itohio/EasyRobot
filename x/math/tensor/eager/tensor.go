@@ -298,6 +298,16 @@ func (t Tensor) DataWithOffset() any {
 			return []int8(nil)
 		}
 		return data[t.offset:]
+	case []uint8:
+		if t.offset >= len(data) {
+			return []uint8(nil)
+		}
+		return data[t.offset:]
+	case []complex64:
+		if t.offset >= len(data) {
+			return []complex64(nil)
+		}
+		return data[t.offset:]
 	default:
 		panic(fmt.Sprintf("tensor.DataWithOffset: unsupported data type: %T", t.data))
 	}
@@ -590,17 +600,18 @@ func (t Tensor) SetAt(value float64, indices ...int) {
 	t.setElementAtIndex(linearIdx, value)
 }
 
-// Reshape returns a tensor with the same data but different shape (zero-copy when possible).
+// Reshape returns a tensor with the same elements in row-major order but a different shape, of any element type.
 // The total number of elements must remain the same.
-// If dst is nil, creates a new tensor view (zero-copy when possible).
-// If dst is provided, copies reshaped data to dst and returns dst.
+// If dst is nil, returns a view (zero-copy) when the tensor's layout allows it: a contiguous tensor, or one reshaped to its
+// own shape; any other (a column range of a larger tensor, a transposed view) is copied, because strides cannot describe
+// its elements in the new shape.
+// If dst is provided, copies the reshaped elements to dst (which may itself be strided) and returns dst.
 func (t Tensor) Reshape(dst types.Tensor, newShape shape.Shape) types.Tensor {
 	if t.shape == nil && t.data == nil {
 		return nil
 	}
 	sh := shape.NewShape(newShape...)
-	tData := types.GetTensorData[[]float32](t)
-	if tData == nil {
+	if t.data == nil {
 		panic("tensor.Reshape: cannot reshape tensor with nil data")
 	}
 	// For views, compare with tensor size (which accounts for offset), not full data length
@@ -609,69 +620,7 @@ func (t Tensor) Reshape(dst types.Tensor, newShape shape.Shape) types.Tensor {
 	}
 
 	if IsNil(dst) {
-		// Create zero-copy view
-		// Preserve offset (reshape doesn't change memory offset)
-		// For strides: if rank changes, we need to handle it differently
-		var newStrides []int
-		oldRank := t.shape.Rank()
-		newRank := sh.Rank()
-
-		if oldRank == newRank {
-			// Same rank: preserve strides
-			if t.strides != nil {
-				newStrides = make([]int, len(t.strides))
-				copy(newStrides, t.strides)
-			}
-			// If t.strides == nil, newStrides remains nil (contiguous)
-		} else {
-			// Rank changed:
-			// - If original was contiguous (strides == nil), result is also contiguous
-			// - If original was non-contiguous, we cannot preserve strides across rank change
-			//   because the stride array length won't match. In this case, we need to copy.
-			//   However, for zero-copy views, we'll set strides to nil and let Strides() compute.
-			//   This means the view will appear contiguous even though the underlying memory isn't.
-			//   This is a limitation: reshape of non-contiguous tensors with rank change
-			//   cannot be truly zero-copy while preserving correct indexing.
-			//
-			//   For now, we'll allow it but the indexing will be incorrect for non-contiguous cases.
-			//   A proper solution would require copying the data, which breaks zero-copy.
-			//
-			//   Actually, wait - if the tensor is non-contiguous and we reshape with rank change,
-			//   we can't just compute new strides from shape because the memory layout doesn't match.
-			//   We need to either:
-			//   1. Copy the data (not zero-copy)
-			//   2. Keep original strides and map them somehow (complex)
-			//   3. Disallow this operation
-			//
-			//   For now, let's check if the tensor is contiguous. If not, we need to copy.
-			if t.strides != nil && !t.IsContiguous() {
-				// Non-contiguous tensor with rank change: need to copy
-				// Create new tensor and copy data using strided copy
-				result := New(t.DataType(), sh)
-				var srcStridesStatic [shape.MAX_DIMS]int
-				srcStrides := t.Strides(srcStridesStatic[:oldRank])
-				var dstStridesStatic [shape.MAX_DIMS]int
-				dstStrides := sh.Strides(dstStridesStatic[:newRank])
-
-				// Use strided copy
-				tData := types.GetTensorData[[]float32](t)
-				resultData := types.GetTensorData[[]float32](result)
-				if tData != nil && resultData != nil {
-					types1.CastClampedStridedAny(
-						resultData,
-						t.DataWithOffset(),
-						t.Shape().ToSlice(),
-						dstStrides,
-						srcStrides,
-					)
-				}
-				return result
-			}
-			// Contiguous tensor with rank change: can use zero-copy view
-			newStrides = nil
-		}
-
-		return Tensor{shape: sh, data: t.data, strides: newStrides, offset: t.offset, view: t.view}
+		return t.reshapedView(sh)
 	}
 
 	// Validate dst shape matches newShape
@@ -679,14 +628,30 @@ func (t Tensor) Reshape(dst types.Tensor, newShape shape.Shape) types.Tensor {
 		panic(fmt.Sprintf("tensor.Reshape: destination shape mismatch: expected %v, got %v", sh, dst.Shape()))
 	}
 
-	// Copy data to dst (data layout is same, just shape metadata changes)
-	tDataSlice := tData
-	dstData := types.GetTensorData[[]float32](dst)
-	if len(tDataSlice) != len(dstData) {
-		panic(fmt.Sprintf("tensor.Reshape: data size mismatch: expected %d, got %d", len(tDataSlice), len(dstData)))
+	if tData, ok := t.Data().([]float32); ok && t.IsContiguous() && dst.IsContiguous() {
+		dstData := types.GetTensorData[[]float32](dst)
+		if len(tData) != len(dstData) {
+			panic(fmt.Sprintf("tensor.Reshape: data size mismatch: expected %d, got %d", len(tData), len(dstData)))
+		}
+		copy(dstData, tData)
+		return dst
 	}
-	copy(dstData, tDataSlice)
-	return dst
+	return dst.Copy(t.reshapedView(sh))
+}
+
+// reshapedView returns the elements of t in the shape sh (of the same size): a view of t's data when its strides can
+// describe them, else a contiguous copy.
+func (t Tensor) reshapedView(sh shape.Shape) Tensor {
+	switch {
+	case t.IsContiguous():
+		return Tensor{shape: sh, data: t.data, offset: t.offset, view: t.view}
+	case t.shape.Equal(sh):
+		return Tensor{shape: sh, data: t.data, strides: append([]int(nil), t.strides...), offset: t.offset, view: t.view}
+	default:
+		c := New(t.DataType(), t.Shape())
+		c.Copy(t)
+		return Tensor{shape: sh, data: c.data}
+	}
 }
 
 // Slice extracts a contiguous slice along the specified dimension.

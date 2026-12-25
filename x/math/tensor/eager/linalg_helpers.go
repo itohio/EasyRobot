@@ -53,22 +53,22 @@ func (t Tensor) MatVecMulTransposed(dst types.Tensor, matrix types.Tensor, vecto
 
 	switch t.Data().(type) {
 	case []float32:
-		// Leading dimension of matrix (row-major: number of columns)
-		ldA := N
+		// The matrix is used in place through its row step (a view of rows or columns) or as a contiguous copy; the vector
+		// and the result are contiguous, or copied (the result back) when strided.
+		matrixData, ldA := gemmOperand(matrix)
+		vectorData := types.GetTensorData[[]float32](contiguousCopy(vector))
+		target, strided := scratchFor(result)
+		resultData := types.GetTensorData[[]float32](target)
 
 		// Use primitive.Gemv_T
-		alpha32 := float32(alpha)
-		beta32 := float32(beta)
-		matrixData := types.GetTensorData[[]float32](matrix)
-		vectorData := types.GetTensorData[[]float32](vector)
-		resultData := types.GetTensorData[[]float32](result)
 		fp32.Gemv_T(
 			resultData, // y (output)
 			matrixData, // A (matrix)
 			vectorData, // x (vector)
 			ldA, M, N,  // leading dimension, rows, cols
-			alpha32, beta32, // scaling factors
+			float32(alpha), float32(beta), // scaling factors
 		)
+		result = finishScratch(result, target, strided)
 	default:
 		panic(fmt.Sprintf("tensor.MatVecMulTransposed: unsupported data type: %T", t.Data()))
 	}
