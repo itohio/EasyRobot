@@ -189,57 +189,89 @@ func (s *Solver) SolveModel(m Model) (Fit, error) {
 	// column of the Jacobian is about 1 in size.
 	var th [6]float64
 	th[3], th[4], th[5] = g, g, g
-	cost := s.cost(&th, g)
+	if err := s.minimise(&th, g, np); err != nil {
+		return Fit{}, err
+	}
+	cond, err := s.conditionAt(&th, g, np)
+	if err != nil {
+		return Fit{}, err
+	}
+	return s.fitAt(m, &th, g, cond), nil
+}
+
+// minimise moves θ to the least-squares minimum of the residuals by Levenberg–Marquardt steps (at most 200). It
+// returns ErrIllPosed if a damped normal equation is singular or the steps do not converge.
+func (s *Solver) minimise(th *[6]float64, g float64, np int) error {
+	cost := s.cost(th, g)
 	lambda := 1e-3
 	converged := false
 	for iter := 0; iter < 200 && !converged; iter++ {
-		s.jtj = [6][6]float64{}
-		var jtr [6]float64
-		s.normal(&th, g, np, &s.jtj, &jtr)
-		for {
-			s.a = [6][6]float64{}
-			var b [6]float64
-			for i := range np {
-				for j := range np {
-					s.a[i][j] = s.jtj[i][j]
-				}
-				s.a[i][i] += lambda * max(s.jtj[i][i], 1e-12)
-				b[i] = -jtr[i]
-			}
-			step, ok := solve(&s.a, &b, np)
-			if !ok {
-				return Fit{}, ErrIllPosed
-			}
-			next := th
-			size := 0.0
-			for i := range np {
-				next[i] += step[i]
-				size = max(size, math.Abs(step[i]))
-			}
-			if c := s.cost(&next, g); c <= cost {
-				th, cost = next, c
-				lambda = max(lambda/10, 1e-12)
-				converged = size < 1e-12*g
-				break
-			}
-			lambda *= 10
-			if lambda > 1e12 {
-				converged = true // no step lowers the cost: at the minimum
-				break
-			}
+		var err error
+		if converged, err = s.lmStep(th, &cost, &lambda, g, np); err != nil {
+			return err
 		}
 	}
 	if !converged {
-		return Fit{}, ErrIllPosed
+		return ErrIllPosed
 	}
+	return nil
+}
+
+// lmStep takes one Levenberg–Marquardt step from θ: it raises the damping lambda until the step lowers the cost, then
+// keeps it (and lowers lambda). converged is true when the step is negligible, or when no damping up to 1e12 lowers the
+// cost (θ is at the minimum). ErrIllPosed if the damped normal equation is singular.
+func (s *Solver) lmStep(th *[6]float64, cost, lambda *float64, g float64, np int) (converged bool, err error) {
 	s.jtj = [6][6]float64{}
 	var jtr [6]float64
-	s.normal(&th, g, np, &s.jtj, &jtr)
+	s.normal(th, g, np, &s.jtj, &jtr)
+	for {
+		s.a = [6][6]float64{}
+		var b [6]float64
+		for i := range np {
+			for j := range np {
+				s.a[i][j] = s.jtj[i][j]
+			}
+			s.a[i][i] += *lambda * max(s.jtj[i][i], 1e-12)
+			b[i] = -jtr[i]
+		}
+		step, ok := solve(&s.a, &b, np)
+		if !ok {
+			return false, ErrIllPosed
+		}
+		next := *th
+		size := 0.0
+		for i := range np {
+			next[i] += step[i]
+			size = max(size, math.Abs(step[i]))
+		}
+		if c := s.cost(&next, g); c <= *cost {
+			*th, *cost = next, c
+			*lambda = max(*lambda/10, 1e-12)
+			return size < 1e-12*g, nil
+		}
+		*lambda *= 10
+		if *lambda > 1e12 {
+			return true, nil // no step lowers the cost: at the minimum
+		}
+	}
+}
+
+// conditionAt returns the condition number of the normal equation at θ, or ErrIllPosed if it is above MaxCond (a NaN
+// is refused).
+func (s *Solver) conditionAt(th *[6]float64, g float64, np int) (float64, error) {
+	s.jtj = [6][6]float64{}
+	var jtr [6]float64
+	s.normal(th, g, np, &s.jtj, &jtr)
 	cond := condition(&s.jtj, np, &s.eig)
 	if !(cond <= MaxCond) {
-		return Fit{}, ErrIllPosed
+		return 0, ErrIllPosed
 	}
+	return cond, nil
+}
 
+// fitAt builds the Fit of model m at θ with condition number cond: offset and scale, the residual of each pose and
+// their RMS, and the mean gyro bias.
+func (s *Solver) fitAt(m Model, th *[6]float64, g, cond float64) Fit {
 	f := Fit{Model: m, Poses: s.n, Cond: float32(cond)}
 	for i := range 3 {
 		f.Offset[i] = float32(th[i])
@@ -247,7 +279,7 @@ func (s *Solver) SolveModel(m Model) (Fit, error) {
 	}
 	var sq float64
 	for p := range s.n {
-		r := s.residual(&th, g, p)
+		r := s.residual(th, g, p)
 		f.Residual[p] = float32(r)
 		sq += r * r
 		for i := range 3 {
@@ -258,7 +290,7 @@ func (s *Solver) SolveModel(m Model) (Fit, error) {
 		f.GyroBias[i] /= float32(s.n)
 	}
 	f.RMS = float32(math.Sqrt(sq / float64(s.n)))
-	return f, nil
+	return f
 }
 
 // residual is pose p's |f| − g at θ.
