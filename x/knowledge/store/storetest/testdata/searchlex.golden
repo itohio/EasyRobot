@@ -1,0 +1,180 @@
+subtest MoreTermsRankHigher
+  put filler/f00.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f01.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f02.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f03.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f04.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f05.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f06.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f07.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f08.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f09.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put rank/one.md kind=md scope=ws chunks={ord=0 h=[] sym="" "alpha gamma delta omega"}
+  put rank/both.md kind=md scope=ws chunks={ord=0 h=[] sym="" "alpha beta gamma delta"}
+  search terms=["alpha" "beta"] k=10 filter={In:[] Kinds:[] Scopes:[] Not:[]} -> rank/both.md["alpha" "beta"] rank/one.md["alpha"] err=<nil>
+subtest RarerTermRanksHigher
+  put filler/f00.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f01.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f02.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f03.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f04.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f05.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f06.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f07.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f08.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f09.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put idf/x.md kind=md scope=ws chunks={ord=0 h=[] sym="" "common apple banana cherry"}
+  put idf/y.md kind=md scope=ws chunks={ord=0 h=[] sym="" "rare apple banana cherry"}
+  put idf/c1.md kind=md scope=ws chunks={ord=0 h=[] sym="" "common melon grape lemon"}
+  put idf/c2.md kind=md scope=ws chunks={ord=0 h=[] sym="" "common melon grape lemon"}
+  put idf/c3.md kind=md scope=ws chunks={ord=0 h=[] sym="" "common melon grape lemon"}
+  put idf/c4.md kind=md scope=ws chunks={ord=0 h=[] sym="" "common melon grape lemon"}
+  search terms=["rare" "common"] k=10 filter={In:[] Kinds:[] Scopes:[] Not:[]} -> idf/y.md["rare"] idf/x.md["common"] idf/c1.md["common"] idf/c2.md["common"] idf/c3.md["common"] idf/c4.md["common"] err=<nil>
+subtest TermFrequencySaturates
+  put filler/f00.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f01.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f02.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f03.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f04.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f05.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f06.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f07.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f08.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f09.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put sat/many.md kind=md scope=ws chunks={ord=0 h=[] sym="" "foo foo foo foo foo foo foo foo foo foo"}
+  put sat/once.md kind=md scope=ws chunks={ord=0 h=[] sym="" "foo one two three four five six seven eight nine"}
+  search terms=["foo"] k=10 filter={In:[] Kinds:[] Scopes:[] Not:[]} -> sat/many.md["foo"] sat/once.md["foo"] err=<nil>
+subtest HeadingOutranksBody
+  put filler/f00.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f01.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f02.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f03.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f04.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f05.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f06.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f07.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f08.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f09.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put fw/body.md kind=md scope=ws chunks={ord=0 h=["other"] sym="" "zeta bb cc"}
+  put fw/head.md kind=md scope=ws chunks={ord=0 h=["zeta"] sym="" "aa bb cc"}
+  search terms=["zeta"] k=10 filter={In:[] Kinds:[] Scopes:[] Not:[]} -> fw/head.md["zeta"] fw/body.md["zeta"] err=<nil>
+subtest SymbolOutranksBody
+  put filler/f00.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f01.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f02.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f03.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f04.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f05.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f06.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f07.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f08.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f09.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put fw/body.go kind=go scope=ws chunks={ord=0 h=[] sym="Other" "zeta bb cc"}
+  put fw/sym.go kind=go scope=ws chunks={ord=0 h=[] sym="Zeta" "aa bb cc"}
+  search terms=["zeta"] k=10 filter={In:[] Kinds:[] Scopes:[] Not:[]} -> fw/sym.go["zeta"] fw/body.go["zeta"] err=<nil>
+subtest PathCounts
+  put filler/f00.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f01.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f02.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f03.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f04.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f05.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f06.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f07.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f08.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f09.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put other/x.md kind=md scope=ws chunks={ord=0 h=[] sym="" "zeta bb cc"}
+  put zeta/x.md kind=md scope=ws chunks={ord=0 h=[] sym="" "aa bb cc"}
+  search terms=["zeta"] k=10 filter={In:[] Kinds:[] Scopes:[] Not:[]} -> zeta/x.md["zeta"] other/x.md["zeta"] err=<nil>
+subtest Identifiers
+  put filler/f00.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f01.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f02.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f03.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f04.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f05.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f06.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f07.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f08.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f09.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put ids/ticket.md kind=md scope=ws chunks={ord=0 h=[] sym="" "Ticket DEV-061 calls rpc.svc.find to check ClientPermissions."}
+  put ids/split.md kind=md scope=ws chunks={ord=0 h=[] sym="" "dev 061 rpc svc find client permissions"}
+  search terms=["dev-061"] k=10 filter={In:[] Kinds:[] Scopes:[] Not:[]} -> ids/ticket.md["dev-061"] err=<nil>
+  search terms=["rpc.svc.find"] k=10 filter={In:[] Kinds:[] Scopes:[] Not:[]} -> ids/ticket.md["rpc.svc.find"] err=<nil>
+  search terms=["clientpermissions"] k=10 filter={In:[] Kinds:[] Scopes:[] Not:[]} -> ids/ticket.md["clientpermissions"] err=<nil>
+  search terms=["rpc.svc.find" "rpc" "svc" "find"] k=10 filter={In:[] Kinds:[] Scopes:[] Not:[]} -> ids/ticket.md["rpc.svc.find" "rpc" "svc" "find"] ids/split.md["rpc" "svc" "find"] err=<nil>
+subtest ORSemanticsAndMatched
+  put filler/f00.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f01.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f02.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f03.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f04.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f05.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f06.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f07.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f08.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f09.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put or/a.md kind=md scope=ws chunks={ord=0 h=[] sym="" "alpha aa bb"}
+  put or/b.md kind=md scope=ws chunks={ord=0 h=[] sym="" "beta aa bb"}
+  put or/ab.md kind=md scope=ws chunks={ord=0 h=[] sym="" "alpha beta aa"}
+  search terms=["beta" "alpha" "nomatchterm"] k=10 filter={In:[] Kinds:[] Scopes:[] Not:[]} -> or/ab.md["beta" "alpha"] or/a.md["alpha"] or/b.md["beta"] err=<nil>
+  search terms=["BETA" "alpha" "alpha"] k=10 filter={In:[] Kinds:[] Scopes:[] Not:[]} -> or/ab.md["beta" "alpha"] or/a.md["alpha"] or/b.md["beta"] err=<nil>
+subtest KRespected
+  put filler/f00.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f01.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f02.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f03.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f04.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put k/1.md kind=md scope=ws chunks={ord=0 h=[] sym="" "kterm aa bb cc dd"}
+  put k/2.md kind=md scope=ws chunks={ord=0 h=[] sym="" "kterm kterm bb cc dd"}
+  put k/3.md kind=md scope=ws chunks={ord=0 h=[] sym="" "kterm kterm kterm cc dd"}
+  put k/4.md kind=md scope=ws chunks={ord=0 h=[] sym="" "kterm kterm kterm kterm dd"}
+  search terms=["kterm"] k=10 filter={In:[] Kinds:[] Scopes:[] Not:[]} -> k/4.md["kterm"] k/3.md["kterm"] k/2.md["kterm"] k/1.md["kterm"] err=<nil>
+  search terms=["kterm"] k=2 filter={In:[] Kinds:[] Scopes:[] Not:[]} -> k/4.md["kterm"] k/3.md["kterm"] err=<nil>
+  search terms=["kterm"] k=0 filter={In:[] Kinds:[] Scopes:[] Not:[]} ->  err=<nil>
+subtest FilterBeforeTopK
+  put filler/f00.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f01.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f02.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f03.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f04.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f05.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f06.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f07.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f08.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f09.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put notes/strong.md kind=md scope=notes chunks={ord=0 h=[] sym="" "fterm fterm fterm aa"}
+  put code/x.go kind=go scope=code chunks={ord=0 h=[] sym="" "fterm fterm aa bb"}
+  put keep/weak.md kind=md scope=keep chunks={ord=0 h=[] sym="" "fterm aa bb cc"}
+  search terms=["fterm"] k=1 filter={In:[] Kinds:[] Scopes:[] Not:[]} -> notes/strong.md["fterm"] err=<nil>
+  search terms=["fterm"] k=1 filter={In:[keep] Kinds:[] Scopes:[] Not:[]} -> keep/weak.md["fterm"] err=<nil>
+  search terms=["fterm"] k=1 filter={In:[keep/] Kinds:[] Scopes:[] Not:[]} -> keep/weak.md["fterm"] err=<nil>
+  search terms=["fterm"] k=1 filter={In:[keep/weak.md] Kinds:[] Scopes:[] Not:[]} -> keep/weak.md["fterm"] err=<nil>
+  search terms=["fterm"] k=10 filter={In:[kee] Kinds:[] Scopes:[] Not:[]} ->  err=<nil>
+  search terms=["fterm"] k=10 filter={In:[keep code] Kinds:[] Scopes:[] Not:[]} -> code/x.go["fterm"] keep/weak.md["fterm"] err=<nil>
+  search terms=["fterm"] k=1 filter={In:[] Kinds:[go] Scopes:[] Not:[]} -> code/x.go["fterm"] err=<nil>
+  search terms=["fterm"] k=1 filter={In:[] Kinds:[] Scopes:[keep] Not:[]} -> keep/weak.md["fterm"] err=<nil>
+  search terms=["fterm"] k=1 filter={In:[] Kinds:[] Scopes:[] Not:[notes/strong.md]} -> code/x.go["fterm"] err=<nil>
+  search terms=["fterm"] k=10 filter={In:[] Kinds:[md] Scopes:[] Not:[notes/strong.md]} -> keep/weak.md["fterm"] err=<nil>
+subtest EmptyQuery
+  put e/a.md kind=md scope=ws chunks={ord=0 h=[] sym="" "alpha"}
+  search terms=[] k=10 filter={In:[] Kinds:[] Scopes:[] Not:[]} ->  err=<nil>
+  search terms=[] k=10 filter={In:[] Kinds:[] Scopes:[] Not:[]} ->  err=<nil>
+  search terms=[""] k=10 filter={In:[] Kinds:[] Scopes:[] Not:[]} ->  err=<nil>
+  search terms=[" "] k=10 filter={In:[] Kinds:[] Scopes:[] Not:[]} ->  err=<nil>
+  search terms=["!!"] k=10 filter={In:[] Kinds:[] Scopes:[] Not:[]} ->  err=<nil>
+subtest TiesByDocThenOrd
+  put filler/f00.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f01.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f02.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f03.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f04.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f05.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f06.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f07.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f08.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put filler/f09.md kind=md scope=ws chunks={ord=0 h=[] sym="" "lorem ipsum dolor sit amet consectetur adipiscing elit sed tempor"}
+  put tie/b.md kind=md scope=ws chunks={ord=0 h=[] sym="" "tieterm aa"}
+  put tie/a.md kind=md scope=ws chunks={ord=1 h=[] sym="" "tieterm aa"}{ord=0 h=[] sym="" "tieterm aa"}
+  search terms=["tieterm"] k=10 filter={In:[] Kinds:[] Scopes:[] Not:[]} -> tie/a.md["tieterm"] tie/a.md["tieterm"] tie/b.md["tieterm"] err=<nil>
+  search terms=["tieterm"] k=2 filter={In:[] Kinds:[] Scopes:[] Not:[]} -> tie/a.md["tieterm"] tie/a.md["tieterm"] err=<nil>
