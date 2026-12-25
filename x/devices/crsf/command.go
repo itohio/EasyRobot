@@ -5,14 +5,19 @@ package crsf
 type CommandID byte
 
 const (
+	// CmdGeneralFC is command ID 0x0A, the flight controller general commands; EncodeBaudProposal and EncodeBaudConfirm
+	// send their sub-commands under it.
 	CmdGeneralFC CommandID = 0x0A // Flight controller general commands
 	// CmdGeneralBluetooth is kept for source compatibility. In ExpressLRS
 	// (crsf_protocol.h) 0x10 is CRSF_COMMAND_SUBCMD_RX, the receiver realm that
 	// carries bind: use CmdRX. No ExpressLRS source names 0x10 Bluetooth.
 	CmdGeneralBluetooth CommandID = 0x10
-	CmdGeneralWifi      CommandID = 0x11
-	CmdGeneralVTX       CommandID = 0x08
-	CmdGeneralOSD       CommandID = 0x09
+	// CmdGeneralWifi is command ID 0x11. It is declared only; nothing in this package sends or matches it.
+	CmdGeneralWifi CommandID = 0x11
+	// CmdGeneralVTX is command ID 0x08, named VTX. It is declared only; nothing in this package sends or matches it.
+	CmdGeneralVTX CommandID = 0x08
+	// CmdGeneralOSD is command ID 0x09, named OSD. It is declared only; nothing in this package sends or matches it.
+	CmdGeneralOSD CommandID = 0x09
 	// CmdGeneralRX is kept for source compatibility. 0x20 is not the receiver
 	// realm of an ExpressLRS TX module; a frame using it does not bind. Use
 	// CmdRX with SubCmdBindRX, or EncodeBind.
@@ -25,9 +30,14 @@ const (
 type SubCommandID byte
 
 const (
-	SubCmdBindRX      SubCommandID = 0x01 // Bind receiver (CRSF_COMMAND_SUBCMD_RX_BIND, under CmdRX)
+	// SubCmdBindRX is sub-command 0x01 of CmdRX, which puts the receiver in bind mode; EncodeBind builds the frame.
+	SubCmdBindRX SubCommandID = 0x01 // Bind receiver (CRSF_COMMAND_SUBCMD_RX_BIND, under CmdRX)
+	// SubCmdModelSelect is sub-command 0x05, selecting a model ID. It is declared only; nothing in this package sends or
+	// matches it.
 	SubCmdModelSelect SubCommandID = 0x05 // Select model ID
-	SubCmdSetRXBaud   SubCommandID = 0x70 // Propose baud rate change (RX→FC)
+	// SubCmdSetRXBaud is sub-command 0x70 of CmdGeneralFC, proposing a new baud rate; EncodeBaudProposal sends it.
+	SubCmdSetRXBaud SubCommandID = 0x70 // Propose baud rate change (RX→FC)
+	// SubCmdConfirmBaud is sub-command 0x71 of CmdGeneralFC, confirming a proposed baud rate; EncodeBaudConfirm sends it.
 	SubCmdConfirmBaud SubCommandID = 0x71 // Confirm baud rate change (FC→RX)
 )
 

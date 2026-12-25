@@ -1,6 +1,7 @@
 package crsf
 
 const (
+	// NumChannels is the number of RC channels in a packed channels frame, 16.
 	NumChannels     = 16
 	channelsPayload = 22 // 16 × 11 bits = 176 bits = 22 bytes
 
@@ -10,14 +11,19 @@ const (
 	//
 	// ChannelMin and ChannelMax are the nominal (100 %) limits; ELRS sends up
 	// to 0..2047 for ±125 %.
-	ChannelMin    uint16 = 172
+	ChannelMin uint16 = 172
+	// ChannelCenter is the raw tick value of a centred channel, 992; it maps to MicrosecondsCenter.
 	ChannelCenter uint16 = 992
-	ChannelMax    uint16 = 1811
+	// ChannelMax is the raw tick value of a channel at +100 %, 1811; it maps to MicrosecondsMax. The 11-bit field itself
+	// holds up to 2047.
+	ChannelMax uint16 = 1811
 
 	// Pulse widths that ChannelMin, ChannelCenter and ChannelMax map to.
-	MicrosecondsMin    uint16 = 988
+	MicrosecondsMin uint16 = 988
+	// MicrosecondsCenter is the servo pulse width in µs of ChannelCenter, 1500.
 	MicrosecondsCenter uint16 = 1500
-	MicrosecondsMax    uint16 = 2012
+	// MicrosecondsMax is the servo pulse width in µs of ChannelMax, 2012.
+	MicrosecondsMax uint16 = 2012
 
 	channelField uint16 = 0x7FF // largest 11-bit value
 )

@@ -10,21 +10,37 @@ import (
 type ParamType uint8
 
 const (
-	ParamUint8      ParamType = 0   // CRSF_UINT8
-	ParamInt8       ParamType = 1   // CRSF_INT8
-	ParamUint16     ParamType = 2   // CRSF_UINT16
-	ParamInt16      ParamType = 3   // CRSF_INT16
-	ParamUint32     ParamType = 4   // CRSF_UINT32
-	ParamInt32      ParamType = 5   // CRSF_INT32
-	ParamUint64     ParamType = 6   // CRSF_UINT64
-	ParamInt64      ParamType = 7   // CRSF_INT64
-	ParamFloat      ParamType = 8   // CRSF_FLOAT
-	ParamTextSelect ParamType = 9   // CRSF_TEXT_SELECTION
-	ParamString     ParamType = 10  // CRSF_STRING
-	ParamFolder     ParamType = 11  // CRSF_FOLDER
-	ParamInfo       ParamType = 12  // CRSF_INFO, a read-only name/value text
-	ParamCommand    ParamType = 13  // CRSF_COMMAND
-	ParamVTX        ParamType = 15  // CRSF_VTX
+	// ParamUint8 is the parameter type 0: an unsigned 8-bit integer (CRSF_UINT8).
+	ParamUint8 ParamType = 0 // CRSF_UINT8
+	// ParamInt8 is the parameter type 1: a signed 8-bit integer (CRSF_INT8).
+	ParamInt8 ParamType = 1 // CRSF_INT8
+	// ParamUint16 is the parameter type 2: an unsigned 16-bit integer (CRSF_UINT16).
+	ParamUint16 ParamType = 2 // CRSF_UINT16
+	// ParamInt16 is the parameter type 3: a signed 16-bit integer (CRSF_INT16).
+	ParamInt16 ParamType = 3 // CRSF_INT16
+	// ParamUint32 is the parameter type 4: an unsigned 32-bit integer (CRSF_UINT32).
+	ParamUint32 ParamType = 4 // CRSF_UINT32
+	// ParamInt32 is the parameter type 5: a signed 32-bit integer (CRSF_INT32).
+	ParamInt32 ParamType = 5 // CRSF_INT32
+	// ParamUint64 is the parameter type 6: an unsigned 64-bit integer (CRSF_UINT64).
+	ParamUint64 ParamType = 6 // CRSF_UINT64
+	// ParamInt64 is the parameter type 7: a signed 64-bit integer (CRSF_INT64).
+	ParamInt64 ParamType = 7 // CRSF_INT64
+	// ParamFloat is the parameter type 8: a float (CRSF_FLOAT).
+	ParamFloat ParamType = 8 // CRSF_FLOAT
+	// ParamTextSelect is the parameter type 9: a selection from a list of texts (CRSF_TEXT_SELECTION).
+	ParamTextSelect ParamType = 9 // CRSF_TEXT_SELECTION
+	// ParamString is the parameter type 10: a string (CRSF_STRING).
+	ParamString ParamType = 10 // CRSF_STRING
+	// ParamFolder is the parameter type 11: a folder of other fields (CRSF_FOLDER).
+	ParamFolder ParamType = 11 // CRSF_FOLDER
+	// ParamInfo is the parameter type 12: a read-only name and value text (CRSF_INFO).
+	ParamInfo ParamType = 12 // CRSF_INFO, a read-only name/value text
+	// ParamCommand is the parameter type 13: a command field (CRSF_COMMAND).
+	ParamCommand ParamType = 13 // CRSF_COMMAND
+	// ParamVTX is the parameter type 15: a VTX field (CRSF_VTX).
+	ParamVTX ParamType = 15 // CRSF_VTX
+	// ParamOutOfRange is the parameter type 127: the out-of-range marker (CRSF_OUT_OF_RANGE).
 	ParamOutOfRange ParamType = 127 // CRSF_OUT_OF_RANGE
 
 	// ParamHiddenFlag is or'ed into the type byte on the wire to hide the
@@ -49,14 +65,21 @@ const (
 type ParamAccess uint8
 
 const (
-	ParamHidden    ParamAccess = 0
-	ParamReadOnly  ParamAccess = 1
+	// ParamHidden is the ParamAccess value 0. It is declared only; nothing in this module uses it.
+	ParamHidden ParamAccess = 0
+	// ParamReadOnly is the ParamAccess value 1. It is declared only; nothing in this module uses it.
+	ParamReadOnly ParamAccess = 1
+	// ParamReadWrite is the ParamAccess value 3. It is declared only; nothing in this module uses it.
 	ParamReadWrite ParamAccess = 3
 )
 
 var (
+	// ErrParamChunkIncomplete is declared for an entry whose chunks are not all received; nothing in this module returns
+	// it (ParamAssembler.Add reports done instead).
 	ErrParamChunkIncomplete = errors.New("crsf: parameter chunk incomplete")
-	ErrParamInvalid         = errors.New("crsf: invalid parameter data")
+	// ErrParamInvalid is returned by ParseParamEntry when the entry data is shorter than 3 bytes or its name is not
+	// NUL-terminated, and by ParamEntry.Command when the entry is not a ParamCommand or its value is shorter than 2 bytes.
+	ErrParamInvalid = errors.New("crsf: invalid parameter data")
 )
 
 // ParamEntry is a parameter settings entry (Type 0x2B) once its first chunk

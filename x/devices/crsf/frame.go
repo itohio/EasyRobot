@@ -3,14 +3,19 @@ package crsf
 import "errors"
 
 const (
+	// MaxFrameSize is the largest frame on the wire in bytes, 64: sync, length, type, payload and CRC.
 	MaxFrameSize = 64
+	// MinFrameSize is the smallest frame on the wire in bytes, 4: sync, length, type and CRC with an empty payload.
 	MinFrameSize = 4 // sync + len + type + crc
-	MaxPayload   = 60 // 64 - sync - len - type - crc
+	// MaxPayload is the largest payload of a frame in bytes, 60 (MaxFrameSize without sync, length, type and CRC).
+	MaxPayload = 60 // 64 - sync - len - type - crc
 
 	// Range of the length byte, which counts type, payload and CRC.
 	minLengthByte = 2
 	maxLengthByte = MaxFrameSize - 2
 
+	// SyncByte is the sync byte 0xC8 that Frame.Marshal writes first; Frame.Unmarshal also accepts a device address as the
+	// first byte.
 	SyncByte byte = 0xC8
 )
 
@@ -18,47 +23,92 @@ const (
 type Address byte
 
 const (
-	AddrBroadcast        Address = 0x00
-	AddrUSB              Address = 0x10
-	AddrBluetooth        Address = 0x12
-	AddrOSD              Address = 0x80
-	AddrCurrentSensor    Address = 0xC0
-	AddrGPS              Address = 0xC2
+	// AddrBroadcast is the device address 0x00 (the broadcast address); Frame.Unmarshal accepts it as the first byte of a
+	// frame.
+	AddrBroadcast Address = 0x00
+	// AddrUSB is the device address 0x10 (USB); Frame.Unmarshal accepts it as the first byte of a frame.
+	AddrUSB Address = 0x10
+	// AddrBluetooth is the device address 0x12 (Bluetooth); Frame.Unmarshal accepts it as the first byte of a frame.
+	AddrBluetooth Address = 0x12
+	// AddrOSD is the device address 0x80 (OSD); Frame.Unmarshal accepts it as the first byte of a frame.
+	AddrOSD Address = 0x80
+	// AddrCurrentSensor is the device address 0xC0 (current sensor); Frame.Unmarshal accepts it as the first byte of a
+	// frame.
+	AddrCurrentSensor Address = 0xC0
+	// AddrGPS is the device address 0xC2 (GPS); Frame.Unmarshal accepts it as the first byte of a frame.
+	AddrGPS Address = 0xC2
+	// AddrFlightController is the device address 0xC8 (flight controller); Frame.Unmarshal accepts it as the first byte of
+	// a frame.
 	AddrFlightController Address = 0xC8
-	AddrRaceTag          Address = 0xCC
-	AddrVTX              Address = 0xCE
-	AddrRemoteControl    Address = 0xEA
-	AddrReceiver         Address = 0xEC
-	AddrTransmitter      Address = 0xEE
+	// AddrRaceTag is the device address 0xCC (race tag); Frame.Unmarshal accepts it as the first byte of a frame.
+	AddrRaceTag Address = 0xCC
+	// AddrVTX is the device address 0xCE (VTX); Frame.Unmarshal accepts it as the first byte of a frame.
+	AddrVTX Address = 0xCE
+	// AddrRemoteControl is the device address 0xEA (remote control, the RC handset); Frame.Unmarshal accepts it as the
+	// first byte of a frame.
+	AddrRemoteControl Address = 0xEA
+	// AddrReceiver is the device address 0xEC (receiver); Frame.Unmarshal accepts it as the first byte of a frame.
+	AddrReceiver Address = 0xEC
+	// AddrTransmitter is the device address 0xEE (transmitter module); Frame.Unmarshal accepts it as the first byte of a
+	// frame.
+	AddrTransmitter Address = 0xEE
 )
 
 // Type identifies the frame payload type.
 type Type byte
 
 const (
-	TypeGPS            Type = 0x02
-	TypeGPSTime        Type = 0x03
-	TypeVario          Type = 0x07
-	TypeBattery        Type = 0x08
-	TypeBaroAltitude   Type = 0x09
-	TypeHeartbeat      Type = 0x0B
-	TypeLinkStats      Type = 0x14
+	// TypeGPS is the frame type 0x02: GPS position (GPS).
+	TypeGPS Type = 0x02
+	// TypeGPSTime is the frame type 0x03: GPS time.
+	TypeGPSTime Type = 0x03
+	// TypeVario is the frame type 0x07: variometer.
+	TypeVario Type = 0x07
+	// TypeBattery is the frame type 0x08: battery sensor (Battery).
+	TypeBattery Type = 0x08
+	// TypeBaroAltitude is the frame type 0x09: barometric altitude and vertical speed (BaroAltitude).
+	TypeBaroAltitude Type = 0x09
+	// TypeHeartbeat is the frame type 0x0B: heartbeat (Heartbeat).
+	TypeHeartbeat Type = 0x0B
+	// TypeLinkStats is the frame type 0x14: link statistics (LinkStatistics).
+	TypeLinkStats Type = 0x14
+	// TypeChannelsPacked is the frame type 0x16: packed RC channels (Channels).
 	TypeChannelsPacked Type = 0x16
-	TypeLinkStatsRX    Type = 0x1C
-	TypeLinkStatsTX    Type = 0x1D
-	TypeAttitude       Type = 0x1E
-	TypeFlightMode     Type = 0x21
+	// TypeLinkStatsRX is the frame type 0x1C: receiver link statistics (LinkStatsRX).
+	TypeLinkStatsRX Type = 0x1C
+	// TypeLinkStatsTX is the frame type 0x1D: transmitter link statistics (LinkStatsTX).
+	TypeLinkStatsTX Type = 0x1D
+	// TypeAttitude is the frame type 0x1E: attitude (Attitude).
+	TypeAttitude Type = 0x1E
+	// TypeFlightMode is the frame type 0x21: flight mode text (FlightMode).
+	TypeFlightMode Type = 0x21
 
 	// Extended frame types (dest + origin in payload)
-	TypePingDevices    Type = 0x28
-	TypeDeviceInfo     Type = 0x29
-	TypeParamEntry     Type = 0x2B
-	TypeParamRead      Type = 0x2C
-	TypeParamWrite     Type = 0x2D
-	TypeCommand        Type = 0x32
-	TypeTimingCorrect  Type = 0x3A
-	TypeMSPRequest     Type = 0x7A
-	TypeMSPResponse    Type = 0x7B
+	TypePingDevices Type = 0x28
+	// TypeDeviceInfo is the frame type 0x29: device info. It is an extended frame: the payload starts with a destination
+	// and an origin address.
+	TypeDeviceInfo Type = 0x29
+	// TypeParamEntry is the frame type 0x2B: parameter settings entry (ParamEntry, ParamChunk). It is an extended frame:
+	// the payload starts with a destination and an origin address.
+	TypeParamEntry Type = 0x2B
+	// TypeParamRead is the frame type 0x2C: parameter read request (ParamRead). It is an extended frame: the payload
+	// starts with a destination and an origin address.
+	TypeParamRead Type = 0x2C
+	// TypeParamWrite is the frame type 0x2D: parameter write request (ParamWrite). It is an extended frame: the payload
+	// starts with a destination and an origin address.
+	TypeParamWrite Type = 0x2D
+	// TypeCommand is the frame type 0x32: direct command (Command). It is an extended frame: the payload starts with a
+	// destination and an origin address.
+	TypeCommand Type = 0x32
+	// TypeTimingCorrect is the frame type 0x3A: timing correction. It is an extended frame: the payload starts with a
+	// destination and an origin address.
+	TypeTimingCorrect Type = 0x3A
+	// TypeMSPRequest is the frame type 0x7A: MSP request. It is an extended frame: the payload starts with a destination
+	// and an origin address.
+	TypeMSPRequest Type = 0x7A
+	// TypeMSPResponse is the frame type 0x7B: MSP response. It is an extended frame: the payload starts with a destination
+	// and an origin address.
+	TypeMSPResponse Type = 0x7B
 )
 
 // IsExtended reports whether frames of this type use the extended header
@@ -68,13 +118,22 @@ func (t Type) IsExtended() bool {
 }
 
 var (
-	ErrInvalidSync     = errors.New("crsf: invalid sync byte")
-	ErrFrameTooShort   = errors.New("crsf: frame too short")
-	ErrFrameTooLong    = errors.New("crsf: frame exceeds max size")
-	ErrInvalidLength   = errors.New("crsf: length field out of range")
-	ErrCRCMismatch     = errors.New("crsf: CRC mismatch")
+	// ErrInvalidSync is returned by Frame.Unmarshal when the first byte is neither SyncByte nor a known device address.
+	ErrInvalidSync = errors.New("crsf: invalid sync byte")
+	// ErrFrameTooShort is returned when the buffer or payload holds fewer bytes than the frame or message needs.
+	ErrFrameTooShort = errors.New("crsf: frame too short")
+	// ErrFrameTooLong is declared for a frame larger than MaxFrameSize; nothing in this module returns it (Frame.Unmarshal
+	// reports ErrInvalidLength and Frame.Marshal ErrPayloadTooLarge).
+	ErrFrameTooLong = errors.New("crsf: frame exceeds max size")
+	// ErrInvalidLength is returned by Frame.Unmarshal when the length byte is outside 2..62, the range of type, payload
+	// and CRC.
+	ErrInvalidLength = errors.New("crsf: length field out of range")
+	// ErrCRCMismatch is returned when the CRC8 of a frame, or the command CRC8 of a command, does not match its payload.
+	ErrCRCMismatch = errors.New("crsf: CRC mismatch")
+	// ErrPayloadTooLarge is returned by Frame.Marshal when the payload is longer than MaxPayload.
 	ErrPayloadTooLarge = errors.New("crsf: payload exceeds max size")
-	ErrTypeMismatch    = errors.New("crsf: unexpected frame type")
+	// ErrTypeMismatch is returned by a Decode function when the frame is not of the type it decodes.
+	ErrTypeMismatch = errors.New("crsf: unexpected frame type")
 )
 
 // Frame is a decoded CRSF frame with raw payload.
