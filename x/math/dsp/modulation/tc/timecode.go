@@ -194,63 +194,33 @@ func MarshalLTC(tc *SMPTETimeCode) ([]byte, error) {
 	return frame, nil
 }
 
+// ltcDigit names one BCD digit of an LTC frame and the bit where it starts.
+type ltcDigit struct {
+	name string
+	bit  int
+}
+
+// ltcDigits are the BCD digits of a frame, in the order they are read and checked: units before tens, frames first.
+var ltcDigits = [...]ltcDigit{
+	{"frame units", 0}, {"frame tens", 6},
+	{"second units", 10}, {"second tens", 15},
+	{"minute units", 19}, {"minute tens", 24},
+	{"hour units", 28},
+}
+
 // UnmarshalLTC parses 80-bit LTC frame to SMPTE timecode
 func UnmarshalLTC(data []byte) (*SMPTETimeCode, error) {
 	if len(data) < 10 {
 		return nil, errors.New("LTC frame must be at least 10 bytes (80 bits)")
 	}
 
-	tc := &SMPTETimeCode{}
-
-	// Frame units (bits 0-3)
-	frameUnits, err := getBCD(data, 0)
-	if err != nil {
-		return nil, fmt.Errorf("invalid frame units BCD: %w", err)
-	}
-
-	// Drop frame flag (bit 4)
-	tc.DropFrame = getBit(data, 4)
-
-	// Color frame flag (bit 5)
-	tc.ColorFrame = getBit(data, 5)
-
-	// Frame tens (bits 6-9)
-	frameTens, err := getBCD(data, 6)
-	if err != nil {
-		return nil, fmt.Errorf("invalid frame tens BCD: %w", err)
-	}
-	tc.Frames = frameTens*10 + frameUnits
-
-	// Second units (bits 10-13)
-	secondUnits, err := getBCD(data, 10)
-	if err != nil {
-		return nil, fmt.Errorf("invalid second units BCD: %w", err)
-	}
-
-	// Second tens (bits 15-18)
-	secondTens, err := getBCD(data, 15)
-	if err != nil {
-		return nil, fmt.Errorf("invalid second tens BCD: %w", err)
-	}
-	tc.Seconds = secondTens*10 + secondUnits
-
-	// Minute units (bits 19-22)
-	minuteUnits, err := getBCD(data, 19)
-	if err != nil {
-		return nil, fmt.Errorf("invalid minute units BCD: %w", err)
-	}
-
-	// Minute tens (bits 24-27)
-	minuteTens, err := getBCD(data, 24)
-	if err != nil {
-		return nil, fmt.Errorf("invalid minute tens BCD: %w", err)
-	}
-	tc.Minutes = minuteTens*10 + minuteUnits
-
-	// Hour units (bits 28-31)
-	hourUnits, err := getBCD(data, 28)
-	if err != nil {
-		return nil, fmt.Errorf("invalid hour units BCD: %w", err)
+	var d [len(ltcDigits)]int
+	for i, digit := range ltcDigits {
+		v, err := getBCD(data, digit.bit)
+		if err != nil {
+			return nil, fmt.Errorf("invalid %s BCD: %w", digit.name, err)
+		}
+		d[i] = v
 	}
 
 	// Hour tens (bits 33-34) - only 2 bits
@@ -261,7 +231,15 @@ func UnmarshalLTC(data []byte) (*SMPTETimeCode, error) {
 	if getBit(data, 34) {
 		hourTens |= 2
 	}
-	tc.Hours = hourTens*10 + hourUnits
+
+	tc := &SMPTETimeCode{
+		Frames:     d[1]*10 + d[0],
+		DropFrame:  getBit(data, 4),
+		ColorFrame: getBit(data, 5),
+		Seconds:    d[3]*10 + d[2],
+		Minutes:    d[5]*10 + d[4],
+		Hours:      hourTens*10 + d[6],
+	}
 
 	// User bits (bits 35-58, 24 bits)
 	for i := 0; i < 24; i++ {
@@ -284,22 +262,28 @@ func UnmarshalLTC(data []byte) (*SMPTETimeCode, error) {
 	}
 
 	// Note: FrameRate is not encoded in LTC frame and must be set by caller
-	// Validate basic ranges (hours, minutes, seconds) but not frames (requires frame rate)
+	if err := tc.checkLTCRanges(); err != nil {
+		return nil, err
+	}
+	return tc, nil
+}
+
+// checkLTCRanges validates the hours, minutes and seconds, and that the frames are not obviously wrong; the frames
+// are not checked against a frame rate, which an LTC frame does not carry.
+func (tc *SMPTETimeCode) checkLTCRanges() error {
 	if tc.Hours < 0 || tc.Hours > 23 {
-		return nil, fmt.Errorf("hours out of range: %d (must be 0-23)", tc.Hours)
+		return fmt.Errorf("hours out of range: %d (must be 0-23)", tc.Hours)
 	}
 	if tc.Minutes < 0 || tc.Minutes > 59 {
-		return nil, fmt.Errorf("minutes out of range: %d (must be 0-59)", tc.Minutes)
+		return fmt.Errorf("minutes out of range: %d (must be 0-59)", tc.Minutes)
 	}
 	if tc.Seconds < 0 || tc.Seconds > 59 {
-		return nil, fmt.Errorf("seconds out of range: %d (must be 0-59)", tc.Seconds)
+		return fmt.Errorf("seconds out of range: %d (must be 0-59)", tc.Seconds)
 	}
-	// Frames validation requires frame rate, so we only check it's not obviously wrong
 	if tc.Frames < 0 || tc.Frames > 30 {
-		return nil, fmt.Errorf("frames out of range: %d (must be 0-30)", tc.Frames)
+		return fmt.Errorf("frames out of range: %d (must be 0-30)", tc.Frames)
 	}
-
-	return tc, nil
+	return nil
 }
 
 // Validate validates SMPTE timecode values
