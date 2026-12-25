@@ -321,12 +321,9 @@ func (i *Ingestor) Sync(ctx context.Context) (knowledge.Report, error) {
 		return done(fmt.Errorf("ingest: source root: %w", err))
 	}
 
-	catalog := make(map[knowledge.DocID]knowledge.Doc)
-	for d, err := range i.store.ListDocs(ctx) {
-		if err != nil {
-			return done(fmt.Errorf("ingest: list catalog: %w", err))
-		}
-		catalog[d.ID] = d
+	catalog, err := i.listCatalog(ctx)
+	if err != nil {
+		return done(err)
 	}
 	// The marker of an interrupted Sync is not a document of the source.
 	marker := i.pendingDoc(root)
@@ -341,40 +338,8 @@ func (i *Ingestor) Sync(ctx context.Context) (knowledge.Report, error) {
 	rep.Skipped += w.skipped
 	rep.Errors = append(rep.Errors, w.errs...)
 
-	s := &syncState{
-		ing:        i,
-		rep:        &rep,
-		root:       root,
-		racyFrom:   racyFrom,
-		marker:     marker,
-		pending:    pending,
-		fullRelink: pending,
-		catalog:    catalog,
-		movedFrom:  make(map[knowledge.DocID][]string),
-		moves:      make(map[knowledge.DocID][]string),
-		written:    make(map[knowledge.DocID]written),
-		outcome:    make(map[knowledge.DocID]outcome, len(w.entries)),
-		missing:    make(map[knowledge.DocID]bool),
-		byHash:     make(map[[32]byte][]knowledge.DocID),
-	}
-	for id, d := range catalog {
-		if v := d.Props[PropMovedFrom]; v != "" {
-			s.movedFrom[id] = strings.Split(v, "\n")
-		}
-	}
-	s.res = newResolver(w.entries, s.movedFrom, i.accepts)
-	seen := make(map[knowledge.DocID]bool, len(w.entries))
-	for _, e := range w.entries {
-		seen[e.id] = true
-	}
-	for _, id := range slices.Sorted(maps.Keys(catalog)) {
-		// Only this source's documents can go missing; documents under a
-		// path the walk could not read are kept.
-		if seen[id] || !i.owns(catalog[id], root) || w.covers(s.relOf(id)) {
-			continue
-		}
-		s.addMissing(id)
-	}
+	s := i.newSyncState(&rep, root, racyFrom, marker, pending, catalog, w.entries)
+	s.markMissing(&w)
 
 	jobs := make([]job, len(w.entries))
 	for k := range w.entries {
@@ -387,6 +352,61 @@ func (i *Ingestor) Sync(ctx context.Context) (knowledge.Report, error) {
 		return done(err)
 	}
 	return done(s.finish(ctx, w.entries))
+}
+
+// listCatalog returns the store's documents by id.
+func (i *Ingestor) listCatalog(ctx context.Context) (map[knowledge.DocID]knowledge.Doc, error) {
+	catalog := make(map[knowledge.DocID]knowledge.Doc)
+	for d, err := range i.store.ListDocs(ctx) {
+		if err != nil {
+			return nil, fmt.Errorf("ingest: list catalog: %w", err)
+		}
+		catalog[d.ID] = d
+	}
+	return catalog, nil
+}
+
+// newSyncState returns the state of a Sync over entries: a run that continues an interrupted one (pending) relinks
+// everything, and the resolver knows the move history recorded in the catalog.
+func (i *Ingestor) newSyncState(rep *knowledge.Report, root string, racyFrom time.Time, marker knowledge.Doc, pending bool, catalog map[knowledge.DocID]knowledge.Doc, entries []entry) *syncState {
+	s := &syncState{
+		ing:        i,
+		rep:        rep,
+		root:       root,
+		racyFrom:   racyFrom,
+		marker:     marker,
+		pending:    pending,
+		fullRelink: pending,
+		catalog:    catalog,
+		movedFrom:  make(map[knowledge.DocID][]string),
+		moves:      make(map[knowledge.DocID][]string),
+		written:    make(map[knowledge.DocID]written),
+		outcome:    make(map[knowledge.DocID]outcome, len(entries)),
+		missing:    make(map[knowledge.DocID]bool),
+		byHash:     make(map[[32]byte][]knowledge.DocID),
+	}
+	for id, d := range catalog {
+		if v := d.Props[PropMovedFrom]; v != "" {
+			s.movedFrom[id] = strings.Split(v, "\n")
+		}
+	}
+	s.res = newResolver(entries, s.movedFrom, i.accepts)
+	return s
+}
+
+// markMissing marks the documents of this source that the walk did not see. Only this source's documents can go
+// missing; documents under a path the walk could not read are kept.
+func (s *syncState) markMissing(w *walker) {
+	seen := make(map[knowledge.DocID]bool, len(w.entries))
+	for _, e := range w.entries {
+		seen[e.id] = true
+	}
+	for _, id := range slices.Sorted(maps.Keys(s.catalog)) {
+		if seen[id] || !s.ing.owns(s.catalog[id], s.root) || w.covers(s.relOf(id)) {
+			continue
+		}
+		s.addMissing(id)
+	}
 }
 
 // owns reports whether a catalog document belongs to this source: under
