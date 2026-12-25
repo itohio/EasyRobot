@@ -12,10 +12,10 @@ import (
 // Filter implements a median filter.
 // This filter preserves edges while reducing noise.
 type Filter struct {
-	windowSize  int
-	buffer      vec.Vector
-	index       int
-	initialized bool
+	windowSize int
+	buffer     vec.Vector
+	index      int
+	count      int // samples seen, up to windowSize
 }
 
 // New creates a new median filter.
@@ -31,10 +31,8 @@ func New(windowSize int) *Filter {
 	}
 
 	return &Filter{
-		windowSize:  windowSize,
-		buffer:      vec.New(windowSize),
-		index:       0,
-		initialized: false,
+		windowSize: windowSize,
+		buffer:     vec.New(windowSize),
 	}
 }
 
@@ -44,36 +42,28 @@ func (mf *Filter) Reset() {
 		mf.buffer[i] = 0
 	}
 	mf.index = 0
-	mf.initialized = false
+	mf.count = 0
 }
 
-// Process processes a single sample and returns the filtered value.
+// Process processes a single sample and returns the filtered value: the median of the last windowSize samples. While the window
+// fills, the first windowSize/2 samples are returned as they are, and then the median is of the samples seen so far.
 func (mf *Filter) Process(sample float32) float32 {
 	mf.buffer[mf.index] = sample
 	mf.index = (mf.index + 1) % mf.windowSize
-	mf.initialized = true
+	if mf.count < mf.windowSize {
+		mf.count++
+	}
 
-	// Need at least half the window size for valid output
-	halfWindow := mf.windowSize / 2
-	if !mf.initialized || mf.index < halfWindow {
+	// More than half the window must be real samples for the median to mean anything
+	if mf.count <= mf.windowSize/2 {
 		return sample
 	}
 
-	// Extract window values for sorting
-	window := make([]float32, mf.windowSize)
-	for i := 0; i < mf.windowSize; i++ {
-		bufIdx := (mf.index - halfWindow + i) % mf.windowSize
-		if bufIdx < 0 {
-			bufIdx += mf.windowSize
-		}
-		window[i] = mf.buffer[bufIdx]
-	}
-
-	// Sort and return median
-	sorted := make([]float32, len(window))
-	copy(sorted, window)
+	// The samples seen are the first count entries of the buffer until it wraps, all of it after
+	sorted := make([]float32, mf.count)
+	copy(sorted, mf.buffer[:mf.count])
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i] < sorted[j] })
-	return sorted[halfWindow]
+	return sorted[mf.count/2]
 }
 
 // ProcessBuffer processes an entire buffer of samples.
