@@ -334,3 +334,32 @@ func TestEncoderIgnoresWrongLen(t *testing.T) {
 		}
 	}
 }
+
+// TestTwoBitErrorsDecodeToAWrongByteWithoutAnError pins the limit the Decoder documents: Hamming(7,4) corrects any
+// single-bit error in a codeword; two bit errors in one codeword are decoded, as if they were a single error, to a
+// wrong nibble, and Process reports nothing. Every one of the 21 two-bit patterns in either codeword of every byte
+// does it. If this test fails, the Decoder gained a way to tell (an 8-bit code, an error report) and the Encoder and
+// Decoder docs must say so.
+func TestTwoBitErrorsDecodeToAWrongByteWithoutAnError(t *testing.T) {
+	enc := NewEncoder()
+	for b := 0; b < 256; b++ {
+		var coded frameSink
+		enc.Process(&coded, &frameReader{data: []byte{byte(b)}})
+		for word := 0; word < 2; word++ {
+			for i := 0; i < 7; i++ {
+				for j := i + 1; j < 7; j++ {
+					bad := append([]byte(nil), coded.b...)
+					bad[word] ^= 1<<i | 1<<j
+					var out frameSink
+					n := NewDecoder().Process(&out, &frameReader{data: bad})
+					if n != 1 || len(out.b) != 1 {
+						t.Fatalf("byte %#x, codeword %d, bits %d and %d: Process returned %d and wrote %#x; it decodes without signalling", b, word, i, j, n, out.b)
+					}
+					if out.b[0] == byte(b) {
+						t.Fatalf("byte %#x, codeword %d, bits %d and %d: decoded to the right byte; the documented limit no longer holds", b, word, i, j)
+					}
+				}
+			}
+		}
+	}
+}
