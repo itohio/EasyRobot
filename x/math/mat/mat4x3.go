@@ -170,33 +170,43 @@ func (m Matrix4x3) Col(col int, _ vecTypes.Vector) vecTypes.Vector {
 	return vec.Vector4D{m[0][col], m[1][col], m[2][col], m[3][col]}
 }
 
-// SetRow returns a copy of m with row row replaced by v; m is unchanged. v must be a vec.Vector3D value: any other
-// type, a pointer included, panics at the type assertion. It panics if row is outside [0, 4).
+// SetRow returns a copy of m with row row replaced by v; m is unchanged. v must be a vec.Vector3D value or a
+// *vec.Vector3D: any other type panics at the type assertion. It panics if row is outside [0, 4).
 func (m Matrix4x3) SetRow(row int, v vecTypes.Vector) matTypes.Matrix {
 	if row < 0 || row >= 4 {
 		panic(fmt.Sprintf("Matrix4x3.SetRow: index %d out of range", row))
 	}
-	vecVal := v.(vec.Vector3D)
+	var vecVal vec.Vector3D
+	if p, ok := v.(*vec.Vector3D); ok {
+		vecVal = *p
+	} else {
+		vecVal = v.(vec.Vector3D)
+	}
 	res := m
 	res[row][0], res[row][1], res[row][2] = vecVal[0], vecVal[1], vecVal[2]
 	return res
 }
 
-// SetCol returns a copy of m with column col replaced by v; m is unchanged. v must be a vec.Vector4D value: any other
-// type, a pointer included, panics at the type assertion. It panics if col is outside [0, 3).
+// SetCol returns a copy of m with column col replaced by v; m is unchanged. v must be a vec.Vector4D value or a
+// *vec.Vector4D: any other type panics at the type assertion. It panics if col is outside [0, 3).
 func (m Matrix4x3) SetCol(col int, v vecTypes.Vector) matTypes.Matrix {
 	if col < 0 || col >= 3 {
 		panic(fmt.Sprintf("Matrix4x3.SetCol: index %d out of range", col))
 	}
-	vecVal := v.(vec.Vector4D)
+	var vecVal vec.Vector4D
+	if p, ok := v.(*vec.Vector4D); ok {
+		vecVal = *p
+	} else {
+		vecVal = v.(vec.Vector4D)
+	}
 	res := m
 	res[0][col], res[1][col], res[2][col], res[3][col] = vecVal[0], vecVal[1], vecVal[2], vecVal[3]
 	return res
 }
 
 // SetColFromRow returns a copy of m in which v[i] is written to element [rowStart+i][col], for as long as the row
-// exists; the rest of m is kept and m is unchanged. v must be a vec.Vector4D value (a pointer panics at the type
-// assertion). It panics if col is outside [0, 3) or rowStart outside [0, 4).
+// exists; the rest of m is kept and m is unchanged. v must be a vec.Vector4D value or a *vec.Vector4D (any other type
+// panics at the type assertion). It panics if col is outside [0, 3) or rowStart outside [0, 4).
 func (m Matrix4x3) SetColFromRow(col int, rowStart int, v vecTypes.Vector) matTypes.Matrix {
 	if col < 0 || col >= 3 {
 		panic(fmt.Sprintf("Matrix4x3.SetColFromRow: column %d out of range", col))
@@ -204,7 +214,12 @@ func (m Matrix4x3) SetColFromRow(col int, rowStart int, v vecTypes.Vector) matTy
 	if rowStart < 0 || rowStart > 3 {
 		panic(fmt.Sprintf("Matrix4x3.SetColFromRow: rowStart %d out of range", rowStart))
 	}
-	vecVal := v.(vec.Vector4D)
+	var vecVal vec.Vector4D
+	if p, ok := v.(*vec.Vector4D); ok {
+		vecVal = *p
+	} else {
+		vecVal = v.(vec.Vector4D)
+	}
 	res := m
 	for i := 0; i+rowStart < 4 && i < len(vecVal); i++ {
 		res[rowStart+i][col] = vecVal[i]
@@ -376,7 +391,7 @@ func mul4x3(dst *Matrix4x3, a, b matTypes.Matrix) {
 }
 
 // MulDiag returns a with its column j multiplied by b[j], that is a*diag(b); a is a Matrix4x3 (value or pointer) and b
-// a vec.Vector3D value, anything else panics. The receiver's elements are not used.
+// a vec.Vector3D value or a *vec.Vector3D, anything else panics. The receiver's elements are not used.
 func (m Matrix4x3) MulDiag(a matTypes.Matrix, b vecTypes.Vector) matTypes.Matrix {
 	var res Matrix4x3
 	mulDiag4x3(&res, a, b)
@@ -393,7 +408,12 @@ func mulDiag4x3(dst *Matrix4x3, a matTypes.Matrix, b vecTypes.Vector) {
 	if !ok {
 		src = asMatrix4x3(a, "Matrix4x3.MulDiag")
 	}
-	diag := b.(vec.Vector3D)
+	var diag vec.Vector3D
+	if p, ok := b.(*vec.Vector3D); ok {
+		diag = *p
+	} else {
+		diag = b.(vec.Vector3D)
+	}
 	dst[0][0] = src[0][0] * diag[0]
 	dst[0][1] = src[0][1] * diag[1]
 	dst[0][2] = src[0][2] * diag[2]
@@ -408,23 +428,33 @@ func mulDiag4x3(dst *Matrix4x3, a matTypes.Matrix, b vecTypes.Vector) {
 	dst[3][2] = src[3][2] * diag[2]
 }
 
-// MulVec returns m*v as a vec.Vector4D; v must be a vec.Vector3D value, anything else panics. The destination argument
-// is ignored.
+// MulVec returns m*v as a vec.Vector4D; v must be a vec.Vector3D value or a *vec.Vector3D, anything else panics. The
+// destination argument is ignored.
 func (m Matrix4x3) MulVec(v vecTypes.Vector, _ vecTypes.Vector) vecTypes.Vector {
-	vecVal := v.(vec.Vector3D)
+	var vecVal vec.Vector3D
+	if p, ok := v.(*vec.Vector3D); ok {
+		vecVal = *p
+	} else {
+		vecVal = v.(vec.Vector3D)
+	}
 	var res vec.Vector4D
-	for i := 0; i < 4; i++ {
+	for i := range res {
 		res[i] = m[i][0]*vecVal[0] + m[i][1]*vecVal[1] + m[i][2]*vecVal[2]
 	}
 	return res
 }
 
-// MulVecT returns the transpose of m times v, mᵀ*v, as a vec.Vector3D; v must be a vec.Vector4D value, anything else
-// panics. The destination argument is ignored.
+// MulVecT returns the transpose of m times v, mᵀ*v, as a vec.Vector3D; v must be a vec.Vector4D value or a
+// *vec.Vector4D, anything else panics. The destination argument is ignored.
 func (m Matrix4x3) MulVecT(v vecTypes.Vector, _ vecTypes.Vector) vecTypes.Vector {
-	vecVal := v.(vec.Vector4D)
+	var vecVal vec.Vector4D
+	if p, ok := v.(*vec.Vector4D); ok {
+		vecVal = *p
+	} else {
+		vecVal = v.(vec.Vector4D)
+	}
 	var res vec.Vector3D
-	for j := 0; j < 3; j++ {
+	for j := range res {
 		res[j] = m[0][j]*vecVal[0] + m[1][j]*vecVal[1] + m[2][j]*vecVal[2] + m[3][j]*vecVal[3]
 	}
 	return res
@@ -503,9 +533,14 @@ func (m Matrix4x3) Diagonal(_ vecTypes.Vector) vecTypes.Vector {
 }
 
 // SetDiagonal returns a copy of m with its main diagonal replaced by v; m is unchanged. v must be a vec.Vector3D value
-// (a pointer panics at the type assertion).
+// or a *vec.Vector3D (any other type panics at the type assertion).
 func (m Matrix4x3) SetDiagonal(v vecTypes.Vector) matTypes.Matrix {
-	vecVal := v.(vec.Vector3D)
+	var vecVal vec.Vector3D
+	if p, ok := v.(*vec.Vector3D); ok {
+		vecVal = *p
+	} else {
+		vecVal = v.(vec.Vector3D)
+	}
 	res := m
 	res[0][0], res[1][1], res[2][2] = vecVal[0], vecVal[1], vecVal[2]
 	return res
