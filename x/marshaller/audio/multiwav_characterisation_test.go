@@ -625,3 +625,17 @@ func TestReadMultipleWAV_PaddingIsWrittenExplicitly(t *testing.T) {
 		assert.Equal(t, grid, asInts(t, res.Data()), "%v", dt)
 	}
 }
+
+func TestReadMultipleWAV_SkippedStereoSourceKeepsBothChannels(t *testing.T) {
+	dir := t.TempDir()
+	a := writePCMWAV(t, dir, "a.wav", 8000, 2, 2, 16)
+	b := writePCMWAV(t, dir, "b.wav", 8000, 1, 2, 16)
+	sf := &scriptedFactory{replace: map[int]func(types.Tensor) types.Tensor{
+		2: func(x types.Tensor) types.Tensor { return nilDataTensor{x} },
+	}}
+	res, err := NewUnmarshaller().readMultipleWAV([]string{a, b}, config{}, tensortypes.INT16, sf.make)
+	require.NoError(t, err)
+	assert.Equal(t, types.Shape{2, 3}, res.Shape())
+	// the skipped stereo file owns channels 0-1; the mono file is channel 2
+	assert.Equal(t, []int16{0, 0, 10, 0, 0, 11}, res.Data().([]int16))
+}

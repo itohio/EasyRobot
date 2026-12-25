@@ -568,6 +568,8 @@ func copyWAVSetChannels(set multiWAVSet, combinedData any) error {
 	for _, file := range set.files {
 		srcData := file.tensor.Data()
 		if srcData == nil {
+			// Leave this file's channels zero; later files keep their documented channel range.
+			channelOffset += file.channels
 			continue
 		}
 
