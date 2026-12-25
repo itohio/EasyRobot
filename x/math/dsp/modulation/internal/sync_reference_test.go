@@ -179,3 +179,19 @@ func TestSyncProcessorsSurviveZeroInputAndReset(t *testing.T) {
 		t.Fatalf("a reset leaves state: costas %v %v, afc %v, cfo %v", cos.Phase(), cos.FrequencyOffset(), afc.EstimatedOffset(), cfo.Phase())
 	}
 }
+
+// A NaN sample gives a NaN output sample and nothing more: the loops carry on with the samples after it.
+func TestSyncLoopsRecoverFromANaNSample(t *testing.T) {
+	cos := NewCostasLoop(1000, 50, 0.707, 2)
+	afc := NewAFC(1000, 8000, 20, 0.707)
+	nan := float32(math.NaN())
+	for name, p := range map[string]Processor{"costas": &cos, "afc": &afc} {
+		x := tone(400, 0, 8000, 0.3, 1)
+		x[100] = complex(nan, nan)
+		for _, v := range run(p, x)[110:] {
+			if cmplx.IsNaN(complex128(v)) {
+				t.Fatalf("%s: samples after a NaN sample are NaN too", name)
+			}
+		}
+	}
+}

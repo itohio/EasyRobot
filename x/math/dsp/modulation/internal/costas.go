@@ -81,12 +81,14 @@ func (c *CostasLoop) Process(dst buffer.Writer[complex64], src buffer.Reader[com
 			// For decision-directed: use hard decision symbol phase
 			phaseError := c.phaseDetector(iRot, qRot)
 
-			// Update loop: integrate frequency, update phase
-			c.frequency += c.ki * phaseError
-			c.phase = wrapPi(c.phase + c.kp*phaseError + c.frequency)
+			// Update loop: integrate frequency, update phase. A NaN sample is no measurement: it must not poison the loop for every sample after it.
+			if !math32.IsNaN(phaseError) {
+				c.frequency += c.ki * phaseError
+				c.phase = wrapPi(c.phase + c.kp*phaseError + c.frequency)
 
-			// Update cached sin/cos
-			c.sin, c.cos = math32.Sincos(c.phase)
+				// Update cached sin/cos
+				c.sin, c.cos = math32.Sincos(c.phase)
+			}
 
 			// Output derotated sample
 			items[i] = complex64(complex(iRot, qRot))
