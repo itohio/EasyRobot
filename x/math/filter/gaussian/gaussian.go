@@ -15,7 +15,7 @@ type Filter struct {
 	coefficients vec.Vector
 	buffer       vec.Vector
 	index        int
-	initialized  bool
+	count        int // samples seen, up to windowSize
 }
 
 // New creates a new Gaussian filter.
@@ -41,7 +41,6 @@ func New(sigma float32, windowSize int) *Filter {
 		coefficients: coeffs,
 		buffer:       vec.New(windowSize),
 		index:        0,
-		initialized:  false,
 	}
 }
 
@@ -51,39 +50,27 @@ func (gf *Filter) Reset() {
 		gf.buffer[i] = 0
 	}
 	gf.index = 0
-	gf.initialized = false
+	gf.count = 0
 }
 
-// Process processes a single sample and returns the filtered value.
+// Process processes a single sample and returns the filtered value: the last windowSize samples weighted by the Gaussian kernel,
+// centred on the middle of the window, so the output is delayed by windowSize/2 samples. Until the window is full (the first
+// windowSize-1 samples) the samples are returned as they are.
 func (gf *Filter) Process(sample float32) float32 {
 	gf.buffer[gf.index] = sample
 	gf.index = (gf.index + 1) % gf.windowSize
-	gf.initialized = true
-
-	// Need at least half the window size for valid output
-	halfWindow := gf.windowSize / 2
-	if !gf.initialized || gf.index < halfWindow {
+	if gf.count < gf.windowSize {
+		gf.count++
+	}
+	if gf.count < gf.windowSize {
 		return sample
 	}
 
-	// Apply filter: weighted average using Gaussian coefficients
+	// gf.index is the oldest sample: the window in time order starts there, and the coefficients are in time order. They
+	// are normalised when they are computed.
 	result := float32(0)
-	sum := float32(0)
-	coeffIdx := 0
 	for i := 0; i < gf.windowSize; i++ {
-		bufIdx := (gf.index - halfWindow + i) % gf.windowSize
-		if bufIdx < 0 {
-			bufIdx += gf.windowSize
-		}
-		coeff := gf.coefficients[coeffIdx]
-		result += coeff * gf.buffer[bufIdx]
-		sum += coeff
-		coeffIdx++
-	}
-
-	// Normalize by sum of coefficients
-	if sum > 0 {
-		result /= sum
+		result += gf.coefficients[i] * gf.buffer[(gf.index+i)%gf.windowSize]
 	}
 	return result
 }
