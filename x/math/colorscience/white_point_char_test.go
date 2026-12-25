@@ -11,9 +11,9 @@ import (
 
 // TestWhitePointForIlluminantCharacterisation pins getWhitePointForIlluminant for every illuminant name it knows, an
 // unknown name and the empty name, under both observers and an unknown observer, against testdata/white_points.golden
-// (set WHITEPOINT_GOLDEN_UPDATE=1 to rewrite it after an intended change), under a 20 s deadline. Pinned oddities, not
-// endorsed: D55 has no 2° white point, so both observers get the 10° one; any observer but the 2° is the 10°; names are
-// case-sensitive and an unknown one falls back to D65.
+// (set WHITEPOINT_GOLDEN_UPDATE=1 to rewrite it after an intended change), under a 20 s deadline. It takes the canonical
+// name: "d65" and "D60" are unknown and fail, as does D55 with the 2° observer (it has no 2° white point); any observer
+// but the 2° gets the 10° white point.
 func TestWhitePointForIlluminantCharacterisation(t *testing.T) {
 	names := []string{"D50", "D55", "D65", "D75", "A", "B", "C", "E", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
 		"LED_CW_6500K", "LED_NW_4300K", "LED_WW_3000K", "LED_VWW_2200K", "d65", "D60", "", "F13"}
@@ -22,7 +22,8 @@ func TestWhitePointForIlluminantCharacterisation(t *testing.T) {
 		var b strings.Builder
 		for _, n := range names {
 			for _, obs := range []ObserverType{Observer2Deg, Observer10Deg, "5"} {
-				fmt.Fprintf(&b, "%q observer %q: %v\n", n, obs, [3]float32(getWhitePointForIlluminant(n, obs)))
+				wp, err := getWhitePointForIlluminant(n, obs)
+				fmt.Fprintf(&b, "%q observer %q: %v err=%v\n", n, obs, [3]float32(wp), err)
 			}
 		}
 		got <- b.String()

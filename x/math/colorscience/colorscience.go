@@ -56,7 +56,11 @@ func New(opts ...Option) (*ColorScience, error) {
 
 		// Auto-set white point based on illuminant name and observer if not already set
 		if !cs.whitePointSet {
-			cs.whitePoint = getWhitePointForIlluminant(cs.illuminantName, cs.observer)
+			wp, err := getWhitePointForIlluminant(canonicalIlluminantName(cs.illuminantName), cs.observer)
+			if err != nil {
+				return nil, err
+			}
+			cs.whitePoint = wp
 		}
 	}
 

@@ -1,6 +1,10 @@
 package colorscience
 
-import "github.com/itohio/EasyRobot/x/math/vec"
+import (
+	"fmt"
+
+	"github.com/itohio/EasyRobot/x/math/vec"
+)
 
 // WhitePoint represents a CIE XYZ white point.
 type WhitePoint vec.Vector3D
@@ -66,10 +70,10 @@ func (wp WhitePoint) XYZ() (float32, float32, float32) {
 }
 
 // daylightWhitePoints are the white points of the daylight illuminants for the 2° and the 10° observer. D55 has no
-// 2° white point defined, so both are the 10° one.
+// 2° white point defined (the zero WhitePoint).
 var daylightWhitePoints = map[string][2]WhitePoint{
 	"D50": {WhitePointD50_2, WhitePointD50_10},
-	"D55": {WhitePointD55_10, WhitePointD55_10},
+	"D55": {WhitePoint{}, WhitePointD55_10},
 	"D65": {WhitePointD65_2, WhitePointD65_10},
 	"D75": {WhitePointD75_2, WhitePointD75_10},
 }
@@ -83,18 +87,22 @@ var fixedWhitePoints = map[string]WhitePoint{
 	"LED_WW_3000K": WhitePointLED_WW_3000K, "LED_VWW_2200K": WhitePointLED_VWW_2200K,
 }
 
-// getWhitePointForIlluminant returns the appropriate white point for the given illuminant name and observer.
-// Returns WhitePointD65_10 as default if no match is found (WhitePointD65_2 for the 2° observer).
-func getWhitePointForIlluminant(illuminantName string, observer ObserverType) WhitePoint {
+// getWhitePointForIlluminant returns the white point for the given canonical illuminant name (see
+// canonicalIlluminantName) and observer; any observer but the 2° one gets the 10° white point. It fails for a name it has
+// no white point for, and for D55 with the 2° observer, which has none.
+func getWhitePointForIlluminant(illuminantName string, observer ObserverType) (WhitePoint, error) {
 	if wp, ok := fixedWhitePoints[illuminantName]; ok {
-		return wp
+		return wp, nil
 	}
 	pair, ok := daylightWhitePoints[illuminantName]
 	if !ok {
-		pair = daylightWhitePoints["D65"] // unknown: D65
+		return WhitePoint{}, fmt.Errorf("no white point for illuminant %q", illuminantName)
 	}
 	if observer == Observer2Deg {
-		return pair[0]
+		if pair[0] == (WhitePoint{}) {
+			return WhitePoint{}, fmt.Errorf("no 2° white point for illuminant %q", illuminantName)
+		}
+		return pair[0], nil
 	}
-	return pair[1]
+	return pair[1], nil
 }

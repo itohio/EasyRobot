@@ -1,6 +1,7 @@
 package colorscience
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -40,6 +41,18 @@ func TestNewWhitePointFollowsLoadedIlluminant(t *testing.T) {
 			}
 			if got := cs.WhitePoint(); got != c.want {
 				t.Errorf("%q, observer %s: white point %v, want %v", c.name, c.observer, got, c.want)
+			}
+		}
+	})
+}
+
+// TestNewUnknownIlluminantNamesIt: New refuses an illuminant it has no data for, naming it (it never falls back to D65).
+func TestNewUnknownIlluminantNamesIt(t *testing.T) {
+	withDeadline(t, func() {
+		for _, name := range []string{"D60", "F2", "nonsense"} {
+			cs, err := New(WithIlluminant(name))
+			if err == nil || !strings.Contains(err.Error(), strings.ToUpper(name)) {
+				t.Errorf("New(%q) = %v, %v; want an error naming %q", name, cs, err, strings.ToUpper(name))
 			}
 		}
 	})

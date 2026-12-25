@@ -150,15 +150,20 @@ func (dl *DataLoader) GetObserver(observer ObserverType) (ObserverCMF, error) {
 	return ObserverCMF{Matrix: cloned}, nil
 }
 
+// canonicalIlluminantName is the name an illuminant is known by: upper case, without an observer suffix ("d65/10" ->
+// "D65").
+func canonicalIlluminantName(name string) string {
+	name = strings.ToUpper(name)
+	if idx := strings.Index(name, "/"); idx >= 0 {
+		name = name[:idx]
+	}
+	return name
+}
+
 // GetIlluminant returns the SPD for the specified illuminant.
 // Returns full SPD data (no interpolation - illuminant has higher resolution than measured SPD).
 func (dl *DataLoader) GetIlluminant(illuminant string) (SPD, error) {
-	illuminant = strings.ToUpper(illuminant)
-
-	// Parse illuminant (e.g., "D65/10" -> "D65")
-	if idx := strings.Index(illuminant, "/"); idx >= 0 {
-		illuminant = illuminant[:idx]
-	}
+	illuminant = canonicalIlluminantName(illuminant)
 
 	spd, ok := dl.illuminants[illuminant]
 	if !ok {
