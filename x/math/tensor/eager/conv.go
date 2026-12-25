@@ -2040,7 +2040,7 @@ func (t Tensor) Unpad(dst types.Tensor, padding []int) types.Tensor {
 // If dst is nil, creates a new tensor.
 // If dst is provided, writes result to dst and returns dst.
 func (t Tensor) Pad(dst types.Tensor, padding []int, value float64) types.Tensor {
-	return t.PadTo(dst, padding, value)
+	return t.pad("Pad", dst, padding, value)
 }
 
 // PadTo adds padding to tensor with constant value and stores result in dst.
@@ -2048,6 +2048,11 @@ func (t Tensor) Pad(dst types.Tensor, padding []int, value float64) types.Tensor
 // value: constant value to pad with
 // If dst is nil, creates a new tensor. If dst is provided, uses it (must match output shape).
 func (t Tensor) PadTo(dst types.Tensor, padding []int, value float64) types.Tensor {
+	return t.pad("PadTo", dst, padding, value)
+}
+
+// pad is the body of Pad and PadTo; op is the name of the method called, which begins every panic text.
+func (t Tensor) pad(op string, dst types.Tensor, padding []int, value float64) types.Tensor {
 	if t.shape == nil {
 		return nil
 	}
@@ -2056,7 +2061,7 @@ func (t Tensor) PadTo(dst types.Tensor, padding []int, value float64) types.Tens
 	rank := sh.Rank()
 
 	if len(padding) != 2*rank {
-		panic(fmt.Sprintf("tensor.Pad: padding must have %d elements (2 per dimension), got %d", 2*rank, len(padding)))
+		panic(fmt.Sprintf("tensor.%s: padding must have %d elements (2 per dimension), got %d", op, 2*rank, len(padding)))
 	}
 
 	// Compute padded shape
@@ -2065,11 +2070,11 @@ func (t Tensor) PadTo(dst types.Tensor, padding []int, value float64) types.Tens
 		padBefore := padding[2*i]
 		padAfter := padding[2*i+1]
 		if padBefore < 0 || padAfter < 0 {
-			panic(fmt.Sprintf("tensor.Pad: padding values must be non-negative, got padBefore=%d, padAfter=%d for dim %d", padBefore, padAfter, i))
+			panic(fmt.Sprintf("tensor.%s: padding values must be non-negative, got padBefore=%d, padAfter=%d for dim %d", op, padBefore, padAfter, i))
 		}
 		paddedShape[i] = sh[i] + padBefore + padAfter
 		if paddedShape[i] <= 0 {
-			panic(fmt.Sprintf("tensor.Pad: padded dimension %d would be %d (invalid)", i, paddedShape[i]))
+			panic(fmt.Sprintf("tensor.%s: padded dimension %d would be %d (invalid)", op, i, paddedShape[i]))
 		}
 	}
 
@@ -2079,7 +2084,7 @@ func (t Tensor) PadTo(dst types.Tensor, padding []int, value float64) types.Tens
 		result = New(t.DataType(), shape.NewShape(paddedShape...))
 	} else {
 		if !dst.Shape().Equal(shape.NewShape(paddedShape...)) {
-			panic("tensor.PadTo: destination shape mismatch")
+			panic("tensor." + op + ": destination shape mismatch")
 		}
 		result = dst
 	}
@@ -2118,6 +2123,6 @@ func (t Tensor) PadTo(dst types.Tensor, padding []int, value float64) types.Tens
 
 		return result
 	default:
-		panic(fmt.Sprintf("tensor.PadTo: unsupported data type: %T", t.Data()))
+		panic(fmt.Sprintf("tensor.%s: unsupported data type: %T", op, t.Data()))
 	}
 }
