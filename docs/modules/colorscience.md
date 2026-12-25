@@ -63,7 +63,7 @@ Counts: 2 tested · 3 implemented · 6 partial · 1 stub · 0 unverified (12 alg
 | [[chromatic-adaptation-transforms]] | implemented | pass | pass, weak; probe correct |
 | [[spectral-radiometric-calibration]] | implemented | none | two element-wise radiometric corrections. |
 | [[spectrum-database-matching]] | implemented | none | an in-memory spectral library with two ranked searches. |
-| [[color-difference-delta-e]] | partial | pass | pass, weak; ΔE2000 wrong |
+| [[color-difference-delta-e]] | partial | pass | pass; ΔE2000 matches the Sharma data |
 | [[correlated-color-temperature]] | partial | none | estimates CCT (K) and Duv (signed distance from the Planckian locus in CIE 1960 uv) for a spectrum. |
 | [[multisensor-spd-reconstruction]] | partial | none | recovers a spectrum X (N wavelengths) from M filtered photodetector readings R, given channel… |
 | [[spectral-peak-detection-and-auto-calibration]] | partial | none | - `Peaks`/`Valleys` find strict 3-point local extrema, filtered by a value threshold and a… |
@@ -100,7 +100,7 @@ Counts: 2 tested · 3 implemented · 6 partial · 1 stub · 0 unverified (12 alg
   - 2° white XYZ matches CIE to ≈0.02 %; 10° gives Z = NaN.
   - Lab(D65 white) = (100, 0, 0).
   - Bradford/CAT02/von Kries map D65 → D50 white exactly; Lindbloom red ✓.
-  - ΔE2000 is off by up to 4.4 on Sharma data.
+  - ΔE2000 was off by up to 4.4 on Sharma data; fixed 2026-12-25 (all 34 pairs now match).
   - CCT: McCamy branch ✓, fallback search and Duv wrong, emissive input wrong.
   - CRI always errors.
   - Reconstruction: undamped fails for M < N.

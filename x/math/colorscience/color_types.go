@@ -171,62 +171,75 @@ func DeltaE94(lab1, lab2 LAB, applicationType string) float32 {
 	)
 }
 
-// DeltaE2000 calculates the CIEDE2000 color difference (ΔE00) between two LAB color values.
-// Reference: https://en.wikipedia.org/wiki/Color_difference#CIEDE2000
+// DeltaE2000 calculates the CIEDE2000 color difference (ΔE00) between two LAB color values (CIE 142-2001, with the
+// kL = kC = kH = 1 weights). It follows G. Sharma, W. Wu and E. N. Dalal, "The CIEDE2000 color-difference formula:
+// Implementation notes, supplementary test data, and mathematical observations", Color Research & Application 30(1),
+// 2005, and reproduces its 34 test pairs to 1e-4. The arithmetic is float64: the hue and rotation terms lose that
+// precision in float32.
 func DeltaE2000(lab1, lab2 LAB) float32 {
 	L1, a1, b1 := lab1.LAB()
 	L2, a2, b2 := lab2.LAB()
+	l1, a1d, b1d, l2, a2d, b2d := float64(L1), float64(a1), float64(b1), float64(L2), float64(a2), float64(b2)
 
-	C1 := float32(hypot(float64(a1), float64(b1)))
-	C2 := float32(hypot(float64(a2), float64(b2)))
-	CBar := (C1 + C2) / 2
-	G := float32(0.5 * (1 - float64(float32Sqrt(CBar/float32(7*CBar*CBar+25*25)))))
-	a1p := a1 * (1 + G)
-	a2p := a2 * (1 + G)
-	C1p := float32(hypot(float64(a1p), float64(b1)))
-	C2p := float32(hypot(float64(a2p), float64(b2)))
+	// Chroma: a is stretched by G, more for the less saturated colours.
+	cBar := (hypot(a1d, b1d) + hypot(a2d, b2d)) / 2
+	g := 0.5 * (1 - math.Sqrt(pow7(cBar)/(pow7(cBar)+pow7(25))))
+	a1p, a2p := a1d*(1+g), a2d*(1+g)
+	c1p, c2p := hypot(a1p, b1d), hypot(a2p, b2d)
+	h1p, h2p := ciede2000Hue(b1d, a1p), ciede2000Hue(b2d, a2p)
+	grey := c1p*c2p == 0 // one of the colours has no hue
 
-	h1p := atan2Deg(b1, a1p)
-	h2p := atan2Deg(b2, a2p)
-	grey := C1p*C2p == 0 // one of the colours has no hue
-
-	dLp := L2 - L1
-	dCp := C2p - C1p
-	dhp := ciede2000HueDifference(h1p, h2p, grey)
-	dHp := 2 * float32Sqrt(float32(C1p)*float32(C2p)) * float32SinDeg(dhp/2)
-
-	LBarp := (L1 + L2) / 2
-	CBarp := (C1p + C2p) / 2
+	dLp := l2 - l1
+	dCp := c2p - c1p
+	dHp := 2 * math.Sqrt(c1p*c2p) * math.Sin(ciede2000HueDifference(h1p, h2p, grey)*math.Pi/360)
+	lBarp := (l1 + l2) / 2
+	cBarp := (c1p + c2p) / 2
 	hBarp := ciede2000MeanHue(h1p, h2p, grey)
 
-	T := ciede2000T(hBarp)
-	dTheta := 30.0 * float32Exp(-((hBarp-275)/25)*((hBarp-275)/25))
-	Rc := 2 * float32Sqrt(CBarp*CBarp*CBarp*CBarp*CBarp*CBarp*CBarp) / (CBarp*CBarp + 25*25)
-	Sl := 1 + ((0.015 * (LBarp - 50) * (LBarp - 50)) / float32Sqrt(20+(LBarp-50)*(LBarp-50)))
-	Sc := 1 + 0.045*CBarp
-	Sh := 1 + 0.015*CBarp*T
-	Rt := -float32SinDeg(2*dTheta) * Rc
+	// Weights, and the rotation term that couples chroma and hue differences in the blues.
+	dTheta := 30 * math.Exp(-math.Pow((hBarp-275)/25, 2))
+	rc := 2 * math.Sqrt(pow7(cBarp)/(pow7(cBarp)+pow7(25)))
+	sl := 1 + 0.015*(lBarp-50)*(lBarp-50)/math.Sqrt(20+(lBarp-50)*(lBarp-50))
+	sc := 1 + 0.045*cBarp
+	sh := 1 + 0.015*cBarp*ciede2000T(hBarp)
+	rt := -math.Sin(2*dTheta*math.Pi/180) * rc
 
-	// Delta E 2000
-	return float32Sqrt(
-		(dLp/Sl)*(dLp/Sl) +
-			(dCp/Sc)*(dCp/Sc) +
-			(dHp/Sh)*(dHp/Sh) +
-			Rt*(dCp/Sc)*(dHp/Sh),
-	)
+	return float32(math.Sqrt(
+		(dLp/sl)*(dLp/sl) + (dCp/sc)*(dCp/sc) + (dHp/sh)*(dHp/sh) + rt*(dCp/sc)*(dHp/sh),
+	))
 }
+
+func pow7(x float64) float64 {
+	x2 := x * x
+	return x2 * x2 * x2 * x
+}
+
+// ciede2000Hue is the hue angle atan2(b, a) in degrees in [0, 360); 0 for a = b = 0.
+func ciede2000Hue(b, a float64) float64 {
+	h := math.Atan2(b, a) * 180 / math.Pi
+	if h < 0 {
+		h += 360
+	}
+	return h
+}
+
+// ciede2000HueTie is the rounding noise in degrees, far above float64's (about 1e-13) and far below any difference the
+// colours can make, within which two hues are taken to be exactly opposite: at exactly 180 the formula takes the
+// difference as -180 and the mean as the plain mean, and the hues of a colour and its negated a are 180 apart only up
+// to rounding (the Sharma test data has such a pair).
+const ciede2000HueTie = 1e-9
 
 // ciede2000HueDifference is the hue difference h2p-h1p in degrees wrapped into [-180, 180]; it is 0 when one of the
 // colours has no hue (grey).
-func ciede2000HueDifference(h1p, h2p float32, grey bool) float32 {
+func ciede2000HueDifference(h1p, h2p float64, grey bool) float64 {
 	if grey {
 		return 0
 	}
 	dh := h2p - h1p
 	switch {
-	case dh > 180:
+	case dh > 180+ciede2000HueTie:
 		dh -= 360
-	case dh < -180:
+	case dh < -180-ciede2000HueTie:
 		dh += 360
 	}
 	return dh
@@ -234,12 +247,12 @@ func ciede2000HueDifference(h1p, h2p float32, grey bool) float32 {
 
 // ciede2000MeanHue is the mean of the hues h1p and h2p in degrees, taken the short way round the circle; for a grey
 // colour it is their sum.
-func ciede2000MeanHue(h1p, h2p float32, grey bool) float32 {
+func ciede2000MeanHue(h1p, h2p float64, grey bool) float64 {
 	sum := h1p + h2p
 	if grey {
 		return sum
 	}
-	if float32Abs(h1p-h2p) > 180 {
+	if math.Abs(h1p-h2p) > 180+ciede2000HueTie {
 		if sum < 360 {
 			return (sum + 360) / 2
 		}
@@ -249,11 +262,12 @@ func ciede2000MeanHue(h1p, h2p float32, grey bool) float32 {
 }
 
 // ciede2000T is the hue weighting term T of the mean hue hBarp in degrees.
-func ciede2000T(hBarp float32) float32 {
-	return 1 - 0.17*float32CosDeg(hBarp-30) +
-		0.24*float32CosDeg(2*hBarp) +
-		0.32*float32CosDeg(3*hBarp+6) -
-		0.20*float32CosDeg(4*hBarp-63)
+func ciede2000T(hBarp float64) float64 {
+	deg := math.Pi / 180
+	return 1 - 0.17*math.Cos((hBarp-30)*deg) +
+		0.24*math.Cos(2*hBarp*deg) +
+		0.32*math.Cos((3*hBarp+6)*deg) -
+		0.20*math.Cos((4*hBarp-63)*deg)
 }
 
 // --- Helpers ---
@@ -271,24 +285,4 @@ func float32Sqrt(x float32) float32 {
 		return 0
 	}
 	return math32.Sqrt(x)
-}
-
-func float32Abs(x float32) float32 {
-	return math32.Abs(x)
-}
-
-func float32SinDeg(deg float32) float32 {
-	return math32.Sin(deg * (math.Pi / 180))
-}
-
-func float32CosDeg(deg float32) float32 {
-	return math32.Cos(deg * (math.Pi / 180))
-}
-
-func float32Exp(x float32) float32 {
-	return math32.Exp(x)
-}
-
-func atan2Deg(y, x float32) float32 {
-	return math32.Atan2(y, x) * (180 / math.Pi)
 }

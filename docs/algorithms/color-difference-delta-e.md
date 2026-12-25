@@ -4,13 +4,13 @@ status: partial
 tags: [easyrobot, colorscience]
 workstream: W1
 module: "[[colorscience]]"
-summary: "pass, weak; ΔE2000 wrong"
+summary: "pass; ΔE2000 matches the Sharma data"
 source: [x/math/colorscience/color_types.go]
-tests: [x/math/colorscience/color_types_test.go]
+tests: [x/math/colorscience/color_types_test.go, x/math/colorscience/delta_e2000_sharma_test.go]
 test_result: pass
 complete: yes
-correct: no
-evidence: "TestDeltaE76/76WithKnownValues exact → PASS; DeltaE94/2000 tests only check >0; probe vs Sharma 2005 CIEDE2000 data: errors up to 4.39 (pair 31.9030 → 27.5153) (2026-11-09)"
+correct: yes
+evidence: "TestDeltaE76/76WithKnownValues exact → PASS; DeltaE94 test only checks >0; TestDeltaE2000SharmaPairs: all 34 Sharma, Wu and Dalal 2005 pairs, both orders, to 1e-4 → PASS (2026-12-25; before the fix errors up to 4.39: pair 31.9030 gave 27.5153)"
 ---
 # Colour difference ΔE (CIE76, CIE94, CIEDE2000)
 
@@ -25,29 +25,13 @@ evidence: "TestDeltaE76/76WithKnownValues exact → PASS; DeltaE94/2000 tests on
 - Complete: yes, three variants. No CMC l:c.
 - **ΔE76**: correct. `TestDeltaE76`, `TestDeltaE76WithKnownValues` assert exact Euclidean values → PASS.
 - **ΔE94**: formula correct (S_L = 1, S_C = 1 + K1·C1, S_H = 1 + K2·C1, K_C = K_H = 1, textiles K_L = 2). Probe Sharma pair 1 gives 1.3950, which matches the published ΔE94 for that pair. The test only checks > 0 and graphic ≠ textiles.
-- **ΔE2000**: **wrong.** Three defects:
-  1. G factor: `0.5·(1 − √(C̄/(7C̄² + 625)))` (`:183`). Correct: `0.5·(1 − √(C̄⁷/(C̄⁷ + 25⁷)))`.
-  2. R_C: `2·√(C̄'⁷)/(C̄'² + 625)` (`:238`). Correct: `2·√(C̄'⁷/(C̄'⁷ + 25⁷))`.
-  3. Hue angles come from `atan2Deg` in (−180, 180] (`:190-191`, `:286-288`); the standard requires h' ∈ [0, 360). The mean hue h̄' feeds Δθ = 30·exp(−((h̄' − 275)/25)²), which is not periodic, so blue hues (h ≈ 270° ≡ −90°) lose the R_T rotation term. The |Δh| = 180 tie case is also misassigned.
-  - `TestDeltaE2000` only asserts 0 for identical colours and > 0 for different ones.
-  - Probe vs Sharma, Wu & Dalal (2005) test data:
-
-| pair | got | expected |
-|---|---|---|
-| (50, 2.6772, −79.7751) / (50, 0, −82.7485) | 2.2936 | 2.0425 |
-| (50, 0, 0) / (50, −1, 2) | 2.3556 | 2.3669 |
-| (50, 2.49, −0.001) / (50, −2.49, 0.0009) | 7.0394 | 7.1792 |
-| (50, 2.5, 0) / (56, −27, −3) | 27.5153 | 31.9030 |
-| (50, 2.5, 0) / (50, 3.1736, 0.5854) | 0.9877 | 1.0000 |
-| (60.2574, −34.0099, 36.2677) / (60.4626, −34.1751, 39.4387) | 1.1839 | 1.2644 |
-
+- **ΔE2000**: correct (CIE 142-2001, kL = kC = kH = 1). `TestDeltaE2000SharmaPairs` checks the 34 pairs of test data published with Sharma, Wu and Dalal (2005) (`testdata/ciede2000testdata.txt`, from https://hajim.rochester.edu/ece/sites/gsharma/ciede2000/dataNprograms/ciede2000testdata.txt, sha256 `44aebb39107128328add54fbef5ac8ee89909e50508f448a1580adea2058a4b8`), in both argument orders, to 1e-4. It used to be wrong in three ways, all fixed: the G factor and R_C used `C̄`-based forms instead of `C̄⁷/(C̄⁷ + 25⁷)`, and the hue angles were in (−180, 180] instead of [0, 360), so the R_T rotation lost the blues. The arithmetic is float64 and hues within 1e-9° of exactly opposite are a tie (the data has one).
 - Mixed float32/float64 (`hypot` in float64, rest float32); fine for ΔE precision.
 
 ## TODOs
 
-- [ ] Fix CIEDE2000 G and R_C formulas — `color_types.go:183,238` #p1 #backlog
-- [ ] Normalise h' to [0,360) before ΔH/h̄' — `color_types.go:190-191,286-288` #p1 #backlog
-- [ ] Add Sharma 34-pair table test for ΔE2000 and published ΔE94 values — `color_types_test.go:207` #p2
+- [x] Fix CIEDE2000 G and R_C formulas, normalise h' to [0,360); Sharma 34-pair test for ΔE2000 (2026-12-25)
+- [ ] Add the published ΔE94 values as a test — `color_types_test.go` #p2
 
 ## Links
 
