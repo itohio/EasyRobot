@@ -1,6 +1,7 @@
 package compile
 
 import (
+	"github.com/itohio/EasyRobot/x/math/nn/qnet"
 	"slices"
 	"testing"
 )
@@ -89,5 +90,30 @@ func TestScheduleNamesAProducerThatIsNoLongerTheLayerBefore(t *testing.T) {
 	}
 	if s.Layers[3].From != nil || s.Layers[4].From != nil {
 		t.Errorf("result layers 3 and 4 still follow the layer before them, From %v and %v", s.Layers[3].From, s.Layers[4].From)
+	}
+}
+
+// A From entry that names a layer the graph does not have is a missing producer, like a cycle: an error, not a panic.
+func TestScheduleRefusesAMissingProducer(t *testing.T) {
+	for _, p := range []int{5, 6, 100} { // forkGraph(t, 3) has layers 0..4
+		g := forkGraph(t, 3)
+		g.Layers[2].From = []int{p}
+		var s *qnet.Graph
+		var perm []int
+		var err error
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					t.Fatalf("From %d: Schedule panicked: %v", p, r)
+				}
+			}()
+			s, perm, err = Schedule(g)
+		}()
+		if err == nil || err.Error() != "compile: schedule: the graph has a cycle or a missing producer" {
+			t.Errorf("From %d: %v, want the cycle or missing producer error", p, err)
+		}
+		if s != nil || perm != nil {
+			t.Errorf("From %d: a refused graph returned %v and %v", p, s, perm)
+		}
 	}
 }
