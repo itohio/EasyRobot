@@ -310,16 +310,11 @@ func (d *Demodulator) trackSymbolStatistics(samples []float32, detectedSymbol in
 	// Track correlation magnitude for signal level estimation
 	d.corrSum += math32.Abs(corrMagnitude)
 
-	// Estimate ideal signal amplitude from average correlation
-	var idealAmplitude float32
-	if d.snrSampleCount > 10 {
-		// Use average correlation to estimate signal amplitude
-		avgCorr := d.corrSum / float32(d.snrSampleCount+1)
-		idealAmplitude = avgCorr / normalizationFactor
-	} else {
-		// Use configured amplitude as initial estimate
-		idealAmplitude = d.config.Amplitude
-	}
+	// The ideal amplitude is the running mean of the despread amplitude, this symbol included: the received amplitude is the configured
+	// one times the receiver's own gain (the mixer halves it, the filter shapes it), so the configured amplitude is no estimate of it and,
+	// used as a prior for the first symbols, put the whole gain mismatch into the noise power.
+	avgCorr := d.corrSum / float32(d.snrSampleCount+1)
+	idealAmplitude := avgCorr / normalizationFactor
 
 	// Calculate amplitude error (noise component)
 	amplitudeError := math32.Abs(signalAmplitude - idealAmplitude)
