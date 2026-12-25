@@ -27,59 +27,16 @@ func (n *sequenceNode) eval(ctx *evalContext, data []byte, offset int, state Sta
 		// Use state's current offset (may have been changed by offset jumps)
 		curr = state.Offset()
 
-		// Special handling for wildcard nodes: if there are more children after this wildcard,
-		// don't let it consume all bytes - it should leave room for subsequent fields
-		if wc, ok := child.(*wildcardNode); ok && wc.count < 0 && i < len(n.children)-1 {
-			// Wildcard with no count followed by more nodes
-			// Calculate how many bytes remain and ensure we leave space for ALL remaining fields
-			available := len(data) - curr
-
-			// Calculate total size of all remaining fields after this wildcard
-			totalRemainingSize := 0
-			for j := i + 1; j < len(n.children); j++ {
-				if fieldNode, ok := n.children[j].(*fieldNode); ok {
-					fieldSize := fieldNode.spec.TotalBytes()
-					if fieldSize > 0 {
-						totalRemainingSize += fieldSize
-					} else {
-						// Variable-length field - can't calculate ahead, so don't restrict wildcard
-						totalRemainingSize = 0
-						break
-					}
-				} else if literalNode, ok := n.children[j].(*literalNode); ok {
-					totalRemainingSize += len(literalNode.value)
-				} else if _, ok := n.children[j].(*offsetNode); ok {
-					// Offset jumps don't consume bytes, skip
-					continue
-				} else {
-					// Unknown node type - can't calculate ahead, so don't restrict wildcard
-					totalRemainingSize = 0
-					break
-				}
-			}
-
-			if totalRemainingSize > 0 {
-				// Wildcard * when followed by fields should skip at least 1 byte
-				// We need: 1 byte (wildcard) + totalRemainingSize bytes (fields) <= available
-				minNeeded := 1 + totalRemainingSize
-				if available < minNeeded {
-					// Not enough bytes to skip 1 byte and read all fields
-					// Set wildcard to require exactly minNeeded bytes - this will cause it
-					// to return statusNeedMore when available < minNeeded
-					wc.count = minNeeded
-					// Don't continue - let the wildcard eval() return statusNeedMore
-				} else {
-					// Leave room for all remaining fields - wildcard should match available - totalRemainingSize
-					// But ensure we skip at least 1 byte
-					wc.count = available - totalRemainingSize
-					if wc.count < 1 {
-						wc.count = 1
-					}
-				}
-			}
+		var status evalStatus
+		var next int
+		var err error
+		if wc, ok := child.(*wildcardNode); ok {
+			// A wildcard with no count that is followed by more nodes must leave room for them. Its count for this call
+			// is local: the node is shared by every call of the program and must not change.
+			status, next, err = wc.evalCount(wc.lookaheadCount(n.children[i+1:], len(data)-curr), data, curr, state)
+		} else {
+			status, next, err = child.eval(ctx, data, curr, state)
 		}
-
-		status, next, err := child.eval(ctx, data, curr, state)
 		if err != nil {
 			return statusMatch, 0, err
 		}
@@ -89,13 +46,50 @@ func (n *sequenceNode) eval(ctx *evalContext, data []byte, offset int, state Sta
 		// Update state offset to next position
 		state.SetOffset(next)
 		curr = next
-
-		// Restore wildcard count if we modified it
-		if wc, ok := child.(*wildcardNode); ok && wc.count >= 0 {
-			wc.count = -1
-		}
 	}
 	return statusMatch, curr, nil
+}
+
+// lookaheadCount is the number of bytes this wildcard takes in a sequence in which rest follows it and available bytes
+// remain. A wildcard with a count takes that count. A wildcard without one (*) followed by fixed-size nodes leaves room
+// for them and takes at least one byte; when fewer bytes than that are available it asks for them (a count of one byte
+// plus the size of rest, which evalCount answers with statusNeedMore). Otherwise (nothing follows, or a node of unknown
+// size does) it stays without a count.
+func (n *wildcardNode) lookaheadCount(rest []node, available int) int {
+	if n.count >= 0 || len(rest) == 0 {
+		return n.count
+	}
+	// Calculate total size of all remaining fields after this wildcard
+	totalRemainingSize := 0
+	for _, r := range rest {
+		switch r := r.(type) {
+		case *fieldNode:
+			fieldSize := r.spec.TotalBytes()
+			if fieldSize <= 0 {
+				// Variable-length field - can't calculate ahead, so don't restrict wildcard
+				return n.count
+			}
+			totalRemainingSize += fieldSize
+		case *literalNode:
+			totalRemainingSize += len(r.value)
+		case *offsetNode:
+			// Offset jumps don't consume bytes, skip
+		default:
+			// Unknown node type - can't calculate ahead, so don't restrict wildcard
+			return n.count
+		}
+	}
+	if totalRemainingSize == 0 {
+		return n.count
+	}
+	// Wildcard * when followed by fields should skip at least 1 byte: 1 byte (wildcard) + totalRemainingSize bytes
+	// (fields) must fit in the available bytes.
+	minNeeded := 1 + totalRemainingSize
+	if available < minNeeded {
+		return minNeeded
+	}
+	// Leave room for all remaining fields: the wildcard matches available - totalRemainingSize, but at least 1.
+	return max(available-totalRemainingSize, 1)
 }
 
 type choiceNode struct {
@@ -172,8 +166,13 @@ func (n *lookaheadNode) eval(ctx *evalContext, data []byte, offset int, state St
 }
 
 func (n *wildcardNode) eval(ctx *evalContext, data []byte, offset int, state State) (evalStatus, int, error) {
+	return n.evalCount(n.count, data, offset, state)
+}
+
+// evalCount matches count bytes, or, for a negative count, all the available bytes up to MaxLength.
+func (n *wildcardNode) evalCount(count int, data []byte, offset int, state State) (evalStatus, int, error) {
 	var end int
-	if n.count < 0 {
+	if count < 0 {
 		// Negative count means "until MaxLength" - match all available bytes up to MaxLength
 		maxLen := state.MaxLength()
 		available := len(data) - offset
@@ -198,7 +197,7 @@ func (n *wildcardNode) eval(ctx *evalContext, data []byte, offset int, state Sta
 		// Always return statusMatch for wildcard with * (no number) - it matches what's available
 		return statusMatch, end, nil
 	} else {
-		end = offset + n.count
+		end = offset + count
 		if end > len(data) {
 			return statusNeedMore, 0, nil
 		}
