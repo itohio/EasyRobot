@@ -105,31 +105,8 @@ func FilterSPDFromChannel(channel SensorChannel, wavelengths vecTypes.Vector) SP
 		return SPD{Matrix: mat.New(2, 0)}
 	}
 
-	// Convert FWHM to sigma based on filter shape
-	// For Gaussian: sigma = FWHM / (2 * sqrt(2 * ln(2))) ≈ FWHM / 2.355
-	// For Super-Gaussian n: FWHM = 2 * sigma * (ln(2))^(1/n) * (2)^(1/n)
-	var sigma float32
 	shape := FilterShapeModel(channel.FilterShape)
-	switch shape {
-	case FilterShapeGaussian:
-		const fwhmToSigma = 2.355
-		sigma = channel.FWHM / fwhmToSigma
-	case FilterShapeSuperGaussian4:
-		// For n=4: FWHM = 2 * sigma * (ln(2))^(1/4) * (2)^(1/4)
-		// (ln(2))^(1/4) ≈ 0.915, 2^(1/4) ≈ 1.189, product ≈ 1.088
-		// So sigma ≈ FWHM / (2 * 1.088) ≈ FWHM / 2.176
-		sigma = channel.FWHM / 2.176
-	case FilterShapeSuperGaussian6:
-		// For n=6: FWHM = 2 * sigma * (2 ln 2)^(1/6) = 2.1119 * sigma
-		sigma = channel.FWHM / 2.1119
-	case FilterShapeBoxcar:
-		// For boxcar, use half-width at half-maximum as "sigma"
-		sigma = channel.FWHM / 2.0
-	default:
-		// Default to Gaussian
-		sigma = channel.FWHM / 2.355
-	}
-
+	sigma := filterSigma(shape, channel.FWHM)
 	if sigma <= 0 {
 		// Invalid FWHM, return zero response
 		zeroVals := vec.New(wl.Len())
@@ -146,57 +123,76 @@ func FilterSPDFromChannel(channel SensorChannel, wavelengths vecTypes.Vector) SP
 	if asymmetry > 1 {
 		asymmetry = 1
 	}
+	// Apply asymmetry: shift center slightly based on direction
+	effectiveCenter := center + asymmetry*sigma*0.1 // Small shift based on asymmetry
 
 	for i := 0; i < wl.Len(); i++ {
-		lambda := wl[i]
-		diff := lambda - center
-
-		// Apply asymmetry: shift center slightly based on direction
-		effectiveCenter := center + asymmetry*sigma*0.1 // Small shift based on asymmetry
-
-		var response float32
-		switch shape {
-		case FilterShapeGaussian:
-			// Standard Gaussian
-			twoSigmaSq := 2.0 * sigma * sigma
-			exponent := -(diff * diff) / twoSigmaSq
-			response = math32.Exp(exponent)
-
-		case FilterShapeSuperGaussian4:
-			// Super-Gaussian n=4: exp(-0.5 * |(λ - center) / sigma|^4)
-			normalizedDiff := (lambda - effectiveCenter) / sigma
-			exponent := -0.5 * normalizedDiff * normalizedDiff * normalizedDiff * normalizedDiff
-			response = math32.Exp(exponent)
-
-		case FilterShapeSuperGaussian6:
-			// Super-Gaussian n=6: exp(-0.5 * |(λ - center) / sigma|^6)
-			normalizedDiff := (lambda - effectiveCenter) / sigma
-			exponent := -0.5 * normalizedDiff * normalizedDiff * normalizedDiff * normalizedDiff * normalizedDiff * normalizedDiff
-			response = math32.Exp(exponent)
-
-		case FilterShapeBoxcar:
-			// Boxcar: flat top, sharp sides
-			halfWidth := channel.FWHM / 2.0
-			if math32.Abs(lambda-effectiveCenter) <= halfWidth {
-				response = 1.0
-			} else {
-				// Sharp rolloff (use very steep Gaussian for smoothness)
-				normalizedDiff := (lambda - effectiveCenter) / (halfWidth * 0.1) // Very narrow rolloff
-				exponent := -normalizedDiff * normalizedDiff
-				response = math32.Exp(exponent)
-			}
-
-		default:
-			// Default to Gaussian
-			twoSigmaSq := 2.0 * sigma * sigma
-			exponent := -(diff * diff) / twoSigmaSq
-			response = math32.Exp(exponent)
-		}
-
-		values[i] = response
+		values[i] = filterResponse(shape, channel.FWHM, sigma, center, effectiveCenter, wl[i])
 	}
 
 	return NewSPD(wl, values)
+}
+
+// filterSigma converts a FWHM to the sigma of the filter shape.
+// For Gaussian: sigma = FWHM / (2 * sqrt(2 * ln(2))) ≈ FWHM / 2.355
+// For Super-Gaussian n: FWHM = 2 * sigma * (ln(2))^(1/n) * (2)^(1/n)
+// For the boxcar sigma is the half-width at half-maximum, and an unknown shape is a Gaussian.
+func filterSigma(shape FilterShapeModel, fwhm float32) float32 {
+	switch shape {
+	case FilterShapeGaussian:
+		const fwhmToSigma = 2.355
+		return fwhm / fwhmToSigma
+	case FilterShapeSuperGaussian4:
+		// For n=4: FWHM = 2 * sigma * (ln(2))^(1/4) * (2)^(1/4)
+		// (ln(2))^(1/4) ≈ 0.915, 2^(1/4) ≈ 1.189, product ≈ 1.088
+		// So sigma ≈ FWHM / (2 * 1.088) ≈ FWHM / 2.176
+		return fwhm / 2.176
+	case FilterShapeSuperGaussian6:
+		// For n=6: FWHM = 2 * sigma * (2 ln 2)^(1/6) = 2.1119 * sigma
+		return fwhm / 2.1119
+	case FilterShapeBoxcar:
+		// For boxcar, use half-width at half-maximum as "sigma"
+		return fwhm / 2.0
+	default:
+		// Default to Gaussian
+		return fwhm / 2.355
+	}
+}
+
+// filterResponse is the response of a filter of the shape, with the given FWHM and sigma, centred on center (the
+// asymmetry shifts the centre of every shape but the Gaussian to effectiveCenter), at wavelength lambda.
+func filterResponse(shape FilterShapeModel, fwhm, sigma, center, effectiveCenter, lambda float32) float32 {
+	switch shape {
+	case FilterShapeSuperGaussian4:
+		// Super-Gaussian n=4: exp(-0.5 * |(λ - center) / sigma|^4)
+		normalizedDiff := (lambda - effectiveCenter) / sigma
+		exponent := -0.5 * normalizedDiff * normalizedDiff * normalizedDiff * normalizedDiff
+		return math32.Exp(exponent)
+
+	case FilterShapeSuperGaussian6:
+		// Super-Gaussian n=6: exp(-0.5 * |(λ - center) / sigma|^6)
+		normalizedDiff := (lambda - effectiveCenter) / sigma
+		exponent := -0.5 * normalizedDiff * normalizedDiff * normalizedDiff * normalizedDiff * normalizedDiff * normalizedDiff
+		return math32.Exp(exponent)
+
+	case FilterShapeBoxcar:
+		// Boxcar: flat top, sharp sides
+		halfWidth := fwhm / 2.0
+		if math32.Abs(lambda-effectiveCenter) <= halfWidth {
+			return 1.0
+		}
+		// Sharp rolloff (use very steep Gaussian for smoothness)
+		normalizedDiff := (lambda - effectiveCenter) / (halfWidth * 0.1) // Very narrow rolloff
+		exponent := -normalizedDiff * normalizedDiff
+		return math32.Exp(exponent)
+
+	default:
+		// Standard Gaussian (FilterShapeGaussian and any unknown shape)
+		diff := lambda - center
+		twoSigmaSq := 2.0 * sigma * sigma
+		exponent := -(diff * diff) / twoSigmaSq
+		return math32.Exp(exponent)
+	}
 }
 
 // GaussianSPDFromChannel is a convenience wrapper for FilterSPDFromChannel using Gaussian shape.
