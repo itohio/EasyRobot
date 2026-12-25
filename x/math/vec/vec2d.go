@@ -58,12 +58,12 @@ func (v Vector2D) XYZW() (float32, float32, float32, float32) {
 	return v[0], v[1], 0, 0
 }
 
-// SumSqr returns v[0]*v[1], not the sum of squares.
+// SumSqr returns the sum of the squares of the two components.
 func (v Vector2D) SumSqr() float32 {
-	return v[0] * v[1]
+	return v[0]*v[0] + v[1]*v[1]
 }
 
-// Magnitude returns sqrt(SumSqr), which is not the Euclidean length because SumSqr is v[0]*v[1].
+// Magnitude returns the Euclidean length, sqrt(SumSqr).
 func (v Vector2D) Magnitude() float32 {
 	return math32.Sqrt(v.SumSqr())
 }
@@ -212,8 +212,7 @@ func (v Vector2D) DivCSub(c float32, v1 vecTypes.Vector) vecTypes.Vector {
 	return v
 }
 
-// Normal returns v divided by Magnitude. It panics if Magnitude is 0; note that Magnitude is
-// computed from SumSqr (v[0]*v[1]).
+// Normal returns v divided by Magnitude, a unit vector. It panics if Magnitude is 0.
 func (v Vector2D) Normal() vecTypes.Vector {
 	m := v.Magnitude()
 	if m == 0 {
@@ -222,8 +221,8 @@ func (v Vector2D) Normal() vecTypes.Vector {
 	return v.DivC(m)
 }
 
-// NormalFast returns v scaled by the fast inverse square root of SumSqr (v[0]*v[1]). It panics if
-// SumSqr is 0.
+// NormalFast returns v scaled by the fast inverse square root of SumSqr, so the result is only
+// approximately unit length. It panics if SumSqr is 0.
 func (v Vector2D) NormalFast() vecTypes.Vector {
 	s := v.SumSqr()
 	if s == 0 {

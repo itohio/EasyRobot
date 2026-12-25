@@ -8,7 +8,8 @@ import (
 	vecTypes "github.com/itohio/EasyRobot/x/math/vec/types"
 )
 
-// Det returns the determinant. It is only valid for a square matrix.
+// Det returns the determinant, by elimination; a zero pivot is exchanged with a row below it, and a matrix whose column
+// is zero from the pivot down has determinant 0. It is only valid for a square matrix.
 // Undefined behavior for non square matrices
 func (m Matrix) Det() float32 {
 	tmp := m.Clone().(Matrix)
@@ -18,6 +19,19 @@ func (m Matrix) Det() float32 {
 	size := len(tmp)
 
 	for i := 0; i < size; i++ {
+		if tmp[i][i] == 0 {
+			// A zero pivot: exchange with a row below that has a non-zero in this column (the determinant changes sign), or the
+			// column is zero from here down and the matrix is singular. A non-zero pivot is used as it is, as before.
+			p := i + 1
+			for p < size && tmp[p][i] == 0 {
+				p++
+			}
+			if p == size {
+				return 0
+			}
+			tmp[i], tmp[p] = tmp[p], tmp[i]
+			det = -det
+		}
 		row := tmp[i][:]
 		for j := i + 1; j < size; j++ {
 			tmpj := tmp[j][:]
