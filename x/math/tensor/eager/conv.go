@@ -19,6 +19,11 @@ func (t Tensor) Conv2D(dst types.Tensor, kernel, bias types.Tensor, stride, padd
 	if t.shape == nil {
 		return nil
 	}
+	if !t.IsContiguous() || !allContiguous(dst, kernel, bias) {
+		dstOut, dstStrided := scratchFor(dst)
+		result := t.contiguous().Conv2D(dstOut, contiguousCopy(kernel), contiguousCopy(bias), stride, padding)
+		return finishScratch(dst, result, dstStrided)
+	}
 	if IsNil(kernel) {
 		return nil
 	}
@@ -155,6 +160,11 @@ func (t Tensor) Conv2D(dst types.Tensor, kernel, bias types.Tensor, stride, padd
 func (t Tensor) Conv1D(dst types.Tensor, kernel, bias types.Tensor, stride, padding int) types.Tensor {
 	if t.shape == nil || kernel == nil || kernel.Shape() == nil {
 		return nil
+	}
+	if !t.IsContiguous() || !allContiguous(dst, kernel, bias) {
+		dstOut, dstStrided := scratchFor(dst)
+		result := t.contiguous().Conv1D(dstOut, contiguousCopy(kernel), contiguousCopy(bias), stride, padding)
+		return finishScratch(dst, result, dstStrided)
 	}
 
 	tShape := t.Shape()

@@ -20,6 +20,10 @@ func (t Tensor) DepthwiseConv2D(kernel, bias types.Tensor, stride, padding []int
 	if t.shape == nil || kernel == nil || kernel.Shape() == nil {
 		return nil
 	}
+	if !t.IsContiguous() || !allContiguous(kernel, bias) {
+		result := t.contiguous().DepthwiseConv2D(contiguousCopy(kernel), contiguousCopy(bias), stride, padding)
+		return result
+	}
 
 	tShape := t.Shape()
 	kernelShape := kernel.Shape()
@@ -121,6 +125,10 @@ func (t Tensor) GroupConv2D(kernel, bias types.Tensor, stride, padding []int, gr
 	if t.shape == nil || kernel == nil || kernel.Shape() == nil {
 		return nil
 	}
+	if !t.IsContiguous() || !allContiguous(kernel, bias) {
+		result := t.contiguous().GroupConv2D(contiguousCopy(kernel), contiguousCopy(bias), stride, padding, groups)
+		return result
+	}
 
 	tShape := t.Shape()
 	kernelShape := kernel.Shape()
@@ -215,6 +223,10 @@ func (t Tensor) DilatedConv2D(kernel, bias types.Tensor, stride, padding, dilati
 	if t.shape == nil || kernel == nil || kernel.Shape() == nil {
 		return nil
 	}
+	if !t.IsContiguous() || !allContiguous(kernel, bias) {
+		result := t.contiguous().DilatedConv2D(contiguousCopy(kernel), contiguousCopy(bias), stride, padding, dilation)
+		return result
+	}
 
 	tShape := t.Shape()
 	kernelShape := kernel.Shape()
@@ -308,6 +320,10 @@ func (t Tensor) DilatedConv2D(kernel, bias types.Tensor, stride, padding, dilati
 func (t Tensor) Conv3D(kernel, bias types.Tensor, stride, padding []int) types.Tensor {
 	if t.shape == nil || kernel == nil || kernel.Shape() == nil {
 		return nil
+	}
+	if !t.IsContiguous() || !allContiguous(kernel, bias) {
+		result := t.contiguous().Conv3D(contiguousCopy(kernel), contiguousCopy(bias), stride, padding)
+		return result
 	}
 
 	tShape := t.Shape()

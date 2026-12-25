@@ -17,6 +17,11 @@ func (t Tensor) AvgPool2D(dst types.Tensor, kernelSize, stride, padding []int) t
 	if t.shape == nil {
 		return nil
 	}
+	if !t.IsContiguous() || !allContiguous(dst) {
+		dstOut, dstStrided := scratchFor(dst)
+		result := t.contiguous().AvgPool2D(dstOut, kernelSize, stride, padding)
+		return finishScratch(dst, result, dstStrided)
+	}
 
 	tShape := t.Shape()
 	if len(tShape) != 4 {
@@ -77,6 +82,11 @@ func (t Tensor) AvgPool2D(dst types.Tensor, kernelSize, stride, padding []int) t
 func (t Tensor) AvgPool2DBackward(dst types.Tensor, gradOutput types.Tensor, kernelSize, stride, padding []int) types.Tensor {
 	if t.shape == nil || gradOutput == nil || gradOutput.Shape() == nil {
 		return nil
+	}
+	if !t.IsContiguous() || !allContiguous(dst, gradOutput) {
+		dstOut, dstStrided := scratchFor(dst)
+		result := t.contiguous().AvgPool2DBackward(dstOut, contiguousCopy(gradOutput), kernelSize, stride, padding)
+		return finishScratch(dst, result, dstStrided)
 	}
 
 	tShape := t.Shape()
@@ -156,6 +166,11 @@ func (t Tensor) GlobalAvgPool2D(dst types.Tensor) types.Tensor {
 	if t.shape == nil {
 		return nil
 	}
+	if !t.IsContiguous() || !allContiguous(dst) {
+		dstOut, dstStrided := scratchFor(dst)
+		result := t.contiguous().GlobalAvgPool2D(dstOut)
+		return finishScratch(dst, result, dstStrided)
+	}
 
 	tShape := t.Shape()
 	if len(tShape) != 4 {
@@ -205,6 +220,11 @@ func (t Tensor) GlobalAvgPool2D(dst types.Tensor) types.Tensor {
 func (t Tensor) AdaptiveAvgPool2D(dst types.Tensor, outputSize []int) types.Tensor {
 	if t.shape == nil {
 		return nil
+	}
+	if !t.IsContiguous() || !allContiguous(dst) {
+		dstOut, dstStrided := scratchFor(dst)
+		result := t.contiguous().AdaptiveAvgPool2D(dstOut, outputSize)
+		return finishScratch(dst, result, dstStrided)
 	}
 
 	tShape := t.Shape()

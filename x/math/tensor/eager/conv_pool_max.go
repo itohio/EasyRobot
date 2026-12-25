@@ -17,6 +17,11 @@ func (t Tensor) MaxPool2D(dst types.Tensor, kernelSize, stride, padding []int) t
 	if t.shape == nil {
 		return nil
 	}
+	if !t.IsContiguous() || !allContiguous(dst) {
+		dstOut, dstStrided := scratchFor(dst)
+		result := t.contiguous().MaxPool2D(dstOut, kernelSize, stride, padding)
+		return finishScratch(dst, result, dstStrided)
+	}
 
 	tShape := t.Shape()
 	if len(tShape) != 4 {
@@ -89,6 +94,12 @@ func (t Tensor) MaxPool2D(dst types.Tensor, kernelSize, stride, padding []int) t
 func (t Tensor) MaxPool2DWithIndices(dst types.Tensor, indicesDst types.Tensor, kernelSize, stride, padding []int) (types.Tensor, types.Tensor) {
 	if t.shape == nil {
 		return nil, nil
+	}
+	if !t.IsContiguous() || !allContiguous(dst, indicesDst) {
+		dstOut, dstStrided := scratchFor(dst)
+		indicesDstOut, indicesDstStrided := scratchFor(indicesDst)
+		r0, r1 := t.contiguous().MaxPool2DWithIndices(dstOut, indicesDstOut, kernelSize, stride, padding)
+		return finishScratch(dst, r0, dstStrided), finishScratch(indicesDst, r1, indicesDstStrided)
 	}
 
 	tShape := t.Shape()
@@ -179,6 +190,11 @@ func (t Tensor) MaxPool2DWithIndices(dst types.Tensor, indicesDst types.Tensor, 
 func (t Tensor) MaxPool2DBackward(dst types.Tensor, gradOutput types.Tensor, indices types.Tensor, kernelSize, stride, padding []int) types.Tensor {
 	if t.shape == nil || gradOutput == nil || gradOutput.Shape() == nil || indices == nil || indices.Shape() == nil {
 		return nil
+	}
+	if !t.IsContiguous() || !allContiguous(dst, gradOutput, indices) {
+		dstOut, dstStrided := scratchFor(dst)
+		result := t.contiguous().MaxPool2DBackward(dstOut, contiguousCopy(gradOutput), contiguousCopy(indices), kernelSize, stride, padding)
+		return finishScratch(dst, result, dstStrided)
 	}
 
 	tShape := t.Shape()

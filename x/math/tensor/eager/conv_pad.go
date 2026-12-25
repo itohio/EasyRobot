@@ -18,6 +18,11 @@ func (t Tensor) Unpad(dst types.Tensor, padding []int) types.Tensor {
 	if t.shape == nil {
 		return nil
 	}
+	if !t.IsContiguous() || !allContiguous(dst) {
+		dstOut, dstStrided := scratchFor(dst)
+		result := t.contiguous().Unpad(dstOut, padding)
+		return finishScratch(dst, result, dstStrided)
+	}
 
 	sh := t.Shape()
 	rank := sh.Rank()

@@ -20,6 +20,11 @@ func (t Tensor) Im2Col(dst types.Tensor, kernelSize, stride, padding []int) type
 	if t.shape == nil {
 		return nil
 	}
+	if !t.IsContiguous() || !allContiguous(dst) {
+		dstOut, dstStrided := scratchFor(dst)
+		result := t.contiguous().Im2Col(dstOut, kernelSize, stride, padding)
+		return finishScratch(dst, result, dstStrided)
+	}
 
 	tShape := t.Shape()
 	if len(tShape) != 4 {
@@ -106,6 +111,11 @@ func (t Tensor) Im2Col(dst types.Tensor, kernelSize, stride, padding []int) type
 func (t Tensor) Col2Im(dst types.Tensor, outputShape, kernelSize, stride, padding []int) types.Tensor {
 	if t.shape == nil {
 		return nil
+	}
+	if !t.IsContiguous() || !allContiguous(dst) {
+		dstOut, dstStrided := scratchFor(dst)
+		result := t.contiguous().Col2Im(dstOut, outputShape, kernelSize, stride, padding)
+		return finishScratch(dst, result, dstStrided)
 	}
 
 	colShape := t.Shape()
