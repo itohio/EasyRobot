@@ -87,12 +87,14 @@ func New[T any, BUF Streamer[T]](
 //
 // Returns the number of samples written to dst (or calculated size if dst is nil).
 //
+// A chain of no processors is the identity: src is copied to dst, and the size query is src.Len() (0 for a nil src).
+//
 // Note: Intermediate buffers are allocated on first call with non-nil dst, for that call's source length, and again whenever a later source is longer
 // than the one they were sized for (a buffer that is too small for a stage's output would drop samples). Process with nil dst and a source also
 // discards the buffers, so the next call with a destination sizes them afresh.
 func (c *Chain[T, BUF]) Process(dst buffer.Writer[T], src buffer.Reader[T]) int {
 	if len(c.processors) == 0 {
-		return 0
+		return passThrough(dst, src)
 	}
 
 	// If dst is nil, calculate theoretical maximum output size

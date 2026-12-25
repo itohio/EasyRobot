@@ -1,6 +1,10 @@
 package chain
 
-import "io"
+import (
+	"io"
+
+	"github.com/itohio/EasyRobot/x/buffer"
+)
 
 // sizeReader is a helper that reports a fixed size for size calculations.
 // Used by Chain and Adapter when calculating theoretical output sizes.
@@ -24,4 +28,28 @@ func (r *sizeReader[T]) Len() int {
 // Cap returns the cap field, which Chain and Adapter leave 0: only Len carries the size.
 func (r *sizeReader[T]) Cap() int {
 	return r.cap
+}
+
+// passThrough copies src to dst in small steps, so an empty Chain needs no buffer. It returns the samples dst gained (its Len
+// counts samples in every buffer type, where Write's n counts bits for a BitRing); with a nil dst it returns what src holds.
+func passThrough[T any](dst buffer.Writer[T], src buffer.Reader[T]) int {
+	if src == nil {
+		return 0
+	}
+	if dst == nil {
+		return src.Len()
+	}
+	var step [64]T
+	before := dst.Len()
+	for held := src.Len(); held > 0; {
+		k := min(held, len(step))
+		src.Read(step[:k])
+		dst.Write(step[:k])
+		left := src.Len()
+		if left >= held { // src gave nothing: do not spin
+			break
+		}
+		held = left
+	}
+	return dst.Len() - before
 }
