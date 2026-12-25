@@ -259,6 +259,22 @@ func WithType(example proto.Message) types.Option {
 	return withRegisteredType{prototype: example}
 }
 
+// Metadata keys and default paths used when resolving graph configuration.
+const (
+	metaNodePath = "graph.nodePath"
+	metaEdgePath = "graph.edgePath"
+	metaDataPath = "graph.dataPath"
+	metaMirror   = "graph.mirror"
+
+	nodesSuffix = ".nodes.graph"
+	edgesSuffix = ".edges.graph"
+	dataSuffix  = ".data.graph"
+
+	defaultNodePath = "graph.nodes.graph"
+	defaultEdgePath = "graph.edges.graph"
+	defaultDataPath = "graph.data.graph"
+)
+
 // applyOptions extracts graph-specific options from types.Options
 func applyOptions(baseOpts types.Options, baseCfg config, opts []types.Option) (types.Options, config) {
 	// Start with base options
@@ -269,6 +285,21 @@ func applyOptions(baseOpts types.Options, baseCfg config, opts []types.Option) (
 
 	// Extract callbacks/types from options before applying them
 	// (since callbacks can't be stored in metadata)
+	resultCfg := cloneConfigMaps(baseCfg)
+
+	for _, opt := range opts {
+		applyConfigOption(&resultCfg, opt)
+		opt.Apply(&resultOpts)
+	}
+
+	applyMetadataConfig(&resultCfg, resultOpts.Metadata)
+	applyDefaultPaths(&resultCfg)
+
+	return resultOpts, resultCfg
+}
+
+// cloneConfigMaps returns baseCfg with its registry maps copied (prototypes cloned, nil ones dropped) or created empty.
+func cloneConfigMaps(baseCfg config) config {
 	resultCfg := baseCfg
 	if baseCfg.registeredTypes != nil {
 		resultCfg.registeredTypes = make(map[string]proto.Message, len(baseCfg.registeredTypes))
@@ -280,106 +311,100 @@ func applyOptions(baseOpts types.Options, baseCfg config, opts []types.Option) (
 	} else {
 		resultCfg.registeredTypes = make(map[string]proto.Message)
 	}
-	if baseCfg.decisionNodeOps != nil {
-		resultCfg.decisionNodeOps = make(map[string]decisionNodeOpInfo, len(baseCfg.decisionNodeOps))
-		for name, info := range baseCfg.decisionNodeOps {
-			resultCfg.decisionNodeOps[name] = info
-		}
-	} else {
-		resultCfg.decisionNodeOps = make(map[string]decisionNodeOpInfo)
-	}
-	if baseCfg.decisionEdgeOps != nil {
-		resultCfg.decisionEdgeOps = make(map[string]decisionEdgeOpInfo, len(baseCfg.decisionEdgeOps))
-		for name, info := range baseCfg.decisionEdgeOps {
-			resultCfg.decisionEdgeOps[name] = info
-		}
-	} else {
-		resultCfg.decisionEdgeOps = make(map[string]decisionEdgeOpInfo)
-	}
-	if baseCfg.expressionOps != nil {
-		resultCfg.expressionOps = make(map[string]expressionOpInfo, len(baseCfg.expressionOps))
-		for name, info := range baseCfg.expressionOps {
-			resultCfg.expressionOps[name] = info
-		}
-	} else {
-		resultCfg.expressionOps = make(map[string]expressionOpInfo)
-	}
+	resultCfg.decisionNodeOps = copyOpMap(baseCfg.decisionNodeOps)
+	resultCfg.decisionEdgeOps = copyOpMap(baseCfg.decisionEdgeOps)
+	resultCfg.expressionOps = copyOpMap(baseCfg.expressionOps)
+	return resultCfg
+}
 
-	for _, opt := range opts {
-		switch v := opt.(type) {
-		case withOnEqual:
-			resultCfg.onEqual = v.fn
-		case withOnCompare:
-			resultCfg.onCompare = v.fn
-		case withOnCost:
-			resultCfg.onCost = v.fn
-		case withRegisteredType:
-			if v.prototype == nil {
-				break
-			}
-			if name := protoTypeName(v.prototype); name != "" {
-				resultCfg.registeredTypes[name] = proto.Clone(v.prototype)
-			}
-		case withDecisionOp:
-			for _, op := range v.ops {
-				if op.name != "" {
-					resultCfg.decisionNodeOps[op.name] = op.info
-				}
-			}
-		case withDecisionEdge:
-			for _, op := range v.ops {
-				if op.name != "" {
-					resultCfg.decisionEdgeOps[op.name] = op.info
-				}
-			}
-		case withExpressionOp:
-			for _, op := range v.ops {
-				if op.name != "" {
-					resultCfg.expressionOps[op.name] = op.info
-				}
+// copyOpMap returns a shallow copy of m, or an empty map when m is nil.
+func copyOpMap[V any](m map[string]V) map[string]V {
+	if m == nil {
+		return make(map[string]V)
+	}
+	out := make(map[string]V, len(m))
+	for name, info := range m {
+		out[name] = info
+	}
+	return out
+}
+
+// applyConfigOption stores callbacks, registered types and ops carried by opt into cfg.
+func applyConfigOption(cfg *config, opt types.Option) {
+	switch v := opt.(type) {
+	case withOnEqual:
+		cfg.onEqual = v.fn
+	case withOnCompare:
+		cfg.onCompare = v.fn
+	case withOnCost:
+		cfg.onCost = v.fn
+	case withRegisteredType:
+		if v.prototype == nil {
+			break
+		}
+		if name := protoTypeName(v.prototype); name != "" {
+			cfg.registeredTypes[name] = proto.Clone(v.prototype)
+		}
+	case withDecisionOp:
+		for _, op := range v.ops {
+			if op.name != "" {
+				cfg.decisionNodeOps[op.name] = op.info
 			}
 		}
-		opt.Apply(&resultOpts)
+	case withDecisionEdge:
+		for _, op := range v.ops {
+			if op.name != "" {
+				cfg.decisionEdgeOps[op.name] = op.info
+			}
+		}
+	case withExpressionOp:
+		for _, op := range v.ops {
+			if op.name != "" {
+				cfg.expressionOps[op.name] = op.info
+			}
+		}
 	}
+}
 
-	// Extract config from metadata
-	if path, ok := resultOpts.Metadata["graph.nodePath"]; ok {
-		resultCfg.nodePath = path
+// applyMetadataConfig extracts paths and the mirror flag from metadata (mirror defaults to true).
+func applyMetadataConfig(cfg *config, meta map[string]string) {
+	if path, ok := meta[metaNodePath]; ok {
+		cfg.nodePath = path
 	}
-	if path, ok := resultOpts.Metadata["graph.edgePath"]; ok {
-		resultCfg.edgePath = path
+	if path, ok := meta[metaEdgePath]; ok {
+		cfg.edgePath = path
 	}
-	if path, ok := resultOpts.Metadata["graph.dataPath"]; ok {
-		resultCfg.dataPath = path
+	if path, ok := meta[metaDataPath]; ok {
+		cfg.dataPath = path
 	}
-	if mirror, ok := resultOpts.Metadata["graph.mirror"]; ok {
-		resultCfg.mirror = (mirror == "true")
+	if mirror, ok := meta[metaMirror]; ok {
+		cfg.mirror = (mirror == "true")
 	} else {
-		resultCfg.mirror = true // Default to true
+		cfg.mirror = true // Default to true
 	}
+}
 
-	// Set default paths if not specified
-	if resultCfg.nodePath == "" {
-		resultCfg.nodePath = "graph.nodes.graph"
+// applyDefaultPaths fills unset node, edge and data paths with defaults derived from the node path.
+func applyDefaultPaths(cfg *config) {
+	if cfg.nodePath == "" {
+		cfg.nodePath = defaultNodePath
 	}
-	if resultCfg.edgePath == "" {
+	if cfg.edgePath == "" {
 		// Default to <base>.edges.graph
-		if resultCfg.nodePath != "" && len(resultCfg.nodePath) > len(".nodes.graph") {
-			resultCfg.edgePath = resultCfg.nodePath[:len(resultCfg.nodePath)-len(".nodes.graph")] + ".edges.graph"
-		} else {
-			resultCfg.edgePath = "graph.edges.graph"
-		}
+		cfg.edgePath = derivedPath(cfg.nodePath, edgesSuffix, defaultEdgePath)
 	}
-	if resultCfg.dataPath == "" {
+	if cfg.dataPath == "" {
 		// Default to <base>.data.graph
-		if resultCfg.nodePath != "" && len(resultCfg.nodePath) > len(".nodes.graph") {
-			resultCfg.dataPath = resultCfg.nodePath[:len(resultCfg.nodePath)-len(".nodes.graph")] + ".data.graph"
-		} else {
-			resultCfg.dataPath = "graph.data.graph"
-		}
+		cfg.dataPath = derivedPath(cfg.nodePath, dataSuffix, defaultDataPath)
 	}
+}
 
-	return resultOpts, resultCfg
+// derivedPath replaces the trailing len(nodesSuffix) bytes of nodePath with suffix; short paths yield fallback.
+func derivedPath(nodePath, suffix, fallback string) string {
+	if nodePath != "" && len(nodePath) > len(nodesSuffix) {
+		return nodePath[:len(nodePath)-len(nodesSuffix)] + suffix
+	}
+	return fallback
 }
 
 func protoTypeName(msg proto.Message) string {
