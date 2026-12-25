@@ -185,25 +185,13 @@ func newSerializedDataEntry(dataType DataType, typeName string, payload []byte) 
 }
 
 func writeDataFile(storage types.MappedStorage, nodeEntries, edgeEntries []serializedDataEntry, metadataEntry *serializedDataEntry) ([]uint64, []uint64, uint64, error) {
-	nodeOffsets := make([]uint64, len(nodeEntries))
-	edgeOffsets := make([]uint64, len(edgeEntries))
-	var metadataOffset uint64
-
-	totalEntries := len(nodeEntries) + len(edgeEntries)
+	all := append(append([]serializedDataEntry{}, nodeEntries...), edgeEntries...)
 	if metadataEntry != nil {
-		totalEntries++
+		all = append(all, *metadataEntry)
 	}
-	totalSize := int64(DataHeaderSize)
-	requiredEntries := append(append([]serializedDataEntry{}, nodeEntries...), edgeEntries...)
-	if metadataEntry != nil {
-		requiredEntries = append(requiredEntries, *metadataEntry)
-	}
-	for _, entry := range requiredEntries {
-		size, err := dataEntrySize(entry)
-		if err != nil {
-			return nil, nil, 0, err
-		}
-		totalSize += size
+	totalSize, err := dataFileSize(all)
+	if err != nil {
+		return nil, nil, 0, err
 	}
 
 	currentSize, err := storage.Size()
@@ -226,73 +214,24 @@ func writeDataFile(storage types.MappedStorage, nodeEntries, edgeEntries []seria
 	header := &DataFileHeader{
 		Magic:      [8]byte{'G', 'R', 'A', 'P', 'H', 'D', 'T', '1'},
 		Version:    FormatVersion,
-		EntryCount: uint64(totalEntries),
+		EntryCount: uint64(len(all)),
 	}
 	if err := WriteDataHeader(data[:DataHeaderSize], header); err != nil {
 		return nil, nil, 0, err
 	}
 
 	offset := int64(DataHeaderSize)
-	writeEntries := func(entries []serializedDataEntry, offsets []uint64) error {
-		for i, entry := range entries {
-			entryOffset := offset
-			payloadLen := len(entry.payload)
-			typeNameLen := len(entry.typeName)
-
-			start := int(offset)
-			binary.LittleEndian.PutUint32(data[start:start+4], uint32(payloadLen))
-			offset += 4
-			start = int(offset)
-			data[start] = byte(entry.dataType)
-			offset++
-			start = int(offset)
-			binary.LittleEndian.PutUint16(data[start:start+2], uint16(typeNameLen))
-			offset += 2
-
-			start = int(offset)
-			copy(data[start:start+typeNameLen], entry.typeName)
-			offset += int64(typeNameLen)
-
-			start = int(offset)
-			copy(data[start:start+payloadLen], entry.payload)
-			offset += int64(payloadLen)
-
-			offsets[i] = uint64(entryOffset)
-		}
-		return nil
+	nodeOffsets := make([]uint64, len(nodeEntries))
+	edgeOffsets := make([]uint64, len(edgeEntries))
+	var metadataOffset uint64
+	for i, entry := range nodeEntries {
+		nodeOffsets[i], offset = putDataEntry(data, offset, entry)
 	}
-
-	if err := writeEntries(nodeEntries, nodeOffsets); err != nil {
-		return nil, nil, 0, err
-	}
-	if err := writeEntries(edgeEntries, edgeOffsets); err != nil {
-		return nil, nil, 0, err
+	for i, entry := range edgeEntries {
+		edgeOffsets[i], offset = putDataEntry(data, offset, entry)
 	}
 	if metadataEntry != nil {
-		entry := *metadataEntry
-		entryOffset := offset
-		payloadLen := len(entry.payload)
-		typeNameLen := len(entry.typeName)
-
-		start := int(offset)
-		binary.LittleEndian.PutUint32(data[start:start+4], uint32(payloadLen))
-		offset += 4
-		start = int(offset)
-		data[start] = byte(entry.dataType)
-		offset++
-		start = int(offset)
-		binary.LittleEndian.PutUint16(data[start:start+2], uint16(typeNameLen))
-		offset += 2
-
-		start = int(offset)
-		copy(data[start:start+typeNameLen], entry.typeName)
-		offset += int64(typeNameLen)
-
-		start = int(offset)
-		copy(data[start:start+payloadLen], entry.payload)
-		offset += int64(payloadLen)
-
-		metadataOffset = uint64(entryOffset)
+		metadataOffset, _ = putDataEntry(data, offset, *metadataEntry)
 	}
 
 	if err := region.Sync(); err != nil {
@@ -300,6 +239,34 @@ func writeDataFile(storage types.MappedStorage, nodeEntries, edgeEntries []seria
 	}
 
 	return nodeOffsets, edgeOffsets, metadataOffset, nil
+}
+
+// dataFileSize is the header plus the size of every entry, refusing an entry too large to encode.
+func dataFileSize(entries []serializedDataEntry) (int64, error) {
+	total := int64(DataHeaderSize)
+	for _, entry := range entries {
+		size, err := dataEntrySize(entry)
+		if err != nil {
+			return 0, err
+		}
+		total += size
+	}
+	return total, nil
+}
+
+// putDataEntry writes one entry (payload length, type, type-name length, type name, payload) at offset
+// and returns the entry's offset and the offset after it.
+func putDataEntry(data []byte, offset int64, entry serializedDataEntry) (entryOffset uint64, next int64) {
+	start := int(offset)
+	payloadLen := len(entry.payload)
+	typeNameLen := len(entry.typeName)
+
+	binary.LittleEndian.PutUint32(data[start:start+4], uint32(payloadLen))
+	data[start+4] = byte(entry.dataType)
+	binary.LittleEndian.PutUint16(data[start+5:start+7], uint16(typeNameLen))
+	copy(data[start+dataEntryHeaderSize:start+dataEntryHeaderSize+typeNameLen], entry.typeName)
+	copy(data[start+dataEntryHeaderSize+typeNameLen:start+dataEntryHeaderSize+typeNameLen+payloadLen], entry.payload)
+	return uint64(offset), offset + int64(dataEntryHeaderSize+typeNameLen+payloadLen)
 }
 func dataEntrySize(entry serializedDataEntry) (int64, error) {
 	if len(entry.payload) > math.MaxInt32 {
