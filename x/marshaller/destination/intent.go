@@ -38,11 +38,16 @@ func NewIntentWithRouter(router *dndm.Router) Destination {
 	return dest
 }
 
+// RegisterFlags does nothing: the flags are registered separately by AddIntentFlags, and this method exists only to
+// satisfy Destination.
 func (i *IntentDestination) RegisterFlags() {
 	// Flags are registered by AddIntentFlags() separately
 	// This method exists for interface compliance but does nothing
 }
 
+// Start creates one producer per route for LIDARReading messages and marks the destination started. It returns nil
+// without starting when there are no routes or no router (the destination is disabled), and an error when it is already
+// started or when a producer cannot be created; in that case the producers created so far are closed.
 func (i *IntentDestination) Start(ctx context.Context) error {
 	if i.started {
 		slog.Warn("Intent destination already started")
@@ -82,6 +87,8 @@ func (i *IntentDestination) Start(ctx context.Context) error {
 	return nil
 }
 
+// AddFrame does nothing and returns nil, started or not: a Frame carries no LIDARReading here. Publish a reading with
+// SetLIDARReading.
 func (i *IntentDestination) AddFrame(frame types.Frame) error {
 	if !i.started || len(i.routes) == 0 || i.router == nil {
 		return nil // Intent is disabled or not started
@@ -120,6 +127,7 @@ func (i *IntentDestination) SetLIDARReading(reading *pbdevices.LIDARReading) err
 	return lastErr
 }
 
+// Close closes every producer, forgets them and marks the destination not started. It always returns nil.
 func (i *IntentDestination) Close() error {
 	slog.Info("Closing intent destination", "producers", len(i.producers))
 	for route, producer := range i.producers {
