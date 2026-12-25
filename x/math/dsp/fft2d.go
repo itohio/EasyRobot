@@ -279,6 +279,18 @@ func mulPacked(a, b []float32, cols int, conjB bool) {
 	}
 }
 
+// zeroOutside clears every element of dst outside its top-left rows x cols block.
+func zeroOutside(dst matTypes.Matrix, rows, cols int) {
+	for i := 0; i < dst.Rows(); i++ {
+		row := dst.(mat.Matrix)[i]
+		if i < rows {
+			clear(row[min(cols, len(row)):])
+		} else {
+			clear(row)
+		}
+	}
+}
+
 // ifftRow performs inverse FFT on a single row
 func (f *FFT2D) ifftRow(row vec.Vector) {
 	rowData := []float32(row)
@@ -320,14 +332,7 @@ func (f *FFT2D) Convolve(dst, signal, kernel matTypes.Matrix) {
 	// Inverse FFT to destination
 	f.Backward(dst, sigFreq)
 
-	dstFlat := dst.Flat()
-	resultSize := resultRows * resultCols
-	if resultSize > len(dstFlat) {
-		resultSize = len(dstFlat)
-	}
-	for i := resultSize; i < len(dstFlat); i++ {
-		dstFlat[i] = 0
-	}
+	zeroOutside(dst, resultRows, resultCols)
 }
 
 // Correlate performs 2D cross-correlation of signal1 with signal2 using FFT.
@@ -365,12 +370,5 @@ func (f *FFT2D) Correlate(dst, signal1, signal2 matTypes.Matrix) {
 	// Inverse FFT to destination
 	f.Backward(dst, sig1Freq)
 
-	dstFlat := dst.Flat()
-	resultSize := resultRows * resultCols
-	if resultSize > len(dstFlat) {
-		resultSize = len(dstFlat)
-	}
-	for i := resultSize; i < len(dstFlat); i++ {
-		dstFlat[i] = 0
-	}
+	zeroOutside(dst, resultRows, resultCols)
 }
