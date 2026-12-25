@@ -89,7 +89,9 @@ func moreViewOps() []viewOp {
 }
 
 // allViewOps is the whole table.
-func allViewOps() []viewOp { return append(append(viewOps(), layerViewOps()...), moreViewOps()...) }
+func allViewOps() []viewOp {
+	return append(append(append(viewOps(), layerViewOps()...), moreViewOps()...), viewGapOps()...)
+}
 
 // TestStridedDstOfWrongShapePanicsLikeContiguous: a destination of the wrong shape is refused with the method's own message
 // whether the destination is contiguous or strided; a strided one must not get the message of a helper copy.
