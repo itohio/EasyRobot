@@ -1,8 +1,6 @@
 package hamming
 
 import (
-	"io"
-
 	"github.com/itohio/EasyRobot/x/buffer"
 	"github.com/itohio/EasyRobot/x/chain"
 )
@@ -55,94 +53,61 @@ func (h *Encoder) encodeNibble(nibble uint8) uint8 {
 	return codeword
 }
 
+// chunk is the most input bytes a Process call reads at a time.
+const chunk = 256
+
+// countRemaining reads src to its end through buf and returns how many elements it held.
+func countRemaining(src buffer.Reader[byte], buf []byte) int {
+	total := 0
+	for {
+		n, err := src.Read(buf)
+		total += n
+		if err != nil {
+			return total
+		}
+	}
+}
+
 // Process processes input bytes to Hamming-encoded bytes.
 // Reads from buffer.Reader[byte] and writes to buffer.Writer[byte].
 // Processes bytes as nibbles (4-bit chunks), encoding each nibble to 7 bits.
 // If dst is nil, calculates and returns the theoretical maximum output size.
 // Process implements chain.Processor[byte, byte] interface.
+//
+// The output of each read of up to 256 bytes is written with one Write call. If dst takes less than all of it,
+// Process stops and returns the number of bytes written.
 func (h *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
-	var srcBuf [256]byte
-	totalWritten := 0
-	var readErr error
+	// One array for the bytes read and the codewords made from them; it is heap allocated once per call
+	// because it is passed to the interfaces src and dst.
+	var scratch [chunk + 2*chunk]byte
+	in, out := scratch[:chunk], scratch[chunk:]
 
 	// If dst is nil, calculate and return size
 	if dst == nil {
-		totalRead := 0
-		for readErr == nil {
-			n, err := src.Read(srcBuf[:])
-			if n == 0 {
-				if err == io.EOF {
-					break
-				}
-				if err != nil {
-					break
-				}
-				continue
-			}
-			totalRead += n
-			if err == io.EOF {
-				break
-			}
-			if err != nil {
-				break
-			}
-		}
 		// Each byte = 2 nibbles, each nibble = 7 bits stored in 1 byte
 		// So 1 input byte → 2 output bytes
-		return totalRead * 2
+		return countRemaining(src, in) * 2
 	}
 
-	// Process bytes as nibbles
-	for readErr == nil {
-		n, err := src.Read(srcBuf[:])
-		if n == 0 {
-			if err == io.EOF {
-				break
+	totalWritten := 0
+	for {
+		n, err := src.Read(in)
+		if n > 0 {
+			// Each 7-bit codeword is stored in a byte (bit 7 unused): the low nibble's first, then the high nibble's.
+			for i, b := range in[:n] {
+				out[2*i] = h.encodeNibble(b & 0x0F)
+				out[2*i+1] = h.encodeNibble(b >> 4)
 			}
-			if err != nil {
-				break
-			}
-			continue
-		}
-
-		// Process each byte
-		for i := range n {
-			byteVal := srcBuf[i]
-
-			// Process two nibbles from this byte
-			// Low nibble (bits 0-3)
-			lowNibble := byteVal & 0x0F
-			encodedLow := h.encodeNibble(lowNibble)
-
-			// High nibble (bits 4-7)
-			highNibble := (byteVal >> 4) & 0x0F
-			encodedHigh := h.encodeNibble(highNibble)
-
-			// Each 7-bit codeword is stored in a byte (bit 7 unused)
-			// Write low nibble codeword
-			_, writeErr := dst.Write([]byte{encodedLow})
-			if writeErr != nil {
+			written, writeErr := dst.Write(out[:2*n])
+			totalWritten += written
+			if writeErr != nil || written < 2*n {
 				return totalWritten
 			}
-			totalWritten++
-
-			// Write high nibble codeword
-			_, writeErr = dst.Write([]byte{encodedHigh})
-			if writeErr != nil {
-				return totalWritten
-			}
-			totalWritten++
-		}
-
-		if err == io.EOF {
-			break
 		}
 		if err != nil {
-			break
+			return totalWritten
 		}
 	}
-
-	return totalWritten
 }
 
 // Reset resets the encoder state.

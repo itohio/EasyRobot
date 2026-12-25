@@ -1,8 +1,6 @@
 package hamming
 
 import (
-	"io"
-
 	"github.com/itohio/EasyRobot/x/buffer"
 	"github.com/itohio/EasyRobot/x/chain"
 )
@@ -17,6 +15,10 @@ type Decoder struct {
 	buffer []byte
 	// Reusable buffer for combining buffer + src (avoids allocations in hot path)
 	combinedBuf []byte
+	// Bytes read from src, and the decoded bytes written to dst, one read at a time. Kept here so that
+	// Process allocates nothing; a Decoder keeps state and is not for concurrent use.
+	srcBuf [chunk]byte
+	outBuf [chunk / 2]byte
 }
 
 // NewDecoder creates a new Hamming(7,4) decoder.
@@ -83,102 +85,71 @@ func (h *Decoder) decodeCodeword(codeword uint8) (uint8, bool) {
 // Processes pairs of bytes (2 codewords) to produce 1 output byte (2 nibbles).
 // If dst is nil, calculates and returns the theoretical maximum output size.
 // Process implements chain.Processor[byte, byte] interface.
+//
+// The output of each read of up to 256 bytes is written with one Write call. If dst takes less than all of it,
+// Process stops and returns the number of bytes written; the codewords not written are kept for the next call.
 func (h *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
-	var srcBuf [256]byte
-	totalWritten := 0
-	var readErr error
-
 	// If dst is nil, calculate and return size
 	if dst == nil {
-		totalRead := len(h.buffer)
-		for readErr == nil {
-			n, err := src.Read(srcBuf[:])
-			if n == 0 {
-				if err == io.EOF {
-					break
-				}
-				if err != nil {
-					break
-				}
-				continue
-			}
-			totalRead += n
-			if err == io.EOF {
-				break
-			}
-			if err != nil {
-				break
-			}
-		}
 		// Each 2 input bytes (2 codewords) → 1 output byte (2 nibbles)
-		return totalRead / 2
+		return (len(h.buffer) + countRemaining(src, h.srcBuf[:])) / 2
 	}
 
-	// Process incrementally - decode and write bytes as soon as complete pairs (2 bytes) are available
-	for readErr == nil {
-		n, err := src.Read(srcBuf[:])
-		if n == 0 {
-			if err == io.EOF {
-				break
-			}
-			if err != nil {
-				break
-			}
-			continue
-		}
-
-		// Combine buffered data with new chunk
-		combinedSize := len(h.buffer) + n
-		if cap(h.combinedBuf) < combinedSize {
-			// Grow buffer with some extra capacity
-			h.combinedBuf = make([]byte, combinedSize, combinedSize*2)
-		}
-		combined := h.combinedBuf[:combinedSize]
-		copy(combined, h.buffer)
-		copy(combined[len(h.buffer):], srcBuf[:n])
-
-		// Clear buffer (we'll rebuild it with any remaining partial pair)
-		h.buffer = h.buffer[:0]
-
-		// Process complete pairs (2 bytes = 2 codewords → 1 output byte)
-		processedIdx := 0
-		for processedIdx+2 <= len(combined) {
-			// Get two codewords
-			codeword1 := combined[processedIdx]
-			codeword2 := combined[processedIdx+1]
-
-			// Decode both codewords to nibbles
-			nibble1, _ := h.decodeCodeword(codeword1)
-			nibble2, _ := h.decodeCodeword(codeword2)
-
-			// Combine nibbles into byte
-			outputByte := nibble1 | (nibble2 << 4)
-
-			// Write output byte
-			_, writeErr := dst.Write([]byte{outputByte})
-			if writeErr != nil {
-				// Write failed, save remaining data to buffer
-				h.buffer = append(h.buffer, combined[processedIdx:]...)
+	totalWritten := 0
+	for {
+		n, err := src.Read(h.srcBuf[:])
+		if n > 0 {
+			written, done := h.decodeChunk(dst, h.srcBuf[:n])
+			totalWritten += written
+			if done {
 				return totalWritten
 			}
-			totalWritten++
-			processedIdx += 2
-		}
-
-		// Save any remaining partial pair to buffer (at most 1 byte)
-		if processedIdx < len(combined) {
-			h.buffer = append(h.buffer, combined[processedIdx:]...)
-		}
-
-		if err == io.EOF {
-			break
 		}
 		if err != nil {
-			break
+			return totalWritten
 		}
 	}
+}
 
-	return totalWritten
+// decodeChunk decodes the kept codeword bytes followed by in, writing the decoded bytes in batches that fit
+// h.outBuf, and keeps an odd last byte, or the pairs dst did not take, in h.buffer. It returns the number of bytes
+// written and whether dst stopped taking them.
+func (h *Decoder) decodeChunk(dst buffer.Writer[byte], in []byte) (written int, stopped bool) {
+	// Combine buffered data with new chunk
+	combinedSize := len(h.buffer) + len(in)
+	if cap(h.combinedBuf) < combinedSize {
+		// Grow buffer with some extra capacity
+		h.combinedBuf = make([]byte, combinedSize, combinedSize*2)
+	}
+	combined := h.combinedBuf[:combinedSize]
+	copy(combined, h.buffer)
+	copy(combined[len(h.buffer):], in)
+
+	// Clear buffer (we'll rebuild it with any remaining partial pair)
+	h.buffer = h.buffer[:0]
+
+	// Process complete pairs (2 bytes = 2 codewords → 1 output byte)
+	done := 0
+	for done+2 <= len(combined) {
+		pairs := min((len(combined)-done)/2, len(h.outBuf))
+		for i := range pairs {
+			low, _ := h.decodeCodeword(combined[done+2*i])
+			high, _ := h.decodeCodeword(combined[done+2*i+1])
+			h.outBuf[i] = low | high<<4
+		}
+		n, err := dst.Write(h.outBuf[:pairs])
+		written += n
+		if err != nil || n < pairs {
+			// Write failed, save the codewords not written to the buffer
+			h.buffer = append(h.buffer, combined[done+2*n:]...)
+			return written, true
+		}
+		done += 2 * pairs
+	}
+
+	// Save any remaining partial pair to buffer (at most 1 byte)
+	h.buffer = append(h.buffer, combined[done:]...)
+	return written, false
 }
 
 // Reset resets the decoder state.

@@ -139,6 +139,7 @@ func TestEmptyAndOddInput(t *testing.T) {
 type limitedSink struct {
 	b     []byte
 	limit int
+	quiet bool // return a nil error with the short count, like a ring with room for only part of p
 }
 
 func (s *limitedSink) Write(p []byte) (int, error) {
@@ -148,6 +149,9 @@ func (s *limitedSink) Write(p []byte) (int, error) {
 		return len(p), nil
 	}
 	s.b = append(s.b, p[:room]...)
+	if s.quiet {
+		return room, nil
+	}
 	return room, errors.New("full")
 }
 func (s *limitedSink) Len() int { return len(s.b) }
@@ -181,6 +185,80 @@ func TestFullDestination(t *testing.T) {
 				t.Errorf("limit %d: next call wrote %#x, want %#x", limit, rest.b, want)
 			}
 		}
+	}
+}
+
+// TestShortWriteWithoutError: a destination that takes only part of a write and returns a nil error (buffer.Writer
+// allows it) is a full destination too; Process must not count the bytes it did not take.
+func TestShortWriteWithoutError(t *testing.T) {
+	frame := testFrame(8)
+	for limit := 0; limit <= 16; limit++ {
+		sink := &limitedSink{limit: limit, quiet: true}
+		if n := NewEncoder().Process(sink, &frameReader{data: frame}); n != limit || len(sink.b) != limit {
+			t.Errorf("limit %d: Encoder returned %d and wrote %d, want %d", limit, n, len(sink.b), limit)
+		}
+	}
+	var coded frameSink
+	NewEncoder().Process(&coded, &frameReader{data: frame})
+	for limit := 0; limit <= 8; limit++ {
+		sink := &limitedSink{limit: limit, quiet: true}
+		if n := NewDecoder().Process(sink, &frameReader{data: coded.b}); n != limit || !bytes.Equal(sink.b, frame[:limit]) {
+			t.Errorf("limit %d: Decoder returned %d, wrote %#x, want %d bytes of the frame", limit, n, sink.b, limit)
+		}
+	}
+}
+
+// halfFirstSink takes half of its first write and returns a nil error, then takes everything: a ring whose reader
+// caught up. Process must still stop at the short write.
+type halfFirstSink struct {
+	b     []byte
+	calls int
+}
+
+func (s *halfFirstSink) Write(p []byte) (int, error) {
+	s.calls++
+	if s.calls == 1 {
+		p = p[:len(p)/2]
+	}
+	s.b = append(s.b, p...)
+	return len(p), nil
+}
+func (s *halfFirstSink) Len() int { return len(s.b) }
+func (s *halfFirstSink) Cap() int { return cap(s.b) }
+
+// TestStopsAtShortWriteEvenWhenLaterWritesWouldFit: with more than one read's worth of input, a short first write
+// ends Process; the rest of the input is not encoded or decoded into the gap.
+func TestStopsAtShortWriteEvenWhenLaterWritesWouldFit(t *testing.T) {
+	frame := testFrame(300)
+	var enc halfFirstSink
+	if n := NewEncoder().Process(&enc, &frameReader{data: frame}); n != 256 || len(enc.b) != 256 || enc.calls != 1 {
+		t.Errorf("Encoder returned %d, wrote %d bytes in %d calls, want 256 in 1", n, len(enc.b), enc.calls)
+	}
+	var coded frameSink
+	NewEncoder().Process(&coded, &frameReader{data: frame})
+	var dec halfFirstSink
+	if n := NewDecoder().Process(&dec, &frameReader{data: coded.b}); n != 64 || len(dec.b) != 64 || dec.calls != 1 {
+		t.Errorf("Decoder returned %d, wrote %d bytes in %d calls, want 64 in 1", n, len(dec.b), dec.calls)
+	}
+}
+
+// TestKeptPairsAreWrittenInBatches: after a failed write the Decoder keeps every codeword pair it could not write;
+// the next call decodes those and the new chunk together, more pairs than its output buffer holds at once.
+func TestKeptPairsAreWrittenInBatches(t *testing.T) {
+	first, second := testFrame(100), testFrame(256)
+	var coded1, coded2 frameSink
+	NewEncoder().Process(&coded1, &frameReader{data: first})
+	NewEncoder().Process(&coded2, &frameReader{data: second[:128]})
+	dec := NewDecoder()
+	if n := dec.Process(&limitedSink{limit: 0}, &frameReader{data: coded1.b}); n != 0 {
+		t.Fatalf("a destination with no room: Decoder returned %d, want 0", n)
+	}
+	var out frameSink
+	if n := dec.Process(&out, &frameReader{data: coded2.b}); n != 228 || !bytes.Equal(out.b, append(append([]byte(nil), first...), second[:128]...)) {
+		t.Fatalf("Decoder returned %d, and the output is not the 100 kept bytes followed by the 128 new ones", n)
+	}
+	if out.writes < 2 {
+		t.Errorf("228 bytes were written with %d Write call(s); the output buffer holds 128", out.writes)
 	}
 }
 
