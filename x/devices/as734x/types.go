@@ -9,11 +9,16 @@ const DefaultAddress = 0x39
 type Variant uint8
 
 const (
+	// VariantUnknown is the zero Variant: no AS7341 or AS7343 was detected (Configure has not run, or detectVariant
+	// failed).
 	VariantUnknown Variant = iota
+	// VariantAS7341 is the AS7341 spectral sensor; it accepts Gain up to Gain512x.
 	VariantAS7341
+	// VariantAS7343 is the AS7343 spectral sensor; it accepts Gain up to Gain2048x.
 	VariantAS7343
 )
 
+// String returns "AS7341" or "AS7343", and "UNKNOWN" for VariantUnknown and any other value.
 func (v Variant) String() string {
 	switch v {
 	case VariantAS7341:
@@ -29,18 +34,31 @@ func (v Variant) String() string {
 type Gain uint8
 
 const (
+	// Gain0p5x is the 0.5x gain setting, register value 0.
 	Gain0p5x Gain = iota
+	// Gain1x is the 1x gain setting, register value 1.
 	Gain1x
+	// Gain2x is the 2x gain setting, register value 2.
 	Gain2x
+	// Gain4x is the 4x gain setting, register value 3.
 	Gain4x
+	// Gain8x is the 8x gain setting, register value 4.
 	Gain8x
+	// Gain16x is the 16x gain setting, register value 5; DefaultConfig uses it.
 	Gain16x
+	// Gain32x is the 32x gain setting, register value 6.
 	Gain32x
+	// Gain64x is the 64x gain setting, register value 7.
 	Gain64x
+	// Gain128x is the 128x gain setting, register value 8.
 	Gain128x
+	// Gain256x is the 256x gain setting, register value 9.
 	Gain256x
+	// Gain512x is the 512x gain setting, register value 10; the highest the AS7341 accepts.
 	Gain512x
+	// Gain1024x is the 1024x gain setting, register value 11; the AS7343 accepts it, the AS7341 refuses it.
 	Gain1024x
+	// Gain2048x is the 2048x gain setting, register value 12; the highest the AS7343 accepts, refused by the AS7341.
 	Gain2048x
 )
 
