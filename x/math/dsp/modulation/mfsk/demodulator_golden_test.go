@@ -656,6 +656,11 @@ func compareDiscreteGolden(t *testing.T, want map[string][]string, name string, 
 }
 
 // compareFloatGolden checks a scenario's recorded floating-point rows against the run's.
+// goldenPhaseAbsTol is the tolerance of pllPhase, an angle in [-pi, pi]. The loop's phase was once unbounded (hundreds of radians, which the relative
+// tolerance covered); wrapped, it is small, and in the streams whose tones are off by one or two bins, where the loop is driven by large errors, arm64
+// and amd64 end up up to 0.083 rad apart in 2 recorded windows (the symbols, and every other field, agree).
+const goldenPhaseAbsTol = 0.2
+
 func compareFloatGolden(t *testing.T, want map[string][]string, name string, rows [][]float32) {
 	t.Helper()
 	w := want[name]
@@ -673,7 +678,11 @@ func compareFloatGolden(t *testing.T, want map[string][]string, name string, row
 			g, err := strconv.ParseFloat(f[j], 32)
 			require.NoError(t, err)
 			diff := math.Abs(float64(r[j]) - g)
-			if !(diff <= goldenFloatAbsTol+goldenFloatRelTol*math.Abs(g)) {
+			tol := goldenFloatAbsTol + goldenFloatRelTol*math.Abs(g)
+			if goldenFloatFieldNames[j-1] == "pllPhase" {
+				tol = goldenPhaseAbsTol
+			}
+			if !(diff <= tol) {
 				t.Errorf("%s: window %v: %s = %v, golden %v", name, r[0], goldenFloatFieldNames[j-1], r[j], g)
 				return
 			}
