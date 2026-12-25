@@ -382,33 +382,12 @@ func (v Vector) Slerp(v1 vecTypes.Vector, time, spin float32) vecTypes.Vector {
 }
 
 // SlerpLong is Slerp without the shortest-arc flip: v is interpolated in place towards v1 along
-// the arc of angle acos(v·v1), which is the long way round when v·v1 < 0. Returns v.
+// the arc of angle acos(v·v1), which is the long way round when v·v1 < 0. Nearly opposite unit vectors keep a unit result;
+// parallel ones, and exactly opposite ones (the plane of the arc is undefined), get linear weights, so exactly opposite
+// vectors give the zero vector at time 0.5. Returns v.
 func (v Vector) SlerpLong(v1 vecTypes.Vector, time, spin float32) vecTypes.Vector {
 	other := v1.View().(Vector)
-	const slerpEpsilon = 1.0e-10
-	var (
-		k1, k2     float32
-		angle      float32
-		angleSpin  float32
-		sinA, cosA float32
-	)
-
-	cosA = v.Dot(v1)
-
-	if 1-math32.Abs(cosA) < slerpEpsilon {
-		k1 = 1 - time
-		k2 = time
-	} else {
-		angle = math32.Acos(cosA)
-		sinA = math32.Sin(angle)
-		angleSpin = angle + spin*math32.Pi
-		k1 = math32.Sin(angle-time*angleSpin) / sinA
-		k2 = math32.Sin(time*angleSpin) / sinA
-	}
-
-	for i := range v {
-		v[i] = k1*v[i] + k2*other[i]
-	}
+	slerpLongInto(v, other, v.Dot(v1), time, spin)
 	return v
 }
 

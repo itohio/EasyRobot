@@ -335,34 +335,10 @@ func (v Vector4D) Slerp(v1 vecTypes.Vector, time, spin float32) vecTypes.Vector 
 	return v
 }
 
-// SlerpLong is Slerp without the shorter-arc sign flip: it interpolates from v to v1 (a Vector4D, else it panics) along the arc given by the raw dot product, which is the long way round when the dot product is negative. The caller's value is not modified.
+// SlerpLong is Slerp without the shorter-arc sign flip: it interpolates from v to v1 (a Vector4D, else it panics) along the arc given by the raw dot product, which is the long way round when the dot product is negative. Nearly opposite inputs keep a unit result; parallel inputs, and exactly opposite ones (the plane of the arc is undefined), get linear weights, so exactly opposite inputs give the zero vector at time 0.5. The caller's value is not modified.
 func (v Vector4D) SlerpLong(v1 vecTypes.Vector, time, spin float32) vecTypes.Vector {
 	other := v1.(Vector4D)
-	const slerpEpsilon = 1.0e-10
-	var (
-		k1, k2     float32
-		angle      float32
-		angleSpin  float32
-		sinA, cosA float32
-	)
-
-	cosA = v.Dot(v1)
-
-	if 1-math32.Abs(cosA) < slerpEpsilon {
-		k1 = 1 - time
-		k2 = time
-	} else {
-		angle = math32.Acos(cosA)
-		sinA = math32.Sin(angle)
-		angleSpin = angle + spin*math32.Pi
-		k1 = math32.Sin(angle-time*angleSpin) / sinA
-		k2 = math32.Sin(time*angleSpin) / sinA
-	}
-
-	v[0] = k1*v[0] + k2*other[0]
-	v[1] = k1*v[1] + k2*other[1]
-	v[2] = k1*v[2] + k2*other[2]
-	v[3] = k1*v[3] + k2*other[3]
+	slerpLongInto(v[:], other[:], v.Dot(v1), time, spin)
 	return v
 }
 

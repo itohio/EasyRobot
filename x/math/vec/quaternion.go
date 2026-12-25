@@ -340,35 +340,57 @@ func (v Quaternion) Slerp(v1 vecTypes.Vector, time, spin float32) vecTypes.Vecto
 	return v
 }
 
-// SlerpLong is Slerp without the shorter-arc sign flip: it interpolates from v to v1 (a Quaternion, else it panics) along the arc given by the raw dot product, which is the long way round when the dot product is negative. The caller's value is not modified.
+// SlerpLong is Slerp without the shorter-arc sign flip: it interpolates from v to v1 (a Quaternion, else it panics) along the arc given by the raw dot product, which is the long way round when the dot product is negative. Nearly opposite inputs keep a unit result; parallel inputs, and exactly opposite ones (the plane of the arc is undefined), get linear weights, so exactly opposite inputs give the zero vector at time 0.5. The caller's value is not modified.
 func (v Quaternion) SlerpLong(v1 vecTypes.Vector, time, spin float32) vecTypes.Vector {
 	other := v1.(Quaternion)
-	const slerpEpsilon = 1.0e-10
-	var (
-		k1, k2     float32
-		angle      float32
-		angleSpin  float32
-		sinA, cosA float32
-	)
-
-	cosA = v.Dot(v1)
-
-	if 1-math32.Abs(cosA) < slerpEpsilon {
-		k1 = 1 - time
-		k2 = time
-	} else {
-		angle = math32.Acos(cosA)
-		sinA = math32.Sin(angle)
-		angleSpin = angle + spin*math32.Pi
-		k1 = math32.Sin(angle-time*angleSpin) / sinA
-		k2 = math32.Sin(time*angleSpin) / sinA
-	}
-
-	v[0] = k1*v[0] + k2*other[0]
-	v[1] = k1*v[1] + k2*other[1]
-	v[2] = k1*v[2] + k2*other[2]
-	v[3] = k1*v[3] + k2*other[3]
+	slerpLongInto(v[:], other[:], v.Dot(v1), time, spin)
 	return v
+}
+
+// slerpLongInto interpolates the unit vector v in place towards the unit vector other along the long arc of SlerpLong, for
+// cosA = v.other and time and spin as in SlerpLong, and returns v.
+//
+// For cosA >= 0 it is the weighted sum of Slerp: acos is exact enough there. For cosA < 0 acos(cosA) loses the angle as
+// cosA nears -1 (it rounds to -1 within 1e-7), and the weights (sin((1-t)w), sin(tw))/sin w cancel to a unit vector from
+// terms of size 1/sin w. The arc is then built from v and the unit direction e of the part of other perpendicular to v,
+// with sinA its length: other = cosA v + sinA e, w = atan2(sinA, cosA), and the interpolant is cos(t w) v + sin(t w) e,
+// which is the same arc without the cancellation. Parallel vectors (cosA = 1), and exactly opposite ones (e is undefined),
+// get linear weights.
+func slerpLongInto(v, other []float32, cosA, time, spin float32) {
+	const slerpEpsilon = 1.0e-10
+	if cosA >= 0 {
+		var k1, k2 float32
+		if 1-cosA < slerpEpsilon {
+			k1, k2 = 1-time, time
+		} else {
+			angle := math32.Acos(cosA)
+			sinA := math32.Sin(angle)
+			angleSpin := angle + spin*math32.Pi
+			k1 = math32.Sin(angle-time*angleSpin) / sinA
+			k2 = math32.Sin(time*angleSpin) / sinA
+		}
+		for i := range v {
+			v[i] = k1*v[i] + k2*other[i]
+		}
+		return
+	}
+	var perp float32
+	for i := range v {
+		d := other[i] - cosA*v[i]
+		perp += d * d
+	}
+	sinA := math32.Sqrt(perp)
+	if sinA < slerpEpsilon {
+		for i := range v {
+			v[i] = (1-time)*v[i] + time*other[i]
+		}
+		return
+	}
+	angle := math32.Atan2(sinA, cosA) + spin*math32.Pi
+	c, s := math32.Cos(time*angle), math32.Sin(time*angle)/sinA
+	for i := range v {
+		v[i] = c*v[i] + s*(other[i]-cosA*v[i])
+	}
 }
 
 // Multiply returns the component-wise (Hadamard) product with v1, which must be a Quaternion (else it panics); it is not the quaternion product (see Product). The caller's value is not modified.

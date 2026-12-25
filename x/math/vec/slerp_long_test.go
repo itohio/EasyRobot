@@ -5,17 +5,24 @@ import (
 	"testing"
 )
 
-// slerpLong64 is the spherical interpolation from a to b along the great-circle arc whose angle is acos(a.b), the long way
-// round when a.b is negative: (sin((1-t)w) a + sin(t w) b) / sin w, in float64.
+// slerpLong64 is the interpolation from a to b along the great-circle arc whose angle w is atan2(|p|, a.b), the long way
+// round when a.b is negative, p being the part of b perpendicular to a: cos(t w) a + sin(t w) p/|p|, in float64. (acos(a.b)
+// is not usable as the reference: for b within 1e-2 of -a the rounding of a float32 a.b alone moves w by 1e-4.)
 func slerpLong64(a, b [4]float32, t float64) (out [4]float64) {
 	var dot float64
 	for i := range a {
 		dot += float64(a[i]) * float64(b[i])
 	}
-	w := math.Acos(dot)
-	k1, k2 := math.Sin((1-t)*w)/math.Sin(w), math.Sin(t*w)/math.Sin(w)
+	var p [4]float64
+	var n float64
+	for i := range p {
+		p[i] = float64(b[i]) - dot*float64(a[i])
+		n += p[i] * p[i]
+	}
+	n = math.Sqrt(n)
+	w := math.Atan2(n, dot)
 	for i := range out {
-		out[i] = k1*float64(a[i]) + k2*float64(b[i])
+		out[i] = math.Cos(t*w)*float64(a[i]) + math.Sin(t*w)*p[i]/n
 	}
 	return out
 }
