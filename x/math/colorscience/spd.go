@@ -416,109 +416,80 @@ func extrapolateAfter(wavelengths vec.Vector, calPoints []CalibrationPoint) {
 //
 // Returns error if reconstruction fails.
 func (spd SPD) Reconstruct(sensorResponses []SensorResponse, useDampedLS bool, lambda float32) error {
-	if spd.Matrix == nil {
-		return fmt.Errorf("SPD matrix cannot be nil")
+	// Sensor response matrix S (num_sensors × num_wavelengths): each row is a sensor's spectral response interpolated to
+	// the target wavelengths.
+	S, readings, err := spd.sensorSystem(sensorResponses)
+	if err != nil {
+		return err
 	}
-
-	if len(sensorResponses) == 0 {
-		return fmt.Errorf("at least one sensor response required")
-	}
-
-	targetWlVec := spd.Wavelengths()
-	if targetWlVec.Len() == 0 {
-		return fmt.Errorf("SPD wavelengths must not be empty")
-	}
-
-	targetVals := spd.Values()
-	if targetVals.Len() != targetWlVec.Len() {
-		return fmt.Errorf("SPD values length (%d) must match wavelengths length (%d)", targetVals.Len(), targetWlVec.Len())
-	}
-
-	targetWl := vecTypes.Vector(targetWlVec)
-
-	// Build sensor response matrix S (num_sensors × num_wavelengths)
-	// Each row is a sensor's spectral response interpolated to target wavelengths
-	numSensors := len(sensorResponses)
-	numWavelengths := targetWlVec.Len()
-
-	S := mat.New(numSensors, numWavelengths)
-	readings := vec.New(numSensors)
-
-	for i, sensor := range sensorResponses {
-		if sensor.Response == nil {
-			return fmt.Errorf("sensor %d (%s) has nil response", i, sensor.Name)
-		}
-
-		// Interpolate sensor response to target wavelengths
-		sensorSPD := SPD{Matrix: sensor.Response}
-		interpResponse := sensorSPD.Interpolate(targetWl)
-
-		// Set row i of matrix S to the interpolated response
-		S.SetRow(i, interpResponse.Values())
-
-		// Store reading
-		readings[i] = sensor.Reading
-	}
-
-	// Solve for X: X = S^+ · R
-	// where S^+ is the pseudo-inverse of S
 
 	var X vec.Vector
-
 	if useDampedLS {
-		// Use damped least squares (Tikhonov regularization)
-		// X = (S^T · S + λ²I)^(-1) · S^T · R
-
-		// Compute S^T
-		ST := mat.New(numWavelengths, numSensors)
-		ST.Transpose(S)
-
-		// Compute S^T · S
-		STS := mat.New(numWavelengths, numWavelengths)
-		STS.Mul(ST, S)
-
-		// Add regularization: STS + λ²I
-		lambdaSq := lambda * lambda
-		for i := 0; i < numWavelengths; i++ {
-			STS[i][i] += lambdaSq
-		}
-
-		// Compute (STS + λ²I)^(-1)
-		STSInv := mat.New(numWavelengths, numWavelengths)
-		if err := STS.Inverse(STSInv); err != nil {
-			return fmt.Errorf("failed to invert regularized matrix: %w", err)
-		}
-
-		// Compute X = (STS + λ²I)^(-1) · S^T · R
-		ST_R := vec.New(numWavelengths)
-		ST.MulVec(readings, ST_R)
-
-		X = vec.New(numWavelengths)
-		STSInv.MulVec(ST_R, X)
+		X, err = solveDamped(S, readings, lambda)
 	} else {
-		// Use standard pseudo-inverse
-		// Compute S^+
-		SPseudo := mat.New(numWavelengths, numSensors)
-		if err := S.PseudoInverse(SPseudo); err != nil {
-			return fmt.Errorf("failed to compute pseudo-inverse: %w", err)
-		}
+		X, err = solvePseudoInverse(S, readings)
+	}
+	if err != nil {
+		return err
+	}
+	spd.setNonNegative(X)
+	return nil
+}
 
-		// Compute X = S^+ · R
-		X = vec.New(numWavelengths)
-		SPseudo.MulVec(readings, X)
+// solveDamped is the damped least squares (Tikhonov regularization) solution X = (S^T · S + λ²I)^(-1) · S^T · R.
+func solveDamped(S mat.Matrix, readings vec.Vector, lambda float32) (vec.Vector, error) {
+	numSensors, numWavelengths := S.Rows(), S.Cols()
+
+	// Compute S^T
+	ST := mat.New(numWavelengths, numSensors)
+	ST.Transpose(S)
+
+	// Compute S^T · S
+	STS := mat.New(numWavelengths, numWavelengths)
+	STS.Mul(ST, S)
+
+	// Add regularization: STS + λ²I
+	lambdaSq := lambda * lambda
+	for i := 0; i < numWavelengths; i++ {
+		STS[i][i] += lambdaSq
 	}
 
-	// Ensure non-negative values (physical constraint: SPD cannot be negative)
+	// Compute (STS + λ²I)^(-1)
+	STSInv := mat.New(numWavelengths, numWavelengths)
+	if err := STS.Inverse(STSInv); err != nil {
+		return nil, fmt.Errorf("failed to invert regularized matrix: %w", err)
+	}
+
+	// Compute X = (STS + λ²I)^(-1) · S^T · R
+	ST_R := vec.New(numWavelengths)
+	ST.MulVec(readings, ST_R)
+
+	X := vec.New(numWavelengths)
+	STSInv.MulVec(ST_R, X)
+	return X, nil
+}
+
+// solvePseudoInverse is the solution X = S^+ · R, S^+ the pseudo-inverse of S.
+func solvePseudoInverse(S mat.Matrix, readings vec.Vector) (vec.Vector, error) {
+	numSensors, numWavelengths := S.Rows(), S.Cols()
+	SPseudo := mat.New(numWavelengths, numSensors)
+	if err := S.PseudoInverse(SPseudo); err != nil {
+		return nil, fmt.Errorf("failed to compute pseudo-inverse: %w", err)
+	}
+
+	X := vec.New(numWavelengths)
+	SPseudo.MulVec(readings, X)
+	return X, nil
+}
+
+// setNonNegative stores X as the SPD's values; a negative value (an SPD cannot be negative, physically) becomes 0.
+func (spd SPD) setNonNegative(X vec.Vector) {
 	for i := 0; i < X.Len(); i++ {
 		if X[i] < 0 {
 			X[i] = 0
 		}
 	}
-
-	// Fill in the values row of the SPD
 	spd.Matrix.SetRow(1, X)
-
-	return nil
 }
 
 // ReconstructWeighted reconstructs the SPD using weighted least squares, accounting for measurement uncertainty.
@@ -557,16 +528,7 @@ func (spd SPD) ReconstructWeighted(sensorResponses []SensorResponse, weights vec
 		return err
 	}
 
-	// Ensure non-negative values (physical constraint: SPD cannot be negative)
-	for i := 0; i < X.Len(); i++ {
-		if X[i] < 0 {
-			X[i] = 0
-		}
-	}
-
-	// Fill in the values row of the SPD
-	spd.Matrix.SetRow(1, X)
-
+	spd.setNonNegative(X)
 	return nil
 }
 
