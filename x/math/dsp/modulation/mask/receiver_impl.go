@@ -6,6 +6,16 @@ import (
 )
 
 // Quality implements modulation.Receiver.
+//
+// QualityStats.SNR is 10*log10(S/B). S is the mean of the squared amplitudes the detector measures on the preamble's symbols (the lowest and the highest
+// level, alternating: the amplitude of the carrier, not its mean power); B is the mean power per sample of the idle windows before the transmission
+// started. It is 60 dB when no background was seen. It is not a per-sample SNR. Measured on the roundtrip harness (22 kHz, 10 kHz carrier, 220 samples per
+// symbol, raised cosine, noise injected by test_utils.Transmit): the reported SNR is the SNR label test_utils gives plus a constant (1 to 3 bits: the same from a label of 20 dB
+// to 45 dB; 4 and 8 bits: at the 26 and 35 dB the test uses): +6.8 dB at 1 bit per symbol, +9.7 dB at 2, +8.8 dB at 3, +9.6 dB at 4 and +8.7 dB at 8. That label is 4.77 dB under the true per-sample SNR (the noise is uniform in +-sqrt(P),
+// so its power is P/3; see test_utils TestTransmitNoisePowerFollowsTheSNR, which measures it; not re-measured on this stream), so the reported SNR is +2.0,
+// +5.0, +4.1, +4.9 and +3.9 dB above the per-sample SNR. Method: inject at label X, run the stream through the demodulator and read Quality once the preamble has locked.
+// The convention is not what limits low SNRs: at a label of 16 dB and under (12 to 16 measured) the receiver reads 60 (no background seen) or does not lock at all. Owner
+// question q31 decides whether this stays.
 func (d *Demodulator) Quality() modulation.QualityStats {
 	stats := modulation.QualityStats{}
 
