@@ -258,56 +258,51 @@ func (m *Marshaller) marshalVector(writer *csv.Writer, v vecTypes.Vector, hasHea
 
 // marshalSlice marshals a slice/array to CSV (single row by default, or single column if orientation=column).
 func (m *Marshaller) marshalSlice(writer *csv.Writer, rv reflect.Value, hasHeader bool, opts types.Options) error {
-	length := rv.Len()
-	if length == 0 {
+	if rv.Len() == 0 {
 		return types.NewError("marshal", "csv", "empty slice", nil)
 	}
+	kind := rv.Type().Elem().Kind()
 
-	// Determine element type
-	elemType := rv.Type().Elem()
-	kind := elemType.Kind()
+	if opts.Metadata["orientation"] == "column" {
+		return m.marshalSliceColumn(writer, rv, kind, hasHeader)
+	}
+	return m.marshalSliceRow(writer, rv, kind, hasHeader)
+}
 
-	// Check orientation option
-	orientation := "row" // default
-	if opts.Metadata != nil {
-		if o, ok := opts.Metadata["orientation"]; ok {
-			orientation = o
+// marshalSliceColumn writes the elements of rv one per row, after a "value" header row if hasHeader.
+func (m *Marshaller) marshalSliceColumn(writer *csv.Writer, rv reflect.Value, kind reflect.Kind, hasHeader bool) error {
+	if hasHeader {
+		if err := writer.Write([]string{"value"}); err != nil {
+			return types.NewError("marshal", "csv", "failed to write header", err)
 		}
 	}
 
-	if orientation == "column" {
-		// Write as single column (vertical)
-		if hasHeader {
-			if err := writer.Write([]string{"value"}); err != nil {
-				return types.NewError("marshal", "csv", "failed to write header", err)
-			}
-		}
-
-		// Write data based on element type
-		switch kind {
-		case reflect.Float32:
-			values := rv.Interface().([]float32)
-			return m.writeFloat32Column(writer, values)
-		case reflect.Float64:
-			values := rv.Interface().([]float64)
-			return m.writeFloat64Column(writer, values)
-		case reflect.Complex64:
-			values := rv.Interface().([]complex64)
-			return m.writeComplex64Column(writer, values)
-		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-			return m.writeIntColumn(writer, rv)
-		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-			return m.writeUintColumn(writer, rv)
-		case reflect.String:
-			values := rv.Interface().([]string)
-			return m.writeStringColumn(writer, values)
-		default:
-			return types.NewError("marshal", "csv", fmt.Sprintf("unsupported slice element type: %s", kind), nil)
-		}
+	// Write data based on element type
+	switch kind {
+	case reflect.Float32:
+		values := rv.Interface().([]float32)
+		return m.writeFloat32Column(writer, values)
+	case reflect.Float64:
+		values := rv.Interface().([]float64)
+		return m.writeFloat64Column(writer, values)
+	case reflect.Complex64:
+		values := rv.Interface().([]complex64)
+		return m.writeComplex64Column(writer, values)
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return m.writeIntColumn(writer, rv)
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return m.writeUintColumn(writer, rv)
+	case reflect.String:
+		values := rv.Interface().([]string)
+		return m.writeStringColumn(writer, values)
+	default:
+		return types.NewError("marshal", "csv", fmt.Sprintf("unsupported slice element type: %s", kind), nil)
 	}
+}
 
-	// Default: Write as single row (horizontal)
-	// Write header if requested
+// marshalSliceRow writes the elements of rv as one row, after a col_0, col_1, ... header row if hasHeader.
+func (m *Marshaller) marshalSliceRow(writer *csv.Writer, rv reflect.Value, kind reflect.Kind, hasHeader bool) error {
+	length := rv.Len()
 	if hasHeader {
 		header := make([]string, length)
 		for i := 0; i < length; i++ {
@@ -318,7 +313,6 @@ func (m *Marshaller) marshalSlice(writer *csv.Writer, rv reflect.Value, hasHeade
 		}
 	}
 
-	// Write data as single row
 	row := make([]string, length)
 	switch kind {
 	case reflect.Float32:
@@ -354,7 +348,6 @@ func (m *Marshaller) marshalSlice(writer *csv.Writer, rv reflect.Value, hasHeade
 	if err := writer.Write(row); err != nil {
 		return types.NewError("marshal", "csv", "failed to write row", err)
 	}
-
 	return nil
 }
 
