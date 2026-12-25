@@ -3,6 +3,8 @@
 
 package interpolation
 
+// CubicSpline1D returns the value at t (0..1) of the cubic interpolation between p2 (at t = 0) and p3 (at t = 1); p1
+// and p4 are the points before and after them. t is not clamped.
 func CubicSpline1D(p1, p2, p3, p4, t float32) float32 {
 	mu2 := t * t
 
@@ -14,6 +16,8 @@ func CubicSpline1D(p1, p2, p3, p4, t float32) float32 {
 	return (a0*t+a1)*mu2 + a2*t + a3
 }
 
+// CubicCatmulRomSpline1D returns the Catmull-Rom spline value at t (0..1) between p2 (at t = 0) and p3 (at t = 1); p1
+// and p4 are the points before and after them. t is not clamped.
 func CubicCatmulRomSpline1D(p1, p2, p3, p4 float32, t float32) float32 {
 	mu2 := t * t
 
