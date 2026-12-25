@@ -192,8 +192,11 @@ func (d *Device) readLoop() {
 	}
 }
 
-// measurementsPerSecond is the LD06's measurement rate (manual, section 1).
-const measurementsPerSecond = 4500.0
+// maxPacketSpanDeg bounds the angle from the first point to the last of one packet. The manual states no limit. 12 points
+// are 12/4500 s of rotation: 8.8 degrees at 10 turns a second, and the manual's own example spans 10.43; 60 degrees is
+// the span of a sensor turning at 68 turns a second, a bound on what the hardware can produce and not a check of the
+// speed field.
+const maxPacketSpanDeg = 60.0
 
 // verLenPoints masks the number of points out of a packet's VerLen byte.
 const verLenPoints = 0x1F
@@ -232,8 +235,7 @@ func (d *Device) consumeOnePacket() int {
 	}
 
 	// Parse packet
-	// 2-3: radar speed (degrees per second)
-	radarSpeedDegPerSec := binary.LittleEndian.Uint16(packet[2:4])
+	// 2-3: radar speed (degrees per second): not used by the decoder
 
 	// 4-5: start angle (0.01° units, unsigned: 0 to 35999)
 	startAngleRaw := binary.LittleEndian.Uint16(packet[4:6])
@@ -244,9 +246,18 @@ func (d *Device) consumeOnePacket() int {
 	endAngleRaw := binary.LittleEndian.Uint16(packet[6+3*dataLen : 6+3*dataLen+2])
 	endAngleDeg := float64(endAngleRaw) * 0.01
 
-	// Normalize angles to [0, 360)
-	startAngleDeg = normalizeAngle(startAngleDeg)
-	endAngleDeg = normalizeAngle(endAngleDeg)
+	// A valid angle is below 360 degrees, and the span from the first point to the last, through the wrap at 360, is
+	// at most maxPacketSpanDeg: a packet outside that is skipped without touching the rotation state.
+	if startAngleDeg >= 360.0 || endAngleDeg >= 360.0 {
+		return 1
+	}
+	angleSpan := endAngleDeg - startAngleDeg
+	if angleSpan < 0 {
+		angleSpan += 360 // the packet crosses 0
+	}
+	if angleSpan > maxPacketSpanDeg {
+		return 1
+	}
 
 	// Check for rotation completion: the angle grows by one packet's step (under 15 degrees at 12 turns a second) from
 	// packet to packet, so an end angle more than half a turn below the last one is the wrap past 360. (The reference
@@ -260,26 +271,6 @@ func (d *Device) consumeOnePacket() int {
 		}
 	} else {
 		d.rotationStarted = true
-	}
-
-	// Calculate angle span for this packet (matching reference implementation)
-	// Reference: diff = (end_angle / 100 - start_angle / 100 + 360) % 360
-	angleSpan := endAngleDeg - startAngleDeg
-	if angleSpan < -180 {
-		angleSpan += 360 // handle wraparound
-	}
-	if angleSpan < 0 {
-		angleSpan += 360
-	}
-
-	// Validate angle span against speed (matches reference implementation)
-	// Reference checks: diff > (double)pkg->speed*POINT_PER_PACK / 4500 * 3 / 2
-	// The radar speed is in degrees per second; the sensor takes 4500 measurements a second, so dataLen points span
-	// speed*dataLen/4500 degrees, and 1.5 times that is allowed.
-	maxExpectedDiff := float64(radarSpeedDegPerSec) * float64(dataLen) / measurementsPerSecond * 3.0 / 2.0
-	if angleSpan > maxExpectedDiff {
-		// Invalid packet - angle span too large for given speed
-		return 1 // skip header
 	}
 
 	// Process data points
