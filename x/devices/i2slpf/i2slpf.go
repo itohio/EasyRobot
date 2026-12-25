@@ -20,6 +20,7 @@ const (
 	Steps = 64
 	// MinHz and MaxHz bound the cutoff.
 	MinHz = 100
+	// MaxHz is the cutoff of the last step, Steps-1, in Hz (20 kHz); Cutoff clamps to it.
 	MaxHz = 20000
 )
 
