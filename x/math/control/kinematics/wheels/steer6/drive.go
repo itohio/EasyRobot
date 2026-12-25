@@ -11,6 +11,10 @@ import (
 
 const eps = 1e-6
 
+// Config describes a six-wheel platform with steerable front and rear axles: WheelRadius, Track (between left and right
+// wheels), and FrontOffset, MiddleOffset and RearOffset, the positions of the three axles along the body (the rear one
+// is placed at minus its offset), in one length unit. WheelRadius must be above 0 and Track must not be 0, or New
+// panics.
 type Config struct {
 	WheelRadius  float32
 	Track        float32
@@ -36,6 +40,9 @@ type drive struct {
 
 var _ kintypes.Bidirectional = (*drive)(nil)
 
+// New returns a six-wheel drive for cfg, a kintypes.Bidirectional with a 10×1 state [ω_fl, ω_fr, ω_ml, ω_mr,
+// ω_rl, ω_rr, δ_fl, δ_fr, δ_rl, δ_rr] and the chassis velocity [v, ω, δ_fl, δ_fr, δ_rl, δ_rr]. It panics if
+// cfg.WheelRadius is 0 or less or cfg.Track is 0. The returned type is unexported.
 func New(cfg Config) *drive {
 	if cfg.WheelRadius <= 0 {
 		panic("steer6: WheelRadius must be > 0")

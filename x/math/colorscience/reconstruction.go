@@ -69,10 +69,18 @@ type SensorChannel struct {
 type FilterShapeModel int
 
 const (
-	FilterShapeGaussian       FilterShapeModel = 0 // Standard Gaussian (good general approximation)
+	// FilterShapeGaussian is the Gaussian filter response exp(-d²/2σ²) with σ = FWHM/2.355. It is the zero value, and
+	// what an unknown shape falls back to. It ignores Asymmetry.
+	FilterShapeGaussian FilterShapeModel = 0 // Standard Gaussian (good general approximation)
+	// FilterShapeSuperGaussian4 is the super-Gaussian response exp(-0.5·|d/σ|⁴) with σ = FWHM/2.176, steeper sides
+	// than a Gaussian; Asymmetry shifts its centre.
 	FilterShapeSuperGaussian4 FilterShapeModel = 1 // Super-Gaussian n=4 (steeper sides, better for interference filters)
+	// FilterShapeSuperGaussian6 is the super-Gaussian response exp(-0.5·|d/σ|⁶) with σ = FWHM/2.21, steeper still;
+	// Asymmetry shifts its centre.
 	FilterShapeSuperGaussian6 FilterShapeModel = 2 // Super-Gaussian n=6 (very steep sides)
-	FilterShapeBoxcar         FilterShapeModel = 3 // Boxcar (flat top, sharp sides, ideal filter)
+	// FilterShapeBoxcar is a flat top of 1 within FWHM/2 of the centre, with a very narrow Gaussian roll-off outside it
+	// (width a tenth of the half-width); Asymmetry shifts its centre.
+	FilterShapeBoxcar FilterShapeModel = 3 // Boxcar (flat top, sharp sides, ideal filter)
 )
 
 // FilterSPDFromChannel creates an SPD representing a spectral filter response from center wavelength and FWHM.

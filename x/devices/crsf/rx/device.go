@@ -127,7 +127,14 @@ func (d *Device) Close() {
 	}
 }
 
-func (d *Device) OnChannels(fn func(*crsf.Channels))        { d.onChannels = fn }
+// OnChannels registers fn, called from the read loop after each valid RC channels frame, once the failsafe callback has
+// reported the end of a failsafe. The *Channels is the device's own scratch value, valid only during the call: copy it
+// to keep it. Set it before Start; it is not synchronised. A nil fn removes it.
+func (d *Device) OnChannels(fn func(*crsf.Channels)) { d.onChannels = fn }
+
+// OnLinkStats registers fn, called from the read loop after each link statistics frame (type 0x14). The *LinkStatistics
+// is the device's own scratch value, valid only during the call. Set it before Start; it is not synchronised. A nil fn
+// removes it.
 func (d *Device) OnLinkStats(fn func(*crsf.LinkStatistics)) { d.onLinkStats = fn }
 
 // OnLinkStatsRX registers a callback for per-antenna receiver statistics

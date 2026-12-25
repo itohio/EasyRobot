@@ -13,23 +13,47 @@ import (
 type DataType uint8
 
 const (
+	// DataTypeProtobuf is the DataType 0, the zero value, for a proto.Message: the payload is its proto.Marshal bytes, and
+	// the entry carries the message's type name so it can be decoded through the registry.
 	DataTypeProtobuf DataType = iota
+	// DataTypeBytes is the DataType 1 for a []byte: the payload is the bytes as they are. A nil value is stored as an
+	// empty payload; any empty payload, of any type, reads back as nil.
 	DataTypeBytes
+	// DataTypeString is the DataType 2 for a string: the payload is its UTF-8 bytes.
 	DataTypeString
+	// DataTypeInt is the DataType 3 for an int: 8 bytes, little-endian, whatever the platform's int size.
 	DataTypeInt
+	// DataTypeInt8 is the DataType 4 for an int8: 1 byte.
 	DataTypeInt8
+	// DataTypeInt16 is the DataType 5 for an int16: 2 bytes, little-endian.
 	DataTypeInt16
+	// DataTypeInt32 is the DataType 6 for an int32: 4 bytes, little-endian.
 	DataTypeInt32
+	// DataTypeInt64 is the DataType 7 for an int64: 8 bytes, little-endian.
 	DataTypeInt64
+	// DataTypeUint is the DataType 8 for a uint: 8 bytes, little-endian, whatever the platform's uint size.
 	DataTypeUint
+	// DataTypeUint8 is the DataType 9 for a uint8: 1 byte.
 	DataTypeUint8
+	// DataTypeUint16 is the DataType 10 for a uint16: 2 bytes, little-endian.
 	DataTypeUint16
+	// DataTypeUint32 is the DataType 11 for a uint32: 4 bytes, little-endian.
 	DataTypeUint32
+	// DataTypeUint64 is the DataType 12 for a uint64: 8 bytes, little-endian.
 	DataTypeUint64
+	// DataTypeFloat32 is the DataType 13 for a float32: 4 bytes of its IEEE 754 bits, little-endian.
 	DataTypeFloat32
+	// DataTypeFloat64 is the DataType 14 for a float64: 8 bytes of its IEEE 754 bits, little-endian.
 	DataTypeFloat64
+	// DataTypeComplex64 is the DataType 15 for a complex64: 8 bytes, the real part then the imaginary part, each a
+	// little-endian float32.
 	DataTypeComplex64
+	// DataTypeArray is the DataType 16 for a Go array: a 4-byte little-endian element count, then for each element its
+	// DataType byte, a 2-byte type-name length and name, a 4-byte length (for string, slice and array elements only) and
+	// the element's payload. It reads back as a []any.
 	DataTypeArray
+	// DataTypeSlice is the DataType 17 for a Go slice, in the same layout as DataTypeArray; an empty slice is an empty
+	// payload, which reads back as nil. It otherwise reads back as a []any.
 	DataTypeSlice
 )
 

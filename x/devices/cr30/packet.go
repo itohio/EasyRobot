@@ -22,11 +22,17 @@ const (
 )
 
 var (
+	// ErrInvalidPacketSize is returned for a packet that is not exactly 60 bytes.
 	ErrInvalidPacketSize = errors.New("cr30: packet must be exactly 60 bytes")
-	ErrInvalidStartByte  = errors.New("cr30: start byte must be 0xAA or 0xBB")
-	ErrInvalidMarker     = errors.New("cr30: invalid marker byte")
-	ErrInvalidChecksum   = errors.New("cr30: invalid checksum")
-	ErrPayloadTooLarge   = errors.New("cr30: payload must be at most 52 bytes")
+	// ErrInvalidStartByte is returned for a start byte other than 0xAA or 0xBB.
+	ErrInvalidStartByte = errors.New("cr30: start byte must be 0xAA or 0xBB")
+	// ErrInvalidMarker is returned by SetMarker for a marker the start byte does not allow: 0xFF after 0xAA, and 0x00 or
+	// 0xFF after 0xBB.
+	ErrInvalidMarker = errors.New("cr30: invalid marker byte")
+	// ErrInvalidChecksum is declared for a checksum mismatch; nothing in this package returns it.
+	ErrInvalidChecksum = errors.New("cr30: invalid checksum")
+	// ErrPayloadTooLarge is returned for a payload of more than 52 bytes.
+	ErrPayloadTooLarge = errors.New("cr30: payload must be at most 52 bytes")
 )
 
 // Packet represents a CR30 protocol packet (60 bytes).

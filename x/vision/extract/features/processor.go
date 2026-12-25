@@ -13,10 +13,20 @@ import (
 type FeatureType int
 
 const (
+	// ORB selects gocv's ORB extractor (gocv.NewORB). It is the zero FeatureType, and what New uses for an unknown value.
+	// Its DetectAndCompute finds its own keypoints; the keypoints passed in are not used.
 	ORB FeatureType = iota
+	// SIFT selects gocv's SIFT extractor (gocv.NewSIFT). Its DetectAndCompute finds its own keypoints; the keypoints
+	// passed in are not used.
 	SIFT
+	// KAZE selects gocv's KAZE extractor (gocv.NewKAZE). Its DetectAndCompute finds its own keypoints; the keypoints
+	// passed in are not used.
 	KAZE
+	// AKAZE selects gocv's AKAZE extractor (gocv.NewAKAZE). Its DetectAndCompute finds its own keypoints; the keypoints
+	// passed in are not used.
 	AKAZE
+	// BRISK selects gocv's BRISK extractor (gocv.NewBRISK). Its DetectAndCompute finds its own keypoints; the keypoints
+	// passed in are not used.
 	BRISK
 	// FAST and GFTT don't compute descriptors, only detect keypoints
 )

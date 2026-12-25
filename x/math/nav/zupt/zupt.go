@@ -115,11 +115,22 @@ func (z *Filter) Reset() {
 	z.clear()
 }
 
+// Attitude returns the wrapped estimator's attitude quaternion [w, x, y, z], unchanged.
 func (z *Filter) Attitude() [4]float32 { return z.inner.Attitude() }
-func (z *Filter) Ready() bool          { return z.inner.Ready() }
+
+// Ready returns the wrapped estimator's Ready; until it is true Update does not run the rest test.
+func (z *Filter) Ready() bool { return z.inner.Ready() }
+
+// Velocity returns the output velocity in m/s: zero while Resting, else the wrapped velocity less the offset taken at
+// the last rest.
 func (z *Filter) Velocity() [3]float32 { return z.vOut }
+
+// Position returns the output position in m: the wrapped position's movement less the velocity offset, held where it
+// was while Resting.
 func (z *Filter) Position() [3]float32 { return z.pOut }
-func (z *Filter) Resting() bool        { return z.det.resting }
+
+// Resting reports whether the rest test currently judges the body at rest.
+func (z *Filter) Resting() bool { return z.det.resting }
 
 // Update forwards the sample to the wrapped estimator and updates the rest
 // test. The rest window is sized in samples from the first sample's dt after

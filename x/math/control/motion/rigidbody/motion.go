@@ -115,18 +115,28 @@ func buildConstraintSet(c Constraints) kintypes.Constraints {
 	}
 }
 
+// Dimensions returns the sizes of the 6×1 state [x, y, z, yaw, speed, timestamp] and of the two base controls, linear
+// and angular.
 func (m *Motion) Dimensions() kintypes.Dimensions {
 	return m.dimensions
 }
 
+// Capabilities returns a non-holonomic, non-omnidirectional platform without lateral or vertical motion, with
+// ConstraintRank 2.
 func (m *Motion) Capabilities() kintypes.Capabilities {
 	return m.capabilities
 }
 
+// ConstraintSet returns ControlLower and ControlUpper, 2×1 columns of -MaxSpeed, -MaxTurnRate and MaxSpeed,
+// MaxTurnRate, and ControlRate holding MaxAcceleration and MaxTurnAcceleration (0 where one is not above 0); every
+// other field is nil. The matrices are built once and shared by every call.
 func (m *Motion) ConstraintSet() kintypes.Constraints {
 	return m.constraintSet
 }
 
+// SetPath sets the path to follow from positions. It returns ErrInvalidPath for fewer than two points. The slice is
+// kept, not copied. A path whose points hash differently from the current one resets the progress, the speed profile
+// and the yaw rate and marks the Motion uninitialised; the same path leaves them.
 func (m *Motion) SetPath(path []vec.Vector3D) error {
 	planner, err := plannerFromPositions(path)
 	if err != nil {

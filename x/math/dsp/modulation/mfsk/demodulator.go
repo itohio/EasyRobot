@@ -15,6 +15,9 @@ var (
 	_ modulation.Receiver            = (*Demodulator)(nil)
 )
 
+// Demodulator turns M-FSK samples into symbols: it takes SamplesPerSymbol samples at a time, gates on energy, finds the
+// strongest tone, tracks the carrier and the preamble, and writes the tone index of each payload symbol. It implements
+// chain.Processor and modulation.Receiver. Not safe for concurrent use.
 type Demodulator struct {
 	cfg   Config
 	tones toneTable
@@ -52,6 +55,7 @@ type Demodulator struct {
 	snrSampleCount int     // Number of samples used for SNR calculation
 }
 
+// NewDemodulator returns a Demodulator for cfg, or the error from cfg.Validate.
 func NewDemodulator(cfg Config) (*Demodulator, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
@@ -66,6 +70,10 @@ func NewDemodulator(cfg Config) (*Demodulator, error) {
 	return d, nil
 }
 
+// Process reads samples from src and writes decoded symbols to dst. A window with no signal, a preamble symbol, or a
+// tone too weak or ambiguous writes nothing. dst must be a buffer.BitsWriter with BitsLength equal to the
+// configuration's BitsPerSymbol, or it returns 0. With a nil dst it writes nothing and returns an estimate: the symbols
+// src holds times BitsPerSymbol over 8. Samples short of a whole symbol stay buffered for the next call.
 func (d *Demodulator) Process(dst buffer.Writer[byte], src buffer.Reader[float32]) int {
 	if dst == nil {
 		return d.estimateBytes(src)
@@ -139,6 +147,8 @@ func (d *Demodulator) estimateBytes(src buffer.Reader[float32]) int {
 	return symbols * d.cfg.BitsPerSymbol / 8
 }
 
+// Reset drops the buffered samples, the lock, preamble and silence state and the PLL, and zeroes the statistics. The
+// configuration is kept.
 func (d *Demodulator) Reset() {
 	d.buffered = 0
 	d.active = false

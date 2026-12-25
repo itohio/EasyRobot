@@ -313,6 +313,7 @@ type ConfigError struct {
 	Message string
 }
 
+// Error returns the message prefixed with "dsss.Config: ".
 func (e *ConfigError) Error() string {
 	return "dsss.Config: " + e.Message
 }

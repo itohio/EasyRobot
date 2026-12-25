@@ -16,6 +16,9 @@ var (
 	_ modulation.Receiver            = (*Demodulator)(nil)
 )
 
+// Demodulator despreads DSSS passband samples into symbols: it mixes down with the carrier, correlates each symbol
+// period against the spreading codes, tracks lock, SNR and phase and frequency error, and writes the symbols. It
+// implements chain.Processor and modulation.Receiver. Not safe for concurrent use.
 type Demodulator struct {
 	config           Config
 	samplesPerSymbol int
@@ -66,6 +69,9 @@ type Demodulator struct {
 	constellationErrorSumSq float32
 }
 
+// NewDemodulator returns a Demodulator for config. A SamplesPerChip of 0 is calculated from SampleRate. It returns an
+// error for a SpreadingFactor of 0 or less, or a SampleRate below the configuration's minimum (a *ConfigError). It does
+// not check the spreading codes.
 func NewDemodulator(config Config) (*Demodulator, error) {
 	if config.SpreadingFactor <= 0 {
 		return nil, errors.New("dsss: spreading factor must be positive")
@@ -84,6 +90,10 @@ func NewDemodulator(config Config) (*Demodulator, error) {
 	}, nil
 }
 
+// Process reads samples from src, one symbol period at a time, and writes the decoded symbols to dst, returning the
+// number of symbols written. dst must be a buffer.BitsWriter with BitsLength equal to the configuration's
+// BitsPerSymbol, or it returns 0. With a nil dst it writes nothing and returns an estimate in bytes. Samples short of a
+// whole symbol stay buffered for the next call.
 func (d *Demodulator) Process(dst buffer.Writer[byte], src buffer.Reader[float32]) int {
 	if dst == nil {
 		return d.estimateBytes(src)
@@ -359,6 +369,8 @@ func (d *Demodulator) estimateBytes(src buffer.Reader[float32]) int {
 	return bits / 8
 }
 
+// Reset drops the buffered samples and the lock state, restarts the carrier at phase 0 and zeroes the statistics. The
+// configuration is kept.
 func (d *Demodulator) Reset() {
 	d.buffered = 0
 	d.active = false
