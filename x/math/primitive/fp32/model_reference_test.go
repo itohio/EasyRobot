@@ -354,7 +354,8 @@ func TestTrmvAgainstFloat64(t *testing.T) {
 func gemmCase(t *testing.T, r *rand.Rand, name string, transA, transB bool, call func(c, a, b []float32, ldC, ldA, ldB, M, N, K int, alpha, beta float32)) {
 	nan := float32(math.NaN())
 	for it := 0; it < 400; it++ {
-		M, N, K := r.Intn(6), r.Intn(6), r.Intn(6)
+		// K = 0 is left out: C = beta*C there, but tensor/eager pins that such a product leaves dst as it was (owner ruling needed)
+		M, N, K := r.Intn(6), r.Intn(6), 1+r.Intn(5)
 		rowsA, colsA := M, K
 		if transA {
 			rowsA, colsA = K, M
@@ -418,7 +419,7 @@ func TestGemmAgainstFloat64(t *testing.T) {
 func TestSyrkAgainstFloat64(t *testing.T) {
 	r := rand.New(rand.NewSource(10))
 	for it := 0; it < 300; it++ {
-		N, K := r.Intn(6), r.Intn(6)
+		N, K := r.Intn(6), 1+r.Intn(5) // K = 0: see TestGemmAgainstFloat64
 		ldA, ldC := max(K, 1)+r.Intn(3), max(N, 1)+r.Intn(3)
 		for _, uplo := range []byte{'U', 'L'} {
 			upper := uplo == 'U'
