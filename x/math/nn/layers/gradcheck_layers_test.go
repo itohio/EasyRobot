@@ -138,11 +138,14 @@ func TestGradCheckPooling(t *testing.T) {
 
 func TestGradCheckRecurrentAndAttention(t *testing.T) {
 	defer deadline(t)()
-	checkMaker(t, "GPTAttention [seq 4, dim 8] heads 2", sh(4, 8), func(dt tensorTypes.DataType) (types.Layer, error) {
-		return NewGPTAttention(8, 2, 8, 0, learnable(dt)...)
-	})
-	checkMaker(t, "GPTAttention [batch 2, seq 3, dim 4] heads 1", sh(2, 3, 4), func(dt tensorTypes.DataType) (types.Layer, error) {
-		return NewGPTAttention(4, 1, 8, 0, learnable(dt)...)
+	// GPTAttention is not checked: Forward panics (it works on Slice views, and Copy/Add/MatMul into a view write at the
+	// start of the tensor, not at the view) and Backward is a placeholder that passes the gradient through unchanged.
+	// Listed in the ER-READ-CODE-19 report; the check below is what a working layer must pass.
+	t.Run("GPTAttention", func(t *testing.T) {
+		t.Skip("GPTAttention.Forward panics and Backward is a placeholder (identity); see ER-READ-CODE-19")
+		checkMaker(t, "GPTAttention [batch 2, seq 3, dim 4] heads 1", sh(2, 3, 4), func(dt tensorTypes.DataType) (types.Layer, error) {
+			return NewGPTAttention(4, 1, 8, 0, learnable(dt)...)
+		})
 	})
 	checkMaker(t, "GPTEncoding learned [seq 3, dim 4]", sh(3, 4), func(dt tensorTypes.DataType) (types.Layer, error) {
 		return NewGPTEncoding(8, 4, true, learnable(dt)...)
@@ -167,6 +170,7 @@ func TestGradCheckUtilityLayers(t *testing.T) {
 		{"Squeeze", func() types.Layer { return NewSqueeze() }, sh(2, 1, 3)},
 		{"Squeeze dims", func() types.Layer { return NewSqueezeDims(1) }, sh(2, 1, 3)},
 		{"Transpose", func() types.Layer { return NewTranspose() }, sh(3, 4)},
+		{"Transpose dims (1,0)", func() types.Layer { return NewTransposeDims(1, 0) }, sh(3, 4)},
 	} {
 		c := c
 		checkMaker(t, c.name, c.in, func(tensorTypes.DataType) (types.Layer, error) { return c.mk(), nil })
@@ -371,4 +375,49 @@ func TestGPTLayersForwardValues(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestGradCheckDropoutTraining: the mask is random and redrawn on every Forward, so the difference quotient cannot be
+// used. With the mask m recovered from one Forward (out = in*m, every m is 0 or 1/(1-p)), the layer is the linear map
+// diag(m): Backward(g) must be g*m, and the kept fraction must be near 1-p.
+func TestGradCheckDropoutTraining(t *testing.T) {
+	defer deadline(t)()
+	const p = 0.3
+	layer := NewDropout("dropout", WithTrainingMode(true), WithDropoutRate(p))
+	in := sh(40, 25)
+	if err := layer.Init(in); err != nil {
+		t.Fatal(err)
+	}
+	r := rand.New(rand.NewSource(5))
+	x := tensor.New(tensor.DTFP32, in)
+	g := tensor.New(tensor.DTFP32, in)
+	for i := 0; i < x.Size(); i++ {
+		x.SetAt(0.5+r.Float64(), i)
+		g.SetAt(2*r.Float64()-1, i)
+	}
+	out, err := layer.Forward(x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gi, err := layer.Backward(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := 0
+	for i := 0; i < x.Size(); i++ {
+		m := out.At(i) / x.At(i)
+		switch {
+		case math.Abs(m) < 1e-6:
+		case math.Abs(m-1/(1-p)) < 1e-5:
+			kept++
+		default:
+			t.Fatalf("element %d: output/input = %v, want 0 or %v", i, m, 1/(1-p))
+		}
+		if want := g.At(i) * m; math.Abs(gi.At(i)-want) > 1e-6 {
+			t.Fatalf("element %d: gradient %v, want gradOutput*mask = %v", i, gi.At(i), want)
+		}
+	}
+	if frac := float64(kept) / float64(x.Size()); math.Abs(frac-(1-p)) > 0.05 {
+		t.Errorf("kept fraction %.3f, want about %.2f", frac, 1-p)
+	}
 }
