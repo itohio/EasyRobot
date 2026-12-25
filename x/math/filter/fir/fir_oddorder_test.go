@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-const oddOrderMessage = "odd-order FIR high-pass/band-stop has a forced zero at Nyquist; use an even order"
+const wantOddOrderMessage = "odd-order FIR high-pass/band-stop has a forced zero at Nyquist; use an even order"
 
 // panicMessage returns what f panicked with, or nil.
 func panicMessage(f func()) (msg any) {
@@ -25,8 +25,8 @@ func TestOddOrderHighPassBandStopRefused(t *testing.T) {
 			"NewBandStop": func() { NewBandStop(order, 100, 200, 1000) },
 		} {
 			t.Run(fmt.Sprintf("%s/order=%d", name, order), func(t *testing.T) {
-				if got := panicMessage(build); got != oddOrderMessage {
-					t.Fatalf("panic = %v, want %q", got, oddOrderMessage)
+				if got := panicMessage(build); got != wantOddOrderMessage {
+					t.Fatalf("panic = %v, want %q", got, wantOddOrderMessage)
 				}
 			})
 		}

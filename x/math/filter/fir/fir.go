@@ -146,10 +146,18 @@ func NewLowPass(order int, cutoffHz, sampleRate float32) *FIR {
 	return f
 }
 
-// NewHighPass creates a high-pass FIR filter using windowed sinc method.
+// oddOrderMessage is what NewHighPass and NewBandStop panic with for an odd order.
+const oddOrderMessage = "odd-order FIR high-pass/band-stop has a forced zero at Nyquist; use an even order"
+
+// NewHighPass creates a high-pass FIR filter using windowed sinc method. The order must be even and at least 2: a
+// linear-phase FIR of odd order has an even number of taps, whose response is zero at Nyquist, so it cannot be a
+// high-pass (scipy.signal.firwin refuses it too). It panics, at construction, with an odd order.
 func NewHighPass(order int, cutoffHz, sampleRate float32) *FIR {
 	if order < 1 {
 		panic("filter order must be >= 1")
+	}
+	if order%2 != 0 {
+		panic(oddOrderMessage)
 	}
 	if cutoffHz <= 0 || cutoffHz >= sampleRate/2 {
 		panic("cutoff frequency must be between 0 and Nyquist frequency")
@@ -244,8 +252,12 @@ func NewBandPass(order int, lowCutoffHz, highCutoffHz, sampleRate float32) *FIR 
 	return NewGeneralBand(order, bands, sampleRate)
 }
 
-// NewBandStop creates a band-stop FIR filter.
+// NewBandStop creates a band-stop FIR filter. Like NewHighPass it needs gain at Nyquist, so the order must be even; it
+// panics, at construction, with an odd order.
 func NewBandStop(order int, lowCutoffHz, highCutoffHz, sampleRate float32) *FIR {
+	if order%2 != 0 {
+		panic(oddOrderMessage)
+	}
 	if lowCutoffHz >= highCutoffHz {
 		panic("low cutoff must be less than high cutoff")
 	}
