@@ -96,3 +96,38 @@ func TestFFT2D_CorrelateLags(t *testing.T) {
 		})
 	}
 }
+
+// TestFFT2D_ConvolveIntoLargerDst: a dst larger than the result is allowed; the result must be in its
+// top-left rows x cols block and everything outside the block must be zero.
+func TestFFT2D_ConvolveIntoLargerDst(t *testing.T) {
+	defer deadline(t)()
+	for _, s := range fft2dShapes {
+		r1, c1, r2, c2 := s[0], s[1], s[2], s[3]
+		t.Run(fmt.Sprintf("%dx%d_%dx%d", r1, c1, r2, c2), func(t *testing.T) {
+			a := randomMatrixData(5, r1, c1)
+			b := randomMatrixData(6, r2, c2)
+			want := convolve2DRef(a, r1, c1, b, r2, c2)
+			rows, cols := r1+r2-1, c1+c2-1
+
+			f := NewFFT2D(rows, cols)
+			dst := mat.New(f.rows+1, f.cols+2)
+			for i := range dst {
+				for j := range dst[i] {
+					dst[i][j] = 7 // stale data the call must overwrite
+				}
+			}
+			f.Convolve(dst, mat.New(r1, c1, a...), mat.New(r2, c2, b...))
+			for i := range dst {
+				for j := range dst[i] {
+					w := 0.0
+					if i < rows && j < cols {
+						w = want[i*cols+j]
+					}
+					if d := math.Abs(float64(dst[i][j]) - w); d > 1e-4 {
+						t.Fatalf("dst[%d][%d] = %v, want %v (diff %g)", i, j, dst[i][j], w, d)
+					}
+				}
+			}
+		})
+	}
+}
