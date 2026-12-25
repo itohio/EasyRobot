@@ -29,6 +29,10 @@ type Modulator struct {
 	pendingChip   int
 }
 
+// NewModulator returns a Modulator for config. A SamplesPerChip of 0 is calculated from SampleRate. It returns an error
+// for a SpreadingFactor of 0 or less, a SamplesPerChip of 0 or less, a SampleRate below the configuration's minimum (a
+// *ConfigError), no spreading codes, or a pulse shape whose length differs from SamplesPerChip; a missing pulse shape
+// is a rectangular one.
 func NewModulator(config Config) (*Modulator, error) {
 	if config.SpreadingFactor <= 0 {
 		return nil, errors.New("dsss: spreading factor must be positive")
@@ -62,6 +66,10 @@ func NewModulator(config Config) (*Modulator, error) {
 	}, nil
 }
 
+// Process reads bit symbols from src and writes the passband samples of their chips to dst, returning the number of
+// samples written. src must be a buffer.BitsReader with BitsLength equal to the configuration's BitsPerSymbol, or it
+// returns 0. With a nil dst it writes nothing and returns the number of samples src would take. A symbol that dst could
+// not take whole stays pending and continues on the next call.
 func (m *Modulator) Process(dst buffer.Writer[float32], src buffer.Reader[byte]) int {
 	bitsReader, ok := src.(buffer.BitsReader)
 	if !ok || bitsReader == nil {
@@ -171,6 +179,7 @@ func (m *Modulator) estimateSamples(br buffer.BitsReader) int {
 	return symbols * samplesPerSymbol
 }
 
+// Reset drops any pending symbol and restarts the carrier at phase 0. The configuration is kept.
 func (m *Modulator) Reset() {
 	m.hasPending = false
 	m.pendingSymbol = 0
