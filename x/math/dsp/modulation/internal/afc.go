@@ -8,7 +8,9 @@ import (
 var _ Processor = (*AFC)(nil)
 
 // AFC implements Automatic Frequency Control for tracking slow frequency drift.
-// It estimates frequency offset from phase derivatives and applies correction.
+// It is a second-order frequency-locked loop that runs once per input sample: the error is the phase advance between consecutive CORRECTED samples
+// (what offset is left after the correction), the integrator holds the offset estimate, and the correction is applied at the estimate plus the proportional term.
+// Its gains are normalised by the sample rate, because that is the rate at which the loop updates.
 type AFC struct {
 	symbolRate float32 // Symbol rate in Hz
 	sampleRate float32 // Sample rate in Hz
@@ -19,9 +21,9 @@ type AFC struct {
 	dampingRatio float32
 
 	// Frequency tracking state
-	estimatedOffset float32 // Estimated frequency offset in Hz
-	phaseHistory    [3]float32 // Phase history for derivative estimation
-	phaseHistoryIdx int
+	estimatedOffset float32   // Estimated frequency offset in Hz: the integrator of the loop
+	prev            complex64 // Previous corrected sample, whose phase advance to the next one is the residual offset
+	havePrev        bool
 
 	// Phase accumulator for correction
 	phaseAccumulator float32
@@ -35,7 +37,7 @@ type AFC struct {
 // NewAFC creates a new Automatic Frequency Control processor.
 // symbolRate: symbol rate in Hz
 // sampleRate: sample rate in Hz
-// loopBandwidth: loop bandwidth in Hz (typical: 0.0001 to 0.001 * symbolRate)
+// loopBandwidth: natural frequency of the loop in Hz (typical: 0.0001 to 0.001 * sampleRate); gains are omegaN = 2π*loopBandwidth/sampleRate per sample
 // dampingRatio: damping ratio (typical: 0.707)
 func NewAFC(symbolRate, sampleRate, loopBandwidth, dampingRatio float32) AFC {
 	return NewAFCWithBatchSize(symbolRate, sampleRate, loopBandwidth, dampingRatio, 16)
@@ -47,14 +49,14 @@ func NewAFCWithBatchSize(symbolRate, sampleRate, loopBandwidth, dampingRatio flo
 		dampingRatio = 0.707
 	}
 	if loopBandwidth <= 0 {
-		loopBandwidth = symbolRate * 0.0001
+		loopBandwidth = sampleRate * 0.0001
 	}
 	if batchSize <= 0 {
 		batchSize = 16
 	}
 
 	// Calculate gains for slow tracking
-	omegaN := 2 * math32.Pi * loopBandwidth / symbolRate
+	omegaN := 2 * math32.Pi * loopBandwidth / sampleRate
 	kp := 2 * dampingRatio * omegaN
 	ki := omegaN * omegaN
 
@@ -80,7 +82,7 @@ func (a *AFC) updateTrig() {
 }
 
 // Process implements Processor.
-// Tracks frequency drift and applies correction.
+// Corrects the frequency offset and tracks what is left of it.
 func (a *AFC) Process(dst buffer.Writer[complex64], src buffer.Reader[complex64]) int {
 	return processInPlace(dst, src, a.batchSize, func(items []complex64) {
 		for idx := range items {
@@ -88,46 +90,28 @@ func (a *AFC) Process(dst buffer.Writer[complex64], src buffer.Reader[complex64]
 			iVal := float32(real(sample))
 			qVal := float32(imag(sample))
 
-			// Estimate phase from sample
-			phase := math32.Atan2(qVal, iVal)
-
-			// Update phase history for derivative estimation
-			a.phaseHistory[a.phaseHistoryIdx] = phase
-			a.phaseHistoryIdx = (a.phaseHistoryIdx + 1) % len(a.phaseHistory)
-
-			// Estimate frequency offset from phase derivative
-			// Use unwrapped phase differences
-			if idx > 0 || a.phaseHistoryIdx > 1 {
-				// Simple derivative: phase difference
-				prevIdx := (a.phaseHistoryIdx - 2 + len(a.phaseHistory)) % len(a.phaseHistory)
-				phaseDiff := phase - a.phaseHistory[prevIdx]
-				phaseDiff = wrapPi(phaseDiff)
-
-				// Update frequency estimate using PI controller
-				freqError := phaseDiff * a.symbolRate / (2 * math32.Pi)
-				a.estimatedOffset += a.ki * phaseDiff * a.symbolRate / (2 * math32.Pi)
-				a.estimatedOffset += a.kp * freqError
-
-				// Update phase increment for correction
-				a.phaseIncrement = 2 * math32.Pi * a.estimatedOffset / a.sampleRate
-			}
-
-			// Apply frequency correction
+			// Apply the frequency correction: derotate by the phase accumulated so far
 			iCorrected := iVal*a.cos + qVal*a.sin
 			qCorrected := -iVal*a.sin + qVal*a.cos
+			corrected := complex64(complex(iCorrected, qCorrected))
+			items[idx] = corrected
 
-			items[idx] = complex64(complex(iCorrected, qCorrected))
+			// The phase advance from the previous corrected sample to this one is the offset that is left, in rad per sample
+			if a.havePrev {
+				residual := math32.Atan2(
+					qCorrected*float32(real(a.prev))-iCorrected*float32(imag(a.prev)),
+					iCorrected*float32(real(a.prev))+qCorrected*float32(imag(a.prev)))
+				if !math32.IsNaN(residual) { // a NaN sample is no measurement: it must not poison the integrator for every sample after it
+					a.estimatedOffset += a.ki * residual * a.sampleRate / (2 * math32.Pi)
+					a.phaseIncrement = 2*math32.Pi*a.estimatedOffset/a.sampleRate + a.kp*residual
+				}
+			}
+			a.prev = corrected
+			a.havePrev = true
 
-			// Update phase accumulator
-			a.phaseAccumulator += a.phaseIncrement
-			for a.phaseAccumulator > math32.Pi {
-				a.phaseAccumulator -= 2 * math32.Pi
-				a.updateTrig()
-			}
-			for a.phaseAccumulator < -math32.Pi {
-				a.phaseAccumulator += 2 * math32.Pi
-				a.updateTrig()
-			}
+			// Advance the correction
+			a.phaseAccumulator = wrapPi(a.phaseAccumulator + a.phaseIncrement)
+			a.updateTrig()
 		}
 	})
 }
@@ -136,10 +120,9 @@ func (a *AFC) Process(dst buffer.Writer[complex64], src buffer.Reader[complex64]
 func (a *AFC) Reset() {
 	a.phaseAccumulator = 0
 	a.estimatedOffset = 0
-	a.phaseHistoryIdx = 0
-	for i := range a.phaseHistory {
-		a.phaseHistory[i] = 0
-	}
+	a.phaseIncrement = 0
+	a.prev = 0
+	a.havePrev = false
 	a.updateTrig()
 }
 
@@ -154,10 +137,10 @@ func (a *AFC) SetLoopBandwidth(loopBandwidth, dampingRatio float32) {
 		dampingRatio = 0.707
 	}
 	if loopBandwidth <= 0 {
-		loopBandwidth = a.symbolRate * 0.0001
+		loopBandwidth = a.sampleRate * 0.0001
 	}
 
-	omegaN := 2 * math32.Pi * loopBandwidth / a.symbolRate
+	omegaN := 2 * math32.Pi * loopBandwidth / a.sampleRate
 	a.kp = 2 * dampingRatio * omegaN
 	a.ki = omegaN * omegaN
 	a.dampingRatio = dampingRatio
