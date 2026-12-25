@@ -66,12 +66,14 @@ type Device struct {
 type scanBuffer struct {
 	dist, ang []float32
 	rows      mat.Matrix
+	view      matTypes.Matrix // rows as the interface OnRead takes, boxed once: it shares rows' two row headers
 }
 
 func newScanBuffer(maxPoints int) scanBuffer {
 	backing := make([]float32, 2*maxPoints) // [dist(0..max-1) | angle(0..max-1)]
 	b := scanBuffer{dist: backing[:maxPoints:maxPoints], ang: backing[maxPoints:]}
 	b.rows = mat.Matrix{b.dist, b.ang}
+	b.view = b.rows
 	return b
 }
 
@@ -377,7 +379,7 @@ func (d *Device) emitScan() {
 	d.cur ^= 1
 
 	if cb != nil {
-		cb(b.rows)
+		cb(b.view)
 	}
 
 	if d.motor != nil && rotationDt > 0 {
