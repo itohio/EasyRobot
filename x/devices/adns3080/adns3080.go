@@ -1,6 +1,10 @@
 // Package adns3080 provides the ADNS3080 optical mouse sensor device.
 //
 // Datasheet: https://www.analog.com/media/en/technical-documentation/data-sheets/ADNS3080.pdf
+//
+// The register addresses and the Motion_Burst byte order are those of the Avago ADNS-3080 data sheet AV02-0366EN
+// (3 Dec 2009, https://s3.amazonaws.com/snapeda/datasheet/ADNS-3080_Avago.pdf): the register table on p. 23, the burst
+// on p. 18 and p. 38.
 package adns3080
 
 import (
@@ -70,11 +74,11 @@ const (
 	// FramePeriodMinBoundUpper is the address (0x1C) of the frame period minimum bound high byte register. Nothing in this
 	// package uses it.
 	FramePeriodMinBoundUpper = 0x1C
-	// ShutterMaxBoundLower is declared as 0x1E, the same address as ShutterMaxBoundUpper, so one of the two is not the
-	// address of its register; nothing in this package uses it.
-	ShutterMaxBoundLower = 0x1E
-	// ShutterMaxBoundUpper is the address (0x1E) of the shutter maximum bound high byte register. It has the same value as
-	// ShutterMaxBoundLower. Nothing in this package uses it.
+	// ShutterMaxBoundLower is the address (0x1D) of the shutter maximum bound low byte register. Nothing in this package
+	// uses it.
+	ShutterMaxBoundLower = 0x1D
+	// ShutterMaxBoundUpper is the address (0x1E) of the shutter maximum bound high byte register. Nothing in this package
+	// uses it.
 	ShutterMaxBoundUpper = 0x1E
 	// SROMID is the address (0x1F) of the SROM ID register. Nothing in this package uses it.
 	SROMID = 0x1F
@@ -86,7 +90,7 @@ const (
 	// transfer and then clocks out the pixels.
 	PixelBurst = 0x40
 	// MotionBurst is the address (0x50) of the motion burst register; Device.ReadMotion sends it as the first byte of a
-	// transfer and then clocks out six bytes.
+	// transfer and then clocks out seven bytes.
 	MotionBurst = 0x50
 	// SROMLoad is the address (0x60) of the SROM load register. Nothing in this package uses it.
 	SROMLoad = 0x60
@@ -182,16 +186,16 @@ func (d *Device) Reset() error {
 	return nil
 }
 
-// ReadMotion sends the motion burst command and reads six bytes: motion, delta X, delta Y, SQUAL, then the shutter
-// low and high bytes, in that order. MaxPixel is not read. It returns devices.ErrInvalidState before Configure(true)
-// succeeded.
+// ReadMotion sends the motion burst command and reads seven bytes: motion, delta X, delta Y, SQUAL, the shutter high
+// byte, the shutter low byte and the maximum pixel, in that order (the order of the Motion_Burst register, data sheet
+// p. 18). It returns devices.ErrInvalidState before Configure(true) succeeded.
 func (d *Device) ReadMotion() (*MotionData, error) {
 	if !d.initialized {
 		return nil, devices.ErrInvalidState
 	}
 
 	var data MotionData
-	buf := make([]byte, 6) // motion, dx, dy, squal, shutter_l, shutter_h
+	buf := make([]byte, 7) // motion, dx, dy, squal, shutter_h, shutter_l, max pixel
 
 	d.csPin.Low()
 	// Send motion burst command
@@ -200,7 +204,7 @@ func (d *Device) ReadMotion() (*MotionData, error) {
 		return nil, err
 	}
 
-	// Read 6 bytes
+	// Read 7 bytes
 	for i := range buf {
 		b, err := d.bus.Transfer(0xFF)
 		if err != nil {
@@ -215,8 +219,8 @@ func (d *Device) ReadMotion() (*MotionData, error) {
 	data.DeltaX = int8(buf[1])
 	data.DeltaY = int8(buf[2])
 	data.SQUAL = buf[3]
-	data.Shutter = uint16(buf[4]) | (uint16(buf[5]) << 8)
-	// Note: MaxPixel would need to be read separately or included in burst
+	data.Shutter = uint16(buf[4])<<8 | uint16(buf[5])
+	data.MaxPixel = buf[6]
 
 	return &data, nil
 }

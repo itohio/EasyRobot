@@ -20,7 +20,7 @@ evidence: "no test files; build/vet/linux-arm64 cross ok (2026-11-09); fake-SPI 
 
 **Inputs → outputs:** `devices.SPI` (mode/clock set by caller), CS and optional reset pins. `ReadMotion() (*MotionData, error)` raw counts (ΔX/ΔY int8, counts per frame at configured CPI); `FrameCapture([]byte ≥900) (int, error)` 6-bit pixels scaled ×4.
 
-**Sequence vs datasheet** (from memory of the ADNS-3080 datasheet — [INFERENCE]): register map 0x00–0x3F and burst addresses 0x40/0x50 match; product ID 0x17 matches; write = addr|0x80, read = addr then ≥50 µs (tSRAD) before clocking data — code waits 20 µs (:255, :272); motion burst order is Motion, ΔX, ΔY, SQUAL, Shutter_Upper, Shutter_Lower, Max_Pixel after ≥75 µs — code reads shutter as low/high (:174), skips Max_Pixel and has no delay after the burst command (:152-158); frame capture = write 0x83 to Frame_Capture, then Pixel_Burst read, first pixel flagged by bit 6 — implemented as such (:192-236).
+**Sequence vs datasheet** (Avago ADNS-3080 data sheet AV02-0366EN, 3 Dec 2009, https://s3.amazonaws.com/snapeda/datasheet/ADNS-3080_Avago.pdf, sha256 798e8b7f4aaa…a634166): the register map matches the table on p. 23 (and the per-register pages 24–38) for every constant, with `ShutterMaxBoundLower` now 0x1D (p. 36); product ID 0x17 matches (p. 24); write = addr|0x80 and read = addr with a 0 MSB (p. 16). Motion_Burst returns Motion, Delta_X, Delta_Y, SQUAL, Shutter_Upper, Shutter_Lower, Maximum_Pixel (p. 18, p. 38) and `ReadMotion` now reads those seven bytes in that order. Not matched, not changed here — [INFERENCE] markers kept: the read address-data delay is ≥50 µs (tSRAD, p. 11) and ≥75 µs after the Motion or Motion_Burst address (tSRAD-MOT), code waits 20 µs in `Read8` and not at all after the burst command; there are no delays between consecutive commands (tSWW/tSWR 50 µs, tSRW/tSRR 250 ns); the frame capture sequence (write 0x83 to Frame_Capture, Pixel_Burst read, first pixel flagged by bit 6, MSB of every byte set, p. 20, p. 33) is implemented as such.
 
 ## Completeness review
 
@@ -30,17 +30,17 @@ evidence: "no test files; build/vet/linux-arm64 cross ok (2026-11-09); fake-SPI 
 
 **Defects**
 - Received SPI bytes discarded in `Read8`, `ReadMotion`, `FrameCapture` (adns3080.go:252-260, 160-166, 213-217) → `Configure(true)` always fails, device unusable.
-- Shutter byte order swapped and Max_Pixel missing in motion burst (:174-175) [INFERENCE].
-- Read delay 20 µs < tSRAD 50 µs; no 75 µs delay after motion-burst command (:255, :152) [INFERENCE].
-- `ShutterMaxBoundUpper` duplicates 0x1E (:41-42) — one constant is wrong.
+- ~~Shutter byte order swapped and Max_Pixel missing in motion burst~~ — fixed per data sheet p. 18 (ER-ADNS-REG-1).
+- Read delay 20 µs < tSRAD 50 µs; no 75 µs delay after motion-burst command (data sheet p. 11) — still open (timing, not a register value).
+- ~~`ShutterMaxBoundLower` duplicated 0x1E~~ — it is 0x1D (data sheet p. 23, p. 36); fixed (ER-ADNS-REG-1).
 - `ReadMotion` allocates a 6-byte buffer and `*MotionData` per call (:148, :177).
 - `Configure` writes config twice (`Reset` :134 and :116) with magic 0x19 undocumented.
 
 ## TODOs
 
 - [ ] Use the byte returned by `Transfer` (or `Tx`) in `Read8`, `ReadMotion`, `FrameCapture` — x/devices/adns3080/adns3080.go:252 #p1 #backlog
-- [ ] Fix motion-burst field order (shutter high/low, Max_Pixel) and inter-byte delays per datasheet — x/devices/adns3080/adns3080.go:150 #p1 #backlog
-- [ ] Correct duplicated `ShutterMaxBoundUpper` address — x/devices/adns3080/adns3080.go:42 #p2
+- [ ] Fix inter-byte delays per datasheet (the burst field order and Max_Pixel are fixed) — x/devices/adns3080/adns3080.go:150 #p1 #backlog
+- [x] Correct duplicated `ShutterMaxBoundUpper` address (it was `ShutterMaxBoundLower`, now 0x1D) — x/devices/adns3080/adns3080.go #p2
 - [ ] Fake-SPI unit tests (product-ID check, burst decode, frame-capture sync bit) — x/devices/adns3080/adns3080.go:142 #p2
 - [ ] Add flow → velocity helper (counts, CPI, height, FOV) for odometry use — x/devices/adns3080/adns3080.go:55 #p3
 - [ ] Zero-alloc `ReadMotionInto(*MotionData)` — x/devices/adns3080/adns3080.go:148 #p3
