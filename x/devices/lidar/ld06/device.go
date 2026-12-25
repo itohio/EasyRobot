@@ -192,6 +192,9 @@ func (d *Device) readLoop() {
 	}
 }
 
+// verLenPoints masks the number of points out of a packet's VerLen byte.
+const verLenPoints = 0x1F
+
 func (d *Device) consumeOnePacket() int {
 	const header = 0x54
 	i := 0
@@ -205,9 +208,9 @@ func (d *Device) consumeOnePacket() int {
 		return 0
 	}
 
-	// Data length (byte 1)
-	dataLen := int(d.buf[1])
-	if dataLen == 0 || dataLen > 255 {
+	// VerLen (byte 1): the first three bits are reserved, the last five are the number of points (the LD06 sends 12: 0x2C)
+	dataLen := int(d.buf[1] & verLenPoints)
+	if dataLen == 0 {
 		return 1 // skip invalid header
 	}
 
