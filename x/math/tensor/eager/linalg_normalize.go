@@ -8,6 +8,7 @@ import (
 	"github.com/itohio/EasyRobot/x/math/primitive/fp32"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
 	types1 "github.com/itohio/EasyRobot/x/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // L2Normalize performs L2 normalization along the specified dimension (matches tf.nn.l2_normalize).
@@ -30,36 +31,40 @@ func (t Tensor) L2Normalize(dst types.Tensor, dim int) types.Tensor {
 			contiguous.Copy(t)
 			return contiguous.L2Normalize(dst, dim)
 		}
-		var result types.Tensor
-		if shape.Rank() == 1 {
-			// Vector normalization
-			result = t.normalizeVector()
-		} else if shape.Rank() == 2 {
-			// Matrix normalization along dimension
-			result = t.normalizeMatrixDim(dim)
-		} else {
+		rank := shape.Rank()
+		if rank != 1 && rank != 2 {
 			panic(fmt.Sprintf("tensor.L2Normalize: unsupported tensor shape %v (use 1D or 2D)", shape))
 		}
-
-		if result == nil {
-			return nil
+		if rank == 2 && (dim < 0 || dim >= rank) {
+			panic(fmt.Sprintf("tensor.L2Normalize: dimension %d out of range for shape %v", dim, shape))
 		}
 
 		if IsNil(dst) {
+			result := t.Clone()
+			l2NormalizeInPlace(types.GetTensorData[[]float32](result), shape, dim)
 			return result
 		}
 
-		if !result.Shape().Equal(dst.Shape()) {
-			panic(fmt.Sprintf("tensor.L2Normalize: destination shape mismatch: expected %v, got %v", result.Shape(), dst.Shape()))
+		if !shape.Equal(dst.Shape()) {
+			panic(fmt.Sprintf("tensor.L2Normalize: destination shape mismatch: expected %v, got %v", shape, dst.Shape()))
 		}
 
-		// Copy result to dst using generics
+		if dst.IsContiguous() {
+			// t is copied into dst and normalized there: no temporary tensor. The copy tolerates dst sharing t's buffer,
+			// and every row or column is read whole before it is scaled.
+			n := t.Size()
+			dstData := types.GetTensorData[[]float32](dst)[:n]
+			copy(dstData, t.float32Data()[:n])
+			l2NormalizeInPlace(dstData, shape, dim)
+			return dst
+		}
+
+		// A strided dst is written through its strides, from a normalized copy of t.
+		result := t.Clone()
 		resultData := types.GetTensorData[[]float32](result)
+		l2NormalizeInPlace(resultData, shape, dim)
 		dstData := types.GetTensorData[[]float32](dst)
-		shapeSlice := result.Shape().ToSlice()
-		dstStrides := dst.Strides(nil)
-		resultStrides := result.Strides(nil)
-		types1.CopyStridedShaped[float32](dstData, resultData, shapeSlice, dstStrides, resultStrides)
+		types1.CopyStridedShaped[float32](dstData, resultData, shape.ToSlice(), dst.Strides(nil), result.Strides(nil))
 		return dst
 	default:
 		panic(fmt.Sprintf("tensor.L2Normalize: unsupported data type: %T", t.Data()))
@@ -71,68 +76,39 @@ func (t Tensor) Normalize(dst types.Tensor, dim int) types.Tensor {
 	return t.L2Normalize(dst, dim)
 }
 
-// normalizeVector normalizes a 1D vector
-func (t Tensor) normalizeVector() types.Tensor {
-	result := t.Clone()
-
-	if !result.IsContiguous() {
-		// Handle strided case
-		norm := result.Norm(1) // L2 norm
+// l2NormalizeInPlace scales the elements of data, a contiguous vector (shape of rank 1) or matrix (rank 2) of shape, to
+// unit L2 norm: the whole vector, or, for a matrix, each row (dim 0) or each column (dim 1). A zero vector is left alone.
+// It allocates nothing: a column is read through its stride.
+func l2NormalizeInPlace(data []float32, shape shape.Shape, dim int) {
+	if shape.Rank() == 1 {
+		n := shape[0]
+		norm := fp32.Nrm2(data, 1, n)
 		if norm > 0 {
-			scale := 1.0 / norm
-			result.ScalarMul(result, scale)
+			fp32.Scal(data, 1, n, 1.0/norm)
 		}
-		return result
+		return
 	}
-
-	// Use fp32 operations
-	resultData := types.GetTensorData[[]float32](result)
-	norm := fp32.Nrm2(resultData, 1, result.Size())
-	if norm > 0 {
-		fp32.Scal(resultData, 1, result.Size(), 1.0/norm)
-	}
-
-	return result
-}
-
-// normalizeMatrixDim normalizes a matrix along specified dimension
-func (t Tensor) normalizeMatrixDim(dim int) types.Tensor {
-	shape := t.Shape()
-	if dim < 0 || dim >= shape.Rank() {
-		panic(fmt.Sprintf("tensor.L2Normalize: dimension %d out of range for shape %v", dim, shape))
-	}
-
-	result := t.Clone()
 
 	M, N := shape[0], shape[1]
-	resultData := types.GetTensorData[[]float32](result)
-
 	if dim == 0 {
 		// Normalize along rows (each row becomes unit vector)
 		for i := 0; i < M; i++ {
-			rowData := resultData[i*N : (i+1)*N]
+			rowData := data[i*N : (i+1)*N]
 			norm := fp32.Nrm2(rowData, 1, N)
 			if norm > 0 {
 				fp32.Scal(rowData, 1, N, 1.0/norm)
 			}
 		}
-	} else if dim == 1 {
-		// Normalize along columns (each column becomes unit vector)
-		for j := 0; j < N; j++ {
-			// Extract column (stride access)
-			colData := make([]float32, M)
+		return
+	}
+	// Normalize along columns (each column becomes unit vector)
+	for j := 0; j < N; j++ {
+		norm := fp32.Nrm2(data[j:], N, M)
+		if norm > 0 {
+			scale := 1.0 / norm
 			for i := 0; i < M; i++ {
-				colData[i] = resultData[i*N+j]
-			}
-			norm := fp32.Nrm2(colData, 1, M)
-			if norm > 0 {
-				scale := 1.0 / norm
-				for i := 0; i < M; i++ {
-					resultData[i*N+j] *= scale
-				}
+				data[i*N+j] *= scale
 			}
 		}
 	}
-
-	return result
 }

@@ -2,6 +2,7 @@ package eager
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/itohio/EasyRobot/x/math/primitive/fp32"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
@@ -56,10 +57,11 @@ func (t Tensor) Conv2D(dst types.Tensor, kernel, bias types.Tensor, stride, padd
 
 	// Validate stride and padding
 	if len(stride) != 2 {
-		panic(fmt.Sprintf("tensor.Conv2D: stride must have 2 elements [strideH, strideW], got %v", stride))
+		// slices.Clone: the argument of Sprintf escapes, and so would the caller's slice
+		panic(fmt.Sprintf("tensor.Conv2D: stride must have 2 elements [strideH, strideW], got %v", slices.Clone(stride)))
 	}
 	if len(padding) != 2 {
-		panic(fmt.Sprintf("tensor.Conv2D: padding must have 2 elements [padH, padW], got %v", padding))
+		panic(fmt.Sprintf("tensor.Conv2D: padding must have 2 elements [padH, padW], got %v", slices.Clone(padding)))
 	}
 
 	strideH := stride[0]
@@ -74,7 +76,7 @@ func (t Tensor) Conv2D(dst types.Tensor, kernel, bias types.Tensor, stride, padd
 	switch t.Data().(type) {
 	case []float32:
 		// Extract raw data slices IMMEDIATELY - no tensor wrappers
-		tData := types.GetTensorData[[]float32](t)
+		tData := t.float32Data() // not GetTensorData(t): converting a Tensor to a types.Tensor copies it to the heap
 		kernelData := types.GetTensorData[[]float32](kernel)
 
 		// Handle bias - extract data or prepare for scalar handling
@@ -97,18 +99,19 @@ func (t Tensor) Conv2D(dst types.Tensor, kernel, bias types.Tensor, stride, padd
 			}
 		}
 
-		// Calculate output shape
-		outputShape := shape.NewShape(batchSize, outChannels, outHeight, outWidth)
+		// The output shape stays on the stack: a tensor of it is made only when there is no dst.
+		outputDims := [4]int{batchSize, outChannels, outHeight, outWidth}
+		outputShape := shape.Shape(outputDims[:])
 
 		// Create ONLY the final result tensor (or use dst)
 		var result types.Tensor
 		var resultData []float32
 		if IsNil(dst) {
-			result = New(t.DataType(), outputShape)
+			result = New(t.DataType(), outputShape.Clone())
 			resultData = types.GetTensorData[[]float32](result)
 		} else {
 			if !dst.Shape().Equal(outputShape) {
-				panic(fmt.Sprintf("tensor.Conv2D: destination shape mismatch: expected %v, got %v", outputShape, dst.Shape()))
+				panic(fmt.Sprintf("tensor.Conv2D: destination shape mismatch: expected %v, got %v", outputShape.Clone(), dst.Shape()))
 			}
 			result = dst
 			resultData = types.GetTensorData[[]float32](dst)

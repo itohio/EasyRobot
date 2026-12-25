@@ -42,7 +42,9 @@ func (t Tensor) AvgPool2D(dst types.Tensor, kernelSize, stride, padding []int) t
 
 	outHeight := (inHeight+2*padH-kernelH)/strideH + 1
 	outWidth := (inWidth+2*padW-kernelW)/strideW + 1
-	outputShape := shape.NewShape(batchSize, channels, outHeight, outWidth)
+	// The output shape stays on the stack: a tensor of it is made only when there is no dst.
+	outputDims := [4]int{batchSize, channels, outHeight, outWidth}
+	outputShape := shape.Shape(outputDims[:])
 
 	switch t.Data().(type) {
 	case []float32:
@@ -50,18 +52,18 @@ func (t Tensor) AvgPool2D(dst types.Tensor, kernelSize, stride, padding []int) t
 		var result types.Tensor
 		var resultData []float32
 		if IsNil(dst) {
-			result = New(t.DataType(), outputShape)
+			result = New(t.DataType(), outputShape.Clone())
 			resultData = types.GetTensorData[[]float32](result)
 		} else {
 			if !outputShape.Equal(dst.Shape()) {
-				panic(fmt.Sprintf("tensor.AvgPool2D: destination shape mismatch: expected %v, got %v", outputShape, dst.Shape()))
+				panic(fmt.Sprintf("tensor.AvgPool2D: destination shape mismatch: expected %v, got %v", outputShape.Clone(), dst.Shape()))
 			}
 			result = dst
 			resultData = types.GetTensorData[[]float32](dst)
 		}
 
 		// Perform average pooling using fp32
-		tData := types.GetTensorData[[]float32](t)
+		tData := t.float32Data()
 		fp32.AvgPool2D(
 			resultData,
 			tData,

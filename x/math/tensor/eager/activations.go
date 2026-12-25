@@ -111,12 +111,13 @@ func (t Tensor) Softmax(dim int, dst types.Tensor) types.Tensor {
 		var tData []float32
 		var dstData []float32
 		var result types.Tensor
+		// t's data is taken from t itself: converting a Tensor to a types.Tensor (to pass it to GetTensorData) copies it
+		// to the heap, once per call.
+		tData = t.float32Data()
 		if dst == nil || dst.Empty() {
-			tData = types.GetTensorData[[]float32](t)
-			dstData = types.GetTensorData[[]float32](t)
+			dstData = tData
 			result = t // Return input tensor when dst is nil
 		} else {
-			tData = types.GetTensorData[[]float32](t)
 			dstData = types.GetTensorData[[]float32](dst)
 			result = dst
 		}
@@ -132,12 +133,10 @@ func (t Tensor) Softmax(dim int, dst types.Tensor) types.Tensor {
 		} else if t.shape.Rank() == 2 {
 			// Softmax2D functions operate in-place on dst, so copy first if needed
 			if dst != nil && !dst.Empty() {
-				tData := types.GetTensorData[[]float32](t)
-				dstData := types.GetTensorData[[]float32](dst)
-				shapeSlice := t.Shape().ToSlice()
-				dstStrides := dst.Strides(nil)
-				tStrides := t.Strides(nil)
-				types1.CopyStridedShaped[float32](dstData, tData, shapeSlice, dstStrides, tStrides)
+				// Both are contiguous (a strided one is handled above) and of one shape: a plain copy, which, unlike
+				// CopyStridedShaped, needs the strides of neither (computing a contiguous tensor's strides allocates).
+				n := t.Size()
+				copy(dstData[:n], tData[:n])
 			}
 			if dim == 0 {
 				fp32.Softmax2DRows(dstData, dstShape[0], dstShape[1])

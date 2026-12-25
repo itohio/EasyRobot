@@ -62,6 +62,15 @@ func gemmOperand(m types.Tensor) ([]float32, int) {
 	return types.GetTensorData[[]float32](scratch), cols
 }
 
+// gemmOperand is gemmOperand(t) for a Tensor receiver: when t is contiguous its data is taken directly, because converting a
+// Tensor to a types.Tensor (the argument of the function) copies it to the heap.
+func (t Tensor) gemmOperand() ([]float32, int) {
+	if t.IsContiguous() {
+		return t.float32Data(), t.shape[len(t.shape)-1]
+	}
+	return gemmOperand(t)
+}
+
 // matMul2D performs matrix multiplication for 2D tensors: [M, K] × [K, N] = [M, N]
 func (t Tensor) matMul2D(other types.Tensor, dst types.Tensor) types.Tensor {
 	tShape := t.Shape()
@@ -77,10 +86,12 @@ func (t Tensor) matMul2D(other types.Tensor, dst types.Tensor) types.Tensor {
 
 	ldC := N
 
-	resultShape := shape.NewShape(M, N)
+	// The result's dimensions stay on the stack: a tensor of them is made only when there is no dst.
+	resultBuf := [2]int{M, N}
+	resultShape := resultBuf[:]
 	target, resultData, copyBack := prepareMatMulTarget(t.DataType(), resultShape, dst)
 
-	tData, ldA := gemmOperand(t)
+	tData, ldA := t.gemmOperand()
 	otherData, ldB := gemmOperand(other)
 
 	fp32.Gemm_NN(
@@ -163,13 +174,13 @@ func (t Tensor) matMulSameBatch(other types.Tensor, dst types.Tensor, batchSize,
 	otherStride := K * N
 	resultStride := M * N
 
-	resultShape := append([]int(nil), t.shape...)
+	var resultBuf [shape.MAX_DIMS]int
+	resultShape := append(resultBuf[:0], t.shape...)
 	resultShape[len(resultShape)-2] = M
 	resultShape[len(resultShape)-1] = N
-	shape := shape.NewShape(resultShape...)
-	target, resultData, copyBack := prepareMatMulTarget(t.DataType(), shape, dst)
+	target, resultData, copyBack := prepareMatMulTarget(t.DataType(), resultShape, dst)
 
-	tData := types.GetTensorData[[]float32](t)
+	tData := t.float32Data()
 	otherData := types.GetTensorData[[]float32](other)
 
 	if t.IsContiguous() && other.IsContiguous() {
@@ -200,18 +211,19 @@ func (t Tensor) matMulSameBatch(other types.Tensor, dst types.Tensor, batchSize,
 		)
 	}
 
-	return finalizeMatMulTarget(target, dst, copyBack, shape)
+	return finalizeMatMulTarget(target, dst, copyBack, resultShape)
 }
 
 // matMulBroadcastFirst handles [M, K] × [B, K, N] (broadcast first tensor)
 func (t Tensor) matMulBroadcastFirst(other types.Tensor, dst types.Tensor, batchSize, M, N, K int) types.Tensor {
-	resultShape := shape.NewShape(append([]int{batchSize}, M, N)...)
+	resultBuf := [3]int{batchSize, M, N}
+	resultShape := resultBuf[:]
 	target, resultData, copyBack := prepareMatMulTarget(t.DataType(), resultShape, dst)
 
 	sliceSize := K * N
 	dstSize := M * N
 
-	tData := types.GetTensorData[[]float32](t)
+	tData := t.float32Data()
 	otherData := types.GetTensorData[[]float32](other)
 
 	for b := 0; b < batchSize; b++ {
@@ -232,10 +244,10 @@ func (t Tensor) matMulBroadcastFirst(other types.Tensor, dst types.Tensor, batch
 
 // matMulBroadcastSecond handles [B, M, K] × [K, N] (broadcast second tensor)
 func (t Tensor) matMulBroadcastSecond(other types.Tensor, dst types.Tensor, batchSize, M, N, K int) types.Tensor {
-	resultShape := append([]int(nil), t.shape...)
+	var resultBuf [shape.MAX_DIMS]int
+	resultShape := append(resultBuf[:0], t.shape...)
 	resultShape[len(resultShape)-1] = N
-	shape := shape.NewShape(resultShape...)
-	target, resultData, copyBack := prepareMatMulTarget(t.DataType(), shape, dst)
+	target, resultData, copyBack := prepareMatMulTarget(t.DataType(), resultShape, dst)
 
 	ldA := K
 	ldB := N
@@ -243,7 +255,7 @@ func (t Tensor) matMulBroadcastSecond(other types.Tensor, dst types.Tensor, batc
 	tStride := M * K
 	resultStride := M * N
 
-	tData := types.GetTensorData[[]float32](t)
+	tData := t.float32Data()
 	otherData := types.GetTensorData[[]float32](other)
 
 	for b := 0; b < batchSize; b++ {
@@ -260,12 +272,15 @@ func (t Tensor) matMulBroadcastSecond(other types.Tensor, dst types.Tensor, batc
 		)
 	}
 
-	return finalizeMatMulTarget(target, dst, copyBack, shape)
+	return finalizeMatMulTarget(target, dst, copyBack, resultShape)
 }
 
-func prepareMatMulTarget(dtype types.DataType, shape shape.Shape, dst types.Tensor) (types.Tensor, []float32, bool) {
+// prepareMatMulTarget returns the tensor the product of dimensions dims is written to, that tensor's data, and whether the
+// product must be copied back into dst afterwards: dst itself when it is contiguous, else (and for no dst) a new tensor.
+// dims is read and copied, never kept, so the caller can pass a slice of an array on its stack.
+func prepareMatMulTarget(dtype types.DataType, dims []int, dst types.Tensor) (types.Tensor, []float32, bool) {
 	if IsNil(dst) {
-		tmp := New(dtype, shape)
+		tmp := New(dtype, shape.Shape(dims).Clone())
 		tmpPtr := &tmp
 		return tmpPtr, types.GetTensorData[[]float32](tmpPtr), false
 	}
@@ -273,20 +288,20 @@ func prepareMatMulTarget(dtype types.DataType, shape shape.Shape, dst types.Tens
 	if dst.DataType() != dtype {
 		panic(fmt.Sprintf("tensor.MatMul: destination dtype mismatch: expected %v, got %v", dtype, dst.DataType()))
 	}
-	if !shape.Equal(dst.Shape()) {
-		panic(fmt.Sprintf("tensor.MatMul: destination shape mismatch: expected %v, got %v", shape, dst.Shape()))
+	if !shape.Shape(dims).Equal(dst.Shape()) {
+		panic(fmt.Sprintf("tensor.MatMul: destination shape mismatch: expected %v, got %v", shape.Shape(dims).Clone(), dst.Shape()))
 	}
 
 	if dst.IsContiguous() && dst.Offset() == 0 {
 		return dst, types.GetTensorData[[]float32](dst), false
 	}
 
-	tmp := New(dtype, shape)
+	tmp := New(dtype, shape.Shape(dims).Clone())
 	tmpPtr := &tmp
 	return tmpPtr, types.GetTensorData[[]float32](tmpPtr), true
 }
 
-func finalizeMatMulTarget(target types.Tensor, dst types.Tensor, copyBack bool, shape shape.Shape) types.Tensor {
+func finalizeMatMulTarget(target types.Tensor, dst types.Tensor, copyBack bool, dims []int) types.Tensor {
 	if IsNil(dst) {
 		return target
 	}
@@ -295,7 +310,7 @@ func finalizeMatMulTarget(target types.Tensor, dst types.Tensor, copyBack bool, 
 		srcData := types.GetTensorData[[]float32](target)
 		dstStrides := dst.Strides(nil)
 		srcStrides := target.Strides(nil)
-		types1.CopyStridedShaped[float32](dstData, srcData, shape.ToSlice(), dstStrides, srcStrides)
+		types1.CopyStridedShaped[float32](dstData, srcData, dims, dstStrides, srcStrides)
 		target.Release()
 	}
 	return dst

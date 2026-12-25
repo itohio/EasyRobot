@@ -96,7 +96,8 @@ func (t Tensor) MatMulTransposed(dst types.Tensor, other types.Tensor, transpose
 	}
 
 	M, N, K := matMulDims(tShape, otherShape, transposeA, transposeB)
-	resultShape := matMulResultShape(tShape, M, N)
+	var resultBuf [shape.MAX_DIMS]int
+	resultShape := matMulResultShape(resultBuf[:0], tShape, M, N)
 	result, inDst := matMulTarget(dst, t.DataType(), resultShape)
 
 	// The data is taken from t and result directly: GetTensorData takes a types.Tensor, and converting
@@ -155,10 +156,10 @@ func matMulDims(aShape, bShape shape.Shape, transposeA, transposeB bool) (M, N, 
 	return M, N, K
 }
 
-// matMulResultShape is A's shape (its batch dimensions) with the last two dimensions replaced by M and N.
-func matMulResultShape(aShape shape.Shape, M, N int) []int {
-	resultShape := make([]int, len(aShape))
-	copy(resultShape, aShape)
+// matMulResultShape is A's shape (its batch dimensions) with the last two dimensions replaced by M and N, appended to buf
+// (a slice of an array on the caller's stack, so that nothing is allocated for a shape of up to shape.MAX_DIMS dimensions).
+func matMulResultShape(buf []int, aShape shape.Shape, M, N int) []int {
+	resultShape := append(buf, aShape...)
 	resultShape[len(resultShape)-2] = M
 	resultShape[len(resultShape)-1] = N
 	return resultShape
@@ -181,12 +182,12 @@ func matMulBatches(aShape, bShape shape.Shape) int {
 }
 
 // matMulTarget returns the tensor the product is written to: dst itself (inDst) when it is a contiguous eager Tensor
-// of the result's shape, so nothing is copied; else a new tensor of dtype.
+// of the result's shape, so nothing is copied; else a new tensor of dtype, which gets a copy of resultShape.
 func matMulTarget(dst types.Tensor, dtype types.DataType, resultShape []int) (result Tensor, inDst bool) {
 	if dstTensor, ok := dst.(Tensor); ok && dstTensor.IsContiguous() && dstTensor.Shape().Equal(resultShape) {
 		return dstTensor, true
 	}
-	return New(dtype, shape.NewShape(resultShape...)), false
+	return New(dtype, shape.Shape(resultShape).Clone()), false
 }
 
 // gemmKernel is the shape of the fp32 Gemm_NN, Gemm_NT, Gemm_TN and Gemm_TT kernels.
@@ -211,6 +212,8 @@ func gemmFor(transposeA, transposeB bool) gemmKernel {
 // product is copied into it first (dst's strides are respected). Without dst, the result is returned: as a
 // Tensor for 2D operands, as a *Tensor for batched ones.
 func matMulReturn(dst types.Tensor, result Tensor, inDst, batched bool) types.Tensor {
+	// Only the batched return below takes the address of a Tensor: it takes the address of a copy, so that result does not
+	// move to the heap in every call.
 	if dst != nil {
 		if !inDst {
 			resultData := result.Data().([]float32)
@@ -221,7 +224,8 @@ func matMulReturn(dst types.Tensor, result Tensor, inDst, batched bool) types.Te
 		return dst
 	}
 	if batched {
-		return &result
+		r := result
+		return &r
 	}
 	return result
 }

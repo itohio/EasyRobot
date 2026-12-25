@@ -137,6 +137,12 @@ func (t Tensor) Data() any {
 	return t.data
 }
 
+// float32Data is the elements of t, which must hold float32 (it panics otherwise). The data is taken from t itself: passing a
+// Tensor as a types.Tensor, as types.GetTensorData does, copies it to the heap.
+func (t Tensor) float32Data() []float32 {
+	return t.Data().([]float32)
+}
+
 // withView returns t with its view field set, for a tensor made with a non-zero offset: data[offset:] is boxed here once,
 // so that Data and DataWithOffset return it without allocating.
 func (t Tensor) withView() Tensor {
