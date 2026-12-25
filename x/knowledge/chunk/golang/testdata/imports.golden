@@ -1,0 +1,7 @@
+title="demo"
+prop package="demo"
+edge kind=4 doc:demo/imp.go -> pkg:a w=1 src=demo/imp.go
+edge kind=4 doc:demo/imp.go -> pkg:b w=1 src=demo/imp.go
+edge kind=5 doc:demo/imp.go -> sym:demo.v w=1 src=demo/imp.go
+chunk ord=0 sym="" heading=["demo"] lines=[1 5] tokens=6
+chunk ord=1 sym="demo.v" heading=["demo" "demo.v"] lines=[7 7] tokens=4

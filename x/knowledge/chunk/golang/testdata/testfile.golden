@@ -1,0 +1,7 @@
+title="demo_test"
+prop package="demo_test"
+prop test="true"
+edge kind=4 doc:demo/demo_test.go -> pkg:testing w=1 src=demo/demo_test.go
+edge kind=5 doc:demo/demo_test.go -> sym:demo_test.TestX w=1 src=demo/demo_test.go
+chunk ord=0 sym="" heading=["demo_test"] lines=[1 3] tokens=4
+chunk ord=1 sym="demo_test.TestX" heading=["demo_test" "demo_test.TestX"] lines=[5 5] tokens=4

@@ -1,0 +1,38 @@
+title="demo"
+prop generated="true"
+prop package="demo"
+edge kind=4 doc:demo/demo.go -> pkg:fmt w=1 src=demo/demo.go
+edge kind=4 doc:demo/demo.go -> pkg:os w=1 src=demo/demo.go
+edge kind=4 doc:demo/demo.go -> pkg:strings w=1 src=demo/demo.go
+edge kind=4 doc:demo/demo.go -> pkg:embed w=1 src=demo/demo.go
+edge kind=5 doc:demo/demo.go -> sym:demo.Version w=1 src=demo/demo.go
+edge kind=5 doc:demo/demo.go -> sym:demo.Alpha w=1 src=demo/demo.go
+edge kind=5 doc:demo/demo.go -> sym:demo.Beta w=1 src=demo/demo.go
+edge kind=5 doc:demo/demo.go -> sym:demo.x w=1 src=demo/demo.go
+edge kind=5 doc:demo/demo.go -> sym:demo.y w=1 src=demo/demo.go
+edge kind=5 doc:demo/demo.go -> sym:demo.T w=1 src=demo/demo.go
+edge kind=5 doc:demo/demo.go -> sym:demo.A w=1 src=demo/demo.go
+edge kind=5 doc:demo/demo.go -> sym:demo.B w=1 src=demo/demo.go
+edge kind=5 doc:demo/demo.go -> sym:demo.Lone w=1 src=demo/demo.go
+edge kind=5 doc:demo/demo.go -> sym:demo.T.Run w=1 src=demo/demo.go
+edge kind=5 doc:demo/demo.go -> sym:demo.Gen.Get w=1 src=demo/demo.go
+edge kind=5 doc:demo/demo.go -> sym:demo.Gen2.Two w=1 src=demo/demo.go
+edge kind=5 doc:demo/demo.go -> sym:demo.Odd w=1 src=demo/demo.go
+edge kind=5 doc:demo/demo.go -> sym:demo.Free w=1 src=demo/demo.go
+edge kind=5 doc:demo/demo.go -> sym:demo.init w=1 src=demo/demo.go
+chunk ord=0 sym="" heading=["demo"] lines=[3 13] tokens=20
+chunk ord=1 sym="demo.Version" heading=["demo" "demo.Version"] lines=[15 16] tokens=9
+chunk ord=2 sym="demo.Alpha" heading=["demo" "demo.Alpha"] lines=[18 22] tokens=10
+chunk ord=3 sym="demo.x" heading=["demo" "demo.x"] lines=[24 27] tokens=10
+chunk ord=4 sym="demo._" heading=["demo" "demo._"] lines=[29 29] tokens=4
+chunk ord=5 sym="demo.T" heading=["demo" "demo.T"] lines=[31 32] tokens=11
+chunk ord=6 sym="demo.A" heading=["demo" "demo.A"] lines=[34 37] tokens=14
+chunk ord=7 sym="demo.B" heading=["demo" "demo.B"] lines=[38 39] tokens=6
+chunk ord=8 sym="demo._" heading=["demo" "demo._"] lines=[40 41] tokens=3
+chunk ord=9 sym="demo.Lone" heading=["demo" "demo.Lone"] lines=[43 43] tokens=6
+chunk ord=10 sym="demo.T.Run" heading=["demo" "demo.T.Run"] lines=[45 46] tokens=13
+chunk ord=11 sym="demo.Gen.Get" heading=["demo" "demo.Gen.Get"] lines=[48 48] tokens=5
+chunk ord=12 sym="demo.Gen2.Two" heading=["demo" "demo.Gen2.Two"] lines=[50 50] tokens=5
+chunk ord=13 sym="demo.Odd" heading=["demo" "demo.Odd"] lines=[52 52] tokens=4
+chunk ord=14 sym="demo.Free" heading=["demo" "demo.Free"] lines=[54 55] tokens=12
+chunk ord=15 sym="demo.init" heading=["demo" "demo.init"] lines=[57 57] tokens=3
