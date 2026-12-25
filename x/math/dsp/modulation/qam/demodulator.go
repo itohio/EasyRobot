@@ -265,11 +265,15 @@ func (d *Demodulator) unlockPLL() {
 //
 // QualityStats.SNR is the post-integration, per-symbol SNR: the power of the ideal constellation point over the squared distance of the integrated symbol
 // from it, over the symbols decoded while the window had signal. It is not a per-sample SNR. Measured on the roundtrip harness (16-QAM, 384 samples per
-// symbol, 20 kHz carrier at 96 kHz, noise injected by test_utils.Transmit): 31.6 dB above the SNR label test_utils gives, constant from 10 to 30 dB. That label is
-// 4.77 dB under the true per-sample SNR (the noise is uniform in +-sqrt(P), so its power is P/3), which puts the reported SNR 26.9 dB above the per-sample
-// SNR, about 10*log10(384) = 25.8 dB plus 1 dB. Method: inject at label X and compare with the SNR reported once locked; the 4.77 dB follows from the
-// noise power (test_utils TestTransmitNoisePowerFollowsTheSNR) and was confirmed to 0.06 dB for dsss, not re-measured on this stream. Owner question q31
-// decides whether this stays.
+// symbol, 20 kHz carrier at 96 kHz, noise injected by test_utils.Transmit): it reads 29.9 to 31.6 dB above the SNR label test_utils gives, and the same
+// offset at every label from 10 to 30 dB. The offset follows the length of the packet, not the SNR: 31.6 dB at 7 bytes, 31.2 at 33, 30.7 at 16 and 64,
+// 30.1 at 128, 29.9 at 256, 30.1 at 512 and 30.0 to 30.1 at 1024 to 4096. The noise is seeded and only scaled between labels, so one packet length sees the
+// same noise realisation at every label, which is why the offset does not move with the SNR. With other seeds (1 to 5) the 7-byte offset reads 30.0 to 31.6 dB
+// and the 512-byte one 29.7 to 30.2 dB: the length trend is the scatter of a noise-power estimate made from one distance per symbol (14 symbols for
+// 7 bytes), which narrows to about 30.0 dB over thousands. The label is 4.77 dB under the true per-sample SNR (the noise is uniform in +-sqrt(P), so its power is
+// P/3), so the reported SNR is about 25.2 dB (long packets) to 26.9 dB (7 bytes) above the per-sample SNR; 10*log10(384) = 25.8 dB. Method: inject at label X,
+// read the SNR reported once locked, subtract X; the 4.77 dB follows from the noise power (test_utils TestTransmitNoisePowerFollowsTheSNR) and was confirmed
+// to 0.06 dB for dsss, not re-measured on this stream. Owner question q31 decides whether this stays.
 func (d *Demodulator) Quality() modulation.QualityStats {
 	stats := modulation.QualityStats{}
 
