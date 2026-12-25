@@ -4,48 +4,56 @@ status: partial
 tags: [easyrobot, devices, lidar, protocol]
 workstream: W8
 module: "[[lidar]]"
-summary: "5 defects (VerLen, speed units, int16 angles, wrap test, test stream); never emits a scan"
+summary: "Decodes the manual's packets (VerLen, deg/s, unsigned angles, CRC-valid, span <= 60 deg) and emits a scan per rotation; scan boundary and double-buffering open"
 source: [x/devices/lidar/ld06/device.go, x/devices/lidar/ld06/decoder.go, x/devices/lidar/ld06/DESIGN.md]
-tests: [x/devices/lidar/ld06/decoder_test.go]
-test_result: fail
+tests: [x/devices/lidar/ld06/decoder_test.go, x/devices/lidar/ld06/spec_test.go]
+test_result: pass
 complete: no
-correct: no
-evidence: "go test -count=1 ./x/devices/lidar/ld06 → FAIL TestParseAndAssembleFullRotation (timeout waiting for scan), TestCRC8 pass (2026-11-09); probe → 0 scans for every synthetic stream incl. datasheet-format packets"
+correct: yes
+evidence: "go test -count=1 ./x/devices/lidar/ld06 → ok on arm64 and amd64; spec_test.go decodes the LD06 Development manual v1.0 section 3.3 example packet (CRC 0x50) and checks distances and angles by the manual's interpolation (ER-READ-CODE-61, 61B)"
 ---
 # LD06 packet decoder and scan assembly
 
 **What it does:** Streams bytes from a `devices.Serial`, finds LDROBOT LD06 measurement packets (header `0x54`), checks CRC-8, linearly interpolates an angle for each point between the packet's start and end angle, accumulates points into a preallocated 2×N matrix (row 0 distance mm, row 1 angle deg) and emits a scan via `OnRead` callback when the angle wraps.
 
-**Where:** `x/devices/lidar/ld06/device.go:166-193` (`readLoop`), `:195-333` (`consumeOnePacket`), `:343-375` (`emitScan`), `:335-341` (`normalizeAngle`); CRC table `decoder.go:10-37`, `crc8` `:31-37`; test helper `BuildMeasurementPacket` `decoder.go:41-96`. Implements `lidar.Device` (`x/devices/lidar/lidar.go:9-36`).
+**Where:** `x/devices/lidar/ld06/device.go` (`readLoop`, `consumeOnePacket`, `emitScan`, `normalizeAngle`); CRC table, `crc8` and the test helper `BuildMeasurementPacket` in `decoder.go`. Implements `lidar.Device`. Consumer: `drivers/lidar` (`device_factory.go`, `main.go`, `main_ld06.go`).
 
-**Inputs → outputs:** `New(ctx, ser devices.Serial, motor devices.PWM|nil, targetPoints, maxPoints int)`; byte stream at 230400 baud (set by caller: `drivers/lidar/main.go:120`, `main_ld06.go:22`) → `OnRead(func(matTypes.Matrix))` with a 2×count view, `Read(dst 2×K) int` copy of last scan.
+**Inputs → outputs:** `New(ctx, ser devices.Serial, motor devices.PWM|nil, targetPoints, maxPoints int)`; byte stream at 230400 baud (set by the caller) → `OnRead(func(matTypes.Matrix))` with a 2×count view, `Read(dst 2×K) int` copy of the last scan.
 
-Packet as decoded (`device.go:208-240`): `0x54 | len | speed u16 | start i16 | len×(dist u16, intensity u8) | end i16 | timestamp u16 | crc8` → `11+3·len` bytes. The real LD06 second byte is **VerLen = `0x2C`** (version 1 in the top 3 bits, 12 points in the low 5 bits) and every frame is 47 bytes [INFERENCE: LD06 datasheet / ldlidar `PKG_VER_LEN 0x2C`, from memory, not checked offline]. The probe's "realistic" packets used byte 1 = 12 (the package's own builder), i.e. they bypass defect 0 below.
+## The rules the decoder applies
+
+Source: LD06 Development manual v1.0 (LDROBOT), section 3. Packet, 47 bytes for the 12 points the sensor sends:
+
+`0x54 | VerLen | speed u16 | start u16 | n×(distance u16 mm, confidence u8) | end u16 | timestamp u16 | CRC8`
+
+- **Header** `0x54`; anything else is skipped byte by byte until one.
+- **VerLen** (byte 1): the first three bits are reserved, the low five bits are the number of points `n` (the sensor sends `0x2C`: 12). `n = 0` is skipped. The packet is `6 + 3n + 5` bytes; the decoder waits until that many are buffered.
+- **CRC-8**: polynomial 0x4D, initial 0, table lookup, over every byte before the CRC. A wrong CRC skips one byte and resynchronises.
+- **Angles** are unsigned 0.01° counts (`0..35999`). A start or end angle of 360° or more (a count of 36000 or more) refuses the packet.
+- **Span**: `end − start`, plus 360° if negative (the packet crosses 0°). A span over **60°** refuses the packet. The manual gives no limit; 60° is a bound on what the hardware can produce (12 points are 8.8° at 10 turns a second and the manual's own example is 10.43°), not a check of the speed field. The speed field (degrees per second) is not used.
+- A refused packet changes no state; the decoder skips one byte.
+- **Point angles**: `angle(i) = start + span/(n−1)·i`, taken modulo 360; the last point uses the end angle exactly.
+- **Rotation**: complete when a packet's end angle is more than 180° below the previous packet's end angle (the wrap past 360°; the per-packet step is under 15° up to 12 turns a second). The scan is emitted with the wrapping packet's points included, then the buffer restarts. Overflow of `maxPoints` drops the rotation.
 
 ## Completeness review
 
-- Complete: **no.** Intensity discarded (`device.go:302`), timestamp and speed not exposed, no out-of-range filtering (distance 0 / low intensity), no per-point timestamps for motion de-skew.
-- Tested: `TestCRC8` (`decoder_test.go:30-43`) only checks CRC is non-zero and self-consistent — pass. `TestParseAndAssembleFullRotation` (`:45-109`) feeds 3 packets (10 points, 120° spans, last packet 240°→10°) and expects one scan of 30 points — **FAIL** "timeout waiting for scan" (run 2026-11-09, matches baseline §5).
-- Correct: **no.** Five independent defects, each enough to stop scans on real data:
-  0. **VerLen read as point count** — `device.go:209` uses the whole byte 1 as `dataLen`; for a real frame (`0x2C`) it expects 44 points / 143 bytes, computes the CRC over the wrong span and drops the frame (`:223-226`), then resyncs byte by byte. Every real LD06 frame would be rejected before any other check [INFERENCE: depends on the VerLen fact above]. Fix: `n := buf[1] & 0x1F` (or require `buf[1] == 0x2C`).
-  1. **Speed-plausibility check rejects all realistic packets** — `device.go:274-279`: `maxExpectedDiff = speed·0.01 · len / 4500 · 1.5` treats the speed field as 0.01 Hz. The reference (`lipkg.cpp`, cited at `:273`) and the LD06 datasheet use **degrees per second** (≈3600 at 10 Hz) and compare the span in degrees, giving ≈14.4° for 12 points [INFERENCE: reference semantics from memory]. With the code's units the limit is 0.14° at speed=3600 and at most 2.62° even at speed=65535, while a real 12-point packet spans ≈8–10°. Probe: realistic packets (12 pts, 8.8° span, speed 3600 or 65535) → writeIdx stays 0 (all rejected). The unit test's 120° spans fail the same check.
-  2. **Angles decoded as int16** — `device.go:234,239` (`int16(binary.LittleEndian.Uint16(...))`). LD06 angles are unsigned 0.01° (0–35999). Raw values ≥ 32768 (≥ 327.68°) become negative and `normalizeAngle` maps them to `raw/100 − 295.36`, i.e. 327.68°–359.99° decode as 32.32°–64.63°. Probe (datasheet-format uint16 packets): last packet end 359.60° stored as `lastEndAngleDeg=64.24`. DESIGN.md:33 repeats the wrong "int16, can be negative" claim; the test helper writes `int16(math.Round(deg*100))` (`decoder.go:71,84`), which overflows above 327.67°.
-  3. **Wrap detection can never fire** — `device.go:250-257` requires `end − lastEnd < −350°`. With defect 2 the largest decodable angle is 327.67°, so the biggest possible drop is ≈ −327.7°: no rotation is ever completed. The reference applies the −350° test per point (successive point angles), not per packet end angle. Probe: 300 datasheet-format packets with spans that pass check 1 (speed 65535, 2° spans) → 0 scans, 3576 points accumulated until overflow reset.
-  4. **Test stream cannot satisfy the detector even with 1–3 fixed** — the test's third packet goes 240°→10°: the end-angle drop is −230°, not < −350°, and the fourth packet that would close the rotation is missing; expected count 30 would also include the next rotation's points (the wrap packet is appended before emit, `device.go:290-330`).
-- Other defects (read): CRC comment says poly 0x31 (`decoder.go:9`) but the table is poly **0x4D** (probe: table == bitwise 0x4D CRC, `76 == 76`); scan buffer is not double-buffered — the reader goroutine overwrites `mat2xN` while `Read` and the callback view still reference it (`device.go:282-322` writes without the mutex; `:118-121` reads), so a slow `OnRead` consumer sees torn scans and `go test -race` would flag it [INFERENCE: not run with -race]; `View()` allocates a new outer slice every scan and every `Read` (`x/math/mat/mat.go:100-106`), contrary to the "zero-alloc" comment at `device.go:349`; `readLoop` busy-loops when `Read` returns `0, nil` (no sleep, `:166-193`); overflow silently drops the rotation (`:291-297`).
+- Complete: **no.** Confidence is discarded, timestamp and speed are not exposed, no out-of-range filtering (distance 0 / low confidence), no per-point timestamps for motion de-skew.
+- Tested: `spec_test.go` (manual example decodes to the manual's distances and angles, VerLen mask, unsigned angles, across-zero interpolation, span and angle-range limits, bad CRC, a full rotation emitted at 5 to 12 Hz); `decoder_test.go` (CRC; one full rotation streamed through the read loop: 38 packets, 456 points with their distances and angles). Pass on arm64 and amd64.
+- Correct: **yes** against the manual for what it covers. No capture from a real sensor is in the repo.
+- Open (read, not fixed):
+  - The packet whose end angle wraps is added to the scan being finished, so a scan holds up to `n−1` points of the next rotation; the manual does not say where a scan ends.
+  - The scan buffer is not double-buffered: the reader goroutine writes `mat2xN` without the mutex while `Read` and the callback view still reference it, so a slow `OnRead` consumer can see a torn scan [INFERENCE: not run with `-race`].
+  - `View()` allocates a new outer slice every scan and every `Read` (`x/math/mat/mat.go`), contrary to the "zero-alloc" comment in `emitScan`.
+  - `readLoop` busy-loops when `Read` returns `0, nil` (no sleep).
+  - Overflow silently drops the rotation.
 
 ## TODOs
 
-- [ ] Parse byte 1 as VerLen (`&0x1F` points, expect `0x2C`) and make the test builder emit real 47-byte frames — x/devices/lidar/ld06/device.go:209; decoder.go:64 #p1 #ER-024
-- [ ] Fix speed check units (deg/s, span in deg, threshold `speed·len/4500·1.5`) or drop the check — x/devices/lidar/ld06/device.go:274-279 #p1 #ER-024
-- [ ] Decode start/end angles as uint16 (0–35999) and fix the test helper and DESIGN.md — x/devices/lidar/ld06/device.go:234,239; decoder.go:71,84; DESIGN.md:33 #p1 #ER-024
-- [ ] Detect rotation per point (angle drop between successive points) and split the wrapping packet between scans — x/devices/lidar/ld06/device.go:250-257,290-330 #p1 #ER-024
-- [ ] Rewrite TestParseAndAssembleFullRotation with datasheet-shaped packets (12 pts, ~9° spans, ≥2 rotations) and value checks (angles monotone, count, distances) — x/devices/lidar/ld06/decoder_test.go:45-109 #p1 #ER-024
+- [ ] Split the wrapping packet between the finished scan and the next one — x/devices/lidar/ld06/device.go #p2
 - [ ] Add a golden test from a real LD06 capture (record with `cmd/monitor -capture`) — no capture in repo #p2
-- [ ] Double-buffer the scan (swap on emit) and guard writes; run tests with `-race` — x/devices/lidar/ld06/device.go:282-375 #p2
-- [ ] Expose intensity (3rd row or separate slice) and per-scan timestamp/speed — x/devices/lidar/ld06/device.go:230-231,302 #p2
-- [ ] Fix CRC comment (poly 0x4D) — x/devices/lidar/ld06/decoder.go:9 #p3
-- [ ] Sleep/yield on zero-byte reads — x/devices/lidar/ld06/device.go:174 #p3
+- [ ] Double-buffer the scan (swap on emit) and guard writes; run tests with `-race` — x/devices/lidar/ld06/device.go #p2
+- [ ] Expose confidence (3rd row or separate slice) and per-scan timestamp/speed — x/devices/lidar/ld06/device.go #p2
+- [ ] Sleep/yield on zero-byte reads — x/devices/lidar/ld06/device.go #p3
 
 ## Links
 

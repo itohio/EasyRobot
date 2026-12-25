@@ -20,17 +20,17 @@ Based on LD06 Development Manual, each data packet structure:
 | Byte # | Field | Size | Description |
 |--------|-------|------|-------------|
 | 0 | Start Character | 1 | 0x54 |
-| 1 | Data Length | 1 | Number of data points in this packet |
-| 2-3 | Radar Speed | 2 | Motor speed (little-endian, units: 0.01 Hz) |
+| 1 | VerLen | 1 | The first three bits are reserved; the low five bits are the number of data points (the LD06 sends 12: 0x2C) |
+| 2-3 | Radar Speed | 2 | Radar speed (little-endian, degrees per second: 3600 is ten turns a second) |
 | 4-5 | Start Angle | 2 | Starting angle (little-endian, units: 0.01°) |
 | 6..(6+3N-1) | Data Points | 3×N | Each point: [distance_LSB, distance_MSB, intensity] |
 | (6+3N)..(6+3N+1) | End Angle | 2 | Ending angle (little-endian, units: 0.01°) |
-| (6+3N+2)..(6+3N+3) | Timestamp | 2 | Timestamp (little-endian, units: 0.1 ms) |
+| (6+3N+2)..(6+3N+3) | Timestamp | 2 | Timestamp (little-endian, units: ms, recounts at 30000) |
 | (6+3N+4) | CRC | 1 | CRC8 checksum |
 
 - Distance: uint16 in mm (little-endian: LSB first, then MSB)
 - Intensity: uint8 (0-255)
-- Angles: int16 in 0.01° units (little-endian), can be negative
+- Angles: uint16 in 0.01° units (little-endian), 0 to 35999; a packet that crosses 0° has an end angle below its start angle
 - Coordinate system: Left-handed, front is 0° (x-axis), angle increases clockwise
 
 ### Public API
@@ -61,7 +61,7 @@ Based on LD06 Development Manual, each data packet structure:
 
 ### Error Handling
 
-- Invalid header/CRC: resynchronize by searching for next 0x54 header
+- Invalid header/CRC, an angle of 360° or more, or a start-to-end span over 60° (the manual states no limit; it bounds what the hardware can produce): skip the byte and resynchronize by searching for the next 0x54 header. The speed field is not used
 - Overflow: reset rotation if maxPoints exceeded
 
 ### Testing

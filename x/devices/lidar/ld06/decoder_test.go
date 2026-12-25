@@ -2,6 +2,7 @@ package ld06
 
 import (
 	"context"
+	"math"
 	"testing"
 	"time"
 
@@ -42,7 +43,11 @@ func TestCRC8(t *testing.T) {
 	}
 }
 
+// A sensor turning at 10 Hz (3600 degrees per second) sends 12-point packets whose angles advance 9.6 degrees each (12
+// points at 4500 a second) and span 8.8 degrees from the first point to the last. Packet k covers 9.6k to 9.6k+8.8
+// degrees; packet 37 ends at 364 degrees, i.e. 4.0 after the wrap, and completes the rotation: 38 packets, 456 points.
 func TestParseAndAssembleFullRotation(t *testing.T) {
+	defer deadline(t)()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
@@ -50,37 +55,15 @@ func TestParseAndAssembleFullRotation(t *testing.T) {
 	dev := New(ctx, ser, nil, 0, 3600) // no motor, no target points
 
 	var stream []byte
-	// Build packets that form a full rotation
-	// Packet 1: 0° to 120°
-	dist1 := make([]uint16, 10)
-	int1 := make([]uint8, 10)
-	for i := range dist1 {
-		dist1[i] = uint16(1000 + i*10)
-		int1[i] = 100
+	for k := 0; k < 38; k++ {
+		dist := make([]uint16, 12)
+		conf := make([]uint8, 12)
+		for i := range dist {
+			dist[i] = uint16(1000 + 10*k + i)
+			conf[i] = 200
+		}
+		stream = append(stream, BuildMeasurementPacket(3600, 9.6*float64(k), 9.6*float64(k)+8.8, dist, conf)...)
 	}
-	pkt1 := BuildMeasurementPacket(10.0, 0.0, 120.0, dist1, int1)
-	stream = append(stream, pkt1...)
-
-	// Packet 2: 120° to 240°
-	dist2 := make([]uint16, 10)
-	int2 := make([]uint8, 10)
-	for i := range dist2 {
-		dist2[i] = uint16(2000 + i*10)
-		int2[i] = 100
-	}
-	pkt2 := BuildMeasurementPacket(10.0, 120.0, 240.0, dist2, int2)
-	stream = append(stream, pkt2...)
-
-	// Packet 3: 240° to 10° (wraparound - triggers rotation complete)
-	dist3 := make([]uint16, 10)
-	int3 := make([]uint8, 10)
-	for i := range dist3 {
-		dist3[i] = uint16(3000 + i*10)
-		int3[i] = 100
-	}
-	pkt3 := BuildMeasurementPacket(10.0, 240.0, 10.0, dist3, int3)
-	stream = append(stream, pkt3...)
-
 	ser.data = stream
 
 	scanReceived := make(chan bool, 1)
@@ -94,14 +77,20 @@ func TestParseAndAssembleFullRotation(t *testing.T) {
 
 	select {
 	case <-scanReceived:
-		// Success
-		dst := mat.New(2, 100)
+		dst := mat.New(2, 600)
 		n := dev.Read(dst)
-		if n == 0 {
-			t.Fatal("expected scan data")
+		if n != 456 {
+			t.Fatalf("expected 456 points, got %d", n)
 		}
-		if n != 30 {
-			t.Fatalf("expected 30 points, got %d", n)
+		// distance of point 12k+i is 1000+10k+i; the angle of point 12k+i is 9.6k + 0.8i (mod 360)
+		for k := 0; k < 38; k++ {
+			for i := 0; i < 12; i++ {
+				j := 12*k + i
+				wantAng := math.Mod(9.6*float64(k)+0.8*float64(i), 360)
+				if dst[0][j] != float32(1000+10*k+i) || math.Abs(float64(dst[1][j])-wantAng) > 0.02 {
+					t.Fatalf("point %d: distance %g angle %g, want %d and %g", j, dst[0][j], dst[1][j], 1000+10*k+i, wantAng)
+				}
+			}
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("timeout waiting for scan")

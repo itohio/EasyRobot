@@ -16,18 +16,25 @@ import (
 
 // Device is a streaming LiDAR that fills a 2xN matrix:
 // row 0: distance (mm), row 1: angle (deg)
+//
+// The decoder assembles each rotation in one of two preallocated buffers and hands the completed one over when the
+// rotation ends, so a rotation is never read while it is being written. The scan a caller may look at is either the one
+// Read copies (from any goroutine, at any time) or the one passed to the OnRead callback (until the callback returns).
 type Device struct {
 	ser    devio.Serial
 	motor  devio.PWM
 	ctx    context.Context
 	cancel func()
 
-	// preallocated buffers
-	backing []float32  // length 2*maxSamples
-	mat2xN  mat.Matrix // 2 x maxSamples view into backing
+	// Two preallocated scan buffers. cur is the one the decoder goroutine writes, and only that goroutine touches cur and
+	// the buffer it names. done (guarded by mu) is the other one: the last completed scan, count points of it, which
+	// Read copies under mu. A rotation ends by swapping them under mu, so the decoder never writes the buffer Read reads.
+	bufs [2]scanBuffer
+	cur  int
+	done int // guarded by mu: index of the last completed scan, valid when count > 0
 
 	maxSamples int
-	count      int // number of valid columns in current scan
+	count      int // guarded by mu: number of valid columns in the last completed scan
 
 	onRead func(matTypes.Matrix)
 
@@ -54,6 +61,22 @@ type Device struct {
 	startOnce sync.Once
 }
 
+// scanBuffer is the storage of one scan: dist and ang are maxSamples long, and rows is the 2xN matrix handed to OnRead,
+// re-sliced to the scan's length when the scan completes (no allocation).
+type scanBuffer struct {
+	dist, ang []float32
+	rows      mat.Matrix
+	view      matTypes.Matrix // rows as the interface OnRead takes, boxed once: it shares rows' two row headers
+}
+
+func newScanBuffer(maxPoints int) scanBuffer {
+	backing := make([]float32, 2*maxPoints) // [dist(0..max-1) | angle(0..max-1)]
+	b := scanBuffer{dist: backing[:maxPoints:maxPoints], ang: backing[maxPoints:]}
+	b.rows = mat.Matrix{b.dist, b.ang}
+	b.view = b.rows
+	return b
+}
+
 // New creates a new LD06 LiDAR device with preallocated storage for up to maxPoints samples per rotation.
 // motor can be nil to disable PWM control (device will read data but not control motor speed).
 // If targetPoints is 0 and motor is not nil, the device will auto-calibrate the point count by sweeping PWM during Configure.
@@ -64,17 +87,12 @@ func New(ctx context.Context, ser devio.Serial, motor devio.PWM, targetPoints, m
 	}
 	cctx, cancel := context.WithCancel(ctx)
 
-	// backing: [dist(0..max-1) | angle(0..max-1)]
-	backing := make([]float32, 2*maxPoints)
-	m := mat.New(2, maxPoints, backing...)
-
 	d := &Device{
 		ser:          ser,
 		motor:        motor,
 		ctx:          cctx,
 		cancel:       cancel,
-		backing:      backing,
-		mat2xN:       m,
+		bufs:         [2]scanBuffer{newScanBuffer(maxPoints), newScanBuffer(maxPoints)},
 		maxSamples:   maxPoints,
 		targetPoints: targetPoints,
 		buf:          make([]byte, 0, 4096),
@@ -92,8 +110,12 @@ func (d *Device) Close() {
 	}
 }
 
-// OnRead registers a callback that is invoked with a view of the internal 2xN matrix
-// each time a full rotation is assembled. The matrix columns equal the number of angles in that scan.
+// OnRead registers a callback that is invoked with the 2xN matrix of a scan (row 0 distance in mm, row 1 angle in
+// degrees; N, its Cols, is the number of points in that scan) each time a full rotation is assembled.
+//
+// The callback runs on the decoder goroutine, which does not touch that scan while it runs. The matrix belongs to the
+// device: it is valid until the callback returns and must not be kept (copy what is needed, or call Read). A slow
+// callback delays decoding. Read may be called from the callback.
 func (d *Device) OnRead(fn func(matTypes.Matrix)) {
 	d.mu.Lock()
 	d.onRead = fn
@@ -102,6 +124,8 @@ func (d *Device) OnRead(fn func(matTypes.Matrix)) {
 
 // Read copies the latest completed scan into dst and returns number of valid angles copied.
 // Expects dst to be a 2xK matrix; copies min(K, available) columns.
+// It may be called from any goroutine at any time: it copies a scan the decoder has finished and no longer writes, so
+// the points it returns are one whole rotation. It returns 0 before the first rotation completes.
 func (d *Device) Read(dst matTypes.Matrix) int {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -115,10 +139,10 @@ func (d *Device) Read(dst matTypes.Matrix) int {
 	}
 
 	// Copy two rows, k columns
-	view := d.mat2xN.View().(mat.Matrix)
+	src := &d.bufs[d.done]
 	dstm := dst.View().(mat.Matrix)
-	copy(dstm[0][:k], view[0][:k])
-	copy(dstm[1][:k], view[1][:k])
+	copy(dstm[0][:k], src.dist[:k])
+	copy(dstm[1][:k], src.ang[:k])
 	return k
 }
 
@@ -192,6 +216,15 @@ func (d *Device) readLoop() {
 	}
 }
 
+// maxPacketSpanDeg bounds the angle from the first point to the last of one packet. The manual states no limit. 12 points
+// are 12/4500 s of rotation: 8.8 degrees at 10 turns a second, and the manual's own example spans 10.43; 60 degrees is
+// the span of a sensor turning at 68 turns a second, a bound on what the hardware can produce and not a check of the
+// speed field.
+const maxPacketSpanDeg = 60.0
+
+// verLenPoints masks the number of points out of a packet's VerLen byte.
+const verLenPoints = 0x1F
+
 func (d *Device) consumeOnePacket() int {
 	const header = 0x54
 	i := 0
@@ -205,9 +238,9 @@ func (d *Device) consumeOnePacket() int {
 		return 0
 	}
 
-	// Data length (byte 1)
-	dataLen := int(d.buf[1])
-	if dataLen == 0 || dataLen > 255 {
+	// VerLen (byte 1): the first three bits are reserved, the last five are the number of points (the LD06 sends 12: 0x2C)
+	dataLen := int(d.buf[1] & verLenPoints)
+	if dataLen == 0 {
 		return 1 // skip invalid header
 	}
 
@@ -226,32 +259,37 @@ func (d *Device) consumeOnePacket() int {
 	}
 
 	// Parse packet
-	// 2-3: radar speed (0.01 Hz units)
-	radarSpeedCentiHz := binary.LittleEndian.Uint16(packet[2:4])
-	_ = radarSpeedCentiHz // currently unused
+	// 2-3: radar speed (degrees per second): not used by the decoder
 
-	// 4-5: start angle (0.01° units, int16)
-	startAngleRaw := int16(binary.LittleEndian.Uint16(packet[4:6]))
-	startAngleDeg := float64(startAngleRaw) * 0.01
+	// 4-5: start angle (0.01° units, unsigned: 0 to 35999)
+	startAngleRaw := binary.LittleEndian.Uint16(packet[4:6])
+	startAngleDeg := float64(float64(startAngleRaw) * 0.01) // rounded here: an FMA fused into the span below leaves a residue for equal angles
 
 	// 6..(6+3n-1): data points
 	// (6+3n)..(6+3n+1): end angle
-	endAngleRaw := int16(binary.LittleEndian.Uint16(packet[6+3*dataLen : 6+3*dataLen+2]))
-	endAngleDeg := float64(endAngleRaw) * 0.01
+	endAngleRaw := binary.LittleEndian.Uint16(packet[6+3*dataLen : 6+3*dataLen+2])
+	endAngleDeg := float64(float64(endAngleRaw) * 0.01)
 
-	// Normalize angles to [0, 360)
-	startAngleDeg = normalizeAngle(startAngleDeg)
-	endAngleDeg = normalizeAngle(endAngleDeg)
+	// A valid angle is below 360 degrees, and the span from the first point to the last, through the wrap at 360, is
+	// at most maxPacketSpanDeg: a packet outside that is skipped without touching the rotation state.
+	if startAngleDeg >= 360.0 || endAngleDeg >= 360.0 {
+		return 1
+	}
+	angleSpan := endAngleDeg - startAngleDeg
+	if angleSpan < 0 {
+		angleSpan += 360 // the packet crosses 0
+	}
+	if angleSpan > maxPacketSpanDeg {
+		return 1
+	}
 
-	// Check for rotation completion (matching reference implementation)
-	// Reference uses: if (n.angle - last_angle < (-350.f)) in AssemblePacket()
-	// We check if the angle has wrapped around significantly
+	// Check for rotation completion: the angle grows by one packet's step (under 15 degrees at 12 turns a second) from
+	// packet to packet, so an end angle more than half a turn below the last one is the wrap past 360. (The reference
+	// implementation tests -350 per point; per packet that is only met below 10.4 turns a second.)
 	rotationComplete := false
 	if d.rotationStarted && d.lastEndAngleDeg >= 0 {
-		// Check for wraparound: if end angle is significantly less than last end angle
-		// Reference threshold is -350°, meaning we've wrapped around
 		lastAngleDiff := endAngleDeg - d.lastEndAngleDeg
-		if lastAngleDiff < -350.0 {
+		if lastAngleDiff < -180.0 {
 			// Wrapped around (e.g., lastEnd=359°, end=5°)
 			rotationComplete = true
 		}
@@ -259,28 +297,9 @@ func (d *Device) consumeOnePacket() int {
 		d.rotationStarted = true
 	}
 
-	// Calculate angle span for this packet (matching reference implementation)
-	// Reference: diff = (end_angle / 100 - start_angle / 100 + 360) % 360
-	angleSpan := endAngleDeg - startAngleDeg
-	if angleSpan < -180 {
-		angleSpan += 360 // handle wraparound
-	}
-	if angleSpan < 0 {
-		angleSpan += 360
-	}
-
-	// Validate angle span against speed (matches reference implementation)
-	// Reference checks: diff > (double)pkg->speed*POINT_PER_PACK / 4500 * 3 / 2
-	radarSpeedHz := float64(radarSpeedCentiHz) * 0.01
-	maxExpectedDiff := radarSpeedHz * float64(dataLen) / 4500.0 * 3.0 / 2.0
-	if angleSpan > maxExpectedDiff {
-		// Invalid packet - angle span too large for given speed
-		return 1 // skip header
-	}
-
 	// Process data points
-	distRow := d.mat2xN[0][:]
-	angRow := d.mat2xN[1][:]
+	distRow := d.bufs[d.cur].dist
+	angRow := d.bufs[d.cur].ang
 
 	// Linear interpolation of angles between start and end
 	// Reference implementation: step = diff / (POINT_PER_PACK - 1) / 100.0
@@ -341,23 +360,26 @@ func normalizeAngle(deg float64) float64 {
 }
 
 func (d *Device) emitScan() {
+	// the rotation just written is complete: hand it over (it becomes the scan Read copies) and write the next
+	// rotation into the other buffer
+	b := &d.bufs[d.cur]
+	b.rows[0] = b.dist[:d.writeIdx] // 2 x count view of the scan: re-slice, no allocation
+	b.rows[1] = b.ang[:d.writeIdx]
 	d.mu.Lock()
+	d.done = d.cur
 	d.count = d.writeIdx
 	now := time.Now()
 	prev := d.lastRotTime
 	d.lastRotTime = now
-	// prepare view of size 2 x count (re-slice; zero-alloc)
-	view := d.mat2xN.View().(mat.Matrix)
-	view[0] = view[0][:d.count]
-	view[1] = view[1][:d.count]
 	cb := d.onRead
 	points := d.count
 	rotationDt := now.Sub(prev)
 	calibrating := d.calibrating
 	d.mu.Unlock()
+	d.cur ^= 1
 
 	if cb != nil {
-		cb(view)
+		cb(b.view)
 	}
 
 	if d.motor != nil && rotationDt > 0 {

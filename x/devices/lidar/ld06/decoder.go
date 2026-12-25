@@ -5,8 +5,8 @@ import (
 	"math"
 )
 
-// CRC8 lookup table for LD06 protocol (matches linorobot/ldlidar implementation)
-// This is CRC-8 with polynomial 0x31 (CRC-8-CCITT)
+// CRC8 lookup table for LD06 protocol (LD06 Development manual, section 3.1; matches linorobot/ldlidar implementation)
+// This is CRC-8 with polynomial 0x4D, initial value 0, most significant bit first.
 var crc8Table = [256]uint8{
 	0x00, 0x4d, 0x9a, 0xd7, 0x79, 0x34, 0xe3, 0xae, 0xf2, 0xbf, 0x68, 0x25, 0x8b, 0xc6, 0x11, 0x5c,
 	0xa9, 0xe4, 0x33, 0x7e, 0xd0, 0x9d, 0x4a, 0x07, 0x5b, 0x16, 0xc1, 0x8c, 0x22, 0x6f, 0xb8, 0xf5,
@@ -36,55 +36,52 @@ func crc8(b []byte) uint8 {
 	return crc
 }
 
-// BuildMeasurementPacket is a helper (used in tests) to construct a valid LD06 packet.
-// startAngleDeg and endAngleDeg are in degrees.
-func BuildMeasurementPacket(radarSpeedHz float64, startAngleDeg, endAngleDeg float64, distancesMm []uint16, intensities []uint8) []byte {
+// BuildMeasurementPacket is a helper (used in tests) to construct a valid LD06 packet as the sensor sends it: 0x54,
+// VerLen (0x20 | number of points: a sensor's 12 points are 0x2C), speed, start angle, the points, end angle,
+// timestamp and CRC8.
+// radarSpeedDegPerSec is the radar speed in degrees per second (3600 for ten turns a second); startAngleDeg and
+// endAngleDeg are in degrees and are taken modulo 360. At most 31 points fit the five-bit count; more returns nil.
+func BuildMeasurementPacket(radarSpeedDegPerSec float64, startAngleDeg, endAngleDeg float64, distancesMm []uint16, intensities []uint8) []byte {
 	if len(distancesMm) != len(intensities) {
 		return nil
 	}
 	n := len(distancesMm)
-	if n > 255 {
-		return nil // data length is 1 byte
+	if n > verLenPoints {
+		return nil // the point count is the low five bits of VerLen
 	}
 
 	// Packet structure:
 	// 0: start (0x54)
-	// 1: data length (n)
-	// 2-3: radar speed (0.01 Hz units)
-	// 4-5: start angle (0.01° units, int16)
+	// 1: VerLen (version bits 001, then the number of points n in the low five bits)
+	// 2-3: radar speed (degrees per second, uint16)
+	// 4-5: start angle (0.01° units, uint16)
 	// 6..(6+3n-1): data points [dist_LSB, dist_MSB, intensity] × n
-	// (6+3n)..(6+3n+1): end angle (0.01° units, int16)
-	// (6+3n+2)..(6+3n+3): timestamp (0.1 ms units, uint16) - use 0 for tests
+	// (6+3n)..(6+3n+1): end angle (0.01° units, uint16)
+	// (6+3n+2)..(6+3n+3): timestamp (ms, uint16) - use 0 for tests
 	// (6+3n+4): CRC8
 
 	packetLen := 6 + 3*n + 2 + 2 + 1
 	buf := make([]byte, packetLen)
 
 	buf[0] = 0x54
-	buf[1] = byte(n)
+	buf[1] = 0x20 | byte(n)
 
-	// Radar speed (0.01 Hz units)
-	speedCentiHz := uint16(math.Round(radarSpeedHz * 100.0))
-	binary.LittleEndian.PutUint16(buf[2:4], speedCentiHz)
+	binary.LittleEndian.PutUint16(buf[2:4], uint16(math.Round(radarSpeedDegPerSec)))
 
-	// Start angle (0.01° units, int16)
-	startAngleCenti := int16(math.Round(startAngleDeg * 100.0))
-	binary.LittleEndian.PutUint16(buf[4:6], uint16(startAngleCenti))
+	binary.LittleEndian.PutUint16(buf[4:6], centiDegrees(startAngleDeg))
 
 	// Data points
 	for i := 0; i < n; i++ {
 		offset := 6 + 3*i
 		dist := distancesMm[i]
-		buf[offset] = byte(dist & 0xFF)        // LSB
+		buf[offset] = byte(dist & 0xFF)          // LSB
 		buf[offset+1] = byte((dist >> 8) & 0xFF) // MSB
 		buf[offset+2] = intensities[i]
 	}
 
-	// End angle (0.01° units, int16)
-	endAngleCenti := int16(math.Round(endAngleDeg * 100.0))
-	binary.LittleEndian.PutUint16(buf[6+3*n:6+3*n+2], uint16(endAngleCenti))
+	binary.LittleEndian.PutUint16(buf[6+3*n:6+3*n+2], centiDegrees(endAngleDeg))
 
-	// Timestamp (0.1 ms units, uint16) - 0 for tests
+	// Timestamp (ms, uint16) - 0 for tests
 	binary.LittleEndian.PutUint16(buf[6+3*n+2:6+3*n+4], 0)
 
 	// CRC8 over all bytes except CRC itself
@@ -94,3 +91,7 @@ func BuildMeasurementPacket(radarSpeedHz float64, startAngleDeg, endAngleDeg flo
 	return buf
 }
 
+// centiDegrees returns deg, taken modulo 360, as the packet's unsigned 0.01 degree count (0 to 35999).
+func centiDegrees(deg float64) uint16 {
+	return uint16(math.Round(normalizeAngle(deg)*100)) % 36000
+}

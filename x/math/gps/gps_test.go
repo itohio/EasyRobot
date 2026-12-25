@@ -1,6 +1,7 @@
 package gps
 
 import (
+	"math"
 	"testing"
 
 	"github.com/itohio/EasyRobot/x/math/vec"
@@ -57,19 +58,20 @@ func TestToECEF(t *testing.T) {
 	assert.InDelta(t, 0.0, float64(ecef.Z()), 1.0, "Z should be approximately 0")
 }
 
+// wgs84SemiMinor is the WGS84 polar radius b = 6356752.314245 m (NIMA TR8350.2), from the defining flattening 1/298.257223563.
+const wgs84SemiMinor = 6356752.314245
+
 func TestToECEF_NorthPole(t *testing.T) {
 	// Test with North Pole
 	coord := Coord(vec.Vector3D{90.0, 0.0, 0.0}) // [Lat, Lon, Alt]
 
 	ecef := ToECEF(coord)
 
-	// At North Pole:
-	// X should be approximately 0
-	// Y should be approximately 0
-	// Z should be approximately WGS84Axis
+	// At the North Pole X and Y are 0 and Z is the semi-minor axis b = a*sqrt(1-e^2) = 6356752.3142 m (WGS84, NIMA TR8350.2);
+	// the semi-major axis a = 6378137 m is the equatorial radius.
 	assert.InDelta(t, 0.0, float64(ecef.X()), 1.0, "X should be approximately 0")
 	assert.InDelta(t, 0.0, float64(ecef.Y()), 1.0, "Y should be approximately 0")
-	assert.InDelta(t, float64(WGS84Axis), float64(ecef.Z()), 1.0, "Z should be approximately WGS84Axis")
+	assert.InDelta(t, wgs84SemiMinor, float64(ecef.Z()), 1.0, "Z should be the semi-minor axis")
 }
 
 func TestCoord_Methods(t *testing.T) {
@@ -141,13 +143,13 @@ func TestToECEF_RoundTrip(t *testing.T) {
 		{
 			name:      "North Pole",
 			coord:     Coord(vec.Vector3D{90.0, 0.0, 0.0}),
-			expected:  ECEF(vec.Vector3D{0.0, 0.0, WGS84Axis}),
+			expected:  ECEF(vec.Vector3D{0.0, 0.0, wgs84SemiMinor}),
 			tolerance: 1.0,
 		},
 		{
 			name:      "South Pole",
 			coord:     Coord(vec.Vector3D{-90.0, 0.0, 0.0}),
-			expected:  ECEF(vec.Vector3D{0.0, 0.0, -WGS84Axis}),
+			expected:  ECEF(vec.Vector3D{0.0, 0.0, -wgs84SemiMinor}),
 			tolerance: 1.0,
 		},
 		{
@@ -179,4 +181,23 @@ func TestToECEF_WithAltitude(t *testing.T) {
 	assert.InDelta(t, float64(WGS84Axis+1000.0), float64(ecef.X()), 1.0, "X should be WGS84Axis + altitude")
 	assert.InDelta(t, 0.0, float64(ecef.Y()), 1.0, "Y should be approximately 0")
 	assert.InDelta(t, 0.0, float64(ecef.Z()), 1.0, "Z should be approximately 0")
+}
+
+// ToECEF against the WGS84 definition in float64 (a = 6378137, f = 1/298.257223563, N = a/sqrt(1-e^2 sin^2 lat),
+// x = (N+h) cos lat cos lon, y = (N+h) cos lat sin lon, z = (N(1-e^2)+h) sin lat): within the 3 m a float32 pair of
+// 6.4e6 m coordinates allows.
+func TestToECEFMatchesTheDefinition(t *testing.T) {
+	defer deadline(t)()
+	const a = 6378137.0
+	const f = 1 / 298.257223563
+	e2 := f * (2 - f)
+	for _, c := range [][3]float32{{54.6872, 25.2797, 112}, {-33.8688, 151.2093, 58}, {89.9, -120, 4000}, {-45, 179.5, -50}, {0, -75, 0}} {
+		lat, lon, h := float64(c[0])*math.Pi/180, float64(c[1])*math.Pi/180, float64(c[2])
+		n := a / math.Sqrt(1-e2*math.Sin(lat)*math.Sin(lat))
+		got := ToECEF(Coord(vec.Vector3D{c[0], c[1], c[2]}))
+		want := [3]float64{(n + h) * math.Cos(lat) * math.Cos(lon), (n + h) * math.Cos(lat) * math.Sin(lon), (n*(1-e2) + h) * math.Sin(lat)}
+		for i := range want {
+			assert.InDelta(t, want[i], float64(got[i]), 3.0, "%v axis %d", c, i)
+		}
+	}
 }

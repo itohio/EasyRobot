@@ -1,6 +1,7 @@
 package gps
 
 import (
+	"github.com/chewxy/math32"
 	mat "github.com/itohio/EasyRobot/x/math/mat"
 	"github.com/itohio/EasyRobot/x/math/vec"
 )
@@ -8,7 +9,10 @@ import (
 // Trilateration performs trilateration using three known points and their distances to an unknown point.
 // P1, P2, P3 are ECEF coordinates of the three known points.
 // DistA, DistB, DistC are distances from the unknown point to P1, P2, P3 respectively.
-// Returns the ECEF coordinates of the unknown point.
+// Returns the ECEF coordinates of the unknown point. Three spheres meet in two points, mirror images in the plane of
+// P1, P2 and P3; the one returned is on the side the cross product (P2-P1) x (P3-P1) points to. If the distances are
+// too short for the spheres to meet, the point in that plane nearest to them is returned. P1, P2 and P3 on a line,
+// or P1 and P2 the same, return the zero ECEF.
 func Trilateration(P1, P2, P3 ECEF, DistA, DistB, DistC float32) ECEF {
 	// Use stack arrays for temporary calculations (no allocations)
 	var P2P1, P3P1, ex, ey, iex, P3P1MinusIex vec.Vector3D
@@ -51,11 +55,17 @@ func Trilateration(P1, P2, P3 ECEF, DistA, DistB, DistC float32) ECEF {
 	x := (DistA*DistA - DistB*DistB + d*d) / (2.0 * d)
 	y := (DistA*DistA-DistC*DistC+i*i+j*j)/(2.0*j) - (i * x / j)
 
+	// The spheres meet in two points, mirror images in the plane of P1, P2, P3; this is the one on the side of
+	// ez = ex x ey. Ranges that do not quite meet (noise) give no real z: the point in the plane nearest to them.
+	z := math32.Sqrt(math32.Max(0, DistA*DistA-x*x-y*y))
+	ez := ex.Cross(ey).(vec.Vector3D)
+
 	// Transform back to ECEF coordinates using vector operations
 	var result vec.Vector3D
 	result = vec.Vector3D(P1)
 	result = result.Add(ex.MulC(x).(vec.Vector3D)).(vec.Vector3D)
 	result = result.Add(ey.MulC(y).(vec.Vector3D)).(vec.Vector3D)
+	result = result.Add(ez.MulC(z).(vec.Vector3D)).(vec.Vector3D)
 
 	return ECEF(result)
 }
@@ -65,7 +75,8 @@ func Trilateration(P1, P2, P3 ECEF, DistA, DistB, DistC float32) ECEF {
 // and ECEF is the corresponding ECEF coordinate.
 // distances is a slice of distances from the unknown point to each known point.
 // Returns the ECEF coordinates of the unknown point.
-// Requires at least 3 points.
+// Requires at least 3 points. Three points use Trilateration; four or more are solved in the least-squares sense
+// from the linearised sphere equations (the anchors must not all lie in one plane).
 func Multilateration(points []struct {
 	Coord Coord
 	ECEF  ECEF
@@ -103,29 +114,21 @@ func multilaterationLS(points []struct {
 		return ECEF{}, ErrInsufficientPoints
 	}
 
-	// Build matrix A for least squares: A * x = b
-	// Each row represents: 2*(P[i] - P[0]) / d[i] - 2*(P[0]) / d[0]
+	// Subtract the first sphere |x-P0|^2 = d0^2 from the others |x-Pi|^2 = di^2: with x' = x-P0 and qi = Pi-P0,
+	// 2 qi . x' = |qi|^2 - di^2 + d0^2, linear in x'. Working relative to P0 keeps the squares small (an ECEF position is
+	// 6.4e6 m out, its square beyond float32's 24 bits).
 	A := mat.New(n-1, 3)
 	b := mat.New(n-1, 1)
 
 	for i := range n - 1 {
-		m := i + 1
-		Am := 2.0*points[m].ECEF[0]/distances[m] - 2.0*points[0].ECEF[0]/distances[0]
-		Bm := 2.0*points[m].ECEF[1]/distances[m] - 2.0*points[0].ECEF[1]/distances[0]
-		Cm := 2.0*points[m].ECEF[2]/distances[m] - 2.0*points[0].ECEF[2]/distances[0]
-
-		tm := vec.Vector3D(points[m].ECEF).SumSqr()
-		t0 := vec.Vector3D(points[0].ECEF).SumSqr()
-
-		Dm := distances[m] - distances[0] - tm/distances[m] + t0/distances[0]
-
-		A[i][0] = Am
-		A[i][1] = Bm
-		A[i][2] = Cm
-		b[i][0] = Dm
+		q := vec.Vector3D(points[i+1].ECEF).Sub(vec.Vector3D(points[0].ECEF)).(vec.Vector3D)
+		A[i][0] = 2.0 * q[0]
+		A[i][1] = 2.0 * q[1]
+		A[i][2] = 2.0 * q[2]
+		b[i][0] = q.SumSqr() - distances[i+1]*distances[i+1] + distances[0]*distances[0]
 	}
 
-	// Solve using pseudo-inverse: x = A^+ * b
+	// Solve using pseudo-inverse: x' = A^+ * b
 	// Calculate pseudo-inverse of A
 	APlus := mat.New(3, n-1)
 	if err := A.PseudoInverse(APlus); err != nil {
@@ -136,9 +139,10 @@ func multilaterationLS(points []struct {
 	x := mat.New(3, 1)
 	x.Mul(APlus, b)
 
+	p0 := points[0].ECEF
 	return ECEF{
-		x[0][0],
-		x[1][0],
-		x[2][0],
+		p0[0] + x[0][0],
+		p0[1] + x[1][0],
+		p0[2] + x[2][0],
 	}, nil
 }
