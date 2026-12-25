@@ -28,6 +28,8 @@ const (
 // SizeError is the panic value of a constructor given a size that is not a power of two of 4 or more.
 type SizeError Size
 
+// Error returns "fast: size N is not a power of two of 4 or more", for the size N that was refused. It is built without
+// fmt.
 func (e SizeError) Error() string {
 	b := append([]byte(nil), "fast: size "...)
 	n := int64(e)
