@@ -20,9 +20,12 @@ type Matrix4x4 [4][4]float32
 
 var _ matTypes.Matrix = Matrix4x4{}
 
+// Release does nothing: a Matrix4x4 holds its elements by value and owns nothing to give back.
 func (m Matrix4x4) Release() {
 }
 
+// View returns a slice-backed Matrix holding a copy of m's elements (it allocates); writing to the result does not
+// change m.
 func (m Matrix4x4) View() matTypes.Matrix {
 	return Matrix{
 		[]float32{m[0][0], m[0][1], m[0][2], m[0][3]},
@@ -32,13 +35,23 @@ func (m Matrix4x4) View() matTypes.Matrix {
 	}
 }
 
+// Rows returns 4, the fixed number of rows.
 func (m Matrix4x4) Rows() int { return 4 }
+
+// Cols returns 4, the fixed number of columns.
 func (m Matrix4x4) Cols() int { return 4 }
+
+// Rank returns the rank by Gaussian elimination with partial pivoting on a copy; pivots with absolute value <= 1e-6
+// count as zero (as Matrix.Rank).
 func (m Matrix4x4) Rank() int {
 	return rankSmall(4, 4, func(i, j int) float32 { return m[i][j] })
 }
+
+// IsContiguous reports true: the elements form one array.
 func (m Matrix4x4) IsContiguous() bool { return true }
 
+// New4x4 returns the Matrix4x4 of the first 16 values of arr in row-major order. With fewer than 16 values the result
+// is all zeros, without a panic; extra values are ignored.
 func New4x4(arr ...float32) Matrix4x4 {
 	var out Matrix4x4
 	if len(arr) >= 16 {
@@ -49,10 +62,13 @@ func New4x4(arr ...float32) Matrix4x4 {
 	return out
 }
 
+// CopyFrom does nothing: m is a value, so a method cannot change the caller's matrix. Use SetSubmatrix(0, 0, src),
+// which returns the new value.
 func (m Matrix4x4) CopyFrom(src matTypes.Matrix) {
 	// noop
 }
 
+// Flat returns the 16 elements in row-major order as a new slice; writing to it does not change m.
 func (m Matrix4x4) Flat() []float32 {
 	var f [16]float32
 	copy(f[0:4], m[0][:])
@@ -62,6 +78,8 @@ func (m Matrix4x4) Flat() []float32 {
 	return f[:]
 }
 
+// RotationX returns a copy of m whose top-left 3x3 block is the rotation about the X axis by a radians, {{1, 0, 0},
+// {0, cos a, -sin a}, {0, sin a, cos a}}; the rest of m (for a pose, its translation and bottom row) is kept.
 func (m Matrix4x4) RotationX(a float32) matTypes.Matrix {
 	c := math32.Cos(a)
 	s := math32.Sin(a)
@@ -72,6 +90,8 @@ func (m Matrix4x4) RotationX(a float32) matTypes.Matrix {
 	return res
 }
 
+// RotationY returns a copy of m whose top-left 3x3 block is the rotation about the Y axis by a radians, {{cos a, 0,
+// sin a}, {0, 1, 0}, {-sin a, 0, cos a}}; the rest of m (for a pose, its translation and bottom row) is kept.
 func (m Matrix4x4) RotationY(a float32) matTypes.Matrix {
 	c := math32.Cos(a)
 	s := math32.Sin(a)
@@ -82,6 +102,8 @@ func (m Matrix4x4) RotationY(a float32) matTypes.Matrix {
 	return res
 }
 
+// RotationZ returns a copy of m whose top-left 3x3 block is the rotation about the Z axis by a radians, {{cos a, -sin
+// a, 0}, {sin a, cos a, 0}, {0, 0, 1}}; the rest of m (for a pose, its translation and bottom row) is kept.
 func (m Matrix4x4) RotationZ(a float32) matTypes.Matrix {
 	c := math32.Cos(a)
 	s := math32.Sin(a)
@@ -92,6 +114,8 @@ func (m Matrix4x4) RotationZ(a float32) matTypes.Matrix {
 	return res
 }
 
+// Rotation2D returns a copy of m whose top-left 2x2 block is the counter-clockwise rotation by a radians, {{cos a,
+// -sin a}, {sin a, cos a}}; the other elements of m are kept.
 func (m Matrix4x4) Rotation2D(a float32) matTypes.Matrix {
 	c := math32.Cos(a)
 	s := math32.Sin(a)
@@ -101,6 +125,10 @@ func (m Matrix4x4) Rotation2D(a float32) matTypes.Matrix {
 	return res
 }
 
+// Orientation returns a copy of m whose top-left 3x3 block is the rotation matrix of the quaternion q (x, y, z, w);
+// the rest of m (for a pose, its translation and bottom row) is kept. q is read through its XYZW components, so any
+// 4-component quaternion type works; a nil q or another length panics. q is not normalised: a quaternion that is not a
+// unit gives a block that is not a rotation.
 func (m Matrix4x4) Orientation(q vecTypes.Quaternion) matTypes.Matrix {
 	rot := rotationFromQuaternion(q, "Matrix4x4.Orientation")
 	res := m
@@ -125,10 +153,12 @@ func asMatrix4x4(arg matTypes.Matrix, op string) Matrix4x4 {
 	panic(unsupportedMatrix(op, arg))
 }
 
+// Eye returns the 4x4 identity matrix; the receiver's elements are not used.
 func (m Matrix4x4) Eye() matTypes.Matrix {
 	return Matrix4x4{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}
 }
 
+// Row returns row i as a vec.Vector4D copy. It panics with an index error if row is outside [0, 4).
 func (m Matrix4x4) Row(row int) vecTypes.Vector {
 	if row < 0 || row >= 4 {
 		panic(indexError{"Matrix4x4.Row", row})
@@ -136,6 +166,8 @@ func (m Matrix4x4) Row(row int) vecTypes.Vector {
 	return vec.Vector4D{m[row][0], m[row][1], m[row][2], m[row][3]}
 }
 
+// Col returns column col as a vec.Vector4D copy; the vector argument is ignored. It panics with an index error if col
+// is outside [0, 4).
 func (m Matrix4x4) Col(col int, _ vecTypes.Vector) vecTypes.Vector {
 	if col < 0 || col >= 4 {
 		panic(indexError{"Matrix4x4.Col", col})
@@ -143,6 +175,8 @@ func (m Matrix4x4) Col(col int, _ vecTypes.Vector) vecTypes.Vector {
 	return vec.Vector4D{m[0][col], m[1][col], m[2][col], m[3][col]}
 }
 
+// SetRow returns a copy of m with row row replaced by v; m is unchanged. v must be a vec.Vector4D value: any other
+// type, a pointer included, panics at the type assertion. It panics if row is outside [0, 4).
 func (m Matrix4x4) SetRow(row int, v vecTypes.Vector) matTypes.Matrix {
 	if row < 0 || row >= 4 {
 		panic(fmt.Sprintf("Matrix4x4.SetRow: index %d out of range", row))
@@ -153,6 +187,8 @@ func (m Matrix4x4) SetRow(row int, v vecTypes.Vector) matTypes.Matrix {
 	return res
 }
 
+// SetCol returns a copy of m with column col replaced by v; m is unchanged. v must be a vec.Vector4D value: any other
+// type, a pointer included, panics at the type assertion. It panics if col is outside [0, 4).
 func (m Matrix4x4) SetCol(col int, v vecTypes.Vector) matTypes.Matrix {
 	if col < 0 || col >= 4 {
 		panic(fmt.Sprintf("Matrix4x4.SetCol: index %d out of range", col))
@@ -163,6 +199,9 @@ func (m Matrix4x4) SetCol(col int, v vecTypes.Vector) matTypes.Matrix {
 	return res
 }
 
+// SetColFromRow returns a copy of m in which v[i] is written to element [rowStart+i][col], for as long as the row
+// exists; the rest of m is kept and m is unchanged. v must be a vec.Vector4D value (a pointer panics at the type
+// assertion). It panics if col is outside [0, 4) or rowStart outside [0, 4).
 func (m Matrix4x4) SetColFromRow(col int, rowStart int, v vecTypes.Vector) matTypes.Matrix {
 	if col < 0 || col >= 4 {
 		panic(fmt.Sprintf("Matrix4x4.SetColFromRow: column %d out of range", col))
@@ -178,10 +217,13 @@ func (m Matrix4x4) SetColFromRow(col int, rowStart int, v vecTypes.Vector) matTy
 	return res
 }
 
+// Diagonal returns the main diagonal as a vec.Vector4D copy; the vector argument is ignored.
 func (m Matrix4x4) Diagonal(_ vecTypes.Vector) vecTypes.Vector {
 	return vec.Vector4D{m[0][0], m[1][1], m[2][2], m[3][3]}
 }
 
+// SetDiagonal returns a copy of m with its main diagonal replaced by v; m is unchanged. v must be a vec.Vector4D value
+// (a pointer panics at the type assertion).
 func (m Matrix4x4) SetDiagonal(v vecTypes.Vector) matTypes.Matrix {
 	vecVal := v.(vec.Vector4D)
 	res := m
@@ -189,14 +231,18 @@ func (m Matrix4x4) SetDiagonal(v vecTypes.Vector) matTypes.Matrix {
 	return res
 }
 
+// FromDiagonal4x4 returns the 4x4 matrix with d0, d1, d2, d3 on the diagonal and zeros elsewhere.
 func FromDiagonal4x4(d0, d1, d2, d3 float32) Matrix4x4 {
 	return Matrix4x4{{d0, 0, 0, 0}, {0, d1, 0, 0}, {0, 0, d2, 0}, {0, 0, 0, d3}}
 }
 
+// FromVector4x4 returns the 4x4 matrix with the elements of v on the diagonal and zeros elsewhere.
 func FromVector4x4(v vec.Vector4D) Matrix4x4 {
 	return Matrix4x4{{v[0], 0, 0, 0}, {0, v[1], 0, 0}, {0, 0, v[2], 0}, {0, 0, 0, v[3]}}
 }
 
+// Submatrix returns m itself when row and col are both 0 and panics for any other position: a fixed-size matrix has no
+// smaller submatrix to give. The destination argument is ignored.
 func (m Matrix4x4) Submatrix(row, col int, _ matTypes.Matrix) matTypes.Matrix {
 	if row == 0 && col == 0 {
 		return m
@@ -204,6 +250,8 @@ func (m Matrix4x4) Submatrix(row, col int, _ matTypes.Matrix) matTypes.Matrix {
 	panic("Matrix4x4.Submatrix: unsupported submatrix extraction")
 }
 
+// SetSubmatrix returns m1 as a Matrix4x4 when row and col are both 0, that is, it replaces the whole matrix; m1 may be
+// a Matrix4x4 or a *Matrix4x4, anything else panics. It panics for any other placement.
 func (m Matrix4x4) SetSubmatrix(row, col int, m1 matTypes.Matrix) matTypes.Matrix {
 	if row == 0 && col == 0 {
 		return asMatrix4x4(m1, "Matrix4x4.SetSubmatrix")
@@ -211,6 +259,8 @@ func (m Matrix4x4) SetSubmatrix(row, col int, m1 matTypes.Matrix) matTypes.Matri
 	panic("Matrix4x4.SetSubmatrix: unsupported submatrix placement")
 }
 
+// SetSubmatrixRaw returns the Matrix4x4 of the first 16 values of m1 in row-major order, as New4x4 does, when row and
+// col are 0, rows1 and cols1 are 4 and m1 has at least 16 values. It panics for any other block or placement.
 func (m Matrix4x4) SetSubmatrixRaw(row, col, rows1, cols1 int, m1 ...float32) matTypes.Matrix {
 	if row == 0 && col == 0 && rows1 == 4 && cols1 == 4 && len(m1) >= 16 {
 		return New4x4(m1...)
@@ -218,8 +268,11 @@ func (m Matrix4x4) SetSubmatrixRaw(row, col, rows1, cols1 int, m1 ...float32) ma
 	panic("Matrix4x4.SetSubmatrixRaw: unsupported parameters")
 }
 
+// Clone returns m: as a value, it is its own copy.
 func (m Matrix4x4) Clone() matTypes.Matrix { return m }
 
+// Transpose returns the Matrix4x4 transpose of m1, a Matrix4x4 or a *Matrix4x4; any other type panics. The receiver's
+// elements are not used.
 func (m Matrix4x4) Transpose(m1 matTypes.Matrix) matTypes.Matrix {
 	var src Matrix4x4
 	switch v := m1.(type) {
@@ -239,6 +292,8 @@ func (m Matrix4x4) Transpose(m1 matTypes.Matrix) matTypes.Matrix {
 	return res
 }
 
+// Add returns the element-wise sum m + m1 as a new value; m1 must be a Matrix4x4 or a *Matrix4x4, anything else
+// panics. Neither operand is changed.
 func (m Matrix4x4) Add(m1 matTypes.Matrix) matTypes.Matrix {
 	var other Matrix4x4
 	switch v := m1.(type) {
@@ -258,6 +313,8 @@ func (m Matrix4x4) Add(m1 matTypes.Matrix) matTypes.Matrix {
 	return res
 }
 
+// Sub returns the element-wise difference m - m1 as a new value; m1 must be a Matrix4x4 or a *Matrix4x4, anything else
+// panics. Neither operand is changed.
 func (m Matrix4x4) Sub(m1 matTypes.Matrix) matTypes.Matrix {
 	var other Matrix4x4
 	switch v := m1.(type) {
@@ -277,6 +334,7 @@ func (m Matrix4x4) Sub(m1 matTypes.Matrix) matTypes.Matrix {
 	return res
 }
 
+// MulC returns m with every element multiplied by c; m is unchanged.
 func (m Matrix4x4) MulC(c float32) matTypes.Matrix {
 	res := m
 	for i := 0; i < 4; i++ {
@@ -287,6 +345,8 @@ func (m Matrix4x4) MulC(c float32) matTypes.Matrix {
 	return res
 }
 
+// DivC returns m with every element multiplied by 1/c, the reciprocal being computed once; m is unchanged. It panics
+// if c is 0.
 func (m Matrix4x4) DivC(c float32) matTypes.Matrix {
 	if c == 0 {
 		panic("Matrix4x4.DivC: divide by zero")
@@ -301,6 +361,8 @@ func (m Matrix4x4) DivC(c float32) matTypes.Matrix {
 	return res
 }
 
+// Mul returns the product a*b, a Matrix4x4 and a Matrix4x4 (value or pointer, anything else panics). The receiver's
+// elements are not used.
 func (m Matrix4x4) Mul(a matTypes.Matrix, b matTypes.Matrix) matTypes.Matrix {
 	var res Matrix4x4
 	mul4x4(&res, a, b)
@@ -342,6 +404,8 @@ func mul4x4(dst *Matrix4x4, a, b matTypes.Matrix) {
 	dst[3][3] = left[3][0]*right[0][3] + left[3][1]*right[1][3] + left[3][2]*right[2][3] + left[3][3]*right[3][3]
 }
 
+// MulDiag returns a with its column j multiplied by b[j], that is a*diag(b); a is a Matrix4x4 (value or pointer) and b
+// a vec.Vector4D value, anything else panics. The receiver's elements are not used.
 func (m Matrix4x4) MulDiag(a matTypes.Matrix, b vecTypes.Vector) matTypes.Matrix {
 	var res Matrix4x4
 	mulDiag4x4(&res, a, b)
@@ -377,6 +441,8 @@ func mulDiag4x4(dst *Matrix4x4, a matTypes.Matrix, b vecTypes.Vector) {
 	dst[3][3] = src[3][3] * diag[3]
 }
 
+// MulVec returns m*v as a vec.Vector4D; v must be a vec.Vector4D value, anything else panics. The destination argument
+// is ignored.
 func (m Matrix4x4) MulVec(v vecTypes.Vector, _ vecTypes.Vector) vecTypes.Vector {
 	vecVal := v.(vec.Vector4D)
 	var res vec.Vector4D
@@ -386,6 +452,8 @@ func (m Matrix4x4) MulVec(v vecTypes.Vector, _ vecTypes.Vector) vecTypes.Vector 
 	return res
 }
 
+// MulVecT returns the transpose of m times v, mᵀ*v, as a vec.Vector4D; v must be a vec.Vector4D value, anything else
+// panics. The destination argument is ignored.
 func (m Matrix4x4) MulVecT(v vecTypes.Vector, _ vecTypes.Vector) vecTypes.Vector {
 	vecVal := v.(vec.Vector4D)
 	var res vec.Vector4D
@@ -395,6 +463,8 @@ func (m Matrix4x4) MulVecT(v vecTypes.Vector, _ vecTypes.Vector) vecTypes.Vector
 	return res
 }
 
+// Det returns the determinant by Gaussian elimination with partial pivoting on a copy; it returns 0 as soon as a pivot
+// column is exactly zero.
 func (m Matrix4x4) Det() float32 {
 	data := [4][4]float32{}
 	for i := 0; i < 4; i++ {
@@ -431,6 +501,9 @@ func (m Matrix4x4) Det() float32 {
 	return det * sign
 }
 
+// LU writes the Doolittle factors m = L*U, without pivoting, into L and U: L unit lower triangular, U upper
+// triangular. L and U must both be *Matrix4x4, otherwise it panics. Only the elements of each triangle are written, so
+// pass zeroed matrices if the whole of each is to be read. A zero pivot U[i][i] gives Inf or NaN in L, not an error.
 func (m Matrix4x4) LU(L, U matTypes.Matrix) {
 	lMat, ok := L.(*Matrix4x4)
 	if !ok {
@@ -473,34 +546,43 @@ func (m Matrix4x4) Quaternion() vecTypes.Quaternion {
 	return rot.Quaternion()
 }
 
+// Cholesky always panics: the fixed-size Matrix4x4 does not implement it; use the slice-backed Matrix.
 func (m Matrix4x4) Cholesky(matTypes.Matrix) error {
 	panic("Matrix4x4.Cholesky: unsupported in fixed matrix implementation")
 }
 
+// CholeskySolve always panics: the fixed-size Matrix4x4 does not implement it; use the slice-backed Matrix.
 func (m Matrix4x4) CholeskySolve(vecTypes.Vector, vecTypes.Vector) error {
 	panic("Matrix4x4.CholeskySolve: unsupported in fixed matrix implementation")
 }
 
+// QRDecompose always panics: the fixed-size Matrix4x4 does not implement it; use the slice-backed Matrix.
 func (m Matrix4x4) QRDecompose(*matTypes.QRResult) error {
 	panic("Matrix4x4.QRDecompose: unsupported in fixed matrix implementation")
 }
 
+// QR always panics: the fixed-size Matrix4x4 does not implement it; use the slice-backed Matrix.
 func (m Matrix4x4) QR(*matTypes.QRResult) error {
 	panic("Matrix4x4.QR: unsupported in fixed matrix implementation")
 }
 
+// PseudoInverse always panics: the fixed-size Matrix4x4 does not implement it; use the slice-backed Matrix.
 func (m Matrix4x4) PseudoInverse(matTypes.Matrix) error {
 	panic("Matrix4x4.PseudoInverse: unsupported in fixed matrix implementation")
 }
 
+// DampedLeastSquares always panics: the fixed-size Matrix4x4 does not implement it; use the slice-backed Matrix.
 func (m Matrix4x4) DampedLeastSquares(float32, matTypes.Matrix) error {
 	panic("Matrix4x4.DampedLeastSquares: unsupported in fixed matrix implementation")
 }
 
+// SVD always panics: the fixed-size Matrix4x4 does not implement it; use the slice-backed Matrix.
 func (m Matrix4x4) SVD(*matTypes.SVDResult) error {
 	panic("Matrix4x4.SVD: unsupported in fixed matrix implementation")
 }
 
+// GetCol returns column col as a vec.Vector4D copy, like Col; the vector argument is ignored. It panics with an index
+// error if col is outside [0, 4).
 func (m Matrix4x4) GetCol(col int, _ vecTypes.Vector) vecTypes.Vector {
 	return m.Col(col, nil)
 }
