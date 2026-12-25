@@ -8,17 +8,25 @@ import newov2640 "github.com/itohio/EasyRobot/x/devices/camera/sensor/ov2640"
 // constant and LineNS are the same.
 
 type (
+	// Options is x/devices/camera/sensor/ov2640.Options, the host-specific choices for the sensor: clock doubling and
+	// divider, YUV byte order, JPEG HREF timing and the line period LineNS.
 	Options = newov2640.Options
-	Sensor  = newov2640.Sensor
+	// Sensor is x/devices/camera/sensor/ov2640.Sensor, the OV2640 driver: a sensor.Bus and Options, with Init, Name,
+	// SetControls, ReadControls and SetQuality.
+	Sensor = newov2640.Sensor
 )
 
 const (
+	// Addr is x/devices/camera/sensor/ov2640.Addr, the OV2640's 7-bit SCCB address, 0x30.
 	Addr = newov2640.Addr
 )
 
 var (
+	// ErrNoLineTime is x/devices/camera/sensor/ov2640.ErrNoLineTime, returned when the line period of the current mode is
+	// unknown (Options.LineNS is 0, or the mode is SVGA, UXGA or JPEG), so exposure cannot be converted.
 	ErrNoLineTime = newov2640.ErrNoLineTime
-	ErrMode       = newov2640.ErrMode
+	// ErrMode is x/devices/camera/sensor/ov2640.ErrMode, returned for a size or format the device does not set up.
+	ErrMode = newov2640.ErrMode
 )
 
 // LineNS is ov2640.LineNS.
