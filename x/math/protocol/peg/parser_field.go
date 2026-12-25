@@ -10,6 +10,14 @@ import (
 )
 
 func (p *parser) parseField() (node, error) {
+	return p.parseFieldNamed("", false)
+}
+
+// parseFieldNamed parses a field that starts at its '%'. A name written after the '%' (%x:uu) names the field and is
+// declared once the field is built, so that a field's own expression does not see its own name. outer, when hasOuter,
+// is the name a struct gave its member ("x:%uu"): the field takes it unless it has a name of its own, and it is not
+// declared.
+func (p *parser) parseFieldNamed(outer string, hasOuter bool) (node, error) {
 	p.pos++ // skip %
 
 	useStar := false
@@ -19,9 +27,12 @@ func (p *parser) parseField() (node, error) {
 	}
 
 	name, hasName := p.parseOptionalName()
-	n, err := p.parseFieldAfterName(name, hasName, useStar)
+	named := hasName
+	if !hasName {
+		name, named = outer, hasOuter
+	}
+	n, err := p.parseFieldAfterName(name, named, useStar)
 	if err == nil && hasName {
-		// declared once the field is built, so that a field's own expression does not see its own name
 		p.declare(name)
 	}
 	return n, err
