@@ -89,12 +89,18 @@ var ErrConfig = errors.New("calib: invalid configuration")
 type State uint8
 
 const (
-	Waiting   State = iota // not still yet (also after New and Reset)
-	Measuring              // still: averaging, Progress rising
-	Moved                  // moved while measuring: back to 0, for MovedHold, then Waiting
-	Done                   // Result is valid
+	// Waiting is the State of a run whose sensor is not yet still; it is also the state after New and Reset.
+	Waiting State = iota // not still yet (also after New and Reset)
+	// Measuring is the State of a run whose sensor is still and that is averaging; Progress rises.
+	Measuring // still: averaging, Progress rising
+	// Moved is the State of a run whose sensor moved while measuring: Progress is back to 0, the state holds for
+	// MovedHold, then it is Waiting again.
+	Moved // moved while measuring: back to 0, for MovedHold, then Waiting
+	// Done is the State of a finished run; Result is valid.
+	Done // Result is valid
 )
 
+// String returns "waiting", "measuring", "moved" or "done" for the four states and "unknown" for any other value.
 func (s State) String() string {
 	switch s {
 	case Waiting:

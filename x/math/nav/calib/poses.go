@@ -88,10 +88,13 @@ func PoseOf(c *Calibrator) (Pose, bool) {
 type Model uint8
 
 const (
-	OffsetOnly  Model = iota // per-axis offset, scale 1
-	OffsetScale              // per-axis offset and scale
+	// OffsetOnly is the Model with a per-axis offset and the scale fixed at 1.
+	OffsetOnly Model = iota // per-axis offset, scale 1
+	// OffsetScale is the Model with a per-axis offset and a per-axis scale.
+	OffsetScale // per-axis offset and scale
 )
 
+// String returns "offset+scale" for OffsetScale and "offset" for every other value.
 func (m Model) String() string {
 	if m == OffsetScale {
 		return "offset+scale"
