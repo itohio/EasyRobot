@@ -253,12 +253,11 @@ func (d *Device) FrameCapture(data []byte) (int, error) {
 	count := 0
 
 	for count < PixelsX*PixelsY {
-		var pix byte
-		if _, err := d.bus.Transfer(0xFF); err != nil {
+		pix, err := d.bus.Transfer(0xFF)
+		if err != nil {
 			d.csPin.High()
 			return 0, err
 		}
-		// Note: Need to get actual received byte from Transfer
 		time.Sleep(10 * time.Microsecond)
 
 		if !started {
