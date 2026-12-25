@@ -141,26 +141,28 @@ func jsonToTensor(jt *jsonTensor, destType types.DataType, tensorFactory func(ty
 
 	// Copy data from JSON - need to handle type conversion
 	// JSON decodes numbers as float64 by default
-	if dataSlice, ok := jt.Data.([]any); ok {
-		for i, v := range dataSlice {
-			if i >= t.Size() {
-				break
-			}
-			var val float64
-			switch v := v.(type) {
-			case float64:
-				val = v
-			case float32:
-				val = float64(v)
-			case int:
-				val = float64(v)
-			case int64:
-				val = float64(v)
-			default:
-				return nil, fmt.Errorf("unsupported data type in JSON: %T", v)
-			}
-			t.SetAt(val, i)
+	dataSlice, ok := jt.Data.([]any)
+	if !ok {
+		return nil, fmt.Errorf("tensor data is %T, want a list of numbers", jt.Data)
+	}
+	if len(dataSlice) != t.Size() {
+		return nil, fmt.Errorf("tensor shape %v holds %d elements, data has %d", shape, t.Size(), len(dataSlice))
+	}
+	for i, v := range dataSlice {
+		var val float64
+		switch v := v.(type) {
+		case float64:
+			val = v
+		case float32:
+			val = float64(v)
+		case int:
+			val = float64(v)
+		case int64:
+			val = float64(v)
+		default:
+			return nil, fmt.Errorf("unsupported data type in JSON: %T", v)
 		}
+		t.SetAt(val, i)
 	}
 
 	return t, nil
