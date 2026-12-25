@@ -152,3 +152,29 @@ func TestReshapeSharesStorageWhenItCan(t *testing.T) {
 	}
 	viewDType = types.FP32
 }
+
+// TestMatVecMulTransposedIntoStridedVector: the result vector may be a column of a larger matrix, with beta adding to it.
+func TestMatVecMulTransposedIntoStridedVector(t *testing.T) {
+	defer deadline(t)()
+	m, x := filled(shape.NewShape(3, 4), 1), filled(shape.NewShape(3), 2)
+	for _, beta := range []float64{0, 0.5} {
+		want := filled(shape.NewShape(4), 3)
+		m.MatVecMulTransposed(want, m, x, 2, beta)
+		parent := New(types.FP32, shape.NewShape(4, 2))
+		for i := 0; i < 4; i++ {
+			parent.SetAt(viewSentinel(), i, 0)
+			parent.SetAt(filled(shape.NewShape(4), 3).At(i), i, 1)
+		}
+		dst := parent.Slice(nil, 1, 1, 1).(Tensor) // the right column: strides [2 1], one column wide
+		col := Tensor{shape: shape.NewShape(4), data: dst.data, strides: []int{2}, offset: dst.offset}.withView()
+		m.MatVecMulTransposed(col, m, x, 2, beta)
+		for i := 0; i < 4; i++ {
+			if got := parent.At(i, 1); !close32(got, want.At(i)) {
+				t.Errorf("beta %v: result[%d] = %v, want %v", beta, i, got, want.At(i))
+			}
+			if got := parent.At(i, 0); got != viewSentinel() {
+				t.Errorf("beta %v: the neighbouring column [%d] = %v: written", beta, i, got)
+			}
+		}
+	}
+}
