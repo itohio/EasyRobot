@@ -56,7 +56,7 @@ Counts: 4 tested · 0 implemented · 7 partial · 0 stub · 0 unverified (11 alg
 | [[fft-2d]] | partial | pass | `FFT2DC.Backward` no zero-padding; FP32 rank-2 façade panics |
 | [[fft-convolution-correlation]] | partial | pass | 2D real conv multiplies packed halves element-wise; 2D complex and mis-sized 1D complex wrong; lag… |
 | [[noise-generators]] | partial | pass | white = uniform (SNR +4.77 dB vs nominal as AWGN); pink diverges at sample ~13; brown Nyquist peak |
-| [[signal-measurements]] | partial | pass | SNR constant 20 dB; THD always 0 |
+| [[signal-measurements]] | partial | pass | RMS, peak, mean, variance; the placeholder SNR and THD fields are removed |
 | [[sine-oscillator-generators]] | partial | pass | float32 time accumulator → sine/cosine antiphase after ~1–60 s, block-size dependent |
 | [[window-functions]] | partial | pass | 13 tapers exact; `ApplyWindowVector(Rectangular)` overwrites signal with 1; N=1 → NaN |
 
@@ -86,7 +86,6 @@ Tally: tested 4, partial 7, implemented 0, stub 0, unverified 0. The FFT tensor 
 - **Silent truncation/padding.** Inputs longer than N are truncated, short dst gets a truncated result, and non-power-of-2 sizes are padded without telling the caller the actual N (no `Len()` accessor).
 - **Constructors return values** while methods have pointer receivers (mixed with value receivers on `FFT2DC`) → `NewFFT1D(n).Forward(...)` does not compile; must assign first.
 - **Generators are the most composable part** (`Generate`/`Add`/`GenerateWithOp` + `reverse`), but: state is a float32 clock (block-size dependent), chirp duration = buffer length, no `Reset` except Ramp, no seed injection for noise, `Correlate` semantics differ per type and are O(N²). They do not implement the `chain.Processor` interfaces used by [[pipeline-and-chain]] / [[modulation]], so they are wired by hand in each modulator.
-- **Measurements return fake fields** (`SNR`, `THD`) that look authoritative.
 - Panics (not errors) for every misuse; acceptable for hot paths but surprising in `Convolve` length mismatches.
 
 ## TODOs

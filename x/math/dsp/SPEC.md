@@ -225,8 +225,8 @@ measurements := dsp.NewMeasurements()
 
 // 1D measurements
 result1D := measurements.Measure1D(signal)
-fmt.Printf("RMS: %f, Peak: %f, SNR: %f dB\n",
-    result1D.RMS, result1D.Peak, result1D.SNR)
+fmt.Printf("RMS: %f, Peak: %f\n",
+    result1D.RMS, result1D.Peak)
 
 // 2D measurements
 result2D := measurements.Measure2D(signal2D)
@@ -797,7 +797,7 @@ fft1D.Forward(noisySignal, spectrum)
 // Measure signal quality
 measurements := dsp.NewMeasurements()
 quality := measurements.Measure1D(noisySignal)
-fmt.Printf("Signal quality - RMS: %f, SNR: %f dB\n", quality.RMS, quality.SNR)
+fmt.Printf("Signal quality - RMS: %f, Peak: %f\n", quality.RMS, quality.Peak)
 
 // Frequency analysis
 fundamental := measurements.Goertzel(noisySignal, 10.0, 1000.0)
