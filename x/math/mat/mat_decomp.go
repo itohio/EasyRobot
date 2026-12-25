@@ -3,10 +3,8 @@
 package mat
 
 import (
-	"github.com/chewxy/math32"
 	matTypes "github.com/itohio/EasyRobot/x/math/mat/types"
 	"github.com/itohio/EasyRobot/x/math/primitive/fp32"
-	"github.com/itohio/EasyRobot/x/math/vec"
 	vecTypes "github.com/itohio/EasyRobot/x/math/vec/types"
 )
 
@@ -79,29 +77,13 @@ func (m Matrix) LU(L, U matTypes.Matrix) {
 	}
 }
 
-// Quaternion converts the rotation in the matrix to a quaternion, see
-// https://math.stackexchange.com/questions/893984/conversion-of-rotation-matrix-to-quaternion
-// The matrix must be at least 3x3.
+// Quaternion returns the unit quaternion (x, y, z, w) of the rotation in the upper-left 3x3 block, with Matrix3x3.Quaternion's convention
+// (Hamilton, active: it inverts Orientation of the fixed matrices). The block is taken to be a rotation; it is not checked or
+// orthonormalised. The matrix must be at least 3x3.
 func (m Matrix) Quaternion() vecTypes.Quaternion {
-	var t float32
-	var q vec.Quaternion
-	if m[2][2] < 0 {
-		if m[0][0] > m[1][1] {
-			t = 1 + m[0][0] - m[1][1] - m[2][2]
-			q = vec.Quaternion{t, m[0][1] + m[1][0], m[2][0] + m[0][2], m[1][2] - m[2][1]}
-		} else {
-			t = 1 - m[0][0] + m[1][1] - m[2][2]
-			q = vec.Quaternion{m[0][1] + m[1][0], t, m[1][2] + m[2][1], m[2][0] - m[0][2]}
-		}
-	} else {
-		if m[0][0] < -m[1][1] {
-			t = 1 - m[0][0] - m[1][1] + m[2][2]
-			q = vec.Quaternion{m[2][0] + m[0][2], m[1][2] + m[2][1], t, m[0][1] - m[1][0]}
-		} else {
-			t = 1 + m[0][0] + m[1][1] + m[2][2]
-			q = vec.Quaternion{m[1][2] - m[2][1], m[2][0] - m[0][2], m[0][1] - m[1][0], t}
-		}
-	}
-	vec.Vector(q[:]).MulC(0.5 / math32.Sqrt(t))
-	return &q
+	return Matrix3x3{
+		{m[0][0], m[0][1], m[0][2]},
+		{m[1][0], m[1][1], m[1][2]},
+		{m[2][0], m[2][1], m[2][2]},
+	}.Quaternion()
 }

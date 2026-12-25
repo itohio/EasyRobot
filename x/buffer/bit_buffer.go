@@ -97,6 +97,8 @@ func (bb *Bits) Init(numBits, bufLen, bufCap int) error {
 	bb.bitLength = numBits
 	if bufCap > 0 {
 		bb.data = make([]byte, bufLen, bufCap)
+	} else {
+		bb.data = nil
 	}
 	bb.pos = 0
 	bb.writtenBits = 0
@@ -396,10 +398,12 @@ func (bb *Bits) ReadFromBytes(src []byte) {
 		shiftRight := bitOffset
 		shiftLeft := 8 - bitOffset
 		for _, b := range src {
-			bb.data[byteIdx] |= b >> shiftRight
+			// Replace only the bits this byte covers: the bits of the current byte before the position and of the next byte after the
+			// eight written ones are neighbours (or stale), and stay as they are
+			bb.data[byteIdx] = bb.data[byteIdx]&(0xFF<<shiftLeft) | b>>shiftRight
 			byteIdx++
 			if byteIdx < len(bb.data) {
-				bb.data[byteIdx] = b << shiftLeft
+				bb.data[byteIdx] = bb.data[byteIdx]&(0xFF>>shiftRight) | b<<shiftLeft
 			}
 		}
 		bb.pos += len(src) << 3

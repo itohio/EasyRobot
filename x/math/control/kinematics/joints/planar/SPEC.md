@@ -62,13 +62,11 @@ func (p *p2d) Backward(state mattype.Matrix, destination mattype.Matrix, control
    - `z' = z`
 4. Store position and orientation angles in the provided `destination` matrix (rows 0-5, column 0)
 
-**Inverse Kinematics**:
-1. Calculate distance from base to target:
-   - `x_prime = sqrt(x^2 + y^2) - l0`
-2. Calculate joint angles:
-   - `a0 = atan2(y, x)`  // Base rotation
-   - `a1 = atan2(z, x_prime)`  // Elbow angle
-3. Apply joint limits and write results to the `controls` matrix
+**Inverse Kinematics** (analytic, exact, no allocation):
+1. Signed reach: for yaw `a0 = atan2(y, x)` the reach is `s = +sqrt(x^2 + y^2)`; for `a0 + π` (foot behind the yaw axis) `s = -sqrt(x^2 + y^2)`. `x_prime = s - l0`.
+2. A candidate is on the reachable surface when `|sqrt(x_prime^2 + z^2) - l1|` is within `reachTol * l1`; then `a1 = atan2(z, x_prime)`.
+3. Angles are wrapped into the limits mod 2π; the first in-limit candidate (yaw towards the target first) is exact and returns nil.
+4. Otherwise `controls` gets a best effort and the error is `ErrJointLimit` (on the surface, only past a limit: the candidate with the least violation, clamped) or `ErrUnreachable` (off the surface: aimed at the target, `a0 = atan2(y, x)`, `a1 = atan2(z, rho - l0)`, wrapped into the limits).
 
 **Questions**:
 1. Should we support multiple IK solutions (elbow up/down)?
@@ -269,7 +267,6 @@ func NewPlanar(cfg []Config) kinematics.Kinematics {
 
 1. **Arbitrary DOF Not Implemented**: Only 2DOF and 3DOF supported
 2. **No Multiple Solutions**: IK returns single solution
-3. **2DOF IK**: targets off the reachable surface and limit violations are still clamped silently (3DOF reports typed errors).
 
 ## Potential Improvements
 

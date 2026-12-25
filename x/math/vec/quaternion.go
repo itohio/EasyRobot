@@ -266,9 +266,22 @@ func (v Quaternion) Roll() float32 {
 	return math32.Atan2(v[3]*v[0]+v[1]*v[2], 0.5-v[0]*v[0]-v[1]*v[1])
 }
 
-// Pitch returns the pitch angle in radians, assuming a unit quaternion in (x, y, z, w) order; the result is NaN if the asin argument falls outside [-1, 1] (e.g. a non-unit value).
+// Pitch returns the pitch angle in radians, assuming a unit quaternion in (x, y, z, w) order. At the poles (+-90 degrees) rounding can put 2(wy - xz) a step beyond +-1; a value within 1e-6 of the range is read as the pole, so a unit quaternion never gives NaN. The result is NaN if the asin argument is further outside [-1, 1] (e.g. a non-unit value).
 func (v Quaternion) Pitch() float32 {
-	return math32.Asin(-2.0 * (v[0]*v[2] - v[3]*v[1]))
+	return pitchOf(v[0], v[1], v[2], v[3])
+}
+
+// pitchOf is the pitch of the quaternion (x, y, z, w): Asin(2(wy - xz)), with an argument that rounding put up to poleSlack
+// beyond +-1 clamped to it.
+func pitchOf(x, y, z, w float32) float32 {
+	const poleSlack = 1e-6
+	s := -2.0 * (x*z - w*y)
+	if s > 1 && s <= 1+poleSlack {
+		s = 1
+	} else if s < -1 && s >= -1-poleSlack {
+		s = -1
+	}
+	return math32.Asin(s)
 }
 
 // Yaw returns the yaw angle in radians, assuming the value is a unit quaternion in (x, y, z, w) order.
@@ -327,35 +340,63 @@ func (v Quaternion) Slerp(v1 vecTypes.Vector, time, spin float32) vecTypes.Vecto
 	return v
 }
 
-// SlerpLong is Slerp without the shorter-arc sign flip: it interpolates from v to v1 (a Quaternion, else it panics) along the arc given by the raw dot product, which is the long way round when the dot product is negative. The caller's value is not modified.
+// SlerpLong is Slerp without the shorter-arc sign flip: it interpolates from v to v1 (a Quaternion, else it panics) along the arc given by the raw dot product, which is the long way round when the dot product is negative. Nearly opposite inputs keep a unit result; parallel inputs, and exactly opposite ones (the plane of the arc is undefined), get linear weights, so exactly opposite inputs give the zero vector at time 0.5. The caller's value is not modified.
 func (v Quaternion) SlerpLong(v1 vecTypes.Vector, time, spin float32) vecTypes.Vector {
 	other := v1.(Quaternion)
-	const slerpEpsilon = 1.0e-10
-	var (
-		k1, k2     float32
-		angle      float32
-		angleSpin  float32
-		sinA, cosA float32
-	)
-
-	cosA = v.Dot(v1)
-
-	if 1-math32.Abs(cosA) < slerpEpsilon {
-		k1 = 1 - time
-		k2 = time
-	} else {
-		angle = math32.Acos(cosA)
-		sinA = math32.Sin(angle)
-		angleSpin = angle + spin*math32.Pi
-		k1 = math32.Sin(angle-time*angleSpin) / sinA
-		k2 = math32.Sin(time*angleSpin) / sinA
+	cosA := v.Dot(v1)
+	if cosA < 0 {
+		slerpLongObtuse(v[:], other[:], cosA, time, spin)
+		return v
 	}
+	k1, k2 := slerpLongWeights(cosA, time, spin)
 
 	v[0] = k1*v[0] + k2*other[0]
 	v[1] = k1*v[1] + k2*other[1]
 	v[2] = k1*v[2] + k2*other[2]
 	v[3] = k1*v[3] + k2*other[3]
 	return v
+}
+
+// slerpLongWeights returns the weights k1, k2 of v and other in SlerpLong for cosA = v.other >= 0 (unit vectors), time and
+// spin as in SlerpLong: the weights of Slerp, with the linear ones for parallel vectors (cosA = 1).
+func slerpLongWeights(cosA, time, spin float32) (k1, k2 float32) {
+	const slerpEpsilon = 1.0e-10
+	if 1-cosA < slerpEpsilon {
+		return 1 - time, time
+	}
+	angle := math32.Acos(cosA)
+	sinA := math32.Sin(angle)
+	angleSpin := angle + spin*math32.Pi
+	return math32.Sin(angle-time*angleSpin) / sinA, math32.Sin(time*angleSpin) / sinA
+}
+
+// slerpLongObtuse interpolates the unit vector v in place towards the unit vector other along the long arc of SlerpLong
+// for cosA = v.other < 0, time and spin as in SlerpLong.
+//
+// acos(cosA) loses the angle as cosA nears -1 (it rounds to -1 within 1e-7), and the weights (sin((1-t)w), sin(tw))/sin w
+// cancel to a unit vector from terms of size 1/sin w. The arc is therefore built from v and the unit direction e of the
+// part of other perpendicular to v, with sinA its length: other = cosA v + sinA e, w = atan2(sinA, cosA), and the
+// interpolant is cos(t w) v + sin(t w) e, which is the same arc without the cancellation. Exactly opposite vectors (e is
+// undefined) get linear weights.
+func slerpLongObtuse(v, other []float32, cosA, time, spin float32) {
+	const slerpEpsilon = 1.0e-10
+	var perp float32
+	for i := range v {
+		d := other[i] - cosA*v[i]
+		perp += d * d
+	}
+	sinA := math32.Sqrt(perp)
+	if sinA < slerpEpsilon {
+		for i := range v {
+			v[i] = (1-time)*v[i] + time*other[i]
+		}
+		return
+	}
+	angle := math32.Atan2(sinA, cosA) + spin*math32.Pi
+	c, s := math32.Cos(time*angle), math32.Sin(time*angle)/sinA
+	for i := range v {
+		v[i] = c*v[i] + s*(other[i]-cosA*v[i])
+	}
 }
 
 // Multiply returns the component-wise (Hadamard) product with v1, which must be a Quaternion (else it panics); it is not the quaternion product (see Product). The caller's value is not modified.

@@ -315,10 +315,10 @@ func (v Vector) Roll() float32 {
 	return math32.Atan2(v[3]*v[0]+v[1]*v[2], 0.5-v[0]*v[0]-v[1]*v[1])
 }
 
-// Pitch returns the rotation about Y of the quaternion [x y z w]. It panics if len(v) < 4.
+// Pitch returns the rotation about Y of the quaternion [x y z w], with the poles and the NaN of Quaternion.Pitch. It panics if len(v) < 4.
 func (v Vector) Pitch() float32 {
 	v.requireLen("Pitch", 4)
-	return math32.Asin(-2.0 * (v[0]*v[2] - v[3]*v[1]))
+	return pitchOf(v[0], v[1], v[2], v[3])
 }
 
 // Yaw returns the rotation about Z of the quaternion [x y z w]. It panics if len(v) < 4.
@@ -382,29 +382,17 @@ func (v Vector) Slerp(v1 vecTypes.Vector, time, spin float32) vecTypes.Vector {
 }
 
 // SlerpLong is Slerp without the shortest-arc flip: v is interpolated in place towards v1 along
-// the arc of angle acos(v·v1), which is the long way round when v·v1 < 0. Returns v.
+// the arc of angle acos(v·v1), which is the long way round when v·v1 < 0. Nearly opposite unit vectors keep a unit result;
+// parallel ones, and exactly opposite ones (the plane of the arc is undefined), get linear weights, so exactly opposite
+// vectors give the zero vector at time 0.5. Returns v.
 func (v Vector) SlerpLong(v1 vecTypes.Vector, time, spin float32) vecTypes.Vector {
 	other := v1.View().(Vector)
-	const slerpEpsilon = 1.0e-10
-	var (
-		k1, k2     float32
-		angle      float32
-		angleSpin  float32
-		sinA, cosA float32
-	)
-
-	cosA = v.Dot(v1)
-
-	if 1-math32.Abs(cosA) < slerpEpsilon {
-		k1 = 1 - time
-		k2 = time
-	} else {
-		angle = math32.Acos(cosA)
-		sinA = math32.Sin(angle)
-		angleSpin = angle + spin*math32.Pi
-		k1 = math32.Sin(angle-time*angleSpin) / sinA
-		k2 = math32.Sin(time*angleSpin) / sinA
+	cosA := v.Dot(v1)
+	if cosA < 0 {
+		slerpLongObtuse(v, other, cosA, time, spin)
+		return v
 	}
+	k1, k2 := slerpLongWeights(cosA, time, spin)
 
 	for i := range v {
 		v[i] = k1*v[i] + k2*other[i]

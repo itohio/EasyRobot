@@ -101,7 +101,19 @@ func (p *p2d) Forward(state mattype.Matrix, destination mattype.Matrix, controls
 
 // Backward consumes a desired effector column `[x, y, z, …]` where only
 // positions are used and writes joint angles into the 2×1 `controls` column.
-// A NaN/Inf target returns kintypes.ErrNonFinite with `controls` untouched.
+//
+// The reachable targets are the surface at distance l1 from the pivot, a point
+// l0 from the yaw axis: (ρ − l0)² + z² = l1², with ρ the signed distance from
+// the axis. Two candidates are tried in order: the yaw towards the target
+// (ρ > 0), then the yaw turned by π with the foot behind the axis (ρ < 0). Angles
+// are wrapped into the limits mod 2π; the first in-limit candidate is exact and
+// returns nil. Otherwise `controls` still receives a best-effort, in-limit
+// solution and the error is kintypes.ErrUnreachable (the target is off the
+// surface: the arm is aimed at it, yaw towards the target) or
+// kintypes.ErrJointLimit (on the surface but only past a limit: the candidate
+// with the least violation, clamped). A NaN/Inf target returns
+// kintypes.ErrNonFinite with `controls` untouched. `state`, if given, must be
+// 2×1; it is not needed by the analytic solution.
 func (p *p2d) Backward(state mattype.Matrix, destination mattype.Matrix, controls mattype.Matrix) error {
 	if err := ensureColumn(destination, planarEffectorSize); err != nil {
 		return err
@@ -112,10 +124,6 @@ func (p *p2d) Backward(state mattype.Matrix, destination mattype.Matrix, control
 	if state != nil {
 		if err := ensureColumn(state, len(p.params)); err != nil {
 			return err
-		}
-		stateView := column(state)
-		for i := range p.params {
-			p.params[i] = stateView[i][0]
 		}
 	}
 
@@ -128,19 +136,58 @@ func (p *p2d) Backward(state mattype.Matrix, destination mattype.Matrix, control
 			return kintypes.ErrNonFinite
 		}
 	}
-	l0 := p.c[0].Length
 
-	xPrime := math32.Sqrt(x*x+y*y) - l0
-
-	p.params[0] = p.c[0].Limit(math32.Atan2(y, x))
-	p.params[1] = p.c[1].Limit(math32.Atan2(z, xPrime))
+	err := p.solve(x, y, z)
 
 	controlsView := column(controls)
 	for i := range p.params {
 		controlsView[i][0] = p.params[i]
 	}
 
-	return nil
+	return err
+}
+
+// solve writes the solution (or best effort) into p.params.
+func (p *p2d) solve(x, y, z float32) error {
+	l0, l1 := p.c[0].Length, p.c[1].Length
+	tol := reachTol * l1
+
+	yaw := math32.Atan2(y, x)
+	// y*y + x*x, not x*x + y*y: on arm64 the compiler fuses the sum into a multiply-add and the operand order decides the
+	// last bit of rho, so this order keeps the controls the bits the previous solver gave.
+	rho := math32.Sqrt(y*y + x*x)
+
+	var best [2]float32
+	bestViolation := float32(-1)
+	for dir := range 2 {
+		a0, s := yaw, rho
+		if dir == 1 {
+			a0, s = yaw+math32.Pi, -rho // foot behind the yaw axis
+		}
+		xp := s - l0
+		if math32.Abs(math32.Sqrt(xp*xp+z*z)-l1) > tol {
+			continue
+		}
+		w0, v0 := p.c[0].wrap(a0)
+		w1, v1 := p.c[1].wrap(math32.Atan2(z, xp))
+		if v0+v1 == 0 {
+			p.params = [2]float32{w0, w1}
+			return nil
+		}
+		if bestViolation < 0 || v0+v1 < bestViolation {
+			best, bestViolation = [2]float32{w0, w1}, v0+v1
+		}
+	}
+	if bestViolation >= 0 {
+		p.params = best
+		return kintypes.ErrJointLimit
+	}
+
+	// Off the surface: aim at the target, yaw towards it.
+	w0, _ := p.c[0].wrap(yaw)
+	w1, _ := p.c[1].wrap(math32.Atan2(z, rho-l0))
+	p.params = [2]float32{w0, w1}
+	return kintypes.ErrUnreachable
 }
 
 // column returns a row view of m without copying when m is already a
