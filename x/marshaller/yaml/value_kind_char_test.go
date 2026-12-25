@@ -120,13 +120,52 @@ func TestValueToYAMLSliceKeepsTheValue(t *testing.T) {
 	}
 }
 
-// A layer that has not seen an input yet has no Input tensor; converting it
-// dereferences nil (defect pinned, not fixed here).
-func TestValueToYAMLLayerWithoutInputPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Fatal("expected a panic")
+// A layer that has not run yet has no Input tensor: its shape is left out, as
+// the text marshaller does, instead of dereferencing nil.
+func TestValueToYAMLLayerWithoutInputHasNoShape(t *testing.T) {
+	v, err := NewMarshaller().valueToYAML(layers.NewReLU("relu"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Kind != "layer" || v.Layer == nil || v.Layer.Name != "relu" || v.Layer.InputShape != nil {
+		t.Errorf("layer = %+v", v.Layer)
+	}
+}
+
+// A freshly built Dense has weights but no gradients yet: the parameter keeps
+// its data and leaves the gradient out.
+func TestValueToYAMLUnrunDenseKeepsDataAndOmitsGrad(t *testing.T) {
+	dense, err := layers.NewDense(2, 3, layers.UseBias(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := NewMarshaller().valueToYAML(dense)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Layer.Parameters) == 0 {
+		t.Fatal("no parameters")
+	}
+	for k, p := range v.Layer.Parameters {
+		if p.Data == nil {
+			t.Errorf("parameter %q lost its data", k)
 		}
-	}()
-	_, _ = NewMarshaller().valueToYAML(layers.NewReLU("relu"))
+		if p.Grad != nil {
+			t.Errorf("parameter %q has a gradient before any backward pass", k)
+		}
+	}
+}
+
+func TestValueToYAMLNilValueAndNilInterfaces(t *testing.T) {
+	// A nil value is refused before any reflection on its type.
+	if _, err := NewMarshaller().valueToYAML(nil); err == nil {
+		t.Fatal("nil value accepted")
+	}
+	// A nil pointer of a concrete type still has a type string, so the
+	// reflection path is safe; the value comes out as a graph capture or an error,
+	// never a panic.
+	var np *struct{ A int }
+	if _, err := NewMarshaller().valueToYAML(np); err != nil {
+		t.Logf("nil pointer: %v", err)
+	}
 }
