@@ -26,6 +26,8 @@ func deltaE2000Pairs() [][2]LAB {
 		{NewLAB(0, 0, 0), NewLAB(100, 0, 0)},
 		{NewLAB(50, 100, 100), NewLAB(50, 100, 99)},
 		{NewLAB(50, -90, 70), NewLAB(55, -80, 60)},
+		{NewLAB(50, -10, 56), NewLAB(50, 5, -57)}, // hues 100 and -85: a difference of 185, just over the wrap
+		{NewLAB(50, 5, -57), NewLAB(50, -10, 56)}, // and just under -180 the other way
 	}
 	r := rand.New(rand.NewPCG(2000, 94))
 	for range 45 {
