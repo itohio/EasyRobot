@@ -36,7 +36,9 @@ func geometryCases() (names []string, run func(i int) (lowered, error)) {
 	var cs []tc
 	add := func(name string, l *qnet.Layer, f Fuse) { cs = append(cs, tc{name, l, f}) }
 	s8 := sh(8, 8, 4)
-	dw := func(k, s int, pad qi8.Padding, in, out qi8.Shape) *qnet.Layer { return gconv(qnet.DepthwiseConv2D, k, s, pad, in, out) }
+	dw := func(k, s int, pad qi8.Padding, in, out qi8.Shape) *qnet.Layer {
+		return gconv(qnet.DepthwiseConv2D, k, s, pad, in, out)
+	}
 
 	add("s1 1x1", gconv(qnet.Conv2D, 1, 1, qi8.PaddingValid, s8, s8), Fuse{})
 	add("s1 3x3 same", gconv(qnet.Conv2D, 3, 1, qi8.PaddingSame, s8, s8), Fuse{})

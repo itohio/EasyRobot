@@ -271,7 +271,7 @@ func same(a, b qnet.Quant) bool { return a == b }
 var errNotFull = fmt.Errorf("%w: Full is for a stride-2 depthwise or TF SAME stride-2 conv", ErrUnsupported)
 
 func geometry(l *qnet.Layer, f Fuse) (lowered, error) {
-	k, s := l.KH, l.StrideH
+	s := l.StrideH
 	if l.StrideW != s || (s != 1 && s != 2) {
 		return lowered{}, fmt.Errorf("%w: stride %d×%d", ErrUnsupported, l.StrideH, l.StrideW)
 	}
@@ -280,78 +280,87 @@ func geometry(l *qnet.Layer, f Fuse) (lowered, error) {
 	if f.Pool != nil && dw {
 		return lowered{}, fmt.Errorf("%w: a pool on a depthwise conv (the KPU does not pool in depthwise mode)", ErrUnsupported)
 	}
-	if f.Full && !(s == 2 && (dw || (k == 3 && l.Padding == qi8.PaddingSame))) {
+	if f.Full && !(s == 2 && (dw || (l.KH == 3 && l.Padding == qi8.PaddingSame))) {
 		return lowered{}, errNotFull
 	}
 	if f.OddSample && !f.Subsample {
 		return lowered{}, fmt.Errorf("%w: OddSample needs Subsample", ErrUnsupported)
 	}
-	if f.Subsample {
-		if dw || k != 1 || s != 1 || f.Pad != nil || f.Pool != nil {
-			return lowered{}, fmt.Errorf("%w: Subsample is for a 1×1 stride-1 conv without Pad or pool", ErrUnsupported)
-		}
-		g.in = qi8.Shape{H: 2 * l.In.H, W: 2 * l.In.W, C: l.In.C}
-		g.outW, g.outH, g.pool = l.In.W, l.In.H, 5
-		if f.OddSample {
-			g.pool, g.skip = 6, 1 // right-top sampler, from one row down
-		}
-		if l.Out.H != l.In.H || l.Out.W != l.In.W {
-			return lowered{}, fmt.Errorf("%w: output %v for input %v", ErrUnsupported, l.Out, l.In)
-		}
-		return g, nil
+	switch {
+	case f.Subsample:
+		return subsampleGeometry(g, l, f)
+	case s == 1:
+		return stride1Geometry(g, l, f)
+	default:
+		return stride2Geometry(g, l, f)
 	}
-	if s == 1 {
-		if f.Pad != nil {
-			return lowered{}, fmt.Errorf("%w: a fused Pad needs a stride-2 VALID conv", ErrUnsupported)
-		}
-		if k == 3 && l.Padding != qi8.PaddingSame {
-			return lowered{}, fmt.Errorf("%w: stride-1 3×3 needs SAME padding", ErrUnsupported)
-		}
-		if l.Out.H != l.In.H || l.Out.W != l.In.W {
-			return lowered{}, fmt.Errorf("%w: output %v for input %v", ErrUnsupported, l.Out, l.In)
-		}
-		g.outW, g.outH = l.In.W, l.In.H
-		if f.Pool != nil {
-			p := f.Pool
-			pk := p.KH
-			if (p.Kind != qnet.MaxPool2D && p.Kind != qnet.AvgPool2D) || p.KW != pk || p.StrideH != pk || p.StrideW != pk || (pk != 2 && pk != 4) || p.Padding != qi8.PaddingValid {
-				return lowered{}, fmt.Errorf("%w: pool %v %d×%d stride %d×%d", ErrUnsupported, p.Kind, p.KH, p.KW, p.StrideH, p.StrideW)
-			}
-			if p.In != l.Out || l.In.H%pk != 0 || l.In.W%pk != 0 || p.Out != (qi8.Shape{H: l.In.H / pk, W: l.In.W / pk, C: l.Out.C}) || !same(p.InQ, l.OutQ) || !same(p.OutQ, l.OutQ) {
-				return lowered{}, fmt.Errorf("%w: pool does not chain with the conv (%v → %v)", ErrUnsupported, p.In, p.Out)
-			}
-			g.pool = map[[2]int]int{{2, 0}: 1, {2, 1}: 2, {4, 0}: 3, {4, 1}: 4}[[2]int{pk, b2i(p.Kind == qnet.AvgPool2D)}]
-			g.outW, g.outH = l.In.W/pk, l.In.H/pk
-		}
-		return g, nil
+}
+
+// subsampleGeometry lowers a 1×1 stride-1 conv that reads a Full layer's double-size output through the left-top or right-top sampler.
+func subsampleGeometry(g lowered, l *qnet.Layer, f Fuse) (lowered, error) {
+	if l.Kind == qnet.DepthwiseConv2D || l.KH != 1 || l.StrideH != 1 || f.Pad != nil || f.Pool != nil {
+		return lowered{}, fmt.Errorf("%w: Subsample is for a 1×1 stride-1 conv without Pad or pool", ErrUnsupported)
 	}
-	// Stride 2: the KPU's left-top or right-top sampler.
+	g.in = qi8.Shape{H: 2 * l.In.H, W: 2 * l.In.W, C: l.In.C}
+	g.outW, g.outH, g.pool = l.In.W, l.In.H, 5
+	if f.OddSample {
+		g.pool, g.skip = 6, 1 // right-top sampler, from one row down
+	}
+	if l.Out.H != l.In.H || l.Out.W != l.In.W {
+		return lowered{}, fmt.Errorf("%w: output %v for input %v", ErrUnsupported, l.Out, l.In)
+	}
+	return g, nil
+}
+
+// stride1Geometry lowers a stride-1 conv, with an optional fused 2×2 or 4×4 pool.
+func stride1Geometry(g lowered, l *qnet.Layer, f Fuse) (lowered, error) {
+	if f.Pad != nil {
+		return lowered{}, fmt.Errorf("%w: a fused Pad needs a stride-2 VALID conv", ErrUnsupported)
+	}
+	if l.KH == 3 && l.Padding != qi8.PaddingSame {
+		return lowered{}, fmt.Errorf("%w: stride-1 3×3 needs SAME padding", ErrUnsupported)
+	}
+	if l.Out.H != l.In.H || l.Out.W != l.In.W {
+		return lowered{}, fmt.Errorf("%w: output %v for input %v", ErrUnsupported, l.Out, l.In)
+	}
+	g.outW, g.outH = l.In.W, l.In.H
+	if f.Pool != nil {
+		return poolGeometry(g, l, f.Pool)
+	}
+	return g, nil
+}
+
+// poolGeometry fuses pool p (kernel = stride ∈ {2, 4}, VALID, chaining with the conv l) into g.
+func poolGeometry(g lowered, l, p *qnet.Layer) (lowered, error) {
+	pk := p.KH
+	if (p.Kind != qnet.MaxPool2D && p.Kind != qnet.AvgPool2D) || p.KW != pk || p.StrideH != pk || p.StrideW != pk || (pk != 2 && pk != 4) || p.Padding != qi8.PaddingValid {
+		return lowered{}, fmt.Errorf("%w: pool %v %d×%d stride %d×%d", ErrUnsupported, p.Kind, p.KH, p.KW, p.StrideH, p.StrideW)
+	}
+	if p.In != l.Out || l.In.H%pk != 0 || l.In.W%pk != 0 || p.Out != (qi8.Shape{H: l.In.H / pk, W: l.In.W / pk, C: l.Out.C}) || !same(p.InQ, l.OutQ) || !same(p.OutQ, l.OutQ) {
+		return lowered{}, fmt.Errorf("%w: pool does not chain with the conv (%v → %v)", ErrUnsupported, p.In, p.Out)
+	}
+	g.pool = map[[2]int]int{{2, 0}: 1, {2, 1}: 2, {4, 0}: 3, {4, 1}: 4}[[2]int{pk, b2i(p.Kind == qnet.AvgPool2D)}]
+	g.outW, g.outH = l.In.W/pk, l.In.H/pk
+	return g, nil
+}
+
+// stride2Geometry lowers a stride-2 conv through the KPU's left-top sampler (or at full resolution for Full).
+func stride2Geometry(g lowered, l *qnet.Layer, f Fuse) (lowered, error) {
 	if f.Pool != nil {
 		return lowered{}, fmt.Errorf("%w: a pool after a stride-2 conv (the sampler uses the pool slot)", ErrUnsupported)
 	}
+	k := l.KH
 	if l.Padding == qi8.PaddingSame && k == 3 {
-		// TF SAME stride 2 on an even size: windows centre on odd pixels.
-		if f.Pad != nil || l.In.H%2 != 0 || l.In.W%2 != 0 || l.Out.H != l.In.H/2 || l.Out.W != l.In.W/2 {
-			return lowered{}, fmt.Errorf("%w: SAME stride 2 needs an even input and no fused Pad", ErrUnsupported)
-		}
-		if !f.Full {
-			return lowered{}, fmt.Errorf("%w: a SAME stride-2 conv needs Full and an OddSample reader after it", ErrUnsupported)
-		}
-		g.outW, g.outH = l.In.W, l.In.H // full resolution; the reader samples the odd pixels
-		return g, nil
+		return sameStride2Geometry(g, l, f)
 	}
 	if l.Padding != qi8.PaddingValid && k == 3 {
 		return lowered{}, fmt.Errorf("%w: stride-2 padding %v", ErrUnsupported, l.Padding)
 	}
 	if k == 3 {
-		p := f.Pad
-		if p == nil || p.Kind != qnet.Pad || p.Pads != [6]int{1, 1, 1, 1, 0, 0} {
-			return lowered{}, fmt.Errorf("%w: a stride-2 3×3 conv needs a fused Pad(1,1,1,1)", ErrUnsupported)
+		var err error
+		if g, err = fusedPadGeometry(g, l, f.Pad); err != nil {
+			return lowered{}, err
 		}
-		if p.Out != l.In || p.In != (qi8.Shape{H: l.In.H - 2, W: l.In.W - 2, C: l.In.C}) || !same(p.OutQ, l.InQ) {
-			return lowered{}, fmt.Errorf("%w: Pad does not chain with the conv (%v → %v)", ErrUnsupported, p.In, p.Out)
-		}
-		g.in, g.pad = p.In, int64(p.PadValue)
 	} else if f.Pad != nil {
 		return lowered{}, fmt.Errorf("%w: a fused Pad before a 1×1 conv", ErrUnsupported)
 	}
@@ -361,7 +370,7 @@ func geometry(l *qnet.Layer, f Fuse) (lowered, error) {
 	if l.Out.H != g.in.H/2 || l.Out.W != g.in.W/2 {
 		return lowered{}, fmt.Errorf("%w: output %v for stride-2 input %v", ErrUnsupported, l.Out, g.in)
 	}
-	if dw {
+	if l.Kind == qnet.DepthwiseConv2D {
 		if !f.Full {
 			return lowered{}, fmt.Errorf("%w: a stride-2 depthwise conv needs Full and a Subsample 1×1 conv after it (the KPU does not pool in depthwise mode)", ErrUnsupported)
 		}
@@ -369,6 +378,31 @@ func geometry(l *qnet.Layer, f Fuse) (lowered, error) {
 		return g, nil
 	}
 	g.outW, g.outH, g.pool = g.in.W/2, g.in.H/2, 5
+	return g, nil
+}
+
+// sameStride2Geometry lowers TF SAME stride 2 on an even size, whose windows centre on odd pixels:
+// full resolution, the OddSample reader after it samples them.
+func sameStride2Geometry(g lowered, l *qnet.Layer, f Fuse) (lowered, error) {
+	if f.Pad != nil || l.In.H%2 != 0 || l.In.W%2 != 0 || l.Out.H != l.In.H/2 || l.Out.W != l.In.W/2 {
+		return lowered{}, fmt.Errorf("%w: SAME stride 2 needs an even input and no fused Pad", ErrUnsupported)
+	}
+	if !f.Full {
+		return lowered{}, fmt.Errorf("%w: a SAME stride-2 conv needs Full and an OddSample reader after it", ErrUnsupported)
+	}
+	g.outW, g.outH = l.In.W, l.In.H
+	return g, nil
+}
+
+// fusedPadGeometry takes the unpadded input and pad value from the Pad(1,1,1,1) fused before a stride-2 VALID 3×3 conv.
+func fusedPadGeometry(g lowered, l, p *qnet.Layer) (lowered, error) {
+	if p == nil || p.Kind != qnet.Pad || p.Pads != [6]int{1, 1, 1, 1, 0, 0} {
+		return lowered{}, fmt.Errorf("%w: a stride-2 3×3 conv needs a fused Pad(1,1,1,1)", ErrUnsupported)
+	}
+	if p.Out != l.In || p.In != (qi8.Shape{H: l.In.H - 2, W: l.In.W - 2, C: l.In.C}) || !same(p.OutQ, l.InQ) {
+		return lowered{}, fmt.Errorf("%w: Pad does not chain with the conv (%v → %v)", ErrUnsupported, p.In, p.Out)
+	}
+	g.in, g.pad = p.In, int64(p.PadValue)
 	return g, nil
 }
 
