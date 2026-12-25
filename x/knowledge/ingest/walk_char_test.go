@@ -43,6 +43,8 @@ func buildWalkTree(t *testing.T) string {
 		"top.go":             "package top\n",
 		"readme.txt":         "no chunker",
 		"big.md":             "# Big\n" + strings.Repeat("x", 200),
+		"exact.md":           "# E\n" + strings.Repeat("x", 96), // 100 bytes, the cap
+		"over.md":            "# O\n" + strings.Repeat("x", 97), // 101 bytes
 		"x.gen.md":           "# generated\n",
 		"sub/.gitignore":     "local.md\n",
 		"sub/b.md":           "# B\n",
@@ -81,12 +83,13 @@ func buildWalkTree(t *testing.T) string {
 
 // The accepted files, in walk order, and what was counted on the way: ignored (.gitignore at the root and in a
 // directory), excluded, dot, vendor and node_modules entries are dropped silently; secrets are counted; a file over the
-// size cap is counted as skipped; links are followed only to files under the root.
+// size cap (101 bytes against 100; one of 100 is kept) is counted as skipped; links are followed only to files under the root.
 func TestWalkerDirCharacterisation(t *testing.T) {
 	root := buildWalkTree(t)
 	w := walkTree(t, root, Source{Exclude: []string{"*.gen.md", "other/ok"}}, WithMaxSize(100))
 	want := []string{
 		`a.md id=a.md scope="" kind=md size=4 abs=true`,
+		`exact.md id=exact.md scope="" kind=md size=100 abs=true`,
 		`keys/ok.md id=keys/ok.md scope="keys" kind=md size=5 abs=true`,
 		`link.md id=link.md scope="" kind=md size=4 abs=true`,
 		`other/outside.md id=other/outside.md scope="other" kind=md size=10 abs=true`,
@@ -98,8 +101,8 @@ func TestWalkerDirCharacterisation(t *testing.T) {
 		t.Errorf("entries:\n got  %q\n want %q", got, want)
 	}
 	// .env, keys/server.pem, sub/id_rsa.md and the link keys/secret.md to the .pem
-	if w.secrets != 4 || w.skipped != 1 || len(w.failed) != 0 || len(w.errs) != 0 {
-		t.Errorf("secrets %d skipped %d failed %v errors %v, want 4, 1, none, none", w.secrets, w.skipped, w.failed, w.errs)
+	if w.secrets != 4 || w.skipped != 2 || len(w.failed) != 0 || len(w.errs) != 0 {
+		t.Errorf("secrets %d skipped %d failed %v errors %v, want 4, 2, none, none", w.secrets, w.skipped, w.failed, w.errs)
 	}
 	for _, e := range w.entries {
 		if e.mtime.IsZero() || e.chunker == nil {
