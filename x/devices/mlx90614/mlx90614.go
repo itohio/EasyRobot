@@ -43,6 +43,8 @@ const (
 
 	// Emissivity limits (datasheet p. 13: physical emissivity 0.1 to 1.0). The stored value is round(65535 * e).
 	MinEmissivity = 0.1
+	// MaxEmissivity is the largest emissivity Configure accepts, 1.0 (stored as 0xFFFF); a larger value or a NaN is
+	// refused.
 	MaxEmissivity = 1.0
 	emissivityOne = 0xFFFF
 )
