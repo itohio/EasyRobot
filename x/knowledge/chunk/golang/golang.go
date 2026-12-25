@@ -93,101 +93,144 @@ func (c *Chunker) Chunk(d knowledge.Doc, src []byte) (knowledge.ChunkResult, err
 	if err != nil {
 		return c.fallback(d, src, lines, base, props), nil
 	}
+	u := newGoUnits(d.ID, fset, f, props)
+	u.collect(f)
+	c.emit(&u.res, d.ID, lines, []string{u.pkg}, u.head)
+	for _, dc := range u.decls {
+		c.emit(&u.res, d.ID, lines, []string{u.pkg, dc.symbol}, dc)
+	}
+	return u.res, nil
+}
+
+// goUnits accumulates the result, edges and chunkable declarations of one parsed file.
+type goUnits struct {
+	res   knowledge.ChunkResult
+	pkg   string
+	doc   knowledge.DocID
+	from  knowledge.NodeID
+	seen  map[knowledge.NodeID]bool
+	fset  *gotoken.FileSet
+	head  decl   // package doc, clause and imports
+	decls []decl // everything else, in source order
+}
+
+// newGoUnits starts the result for f: package title and props, header span.
+func newGoUnits(doc knowledge.DocID, fset *gotoken.FileSet, f *ast.File, props map[string]string) *goUnits {
 	pkg := f.Name.Name
 	props["package"] = pkg
 	if ast.IsGenerated(f) {
 		props["generated"] = "true"
 	}
-	res := knowledge.ChunkResult{Title: pkg, Props: props}
-	// Raw positions: //line directives (goyacc, cgo, templ) must not remap spans.
-	line := func(p gotoken.Pos) int { return fset.PositionFor(p, false).Line }
-
-	from := knowledge.DocNode(d.ID)
-	seen := map[knowledge.NodeID]bool{}
-	add := func(kind knowledge.EdgeKind, to knowledge.NodeID) {
-		if !seen[to] {
-			seen[to] = true
-			res.Edges = append(res.Edges, knowledge.Edge{From: from, To: to, Kind: kind, Weight: 1, Source: d.ID})
-		}
+	u := &goUnits{
+		res:  knowledge.ChunkResult{Title: pkg, Props: props},
+		pkg:  pkg,
+		doc:  doc,
+		from: knowledge.DocNode(doc),
+		seen: map[knowledge.NodeID]bool{},
+		fset: fset,
 	}
-	define := func(name string) {
-		if name != "_" {
-			add(knowledge.Defines, knowledge.SymNode(pkg+"."+name))
-		}
-	}
-
-	// Header: package doc + clause + imports.
-	head := decl{from: line(f.Package), to: line(f.Name.End())}
+	u.head = decl{from: u.line(f.Package), to: u.line(f.Name.End())}
 	if f.Doc != nil {
-		head.from = line(f.Doc.Pos())
+		u.head.from = u.line(f.Doc.Pos())
 	}
+	return u
+}
+
+// line is the raw line of p: //line directives (goyacc, cgo, templ) must not remap spans.
+func (u *goUnits) line(p gotoken.Pos) int { return u.fset.PositionFor(p, false).Line }
+
+// add records one edge from the document, once per target.
+func (u *goUnits) add(kind knowledge.EdgeKind, to knowledge.NodeID) {
+	if !u.seen[to] {
+		u.seen[to] = true
+		u.res.Edges = append(u.res.Edges, knowledge.Edge{From: u.from, To: to, Kind: kind, Weight: 1, Source: u.doc})
+	}
+}
+
+// define records that the file defines name (except the blank identifier).
+func (u *goUnits) define(name string) {
+	if name != "_" {
+		u.add(knowledge.Defines, knowledge.SymNode(u.pkg+"."+name))
+	}
+}
+
+// collect records the imports, then every declaration of f.
+func (u *goUnits) collect(f *ast.File) {
 	for _, imp := range f.Imports {
 		if p, err := strconv.Unquote(imp.Path.Value); err == nil {
-			add(knowledge.Imports, knowledge.PkgNode(p))
+			u.add(knowledge.Imports, knowledge.PkgNode(p))
 		}
 	}
-	var decls []decl
 	for _, dl := range f.Decls {
 		switch dl := dl.(type) {
 		case *ast.FuncDecl:
-			name := dl.Name.Name
-			if dl.Recv != nil && len(dl.Recv.List) > 0 {
-				if r := recvName(dl.Recv.List[0].Type); r != "" {
-					name = r + "." + name
-				}
-			}
-			define(name)
-			decls = append(decls, decl{symbol: pkg + "." + name, from: line(docStart(dl.Doc, dl.Pos())), to: line(dl.End())})
+			u.collectFunc(dl)
 		case *ast.GenDecl:
 			switch dl.Tok {
 			case gotoken.IMPORT:
-				head.to = max(head.to, line(dl.End()))
+				u.head.to = max(u.head.to, u.line(dl.End()))
 			case gotoken.TYPE:
-				for k, sp := range dl.Specs {
-					ts, ok := sp.(*ast.TypeSpec)
-					if !ok {
-						continue
-					}
-					define(ts.Name.Name)
-					s, e := docStart(ts.Doc, ts.Pos()), ts.End()
-					if ts.Comment != nil {
-						e = max(e, ts.Comment.End())
-					}
-					if k == 0 || !dl.Lparen.IsValid() {
-						s = docStart(dl.Doc, dl.Pos())
-					}
-					if k == len(dl.Specs)-1 || !dl.Lparen.IsValid() {
-						e = dl.End()
-					}
-					decls = append(decls, decl{symbol: pkg + "." + ts.Name.Name, from: line(s), to: line(e)})
-				}
+				u.collectTypes(dl)
 			case gotoken.CONST, gotoken.VAR:
-				first := ""
-				for _, sp := range dl.Specs {
-					vs, ok := sp.(*ast.ValueSpec)
-					if !ok {
-						continue
-					}
-					for _, n := range vs.Names {
-						define(n.Name)
-						if first == "" && n.Name != "_" {
-							first = n.Name
-						}
-					}
-				}
-				if first == "" {
-					first = "_"
-				}
-				decls = append(decls, decl{symbol: pkg + "." + first, from: line(docStart(dl.Doc, dl.Pos())), to: line(dl.End())})
+				u.collectValues(dl)
 			}
 		}
 	}
+}
 
-	c.emit(&res, d.ID, lines, []string{pkg}, head)
-	for _, dc := range decls {
-		c.emit(&res, d.ID, lines, []string{pkg, dc.symbol}, dc)
+// collectFunc records a function or method, named Recv.Name for methods.
+func (u *goUnits) collectFunc(dl *ast.FuncDecl) {
+	name := dl.Name.Name
+	if dl.Recv != nil && len(dl.Recv.List) > 0 {
+		if r := recvName(dl.Recv.List[0].Type); r != "" {
+			name = r + "." + name
+		}
 	}
-	return res, nil
+	u.define(name)
+	u.decls = append(u.decls, decl{symbol: u.pkg + "." + name, from: u.line(docStart(dl.Doc, dl.Pos())), to: u.line(dl.End())})
+}
+
+// collectTypes records each spec of a type declaration; a group's first and last spec take the group's doc and parenthesis.
+func (u *goUnits) collectTypes(dl *ast.GenDecl) {
+	for k, sp := range dl.Specs {
+		ts, ok := sp.(*ast.TypeSpec)
+		if !ok {
+			continue
+		}
+		u.define(ts.Name.Name)
+		s, e := docStart(ts.Doc, ts.Pos()), ts.End()
+		if ts.Comment != nil {
+			e = max(e, ts.Comment.End())
+		}
+		if k == 0 || !dl.Lparen.IsValid() {
+			s = docStart(dl.Doc, dl.Pos())
+		}
+		if k == len(dl.Specs)-1 || !dl.Lparen.IsValid() {
+			e = dl.End()
+		}
+		u.decls = append(u.decls, decl{symbol: u.pkg + "." + ts.Name.Name, from: u.line(s), to: u.line(e)})
+	}
+}
+
+// collectValues records a const or var declaration as one unit named after its first non-blank name.
+func (u *goUnits) collectValues(dl *ast.GenDecl) {
+	first := ""
+	for _, sp := range dl.Specs {
+		vs, ok := sp.(*ast.ValueSpec)
+		if !ok {
+			continue
+		}
+		for _, n := range vs.Names {
+			u.define(n.Name)
+			if first == "" && n.Name != "_" {
+				first = n.Name
+			}
+		}
+	}
+	if first == "" {
+		first = "_"
+	}
+	u.decls = append(u.decls, decl{symbol: u.pkg + "." + first, from: u.line(docStart(dl.Doc, dl.Pos())), to: u.line(dl.End())})
 }
 
 // emit appends the chunks of one unit, splitting it at blank lines when it
