@@ -354,70 +354,99 @@ func compileWith(g *qnet.Graph, newRunner RunnerFunc, o Options) (*Backend, erro
 // stride-2 depthwise, or a TF SAME stride-2 conv) joins only together with
 // its sampling reader: the 1×1 conv after it, else a Sampler.
 func (gi graphInfo) segment(i int) *Segment {
-	var s *Segment
-	j := i
-	closed := false // a widened group is the segment's only group
-	push := func(gr Group, conv *qnet.Layer, f Fuse) {
-		if s == nil {
-			in := conv.In
-			if f.Pad != nil {
-				in = f.Pad.In
-			}
-			s = &Segment{First: i, in: in}
-		}
-		s.Groups = append(s.Groups, gr)
-		s.out = gi.g.Layers[gr.First+gr.Count-1].Out
-		j = gr.First + gr.Count
-	}
-	for j < len(gi.g.Layers) && !closed {
-		if s != nil && !gi.follows(j) {
+	b := segBuilder{gi: gi, first: i, j: i}
+	for b.j < len(gi.g.Layers) && !b.closed {
+		if b.s != nil && !gi.follows(b.j) {
 			break // a graph output or a second reader ends the segment
 		}
-		if gr, f, conv, ok := gi.group(j, Mode{}); ok {
-			if !fits(gr, false) || !gi.bigEnough(gr) || (gr.Wide && s != nil) {
+		if gr, f, conv, ok := gi.group(b.j, Mode{}); ok {
+			if !fits(gr, false) || !gi.bigEnough(gr) || (gr.Wide && b.s != nil) {
 				break // a widened group's output is cropped: nothing follows it in KPU memory
 			}
-			push(gr, conv, f)
-			closed = gr.Wide
+			b.push(gr, conv, f)
+			b.closed = gr.Wide
 			continue
 		}
-		// A layer at full resolution, then its sampling reader.
-		gr, f, conv, ok := gi.group(j, Mode{Full: true})
+		p, ok := gi.fullPair(b.j)
 		if !ok {
 			break
 		}
-		next := gr.First + gr.Count
-		odd := f.Pad == nil // TF SAME: odd pixels; Pad(1,1)+VALID: even
-		sample := Mode{Subsample: true, OddSample: odd}
-		var gr2 Group
-		var f2 Fuse
-		var conv2 *qnet.Layer
-		ok = gi.follows(next) // follows is false past the last layer
-		if ok {
-			gr2, f2, conv2, ok = gi.group(next, sample)
-		}
-		if !ok {
-			sample.Sampler = true
-			gr2, f2, conv2, ok = gi.group(next, sample)
-		}
-		if !ok || !fits(gr, odd) || !fits(gr2, false) || !gi.bigEnough(gr) || !gi.bigEnough(gr2) {
-			break
-		}
-		push(gr, conv, f)
-		push(gr2, conv2, f2)
+		b.push(p.gr, p.conv, p.f)
+		b.push(p.gr2, p.conv2, p.f2)
 	}
-	if s != nil {
-		s.Count = j - i
-		a, z := s.Groups[0].c.Args, s.Groups[len(s.Groups)-1].c.Args
-		iw, ih, ic := a.InShape()
-		ow, oh, oc := z.OutShape()
-		s.kin, s.kout = qi8.Shape{H: ih, W: iw, C: ic}, qi8.Shape{H: oh, W: ow, C: oc}
-		s.Widened, s.pad = s.Groups[0].Wide, a.PadValue()
-		if !s.Widened {
-			s.kin, s.kout = s.in, s.out
+	return b.segment()
+}
+
+// segBuilder collects the groups of the segment that segment builds, from layer first; j is the next layer to look at.
+type segBuilder struct {
+	gi     graphInfo
+	s      *Segment // nil until the first group
+	first  int
+	j      int
+	closed bool // a widened group is the segment's only group
+}
+
+// push appends a group lowered from conv with f.
+func (b *segBuilder) push(gr Group, conv *qnet.Layer, f Fuse) {
+	if b.s == nil {
+		in := conv.In
+		if f.Pad != nil {
+			in = f.Pad.In
 		}
+		b.s = &Segment{First: b.first, in: in}
+	}
+	b.s.Groups = append(b.s.Groups, gr)
+	b.s.out = b.gi.g.Layers[gr.First+gr.Count-1].Out
+	b.j = gr.First + gr.Count
+}
+
+// segment completes the Segment from its groups: nil when there is none.
+func (b *segBuilder) segment() *Segment {
+	s := b.s
+	if s == nil {
+		return nil
+	}
+	s.Count = b.j - b.first
+	a, z := s.Groups[0].c.Args, s.Groups[len(s.Groups)-1].c.Args
+	iw, ih, ic := a.InShape()
+	ow, oh, oc := z.OutShape()
+	s.kin, s.kout = qi8.Shape{H: ih, W: iw, C: ic}, qi8.Shape{H: oh, W: ow, C: oc}
+	s.Widened, s.pad = s.Groups[0].Wide, a.PadValue()
+	if !s.Widened {
+		s.kin, s.kout = s.in, s.out
 	}
 	return s
+}
+
+// fullPair is a layer at full resolution (gr, lowered from conv with f) and its sampling reader (gr2, conv2, f2).
+type fullPair struct {
+	gr, gr2     Group
+	f, f2       Fuse
+	conv, conv2 *qnet.Layer
+}
+
+// fullPair finds the layer at j lowered at full resolution and the layer after it that samples its output: a 1×1 conv,
+// else a Sampler. ok is false when there is none or the pair does not fit KPU memory.
+func (gi graphInfo) fullPair(j int) (p fullPair, ok bool) {
+	p.gr, p.f, p.conv, ok = gi.group(j, Mode{Full: true})
+	if !ok {
+		return p, false
+	}
+	next := p.gr.First + p.gr.Count
+	odd := p.f.Pad == nil // TF SAME: odd pixels; Pad(1,1)+VALID: even
+	sample := Mode{Subsample: true, OddSample: odd}
+	ok = gi.follows(next) // follows is false past the last layer
+	if ok {
+		p.gr2, p.f2, p.conv2, ok = gi.group(next, sample)
+	}
+	if !ok {
+		sample.Sampler = true
+		p.gr2, p.f2, p.conv2, ok = gi.group(next, sample)
+	}
+	if !ok || !fits(p.gr, odd) || !fits(p.gr2, false) || !gi.bigEnough(p.gr) || !gi.bigEnough(p.gr2) {
+		return p, false
+	}
+	return p, true
 }
 
 // fits reports whether a lowered layer's input and output fit KPU memory
