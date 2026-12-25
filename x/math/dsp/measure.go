@@ -15,8 +15,6 @@ type MeasurementResult struct {
 	Peak     float32
 	Mean     float32
 	Variance float32 // population variance: the mean squared deviation from Mean, divided by the sample count
-	SNR      float32 // Signal-to-Noise Ratio
-	THD      float32 // Total Harmonic Distortion (placeholder)
 }
 
 // Measure1D performs comprehensive measurements on a 1D signal
@@ -35,7 +33,6 @@ func Measure1D(signal vecTypes.Vector) MeasurementResult {
 		Peak:     peak,
 		Mean:     mean,
 		Variance: variance,
-		SNR:      calculateSNR(data),
 	}
 }
 
@@ -55,7 +52,6 @@ func Measure2D(signal matTypes.Matrix) MeasurementResult {
 		Peak:     peak,
 		Mean:     mean,
 		Variance: variance,
-		SNR:      calculateSNR(flat),
 	}
 }
 
@@ -78,18 +74,11 @@ func Measure1DC(signal types.Tensor) MeasurementResult {
 	// For complex signals, use magnitude for measurements
 	rms, peak, mean, variance := magnitudeMoments(data)
 
-	// Convert to real array for SNR calculation
-	realData := make([]float32, n)
-	for i, v := range data {
-		realData[i] = math32.Sqrt(real(v)*real(v) + imag(v)*imag(v))
-	}
-
 	return MeasurementResult{
 		RMS:      rms,
 		Peak:     peak,
 		Mean:     mean,
 		Variance: variance,
-		SNR:      calculateSNR(realData),
 	}
 }
 
@@ -112,18 +101,11 @@ func Measure2DC(signal types.Tensor) MeasurementResult {
 	// For complex signals, use magnitude for measurements
 	rms, peak, mean, variance := magnitudeMoments(data)
 
-	// Convert to real array for SNR calculation
-	realData := make([]float32, n)
-	for i, v := range data {
-		realData[i] = math32.Sqrt(real(v)*real(v) + imag(v)*imag(v))
-	}
-
 	return MeasurementResult{
 		RMS:      rms,
 		Peak:     peak,
 		Mean:     mean,
 		Variance: variance,
-		SNR:      calculateSNR(realData),
 	}
 }
 
@@ -174,33 +156,4 @@ func magnitudeMoments(data []complex64) (rms, peak, mean, variance float32) {
 		dev += d * d
 	}
 	return float32(math.Sqrt(sumSq / n)), float32(peak64), float32(m), float32(dev / n)
-}
-
-func calculateSNR(data []float32) float32 {
-	if len(data) == 0 {
-		return 0
-	}
-
-	// Calculate signal power (variance)
-	mean := float32(0)
-	for _, v := range data {
-		mean += v
-	}
-	mean /= float32(len(data))
-
-	signalPower := float32(0)
-	for _, v := range data {
-		diff := v - mean
-		signalPower += diff * diff
-	}
-	signalPower /= float32(len(data))
-
-	// For SNR calculation, we assume noise is the high-frequency components
-	// This is a simplified approach - in practice, you'd need a noise reference
-	noisePower := signalPower * 0.01 // Assume 1% noise floor
-
-	if noisePower > 0 {
-		return 10 * math32.Log10(signalPower/noisePower)
-	}
-	return 0
 }
