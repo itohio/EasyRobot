@@ -63,6 +63,7 @@ func (c Config) Validate() error {
 	return nil
 }
 
+// Limit clamps a to [Min, Max]; NaN is returned unchanged.
 func (c Config) Limit(a float32) float32 {
 	switch {
 	case a < c.Min:

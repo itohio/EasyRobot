@@ -114,14 +114,18 @@ func New(eps float32, maxIterations int, cfg ...Config) (*DenavitHartenberg, err
 	}, nil
 }
 
+// Dimensions returns the dimensions of the chain: a state of DOF rows and one column, and DOF controls and actuators.
 func (p *DenavitHartenberg) Dimensions() kintypes.Dimensions {
 	return p.dimensions
 }
 
+// Capabilities returns holonomic, not underactuated, with a constraint rank equal to the number of joints.
 func (p *DenavitHartenberg) Capabilities() kintypes.Capabilities {
 	return p.capabilities
 }
 
+// ConstraintSet returns the zero Constraints, with every matrix nil: nothing in this package sets them; the joint
+// limits are in each Config.
 func (p *DenavitHartenberg) ConstraintSet() kintypes.Constraints {
 	return p.constraints
 }
