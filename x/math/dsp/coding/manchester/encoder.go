@@ -44,7 +44,11 @@ func NewEncoderIEEE8023() *Encoder {
 func (m *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
 	// Read available data from source
 	// Use a reasonable buffer size for reading
-	var srcBuf [256]byte
+	// One array for the bytes read and the symbols made from them; it is heap allocated once per call because
+	// it is passed to the interfaces src and dst. The encoder holds no state, so it keeps no scratch of its own
+	// and stays safe to share.
+	var scratch [3 * 256]byte
+	srcBuf, dstBuf := scratch[:256], scratch[256:] // dstBuf: 2x the input buffer size
 	totalRead := 0
 	var readErr error
 
@@ -62,7 +66,6 @@ func (m *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 			}
 
 			// Prepare output buffer
-			var dstBuf [512]byte // 2x the input buffer size
 			dstIdx := 0
 
 			// Process each input byte
