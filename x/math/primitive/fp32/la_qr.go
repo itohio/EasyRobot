@@ -6,11 +6,15 @@ import (
 	"github.com/chewxy/math32"
 )
 
-// Geqrf is GEQRF: it computes the QR decomposition A = Q * R.
-// On input: a contains M × N matrix
-// On output: a contains R in upper triangular part and Householder vectors below diagonal
+// Geqrf is GEQRF: it computes the QR decomposition A = Q * R by Householder reflections (the LAPACK layout).
+// On input: a contains M × N matrix (row-major, ldA ≥ N)
+// On output: a contains R in the upper triangular part (min(M,N) × N, the part below the diagonal is not R) and, below the
+// diagonal of column k, the Householder vector v_k without its leading 1 (H_k = I - tau_k * v_k * v_k^T, with v_k[k] = 1)
 //
-//	tau contains scalar factors for Householder vectors (length min(M,N))
+//	tau contains the scalar factors tau_k = 2/(v_k^T v_k), or 0 where the column below the diagonal is already zero
+//	(H_k = I); length min(M,N)
+//
+// Q = H_0 H_1 ... H_(min(M,N)-1) is M × M orthogonal; Orgqr builds it.
 func Geqrf(a []float32, tau []float32, ldA, M, N int) error {
 	if M <= 0 || N <= 0 {
 		return ErrBadDimensions
@@ -23,71 +27,49 @@ func Geqrf(a []float32, tau []float32, ldA, M, N int) error {
 		return ErrBadDimensions
 	}
 
-	var k, i, j int
-	var scale, sigma, sum, tauVal float32
-
-	// Householder transformations
-	for k = 0; k < minMN-1; k++ {
-		// Find scale factor
-		scale = 0.0
-		for i = k; i < M; i++ {
-			val := math32.Abs(getElem(a, ldA, i, k))
-			scale = fmax(scale, val)
+	for k := 0; k < minMN; k++ {
+		alpha := getElem(a, ldA, k, k)
+		// Norm of the part of column k below the diagonal
+		xnorm := float32(0)
+		if k+1 < M {
+			xnorm = Nrm2(a[(k+1)*ldA+k:], ldA, M-k-1)
+		}
+		if xnorm == 0 {
+			tau[k] = 0 // nothing to eliminate: H_k = I, R[k][k] stays alpha
+			continue
 		}
 
-		if scale == 0.0 {
-			// Singular case
-			tau[k] = 0.0
-		} else {
-			// Normalize column k
-			for i = k; i < M; i++ {
-				val := getElem(a, ldA, i, k) / scale
-				setElem(a, ldA, i, k, val)
-			}
-
-			// Compute sigma
-			sum = 0.0
-			for i = k; i < M; i++ {
-				val := getElem(a, ldA, i, k)
-				sum += val * val
-			}
-			sigma = sign(math32.Sqrt(sum), getElem(a, ldA, k, k))
-			setElem(a, ldA, k, k, getElem(a, ldA, k, k)+sigma)
-			tau[k] = sigma * getElem(a, ldA, k, k)
-
-			// Apply transformation to remaining columns
-			for j = k + 1; j < N; j++ {
-				sum = 0.0
-				for i = k; i < M; i++ {
-					sum += getElem(a, ldA, i, k) * getElem(a, ldA, i, j)
-				}
-				tauVal = sum / tau[k]
-				for i = k; i < M; i++ {
-					val := getElem(a, ldA, i, j) - tauVal*getElem(a, ldA, i, k)
-					setElem(a, ldA, i, j, val)
-				}
-			}
-
-			// Restore scale
-			for i = k; i < M; i++ {
-				val := getElem(a, ldA, i, k) * scale
-				setElem(a, ldA, i, k, val)
-			}
-			setElem(a, ldA, k, k, -scale*sigma)
+		// beta = -sign(alpha) * ||(alpha, x)||: the reflection maps the column to (beta, 0, ..., 0)
+		beta := -sign(math32.Hypot(alpha, xnorm), alpha)
+		tau[k] = (beta - alpha) / beta
+		inv := 1 / (alpha - beta)
+		for i := k + 1; i < M; i++ {
+			setElem(a, ldA, i, k, getElem(a, ldA, i, k)*inv)
 		}
-	}
+		setElem(a, ldA, k, k, beta)
 
-	// Last column for rectangular matrices
-	if M >= N && k == N-1 {
-		tau[k] = 0.0
+		// Apply H_k to the remaining columns: a[:,j] -= tau * v * (v^T a[:,j]), with v[k] = 1
+		for j := k + 1; j < N; j++ {
+			w := getElem(a, ldA, k, j)
+			for i := k + 1; i < M; i++ {
+				w += getElem(a, ldA, i, k) * getElem(a, ldA, i, j)
+			}
+			w *= tau[k]
+			setElem(a, ldA, k, j, getElem(a, ldA, k, j)-w)
+			for i := k + 1; i < M; i++ {
+				setElem(a, ldA, i, j, getElem(a, ldA, i, j)-w*getElem(a, ldA, i, k))
+			}
+		}
 	}
 
 	return nil
 }
 
-// Orgqr is ORGQR: it generates the orthogonal matrix Q from the QR decomposition.
-// Input: a and tau from GEQRF
+// Orgqr is ORGQR: it generates the orthogonal matrix Q = H_0 ... H_(K-1) from the output of GEQRF.
+// Input: a (the Householder vectors below its diagonal) and tau from GEQRF
 // Output: q contains M × M orthogonal matrix Q
+// The reflectors are rebuilt from the vectors in a (a reflector is determined by its vector), so a tau that was not kept
+// whole (the last one, or a zero) does not change Q; a column of a with nothing below its diagonal is the identity.
 func Orgqr(q, a []float32, tau []float32, ldA, ldQ, M, N, K int) error {
 	if M <= 0 || N <= 0 || K <= 0 {
 		return ErrBadDimensions
@@ -103,12 +85,9 @@ func Orgqr(q, a []float32, tau []float32, ldA, ldQ, M, N, K int) error {
 		return ErrBadDimensions
 	}
 
-	var i, j, k int
-	var sum, tauVal float32
-
 	// Initialize Q as identity matrix
-	for i = 0; i < M; i++ {
-		for j = 0; j < M; j++ {
+	for i := 0; i < M; i++ {
+		for j := 0; j < M; j++ {
 			if i == j {
 				setElem(q, ldQ, i, j, 1.0)
 			} else {
@@ -117,33 +96,30 @@ func Orgqr(q, a []float32, tau []float32, ldA, ldQ, M, N, K int) error {
 		}
 	}
 
-	// Apply Householder transformations from right to left
+	// Q = H_0 ... H_(K-1): apply H_(K-1) first, to the identity
 	K = imin(K, minMN)
-	for k = K - 1; k >= 0; k-- {
-		if tau[k] != 0.0 {
-			// Apply Householder transformation: H = I - tau * v * v^T
-			// Standard LAPACK formula: x_new = x - v * (v^T * x) * (2 / (v^T * v))
-			// Compute v^T * v (norm squared of Householder vector)
-			vNormSq := float32(0.0)
-			for i = k; i < M; i++ {
-				val := getElem(a, ldA, i, k)
-				vNormSq += val * val
-			}
+	for k := K - 1; k >= 0; k-- {
+		// v[k] = 1, v[i] = a[i][k] below it
+		vNormSq := float32(1.0)
+		for i := k + 1; i < M; i++ {
+			val := getElem(a, ldA, i, k)
+			vNormSq += val * val
+		}
+		if vNormSq == 1 {
+			continue // v = e_k: H_k = I
+		}
+		tauK := 2 / vNormSq
 
-			if vNormSq > 0.0 {
-				// Apply transformation to columns k to M-1 of Q
-				tauNorm := 2.0 / vNormSq
-				for j = k; j < M; j++ {
-					sum = 0.0
-					for i = k; i < M; i++ {
-						sum += getElem(a, ldA, i, k) * getElem(q, ldQ, i, j)
-					}
-					tauVal = sum * tauNorm
-					for i = k; i < M; i++ {
-						val := getElem(q, ldQ, i, j) - tauVal*getElem(a, ldA, i, k)
-						setElem(q, ldQ, i, j, val)
-					}
-				}
+		// Columns k..M-1 of Q: x -= tau * v * (v^T x)
+		for j := k; j < M; j++ {
+			sum := getElem(q, ldQ, k, j)
+			for i := k + 1; i < M; i++ {
+				sum += getElem(a, ldA, i, k) * getElem(q, ldQ, i, j)
+			}
+			sum *= tauK
+			setElem(q, ldQ, k, j, getElem(q, ldQ, k, j)-sum)
+			for i := k + 1; i < M; i++ {
+				setElem(q, ldQ, i, j, getElem(q, ldQ, i, j)-sum*getElem(a, ldA, i, k))
 			}
 		}
 	}
