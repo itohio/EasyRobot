@@ -31,6 +31,7 @@ func TestDataDoesNotAllocate(t *testing.T) {
 				t.Errorf("%v %s: Data allocates %v times per call, want 0", dt, name, n)
 			}
 			_ = sink
+			t.Logf("%v %s: Data allocates %v per call", dt, name, testing.AllocsPerRun(100, func() { sink = v.Data() }))
 		}
 	}
 }

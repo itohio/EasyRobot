@@ -218,10 +218,6 @@ func matMulReturn(dst types.Tensor, result Tensor, inDst, batched bool) types.Te
 	return result
 }
 
-// AddScaled adds a scaled tensor to this tensor in-place: t = t + alpha * other
-// Uses fp32 primitive.Axpy internally.
-// Returns the tensor itself for method chaining.
-// Converts float64 alpha to float32 for internal computation.
 // addScaledStrided does target += alpha * other for operands with any strides: other is copied (strides honoured) into
 // a contiguous scratch tensor, scaled, and added with Add, which honours the strides of target.
 func addScaledStrided(target, other types.Tensor, alpha float32) {
@@ -231,6 +227,10 @@ func addScaledStrided(target, other types.Tensor, alpha float32) {
 	target.Add(target, scratch)
 }
 
+// AddScaled adds a scaled tensor to this tensor in-place: t = t + alpha * other
+// Uses fp32 primitive.Axpy internally.
+// Returns the tensor itself for method chaining.
+// Converts float64 alpha to float32 for internal computation.
 // AddScaled computes dst = t + alpha * other (scaled addition).
 // If dst is nil, operation is in-place (modifies t) and returns t.
 // If dst is provided, writes result to dst and returns dst.

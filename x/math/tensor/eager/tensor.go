@@ -20,14 +20,15 @@ import (
 //     If non-nil, stores explicit strides for non-contiguous layouts (e.g., views, transposes).
 //   - offset: Base offset into the data slice. 0 means tensor starts at beginning of data.
 //     Non-zero offset is used for views (e.g., slices) that reference a portion of larger array.
-//   - view: for a view with a non-zero offset, data[offset:] boxed in an any. Data returns it, so that it does not box
-//     the reslice at every call (a boxed slice header is a heap allocation); withView sets it where a view is made.
 type Tensor struct {
 	shape   shape.Shape
 	data    any
 	strides []int // Optional: if nil, compute from shape (contiguous). If non-nil, explicit strides.
 	offset  int   // Base offset into data. 0 means tensor starts at beginning of data.
-	view    any   // data[offset:] boxed, for offset != 0; nil otherwise (and for a tensor built with an offset by hand)
+	// view is data[offset:] boxed in an any, for a view with offset != 0 (nil otherwise, and for a tensor built with an
+	// offset by hand). Data returns it, so that it does not box the reslice at every call (a boxed slice header is a heap
+	// allocation); withView sets it where a view is made.
+	view any
 }
 
 // New creates a new tensor with the provided data type and shape.
