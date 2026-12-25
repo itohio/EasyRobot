@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"math"
 	"math/rand/v2"
+	"runtime"
 	"testing"
 
 	"github.com/itohio/EasyRobot/x/math/mat"
@@ -25,6 +26,29 @@ import (
 // to the hash, so the reader can see that the grid exercises hits; a mismatch
 // reports both, and the golden values are updated only by a change that is
 // meant to alter the output.
+// The goldens are recorded per GOARCH. The ray's direction is rotated by the heading with float32 products and sums
+// (a*b - c*d) and its sine and cosine come from math32: the arm64 compiler fuses each multiply and add into one
+// rounding, the amd64 compiler (GOAMD64=v1, the default) does not, and math32's own sine and cosine polynomials are
+// fused the same way, so the two give different bits for the same input (math32.Sin/Cos over 20,000 arguments hash to
+// 692a1fe0 on arm64 and 996de1b1 on amd64). A ray whose end point lies near a cell edge then ends in the neighbouring
+// cell. Neither is wrong, and the code cannot make them equal without a sine and cosine of its own, so each GOARCH pins
+// its own output; an architecture with no recorded golden skips (as the dsp goldens do). Record a new one by running the
+// test on that architecture and copying the values the failure prints.
+func archGolden[T any](t *testing.T, byArch map[string]T) T {
+	t.Helper()
+	w, ok := byArch[runtime.GOARCH]
+	if !ok {
+		t.Skipf("no recorded golden for %s", runtime.GOARCH)
+	}
+	return w
+}
+
+// pinWant is a pinned count (of rays that hit, or of non-zero readings) and the hash of the outputs.
+type pinWant struct {
+	hits int
+	sha  string
+}
+
 const (
 	pinRes   = 0.25
 	pinRange = 12
@@ -162,14 +186,18 @@ func TestRayCastOptimizedPin(t *testing.T) {
 		}
 	}
 
-	want := map[string]struct {
-		hits int
-		sha  string
-	}{
-		"empty":     {0, "dee4b4d7ea094595a0675e9c76ec7ce2e3703be5dbdf4276a55318aabb12d4bb"},
-		"room":      {978, "ff121985888bbef33fe99c6ad8124ce195acc0d76b86f3c9356a7bb9fa983be1"},
-		"cluttered": {919, "4784ef4a2f36cc39deb08d00434b352b57dcf64945bdad1da76eda3e14b7be72"},
-	}
+	want := archGolden(t, map[string]map[string]pinWant{
+		"arm64": {
+			"empty":     {0, "dee4b4d7ea094595a0675e9c76ec7ce2e3703be5dbdf4276a55318aabb12d4bb"},
+			"room":      {978, "ff121985888bbef33fe99c6ad8124ce195acc0d76b86f3c9356a7bb9fa983be1"},
+			"cluttered": {919, "4784ef4a2f36cc39deb08d00434b352b57dcf64945bdad1da76eda3e14b7be72"},
+		},
+		"amd64": {
+			"empty":     {0, "dee4b4d7ea094595a0675e9c76ec7ce2e3703be5dbdf4276a55318aabb12d4bb"},
+			"room":      {978, "ff121985888bbef33fe99c6ad8124ce195acc0d76b86f3c9356a7bb9fa983be1"},
+			"cluttered": {919, "d0c569a6a72d8d035d425688d0467837ca406237227d0a41724cf74f842c921c"},
+		},
+	})
 	for _, name := range []string{"empty", "room", "cluttered"} {
 		pg := pinMakeGrid(name)
 		poses := pinPoses(pg)
@@ -226,10 +254,12 @@ func TestRayCastOptimizedPinLong(t *testing.T) {
 			out = append(out, d)
 		}
 	}
-	const wantHits = 110965
-	const wantSHA = "1e63bff7d6aed04ab64e544b3b0304ee1048779e317fa46d458f64de6205a77d"
-	if got := pinHash(out); got != wantSHA || hits != wantHits {
-		t.Errorf("long: %d rays, %d hits, sha256 %s; want %d hits, sha256 %s", len(out), hits, got, wantHits, wantSHA)
+	want := archGolden(t, map[string]pinWant{
+		"arm64": {110965, "1e63bff7d6aed04ab64e544b3b0304ee1048779e317fa46d458f64de6205a77d"},
+		"amd64": {110963, "07c06ee02fbb24c67fe2c5c180f2fc0cbf5aa4161bf8ab110a2e4d22ad5203e7"},
+	})
+	if got := pinHash(out); got != want.sha || hits != want.hits {
+		t.Errorf("long: %d rays, %d hits, sha256 %s; want %d hits, sha256 %s", len(out), hits, got, want.hits, want.sha)
 	}
 }
 
@@ -261,14 +291,22 @@ func pinCount(out []float32, f func(float32) bool) int {
 
 func TestScanPin(t *testing.T) {
 	angles := pinAngles()
-	want := map[string]struct {
+	type scanWant struct {
 		allHits, occHits int
 		allSHA, occSHA   string
-	}{
-		"empty":     {0, 0, "adfdb418dfd6116b0cffe43a911b2dc44ee108a81830884956155b209b6d135f", "324306dcff6ea7bfcffdd7ae7a1976e06602cdd22757e728df114889ccee4dcc"},
-		"room":      {978, 929, "eb21c4d628bde54125f6f96a1a4da071eb062cbedd749821a24111d33cc049a0", "2d617fbebed0a81c775e43f121521b4c844218cb839474e890372539a2e5662f"},
-		"cluttered": {919, 704, "843f5fb53fa2d628194e9a3ef9d92301e231643446a99e36f7bf05f75aa24b16", "7c15829aa1e716265092e00c2815d8ff0816b74ece71053cd6a5e429f342c8f9"},
 	}
+	want := archGolden(t, map[string]map[string]scanWant{
+		"arm64": {
+			"empty":     {0, 0, "adfdb418dfd6116b0cffe43a911b2dc44ee108a81830884956155b209b6d135f", "324306dcff6ea7bfcffdd7ae7a1976e06602cdd22757e728df114889ccee4dcc"},
+			"room":      {978, 929, "eb21c4d628bde54125f6f96a1a4da071eb062cbedd749821a24111d33cc049a0", "2d617fbebed0a81c775e43f121521b4c844218cb839474e890372539a2e5662f"},
+			"cluttered": {919, 704, "843f5fb53fa2d628194e9a3ef9d92301e231643446a99e36f7bf05f75aa24b16", "7c15829aa1e716265092e00c2815d8ff0816b74ece71053cd6a5e429f342c8f9"},
+		},
+		"amd64": {
+			"empty":     {0, 0, "adfdb418dfd6116b0cffe43a911b2dc44ee108a81830884956155b209b6d135f", "324306dcff6ea7bfcffdd7ae7a1976e06602cdd22757e728df114889ccee4dcc"},
+			"room":      {978, 929, "eb21c4d628bde54125f6f96a1a4da071eb062cbedd749821a24111d33cc049a0", "2d617fbebed0a81c775e43f121521b4c844218cb839474e890372539a2e5662f"},
+			"cluttered": {919, 704, "ed308f832d667b4c7bbefb412d0e7fe027c8f8f4fdb805cdec6de0ea754613a2", "7c15829aa1e716265092e00c2815d8ff0816b74ece71053cd6a5e429f342c8f9"},
+		},
+	})
 	for _, name := range []string{"empty", "room", "cluttered"} {
 		pg := pinMakeGrid(name)
 		poses := append(pinPoses(pg), vec.Vector{4, 4}) // a pose of two numbers
@@ -330,17 +368,21 @@ func TestScanPinLong(t *testing.T) {
 	all, occ := pinScans(g, 0, 0, res, maxR, angles, poses)
 	ah := pinCount(all, func(v float32) bool { return v < maxR })
 	oh := pinCount(occ, func(v float32) bool { return v != 0 })
-	const (
-		wantAllHits = 37486
-		wantOccHits = 28059
-		wantAllSHA  = "70d1ded555f0ac7cc23639376a80220527a52bb02df1289c6350c5a210ee6e14"
-		wantOccSHA  = "cf9fc8c799af2c3ab32cdc42b20fb40b441d1bad1d64cea1ea0318662221a56c"
-	)
-	if got := pinHash(all); got != wantAllSHA || ah != wantAllHits {
-		t.Errorf("long RayCastAllOptimized: %d values, %d hits, sha256 %s; want %d hits, sha256 %s", len(all), ah, got, wantAllHits, wantAllSHA)
+	want := archGolden(t, map[string]struct{ all, occ pinWant }{
+		"arm64": {
+			all: pinWant{37486, "70d1ded555f0ac7cc23639376a80220527a52bb02df1289c6350c5a210ee6e14"},
+			occ: pinWant{28059, "cf9fc8c799af2c3ab32cdc42b20fb40b441d1bad1d64cea1ea0318662221a56c"},
+		},
+		"amd64": {
+			all: pinWant{37486, "85471cd7cf0f523fba0f44d8fee15fc3e266ea6e3cee850b0bc96859daee0585"},
+			occ: pinWant{28059, "1fb3d47aed52dbb4d19a1358903b5e13e00b41886f8a26255687c33e26cde1bf"},
+		},
+	})
+	if got := pinHash(all); got != want.all.sha || ah != want.all.hits {
+		t.Errorf("long RayCastAllOptimized: %d values, %d hits, sha256 %s; want %d hits, sha256 %s", len(all), ah, got, want.all.hits, want.all.sha)
 	}
-	if got := pinHash(occ); got != wantOccSHA || oh != wantOccHits {
-		t.Errorf("long GetOccupancyReadings: %d values, %d nonzero, sha256 %s; want %d nonzero, sha256 %s", len(occ), oh, got, wantOccHits, wantOccSHA)
+	if got := pinHash(occ); got != want.occ.sha || oh != want.occ.hits {
+		t.Errorf("long GetOccupancyReadings: %d values, %d nonzero, sha256 %s; want %d nonzero, sha256 %s", len(occ), oh, got, want.occ.hits, want.occ.sha)
 	}
 }
 

@@ -88,13 +88,24 @@ func TestFastHeadingIsTheTable(t *testing.T) {
 // wantFast: per grid, over 2,000 poses of the 40 angles of pinAngles (80,000 rays): the rays whose end cell moved (the same on every grid:
 // it is decided by the pose and the angle, not the map), the rays whose distance changed (always among those: 0.005 % to 0.009 %), and the
 // GetOccupancyReadings values that changed.
-var wantFast = map[string]struct{ moved, dist, occ int }{
-	"empty":     {66, 0, 0},
-	"room":      {66, 4, 5},
-	"cluttered": {66, 7, 3},
+//
+// The counts are per GOARCH, for the reason given with archGolden: the end cell is int(grid position + direction * range), and on amd64 the
+// unfused direction puts the end point of 73 rays, not 66, on the other side of an edge from the table's.
+var wantFast = map[string]map[string]struct{ moved, dist, occ int }{
+	"arm64": {
+		"empty":     {66, 0, 0},
+		"room":      {66, 4, 5},
+		"cluttered": {66, 7, 3},
+	},
+	"amd64": {
+		"empty":     {73, 0, 0},
+		"room":      {73, 4, 5},
+		"cluttered": {73, 8, 3},
+	},
 }
 
 func TestFastCastMatchesTheExactCastCells(t *testing.T) {
+	wantFast := archGolden(t, wantFast)
 	l := fast.NewLerp(RayTrigSize)
 	angles := pinAngles()
 	for _, name := range []string{"empty", "room", "cluttered"} {
@@ -169,7 +180,10 @@ func nearEdge(rd *RayDirections, i int, pose vec.Vector, d float32, pg pinGrid) 
 func TestRayCastFastMatchesRayCast(t *testing.T) {
 	l := fast.NewLerp(RayTrigSize)
 	angles := pinAngles()
-	want := map[string]int{"empty": 0, "room": 8, "cluttered": 10}
+	want := archGolden(t, map[string]map[string]int{
+		"arm64": {"empty": 0, "room": 8, "cluttered": 10},
+		"amd64": {"empty": 0, "room": 8, "cluttered": 5},
+	})
 	for _, name := range []string{"empty", "room", "cluttered"} {
 		pg := pinMakeGrid(name)
 		diff := 0
