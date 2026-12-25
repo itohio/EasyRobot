@@ -175,33 +175,43 @@ func (m Matrix4x4) Col(col int, _ vecTypes.Vector) vecTypes.Vector {
 	return vec.Vector4D{m[0][col], m[1][col], m[2][col], m[3][col]}
 }
 
-// SetRow returns a copy of m with row row replaced by v; m is unchanged. v must be a vec.Vector4D value: any other
-// type, a pointer included, panics at the type assertion. It panics if row is outside [0, 4).
+// SetRow returns a copy of m with row row replaced by v; m is unchanged. v must be a vec.Vector4D value or a
+// *vec.Vector4D: any other type panics at the type assertion. It panics if row is outside [0, 4).
 func (m Matrix4x4) SetRow(row int, v vecTypes.Vector) matTypes.Matrix {
 	if row < 0 || row >= 4 {
 		panic(fmt.Sprintf("Matrix4x4.SetRow: index %d out of range", row))
 	}
-	vecVal := v.(vec.Vector4D)
+	var vecVal vec.Vector4D
+	if p, ok := v.(*vec.Vector4D); ok {
+		vecVal = *p
+	} else {
+		vecVal = v.(vec.Vector4D)
+	}
 	res := m
 	res[row][0], res[row][1], res[row][2], res[row][3] = vecVal[0], vecVal[1], vecVal[2], vecVal[3]
 	return res
 }
 
-// SetCol returns a copy of m with column col replaced by v; m is unchanged. v must be a vec.Vector4D value: any other
-// type, a pointer included, panics at the type assertion. It panics if col is outside [0, 4).
+// SetCol returns a copy of m with column col replaced by v; m is unchanged. v must be a vec.Vector4D value or a
+// *vec.Vector4D: any other type panics at the type assertion. It panics if col is outside [0, 4).
 func (m Matrix4x4) SetCol(col int, v vecTypes.Vector) matTypes.Matrix {
 	if col < 0 || col >= 4 {
 		panic(fmt.Sprintf("Matrix4x4.SetCol: index %d out of range", col))
 	}
-	vecVal := v.(vec.Vector4D)
+	var vecVal vec.Vector4D
+	if p, ok := v.(*vec.Vector4D); ok {
+		vecVal = *p
+	} else {
+		vecVal = v.(vec.Vector4D)
+	}
 	res := m
 	res[0][col], res[1][col], res[2][col], res[3][col] = vecVal[0], vecVal[1], vecVal[2], vecVal[3]
 	return res
 }
 
 // SetColFromRow returns a copy of m in which v[i] is written to element [rowStart+i][col], for as long as the row
-// exists; the rest of m is kept and m is unchanged. v must be a vec.Vector4D value (a pointer panics at the type
-// assertion). It panics if col is outside [0, 4) or rowStart outside [0, 4).
+// exists; the rest of m is kept and m is unchanged. v must be a vec.Vector4D value or a *vec.Vector4D (any other type
+// panics at the type assertion). It panics if col is outside [0, 4) or rowStart outside [0, 4).
 func (m Matrix4x4) SetColFromRow(col int, rowStart int, v vecTypes.Vector) matTypes.Matrix {
 	if col < 0 || col >= 4 {
 		panic(fmt.Sprintf("Matrix4x4.SetColFromRow: column %d out of range", col))
@@ -209,7 +219,12 @@ func (m Matrix4x4) SetColFromRow(col int, rowStart int, v vecTypes.Vector) matTy
 	if rowStart < 0 || rowStart > 3 {
 		panic(fmt.Sprintf("Matrix4x4.SetColFromRow: rowStart %d out of range", rowStart))
 	}
-	vecVal := v.(vec.Vector4D)
+	var vecVal vec.Vector4D
+	if p, ok := v.(*vec.Vector4D); ok {
+		vecVal = *p
+	} else {
+		vecVal = v.(vec.Vector4D)
+	}
 	res := m
 	for i := 0; i+rowStart < 4 && i < len(vecVal); i++ {
 		res[rowStart+i][col] = vecVal[i]
@@ -223,9 +238,14 @@ func (m Matrix4x4) Diagonal(_ vecTypes.Vector) vecTypes.Vector {
 }
 
 // SetDiagonal returns a copy of m with its main diagonal replaced by v; m is unchanged. v must be a vec.Vector4D value
-// (a pointer panics at the type assertion).
+// or a *vec.Vector4D (any other type panics at the type assertion).
 func (m Matrix4x4) SetDiagonal(v vecTypes.Vector) matTypes.Matrix {
-	vecVal := v.(vec.Vector4D)
+	var vecVal vec.Vector4D
+	if p, ok := v.(*vec.Vector4D); ok {
+		vecVal = *p
+	} else {
+		vecVal = v.(vec.Vector4D)
+	}
 	res := m
 	res[0][0], res[1][1], res[2][2], res[3][3] = vecVal[0], vecVal[1], vecVal[2], vecVal[3]
 	return res
@@ -405,7 +425,7 @@ func mul4x4(dst *Matrix4x4, a, b matTypes.Matrix) {
 }
 
 // MulDiag returns a with its column j multiplied by b[j], that is a*diag(b); a is a Matrix4x4 (value or pointer) and b
-// a vec.Vector4D value, anything else panics. The receiver's elements are not used.
+// a vec.Vector4D value or a *vec.Vector4D, anything else panics. The receiver's elements are not used.
 func (m Matrix4x4) MulDiag(a matTypes.Matrix, b vecTypes.Vector) matTypes.Matrix {
 	var res Matrix4x4
 	mulDiag4x4(&res, a, b)
@@ -422,7 +442,12 @@ func mulDiag4x4(dst *Matrix4x4, a matTypes.Matrix, b vecTypes.Vector) {
 	if !ok {
 		src = asMatrix4x4(a, "Matrix4x4.MulDiag")
 	}
-	diag := b.(vec.Vector4D)
+	var diag vec.Vector4D
+	if p, ok := b.(*vec.Vector4D); ok {
+		diag = *p
+	} else {
+		diag = b.(vec.Vector4D)
+	}
 	dst[0][0] = src[0][0] * diag[0]
 	dst[0][1] = src[0][1] * diag[1]
 	dst[0][2] = src[0][2] * diag[2]
@@ -441,8 +466,9 @@ func mulDiag4x4(dst *Matrix4x4, a matTypes.Matrix, b vecTypes.Vector) {
 	dst[3][3] = src[3][3] * diag[3]
 }
 
-// MulVec returns m*v as a vec.Vector4D; v must be a vec.Vector4D value, anything else panics. The destination argument
-// is ignored.
+// MulVec returns m*v as a vec.Vector4D; v must be a vec.Vector4D value, anything else (a pointer too) panics. The
+// destination argument is ignored. It takes no pointer, unlike the other fixed-size methods: the pointer case would
+// cost this inlined value path a zeroing store.
 func (m Matrix4x4) MulVec(v vecTypes.Vector, _ vecTypes.Vector) vecTypes.Vector {
 	vecVal := v.(vec.Vector4D)
 	var res vec.Vector4D
@@ -452,8 +478,8 @@ func (m Matrix4x4) MulVec(v vecTypes.Vector, _ vecTypes.Vector) vecTypes.Vector 
 	return res
 }
 
-// MulVecT returns the transpose of m times v, mᵀ*v, as a vec.Vector4D; v must be a vec.Vector4D value, anything else
-// panics. The destination argument is ignored.
+// MulVecT returns the transpose of m times v, mᵀ*v, as a vec.Vector4D; v must be a vec.Vector4D value, anything else (a
+// pointer too) panics. The destination argument is ignored. It takes no pointer, for the reason MulVec does not.
 func (m Matrix4x4) MulVecT(v vecTypes.Vector, _ vecTypes.Vector) vecTypes.Vector {
 	vecVal := v.(vec.Vector4D)
 	var res vec.Vector4D

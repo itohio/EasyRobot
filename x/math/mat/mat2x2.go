@@ -126,33 +126,43 @@ func (m Matrix2x2) Col(col int, _ vecTypes.Vector) vecTypes.Vector {
 	return vec.Vector2D{m[0][col], m[1][col]}
 }
 
-// SetRow returns a copy of m with row row replaced by v; m is unchanged. v must be a vec.Vector2D value: any other
-// type, a pointer included, panics at the type assertion. It panics if row is outside [0, 2).
+// SetRow returns a copy of m with row row replaced by v; m is unchanged. v must be a vec.Vector2D value or a
+// *vec.Vector2D: any other type panics at the type assertion. It panics if row is outside [0, 2).
 func (m Matrix2x2) SetRow(row int, v vecTypes.Vector) matTypes.Matrix {
 	if row < 0 || row >= 2 {
 		panic(fmt.Sprintf("Matrix2x2.SetRow: index %d out of range", row))
 	}
-	vecVal := v.(vec.Vector2D)
+	var vecVal vec.Vector2D
+	if p, ok := v.(*vec.Vector2D); ok {
+		vecVal = *p
+	} else {
+		vecVal = v.(vec.Vector2D)
+	}
 	res := m
 	res[row][0], res[row][1] = vecVal[0], vecVal[1]
 	return res
 }
 
-// SetCol returns a copy of m with column col replaced by v; m is unchanged. v must be a vec.Vector2D value: any other
-// type, a pointer included, panics at the type assertion. It panics if col is outside [0, 2).
+// SetCol returns a copy of m with column col replaced by v; m is unchanged. v must be a vec.Vector2D value or a
+// *vec.Vector2D: any other type panics at the type assertion. It panics if col is outside [0, 2).
 func (m Matrix2x2) SetCol(col int, v vecTypes.Vector) matTypes.Matrix {
 	if col < 0 || col >= 2 {
 		panic(fmt.Sprintf("Matrix2x2.SetCol: index %d out of range", col))
 	}
-	vecVal := v.(vec.Vector2D)
+	var vecVal vec.Vector2D
+	if p, ok := v.(*vec.Vector2D); ok {
+		vecVal = *p
+	} else {
+		vecVal = v.(vec.Vector2D)
+	}
 	res := m
 	res[0][col], res[1][col] = vecVal[0], vecVal[1]
 	return res
 }
 
 // SetColFromRow returns a copy of m in which v[i] is written to element [rowStart+i][col], for as long as the row
-// exists; the rest of m is kept and m is unchanged. v must be a vec.Vector2D value (a pointer panics at the type
-// assertion). It panics if col is outside [0, 2) or rowStart outside [0, 2).
+// exists; the rest of m is kept and m is unchanged. v must be a vec.Vector2D value or a *vec.Vector2D (any other type
+// panics at the type assertion). It panics if col is outside [0, 2) or rowStart outside [0, 2).
 func (m Matrix2x2) SetColFromRow(col int, rowStart int, v vecTypes.Vector) matTypes.Matrix {
 	if col < 0 || col >= 2 {
 		panic(fmt.Sprintf("Matrix2x2.SetColFromRow: column %d out of range", col))
@@ -160,7 +170,12 @@ func (m Matrix2x2) SetColFromRow(col int, rowStart int, v vecTypes.Vector) matTy
 	if rowStart < 0 || rowStart > 1 {
 		panic(fmt.Sprintf("Matrix2x2.SetColFromRow: rowStart %d out of range", rowStart))
 	}
-	vecVal := v.(vec.Vector2D)
+	var vecVal vec.Vector2D
+	if p, ok := v.(*vec.Vector2D); ok {
+		vecVal = *p
+	} else {
+		vecVal = v.(vec.Vector2D)
+	}
 	res := m
 	for i := 0; i+rowStart < 2 && i < len(vecVal); i++ {
 		res[rowStart+i][col] = vecVal[i]
@@ -183,9 +198,14 @@ func (m Matrix2x2) Diagonal(_ vecTypes.Vector) vecTypes.Vector {
 }
 
 // SetDiagonal returns a copy of m with its main diagonal replaced by v; m is unchanged. v must be a vec.Vector2D value
-// (a pointer panics at the type assertion).
+// or a *vec.Vector2D (any other type panics at the type assertion).
 func (m Matrix2x2) SetDiagonal(v vecTypes.Vector) matTypes.Matrix {
-	vecVal := v.(vec.Vector2D)
+	var vecVal vec.Vector2D
+	if p, ok := v.(*vec.Vector2D); ok {
+		vecVal = *p
+	} else {
+		vecVal = v.(vec.Vector2D)
+	}
 	res := m
 	res[0][0], res[1][1] = vecVal[0], vecVal[1]
 	return res
@@ -318,7 +338,7 @@ func mul2x2(dst *Matrix2x2, a, b matTypes.Matrix) {
 }
 
 // MulDiag returns a with its column j multiplied by b[j], that is a*diag(b); a is a Matrix2x2 (value or pointer) and b
-// a vec.Vector2D value, anything else panics. The receiver's elements are not used.
+// a vec.Vector2D value or a *vec.Vector2D, anything else panics. The receiver's elements are not used.
 func (m Matrix2x2) MulDiag(a matTypes.Matrix, b vecTypes.Vector) matTypes.Matrix {
 	var res Matrix2x2
 	mulDiag2x2(&res, a, b)
@@ -335,30 +355,47 @@ func mulDiag2x2(dst *Matrix2x2, a matTypes.Matrix, b vecTypes.Vector) {
 	if !ok {
 		src = asMatrix2x2(a, "MulDiag")
 	}
-	diag := b.(vec.Vector2D)
+	var diag vec.Vector2D
+	if p, ok := b.(*vec.Vector2D); ok {
+		diag = *p
+	} else {
+		diag = b.(vec.Vector2D)
+	}
 	*dst = Matrix2x2{
 		{src[0][0] * diag[0], src[0][1] * diag[1]},
 		{src[1][0] * diag[0], src[1][1] * diag[1]},
 	}
 }
 
-// MulVec returns m*v as a vec.Vector2D; v must be a vec.Vector2D value, anything else panics. The destination argument
-// is ignored.
+// MulVec returns m*v as a vec.Vector2D; v must be a vec.Vector2D value or a *vec.Vector2D, anything else panics. The
+// destination argument is ignored.
 func (m Matrix2x2) MulVec(v vecTypes.Vector, _ vecTypes.Vector) vecTypes.Vector {
-	vecVal := v.(vec.Vector2D)
+	var x0, x1 float32
+	if p, ok := v.(*vec.Vector2D); ok {
+		x0, x1 = p[0], p[1]
+	} else {
+		vecVal := v.(vec.Vector2D)
+		x0, x1 = vecVal[0], vecVal[1]
+	}
 	return vec.Vector2D{
-		m[0][0]*vecVal[0] + m[0][1]*vecVal[1],
-		m[1][0]*vecVal[0] + m[1][1]*vecVal[1],
+		m[0][0]*x0 + m[0][1]*x1,
+		m[1][0]*x0 + m[1][1]*x1,
 	}
 }
 
-// MulVecT returns the transpose of m times v, mᵀ*v, as a vec.Vector2D; v must be a vec.Vector2D value, anything else
-// panics. The destination argument is ignored.
+// MulVecT returns the transpose of m times v, mᵀ*v, as a vec.Vector2D; v must be a vec.Vector2D value or a
+// *vec.Vector2D, anything else panics. The destination argument is ignored.
 func (m Matrix2x2) MulVecT(v vecTypes.Vector, _ vecTypes.Vector) vecTypes.Vector {
-	vecVal := v.(vec.Vector2D)
+	var x0, x1 float32
+	if p, ok := v.(*vec.Vector2D); ok {
+		x0, x1 = p[0], p[1]
+	} else {
+		vecVal := v.(vec.Vector2D)
+		x0, x1 = vecVal[0], vecVal[1]
+	}
 	return vec.Vector2D{
-		m[0][0]*vecVal[0] + m[1][0]*vecVal[1],
-		m[0][1]*vecVal[0] + m[1][1]*vecVal[1],
+		m[0][0]*x0 + m[1][0]*x1,
+		m[0][1]*x0 + m[1][1]*x1,
 	}
 }
 
