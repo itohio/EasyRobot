@@ -8,11 +8,12 @@ import (
 	"github.com/itohio/EasyRobot/x/math/dsp/coding/internal/scratch"
 )
 
-// Encoder implements Biphase-L (Biphase Level) encoding.
+// Encoder implements FM0 (bi-phase-space) encoding.
 // It implements the chain.Processor[byte, byte] interface for composability.
-// Biphase-L: similar to Manchester but with different transition rules.
-// '0' = transition at start and middle, '1' = transition only at start.
-// Each input byte produces 2 output bytes (1 byte -> 2 bytes).
+// The code is FM0, also called bi-phase-space: the level toggles at every bit boundary, and a 0 adds a second toggle
+// in the middle of the bit; a 1 has none. Despite the package name this is not Biphase-L (use package manchester for
+// that), and package biphase_m implements the same code: the two packages currently produce identical output.
+// Each input byte produces 2 output bytes (1 byte -> 2 bytes): two chips per bit, most significant bit first.
 type Encoder struct {
 	// Scratch kept between calls so that Process allocates nothing once warm: the bytes read and the bytes
 	// made from them. A Encoder keeps state and is not for concurrent use.
@@ -21,14 +22,14 @@ type Encoder struct {
 	lastState bool // Last output state
 }
 
-// NewEncoder creates a new Biphase-L encoder.
+// NewEncoder creates a new FM0 (bi-phase-space) encoder.
 func NewEncoder() *Encoder {
 	return &Encoder{
 		lastState: false,
 	}
 }
 
-// Process processes input bytes to Biphase-L-encoded bytes.
+// Process processes input bytes to FM0-encoded bytes.
 // Reads from buffer.Reader[byte] and writes to buffer.Writer[byte].
 // Each input byte produces 2 output bytes.
 // If dst is nil, calculates and returns the theoretical maximum output size.

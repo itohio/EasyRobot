@@ -8,11 +8,14 @@ import (
 	"github.com/itohio/EasyRobot/x/math/dsp/coding/internal/scratch"
 )
 
-// Encoder implements Differential Manchester (Biphase-M) encoding.
+// Encoder implements FM0 (bi-phase-space) encoding.
 // It implements the chain.Processor[byte, byte] interface for composability.
-// Differential Manchester: transition at start of bit period, '0' = transition in middle, '1' = no transition in middle.
-// This combines differential encoding with Manchester clock recovery.
-// Each input byte produces 2 output bytes (1 byte -> 2 bytes, same as Manchester).
+// The code is FM0, also called bi-phase-space: the level toggles at every bit boundary, and a 0 adds a second toggle
+// in the middle of the bit; a 1 has none. Despite the package name and the "Differential Manchester" of older
+// comments this is not Biphase-M (mark: the mid-bit toggle is on a 1) and not IEEE 802.5 differential Manchester
+// (which always toggles mid-bit). Package biphase_i implements the same code: the two packages currently produce
+// identical output.
+// Each input byte produces 2 output bytes (1 byte -> 2 bytes): two chips per bit, most significant bit first.
 type Encoder struct {
 	// Scratch kept between calls so that Process allocates nothing once warm: the bytes read and the bytes
 	// made from them. A Encoder keeps state and is not for concurrent use.
@@ -21,14 +24,14 @@ type Encoder struct {
 	lastState bool // Last output state (for transitions)
 }
 
-// NewEncoder creates a new Differential Manchester encoder.
+// NewEncoder creates a new FM0 (bi-phase-space) encoder.
 func NewEncoder() *Encoder {
 	return &Encoder{
 		lastState: false, // Start with low state
 	}
 }
 
-// Process processes input bytes to Differential Manchester-encoded bytes.
+// Process processes input bytes to FM0-encoded bytes.
 // Reads from buffer.Reader[byte] and writes to buffer.Writer[byte].
 // Each input byte produces 2 output bytes.
 // If dst is nil, calculates and returns the theoretical maximum output size.

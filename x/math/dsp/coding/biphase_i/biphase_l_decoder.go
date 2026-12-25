@@ -8,9 +8,12 @@ import (
 	"github.com/itohio/EasyRobot/x/math/dsp/coding/internal/scratch"
 )
 
-// Decoder implements Biphase-L decoding.
+// Decoder implements FM0 (bi-phase-space) decoding.
 // It implements the chain.Processor[byte, byte] interface for composability.
-// Decodes Biphase-L-encoded bytes back to original bytes.
+// Decodes FM0-encoded bytes back to original bytes.
+// The code is FM0, also called bi-phase-space: the level toggles at every bit boundary, and a 0 adds a second toggle
+// in the middle of the bit; a 1 has none. Despite the package name this is not Biphase-L (use package manchester for
+// that), and package biphase_m implements the same code: the two packages currently produce identical output.
 // Each 2 input bytes produce 1 output byte (2 bytes -> 1 byte).
 type Decoder struct {
 	// Scratch kept between calls so that Process allocates nothing once warm: the bytes read and the bytes
@@ -21,14 +24,14 @@ type Decoder struct {
 	buffer    []byte // Buffer for partial bytes
 }
 
-// NewDecoder creates a new Biphase-L decoder.
+// NewDecoder creates a new FM0 (bi-phase-space) decoder.
 func NewDecoder() *Decoder {
 	return &Decoder{
 		lastState: false,
 	}
 }
 
-// Process processes Biphase-L-encoded bytes to original bytes.
+// Process processes FM0-encoded bytes to original bytes.
 // Reads from buffer.Reader[byte] and writes to buffer.Writer[byte].
 // Each 2 input bytes produce 1 output byte.
 // If dst is nil, calculates and returns the theoretical maximum output size.
