@@ -19,7 +19,16 @@ func (p *parser) parseField() (node, error) {
 	}
 
 	name, hasName := p.parseOptionalName()
+	n, err := p.parseFieldAfterName(name, hasName, useStar)
+	if err == nil && hasName {
+		// declared once the field is built, so that a field's own expression does not see its own name
+		p.declare(name)
+	}
+	return n, err
+}
 
+// parseFieldAfterName parses what follows a field's optional name: an expression, a struct, or a typed field.
+func (p *parser) parseFieldAfterName(name string, hasName, useStar bool) (node, error) {
 	// Expression field
 	if p.peek() == '(' {
 		expr, err := p.parseExpressionBlock()
@@ -278,86 +287,58 @@ func (p *parser) buildExpressionNode(name, exprSrc string, isCondition bool) (no
 	}, nil
 }
 
+// findBaseTypeToken returns the type token of the field an expression decodes, or "" if it decodes none. The type token
+// indicates we decode a field first, then use its value in the expression. For example: %length:(uu-2000) means:
+//   - Decode a field of type 'uu'
+//   - Evaluate expression (uu-2000) where 'uu' refers to the decoded field value
+//   - Store result as field 'length'
+//
+// It is the first identifier in the expression that is a type token, is not the name of a field declared earlier in the
+// pattern (a field named 'c' is referred to as c, not decoded again as a byte), and stands alone: it is followed by an operator, a
+// parenthesis, a space or the end (so '0xFF' and 'uuid' are not 'u' and 'uu'). The field may stand anywhere, as in
+// '50<uu && uu<1500' or '2*uu'. It runs when a pattern is compiled, not when a packet is decided.
 func (p *parser) findBaseTypeToken(exprSrc string) (string, error) {
-	// Find the first type token in the expression. If expression starts with parentheses,
-	// look inside them. The type token indicates we decode a field first, then use its
-	// value in the expression. For example: %length:(uu-2000) means:
-	// - Decode a field of type 'uu'
-	// - Evaluate expression (uu-2000) where 'uu' refers to the decoded field value
-	// - Store result as field 'length'
-	trimmed := strings.TrimSpace(exprSrc)
-	if len(trimmed) == 0 {
-		return "", nil
-	}
-
-	reader := strings.NewReader(trimmed)
-
-	// If expression starts with '(', skip to the content inside
-	if trimmed[0] == '(' {
-		r, _, err := reader.ReadRune()
-		if err != nil || r != '(' {
-			return "", nil
+	runes := []rune(exprSrc)
+	for i := 0; i < len(runes); {
+		if !isIdentPart(runes[i]) {
+			i++
+			continue
 		}
-		// Skip whitespace after '('
-		for {
-			r, _, err := reader.ReadRune()
-			if err != nil {
-				return "", nil
-			}
-			if !unicode.IsSpace(r) {
-				reader.UnreadRune()
-				break
-			}
+		end := i
+		for end < len(runes) && isIdentPart(runes[end]) {
+			end++
 		}
-	}
-
-	var builder strings.Builder
-	var nextRune rune
-	nextRead := false
-
-	// Read the first identifier
-	r, _, err := reader.ReadRune()
-	if err != nil {
-		return "", nil
-	}
-	if !(unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_') {
-		// Expression starts with operator - no base type
-		return "", nil
-	}
-
-	builder.WriteRune(r)
-	for {
-		curr, _, err := reader.ReadRune()
-		if err != nil {
-			nextRune = 0
-			nextRead = true
-			break
+		token := string(runes[i:end])
+		if isTypeToken(token) && !p.declared[token] && (end == len(runes) || endsBaseTypeToken(runes[end])) {
+			return token, nil
 		}
-		if unicode.IsLetter(curr) || unicode.IsDigit(curr) || curr == '_' {
-			builder.WriteRune(curr)
-		} else {
-			nextRune = curr
-			nextRead = true
-			break
-		}
-	}
-
-	token := builder.String()
-	for _, tt := range typeTokens {
-		if token == tt {
-			// Check if the token is followed by operator/paren/EOF - if so, it's a base type
-			if !nextRead {
-				nextRune, _, _ = reader.ReadRune()
-			}
-			if nextRune == 0 || nextRune == '(' || nextRune == ')' || nextRune == '+' || nextRune == '-' ||
-				nextRune == '*' || nextRune == '/' || nextRune == '<' || nextRune == '>' ||
-				nextRune == '=' || nextRune == '!' || nextRune == '&' || nextRune == '|' ||
-				unicode.IsSpace(nextRune) {
-				return token, nil
-			}
-		}
+		i = end
 	}
 	return "", nil
+}
+
+// declare records name as the name of a field of the pattern, for the expressions that follow it.
+func (p *parser) declare(name string) {
+	if p.declared == nil {
+		p.declared = make(map[string]bool)
+	}
+	p.declared[name] = true
+}
+
+// isTypeToken reports whether token is the name of a field type.
+func isTypeToken(token string) bool {
+	for _, tt := range typeTokens {
+		if token == tt {
+			return true
+		}
+	}
+	return false
+}
+
+// endsBaseTypeToken reports whether r, the rune after a type token, ends it as a standalone field: an operator, a
+// parenthesis or a space.
+func endsBaseTypeToken(r rune) bool {
+	return strings.ContainsRune("()+-*/<>=!&|^", r) || unicode.IsSpace(r)
 }
 
 func (p *parser) parseTypeToken() string {

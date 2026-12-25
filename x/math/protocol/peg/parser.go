@@ -62,6 +62,7 @@ type parser struct {
 	input    string
 	pos      int
 	fieldIdx int
+	declared map[string]bool // names of the fields parsed so far, which an expression refers to by name
 }
 
 func (p *parser) parseSequence() (node, error) {
