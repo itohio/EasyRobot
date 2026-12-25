@@ -1,0 +1,87 @@
+package eager
+
+import (
+	"github.com/itohio/EasyRobot/x/math/tensor/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
+)
+
+// moreViewOps are the rows of TestOpsOnSliceViews for the comparisons, Where, BroadcastTo, the dropout passes, the
+// reductions by their other names, the scalar results (Dot, Tensordot, Norm), MatVecMulTransposed, and Reshape,
+// Permute and Transpose, which also run for every element type (TestOpsOnSliceViewsDtypes).
+func moreViewOps() []viewOp {
+	sh := shape.NewShape
+	e, m := sh(2, 4), sh(3, 4)
+	cmp := func(name string, f func(a, b, dst types.Tensor) types.Tensor) viewOp { return viewOp{name, e, e, e, f} }
+	// a scalar result is written to the first element of dst: only the receiver and operand modes run
+	scalar := func(dst types.Tensor, v float64) types.Tensor {
+		dst.SetAt(v, 0)
+		return dst
+	}
+	// the first column of a rank 2 tensor, as a strided vector
+	firstColumn := func(x types.Tensor) types.Tensor {
+		v := x.(Tensor)
+		return Tensor{shape: sh(v.shape[0]), data: v.data, strides: []int{v.Strides(nil)[0]}, offset: v.offset}.withView()
+	}
+	into := func(dst, result types.Tensor) types.Tensor { return dst.Copy(result) }
+	cond := filled(e, 3).GreaterScalar(nil, 1.5)
+	other := filled(e, 5)
+	ops := []viewOp{
+		cmp("LessEqual", func(a, b, dst types.Tensor) types.Tensor { return a.LessEqual(dst, b) }),
+		cmp("GreaterEqual", func(a, b, dst types.Tensor) types.Tensor { return a.GreaterEqual(dst, b) }),
+		cmp("NotEqual", func(a, b, dst types.Tensor) types.Tensor { return a.NotEqual(dst, b) }),
+		cmp("EqualScalar", func(a, b, dst types.Tensor) types.Tensor { return a.EqualScalar(dst, 1.5) }),
+		cmp("NotEqualScalar", func(a, b, dst types.Tensor) types.Tensor { return a.NotEqualScalar(dst, 1.5) }),
+		cmp("LessScalar", func(a, b, dst types.Tensor) types.Tensor { return a.LessScalar(dst, 1.5) }),
+		cmp("LessEqualScalar", func(a, b, dst types.Tensor) types.Tensor { return a.LessEqualScalar(dst, 1.5) }),
+		cmp("GreaterEqualScalar", func(a, b, dst types.Tensor) types.Tensor { return a.GreaterEqualScalar(dst, 1.5) }),
+		cmp("Where", func(a, b, dst types.Tensor) types.Tensor { return a.Where(dst, cond, a, b) }),
+		cmp("Where condition", func(a, b, dst types.Tensor) types.Tensor { return a.Where(dst, b, a, other) }),
+		cmp("FillFunc", func(a, b, dst types.Tensor) types.Tensor {
+			return a.(Tensor).FillFunc(dst, func() float64 { return 3 })
+		}),
+		cmp("DropoutForward", func(a, b, dst types.Tensor) types.Tensor { return a.DropoutForward(dst, b) }),
+		cmp("DropoutBackward", func(a, b, dst types.Tensor) types.Tensor { return a.DropoutBackward(dst, a, b) }),
+		{"BroadcastTo", sh(1, 4), sh(1), e, func(a, b, dst types.Tensor) types.Tensor { return a.BroadcastTo(dst, e) }},
+		{"ReduceSum dim 0", m, sh(1), sh(4), func(a, b, dst types.Tensor) types.Tensor { return a.ReduceSum(dst, []int{0}) }},
+		{"ReduceMean dim 1", m, sh(1), sh(3), func(a, b, dst types.Tensor) types.Tensor { return a.ReduceMean(dst, []int{1}) }},
+		{"ReduceMax dim 0", m, sh(1), sh(4), func(a, b, dst types.Tensor) types.Tensor { return a.ReduceMax(dst, []int{0}) }},
+		{"ReduceMin dim 1", m, sh(1), sh(3), func(a, b, dst types.Tensor) types.Tensor { return a.ReduceMin(dst, []int{1}) }},
+
+		{"Dot of matrices (Frobenius)", m, m, sh(1), func(a, b, dst types.Tensor) types.Tensor { return scalar(dst, a.Dot(b)) }},
+		{"Tensordot of matrices", m, m, sh(1), func(a, b, dst types.Tensor) types.Tensor { return scalar(dst, a.Tensordot(b)) }},
+		{"Dot of strided vectors", sh(4, 3), sh(4, 3), sh(1), func(a, b, dst types.Tensor) types.Tensor {
+			return scalar(dst, firstColumn(a).Dot(firstColumn(b)))
+		}},
+		{"Dot of vectors", sh(6), sh(6), sh(1), func(a, b, dst types.Tensor) types.Tensor { return scalar(dst, a.Dot(b)) }},
+		{"Norm L1 of a matrix", m, sh(1), sh(1), func(a, b, dst types.Tensor) types.Tensor { return scalar(dst, a.Norm(0)) }},
+		{"Norm L2 of a matrix", m, sh(1), sh(1), func(a, b, dst types.Tensor) types.Tensor { return scalar(dst, a.Norm(1)) }},
+		{"Norm Frobenius of a matrix", m, sh(1), sh(1), func(a, b, dst types.Tensor) types.Tensor { return scalar(dst, a.Norm(2)) }},
+		{"Norm L1 of a strided vector", sh(4, 3), sh(1), sh(1), func(a, b, dst types.Tensor) types.Tensor { return scalar(dst, firstColumn(a).Norm(0)) }},
+		{"Norm L2 of a strided vector", sh(4, 3), sh(1), sh(1), func(a, b, dst types.Tensor) types.Tensor { return scalar(dst, firstColumn(a).Norm(1)) }},
+		{"MatVecMulTransposed", sh(3, 4), sh(3), sh(4), func(a, b, dst types.Tensor) types.Tensor { return a.MatVecMulTransposed(dst, a, b, 1, 0) }},
+		{"MatVecMulTransposed strided vector", sh(3, 4), sh(3, 2), sh(4), func(a, b, dst types.Tensor) types.Tensor {
+			return a.MatVecMulTransposed(dst, a, firstColumn(b), 1, 0)
+		}},
+
+		{"Reshape into dst", e, sh(1), sh(4, 2), func(a, b, dst types.Tensor) types.Tensor { return a.Reshape(dst, sh(4, 2)) }},
+		{"Reshape view", e, sh(1), sh(4, 2), func(a, b, dst types.Tensor) types.Tensor { return into(dst, a.Reshape(nil, sh(4, 2))) }},
+		{"Reshape view, rank 1", e, sh(1), sh(8), func(a, b, dst types.Tensor) types.Tensor { return into(dst, a.Reshape(nil, sh(8))) }},
+		{"Reshape view, rank 3", e, sh(1), sh(2, 2, 2), func(a, b, dst types.Tensor) types.Tensor { return into(dst, a.Reshape(nil, sh(2, 2, 2))) }},
+		{"Permute into dst", e, sh(1), sh(4, 2), func(a, b, dst types.Tensor) types.Tensor { return a.Permute(dst, []int{1, 0}) }},
+		{"Permute view", e, sh(1), sh(4, 2), func(a, b, dst types.Tensor) types.Tensor { return into(dst, a.Permute(nil, []int{1, 0})) }},
+		{"Transpose into dst", e, sh(1), sh(4, 2), func(a, b, dst types.Tensor) types.Tensor { return a.Transpose(dst, nil) }},
+		{"Transpose view", e, sh(1), sh(4, 2), func(a, b, dst types.Tensor) types.Tensor { return into(dst, a.Transpose(nil, nil)) }},
+	}
+	for _, name := range []string{"Dot of matrices (Frobenius)", "Tensordot of matrices", "Dot of strided vectors", "Dot of vectors",
+		"Norm L1 of a matrix", "Norm L2 of a matrix", "Norm Frobenius of a matrix", "Norm L1 of a strided vector", "Norm L2 of a strided vector",
+		"Reshape view", "Reshape view, rank 1", "Reshape view, rank 3", "Permute view", "Transpose view"} {
+		noDstOps[name] = true
+	}
+	for _, name := range []string{"Reshape into dst", "Reshape view", "Reshape view, rank 1", "Reshape view, rank 3", "Permute into dst", "Permute view", "Transpose into dst", "Transpose view"} {
+		anyDTypeOps[name] = true
+	}
+	return ops
+}
+
+// allViewOps is the whole table.
+func allViewOps() []viewOp { return append(append(viewOps(), layerViewOps()...), moreViewOps()...) }

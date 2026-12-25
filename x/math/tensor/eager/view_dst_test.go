@@ -101,20 +101,30 @@ var signedOps = map[string]bool{
 }
 
 // filled returns a tensor of the shape with distinct, positive, non-integer values that depend on seed.
+//
+// The tensors of the view tests are of viewDType (FP32 unless TestOpsOnSliceViewsDtypes sets another): for an integer type
+// the values are the integers 1 to 11.
 func filled(s shape.Shape, seed int) Tensor {
-	t := New(types.FP32, s)
+	t := New(viewDType, s)
 	for i := 0; i < t.Size(); i++ {
-		t.SetAt(0.5+0.25*float64((i*7+seed*3)%11), i)
+		if viewDType == types.FP32 || viewDType == types.FP64 {
+			t.SetAt(0.5+0.25*float64((i*7+seed*3)%11), i)
+		} else {
+			t.SetAt(float64(1+(i*7+seed*3)%11), i)
+		}
 	}
 	return t
 }
+
+// viewDType is the element type of the tensors the view tests make.
+var viewDType = types.FP32
 
 // rowView returns a view of a parent with twice the rows of s, covering the second half of them (a non-zero offset),
 // and the parent, which holds sentinels everywhere but the view when fill is false and a copy of src in the view when not nil.
 func rowView(s shape.Shape, src types.Tensor) (parent, view Tensor) {
 	ps := s.Clone()
 	ps[0] *= 2
-	parent = New(types.FP32, ps)
+	parent = New(viewDType, ps)
 	for i := 0; i < parent.Size(); i++ {
 		parent.SetAt(viewSentinel, i)
 	}
@@ -132,7 +142,7 @@ func rowView(s shape.Shape, src types.Tensor) (parent, view Tensor) {
 func columnView(s shape.Shape) (parent, view Tensor) {
 	ps := s.Clone()
 	ps[len(ps)-1] *= 2
-	parent = New(types.FP32, ps)
+	parent = New(viewDType, ps)
 	for i := 0; i < parent.Size(); i++ {
 		parent.SetAt(viewSentinel, i)
 	}
@@ -187,18 +197,47 @@ func guardView(t *testing.T, f func()) {
 
 func TestOpsOnSliceViews(t *testing.T) {
 	defer deadline(t)()
-	for _, op := range append(viewOps(), layerViewOps()...) {
+	runViewOps(t, allViewOps())
+}
+
+// viewDTypes are the element types TestOpsOnSliceViewsDtypes runs the table with, besides FP32.
+var viewDTypes = []types.DataType{types.INT8, types.INT16, types.INT32, types.UINT8, types.FP64}
+
+// TestOpsOnSliceViewsDtypes runs the table with the other element types. An operation that refuses a type on contiguous
+// tensors (a panic naming the type) is skipped: a refusal is not a wrong result. One that takes it must get the same
+// result from a view; and the operations in anyDTypeOps must take every type.
+func TestOpsOnSliceViewsDtypes(t *testing.T) {
+	defer deadline(t)()
+	for _, dt := range viewDTypes {
+		dt := dt
+		t.Run(fmt.Sprintf("dtype%d", dt), func(t *testing.T) {
+			viewDType = dt
+			defer func() { viewDType = types.FP32 }()
+			runViewOps(t, allViewOps())
+		})
+	}
+}
+
+// anyDTypeOps are the operations that move or re-describe elements and so take every element type.
+var anyDTypeOps = map[string]bool{"Copy": true, "Reshape": true, "Permute": true, "Transpose": true}
+
+func runViewOps(t *testing.T, ops []viewOp) {
+	for _, op := range ops {
 		op := op
 		a, b := filled(op.a, 1), filled(op.b, 2)
-		if signedOps[op.name] {
+		if signedOps[op.name] && viewDType != types.UINT8 {
 			for _, x := range []Tensor{a, b} {
 				for i := 1; i < x.Size(); i += 2 {
 					x.SetAt(-x.At(i), i)
 				}
 			}
 		}
-		want := New(types.FP32, op.out)
+		want := New(viewDType, op.out)
 		if r := runRecovered(func() { op.run(a, b, want) }); r != nil {
+			if viewDType != types.FP32 && !anyDTypeOps[op.name] {
+				t.Logf("%s: refuses %v on contiguous tensors (%v)", op.name, viewDType, r)
+				continue
+			}
 			t.Errorf("%s: the run on contiguous tensors panics: %v", op.name, r)
 			continue
 		}
@@ -248,7 +287,7 @@ func TestOpsOnSliceViews(t *testing.T) {
 		t.Run(op.name+"/receiver row view", func(t *testing.T) {
 			guardView(t, func() {
 				_, av := rowView(op.a, a)
-				got := New(types.FP32, op.out)
+				got := New(viewDType, op.out)
 				op.run(av, b, got)
 				for i := 0; i < want.Size(); i++ {
 					if !close32(got.At(i), want.At(i)) {
@@ -259,7 +298,7 @@ func TestOpsOnSliceViews(t *testing.T) {
 		})
 		t.Run(op.name+"/receiver column view", func(t *testing.T) {
 			guardView(t, func() {
-				got := New(types.FP32, op.out)
+				got := New(viewDType, op.out)
 				op.run(columnViewOf(a), b, got)
 				for i := 0; i < want.Size(); i++ {
 					if !close32(got.At(i), want.At(i)) {
@@ -270,7 +309,7 @@ func TestOpsOnSliceViews(t *testing.T) {
 		})
 		t.Run(op.name+"/operand column view", func(t *testing.T) {
 			guardView(t, func() {
-				got := New(types.FP32, op.out)
+				got := New(viewDType, op.out)
 				op.run(a, columnViewOf(b), got)
 				for i := 0; i < want.Size(); i++ {
 					if !close32(got.At(i), want.At(i)) {
@@ -282,7 +321,7 @@ func TestOpsOnSliceViews(t *testing.T) {
 		t.Run(op.name+"/operand row view", func(t *testing.T) {
 			guardView(t, func() {
 				_, bv := rowView(op.b, b)
-				got := New(types.FP32, op.out)
+				got := New(viewDType, op.out)
 				op.run(a, bv, got)
 				for i := 0; i < want.Size(); i++ {
 					if !close32(got.At(i), want.At(i)) {
