@@ -65,75 +65,36 @@ func (wp WhitePoint) XYZ() (float32, float32, float32) {
 	return float32(wp[0]), float32(wp[1]), float32(wp[2])
 }
 
+// daylightWhitePoints are the white points of the daylight illuminants for the 2° and the 10° observer. D55 has no
+// 2° white point defined, so both are the 10° one.
+var daylightWhitePoints = map[string][2]WhitePoint{
+	"D50": {WhitePointD50_2, WhitePointD50_10},
+	"D55": {WhitePointD55_10, WhitePointD55_10},
+	"D65": {WhitePointD65_2, WhitePointD65_10},
+	"D75": {WhitePointD75_2, WhitePointD75_10},
+}
+
+// fixedWhitePoints are the white points that do not depend on the observer.
+var fixedWhitePoints = map[string]WhitePoint{
+	"A": WhitePointA, "B": WhitePointB, "C": WhitePointC, "E": WhitePointE,
+	"F1": WhitePointF1, "F2": WhitePointF2, "F3": WhitePointF3, "F4": WhitePointF4, "F5": WhitePointF5, "F6": WhitePointF6,
+	"F7": WhitePointF7, "F8": WhitePointF8, "F9": WhitePointF9, "F10": WhitePointF10, "F11": WhitePointF11, "F12": WhitePointF12,
+	"LED_CW_6500K": WhitePointLED_CW_6500K, "LED_NW_4300K": WhitePointLED_NW_4300K,
+	"LED_WW_3000K": WhitePointLED_WW_3000K, "LED_VWW_2200K": WhitePointLED_VWW_2200K,
+}
+
 // getWhitePointForIlluminant returns the appropriate white point for the given illuminant name and observer.
-// Returns WhitePointD65_10 as default if no match is found.
+// Returns WhitePointD65_10 as default if no match is found (WhitePointD65_2 for the 2° observer).
 func getWhitePointForIlluminant(illuminantName string, observer ObserverType) WhitePoint {
-	switch illuminantName {
-	case "D50":
-		if observer == Observer2Deg {
-			return WhitePointD50_2
-		}
-		return WhitePointD50_10
-	case "D55":
-		if observer == Observer2Deg {
-			return WhitePointD55_10 // D55_2 not defined, use 10-deg
-		}
-		return WhitePointD55_10
-	case "D65":
-		if observer == Observer2Deg {
-			return WhitePointD65_2
-		}
-		return WhitePointD65_10
-	case "D75":
-		if observer == Observer2Deg {
-			return WhitePointD75_2
-		}
-		return WhitePointD75_10
-	case "A":
-		return WhitePointA
-	case "B":
-		return WhitePointB
-	case "C":
-		return WhitePointC
-	case "E":
-		return WhitePointE
-	case "F1":
-		return WhitePointF1
-	case "F2":
-		return WhitePointF2
-	case "F3":
-		return WhitePointF3
-	case "F4":
-		return WhitePointF4
-	case "F5":
-		return WhitePointF5
-	case "F6":
-		return WhitePointF6
-	case "F7":
-		return WhitePointF7
-	case "F8":
-		return WhitePointF8
-	case "F9":
-		return WhitePointF9
-	case "F10":
-		return WhitePointF10
-	case "F11":
-		return WhitePointF11
-	case "F12":
-		return WhitePointF12
-	case "LED_CW_6500K":
-		return WhitePointLED_CW_6500K
-	case "LED_NW_4300K":
-		return WhitePointLED_NW_4300K
-	case "LED_WW_3000K":
-		return WhitePointLED_WW_3000K
-	case "LED_VWW_2200K":
-		return WhitePointLED_VWW_2200K
-	default:
-		// Default to D65/10 if unknown
-		if observer == Observer2Deg {
-			return WhitePointD65_2
-		}
-		return WhitePointD65_10
+	if wp, ok := fixedWhitePoints[illuminantName]; ok {
+		return wp
 	}
+	pair, ok := daylightWhitePoints[illuminantName]
+	if !ok {
+		pair = daylightWhitePoints["D65"] // unknown: D65
+	}
+	if observer == Observer2Deg {
+		return pair[0]
+	}
+	return pair[1]
 }
