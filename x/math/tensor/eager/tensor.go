@@ -487,6 +487,8 @@ func clampUint8(v float64) uint8 {
 // At returns the element at the given indices.
 // When only one index is provided and tensor rank > 1, uses linear indexing (direct data access).
 // Otherwise, indices must match the tensor's dimensions for multi-dimensional access.
+// The element is converted to float64. For a complex64 tensor (C64) At returns the real part and drops the imaginary
+// part; whether that should be an error instead is an open question.
 func (t Tensor) At(indices ...int) float64 {
 	if t.shape == nil || (t.shape.Rank() == 0 && len(indices) == 0) {
 		if t.data == nil {
@@ -526,6 +528,8 @@ func (t Tensor) At(indices ...int) float64 {
 // SetAt sets the element at the given indices.
 // When only one index is provided and tensor rank > 1, uses linear indexing (direct data access).
 // Otherwise, indices must match the tensor's dimensions for multi-dimensional access.
+// The value is converted to the element type: a fraction is cut toward zero for an integer type and a value outside
+// its range is clamped. For a complex64 tensor (C64) SetAt stores complex(value, 0).
 func (t Tensor) SetAt(value float64, indices ...int) {
 	if t.shape == nil || (t.shape.Rank() == 0 && len(indices) == 0) {
 		if t.data == nil {
