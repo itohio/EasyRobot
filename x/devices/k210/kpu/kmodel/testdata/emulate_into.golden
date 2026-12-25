@@ -1,0 +1,24 @@
+1x1 conv: err=<nil> out=82e336d4a59c5a460a771196bba455b378a52b6302d61a44aef1910797f3a2f5 distinct=32
+3x3 conv, pad 0: err=<nil> out=59490e30a6a274615b4dbb4b68095bc4535efcb54ca1c42012da8daaf6204820 distinct=60
+3x3 conv, pad 9: err=<nil> out=99dafca1412ad10789bd6f5f0e998aa1476ba4d229efda404d463650d3e052f9 distinct=55
+3x3 depthwise: err=<nil> out=926fd5cc405630937f44c606824c4cd87c81664b2f36880a87ad515ffa226ad0 distinct=44
+1x1 depthwise: err=<nil> out=c188c7dccd409e439432d0c63cfad23977e63330d5d9f58946c8a2a5a8e5f48c distinct=25
+pool 1 (max 2x2): err=<nil> out=0ed21d2e37ae63bcef25a13f5c7f8bc9a7bb3fac4e536c6053794fdd8ec541c6 distinct=24
+pool 2 (mean 2x2): err=<nil> out=c1476438615319c492dd05d210adc7e6903285dee1f8fc023c7f24e59f112d4a distinct=10
+pool 3 (max 4x4): err=<nil> out=b89de6c053d83eecf138cc6d93a23cfb10a09b28c083d4e06f3414086812bca8 distinct=8
+pool 4 (mean 4x4): err=<nil> out=ba7558dddacd652d3f18c037d21858ebd6b004491e8f31f9b67b4778e5d13172 distinct=7
+pool 5 (top-left): err=<nil> out=735d0edcbc135156d28931c9fc5693d1dd266323db5bf978b8cd55c1d8238fc9 distinct=16
+pool 6 (right-top): err=<nil> out=a4d8eb30af2625cda9d3c9b86a3a6211d72afff62352d15160c1429d9d3710f9 distinct=16
+depthwise with pool 1: err=<nil> out=6db5ec0e1472a7257640a92ee734476ba1806339e1ce9201faea05c990d44d1f distinct=21
+odd size, partial windows: err=<nil> out=db17d6f556296bcaf25191a35e0e5043494d86c059625270136489335096d63e distinct=16
+scratch nil: err=<nil> out=1b63ac5b5e0a65ebfd1e7182c01a53071139983a1a5fd6d10a583f25f376f5c5 distinct=19
+scratch short: err=<nil> out=1b63ac5b5e0a65ebfd1e7182c01a53071139983a1a5fd6d10a583f25f376f5c5 distinct=19
+scratch exact: err=<nil> out=1b63ac5b5e0a65ebfd1e7182c01a53071139983a1a5fd6d10a583f25f376f5c5 distinct=19
+scratch long: err=<nil> out=1b63ac5b5e0a65ebfd1e7182c01a53071139983a1a5fd6d10a583f25f376f5c5 distinct=19
+scratch after the long run: 76546ffce3dd558221084868708bd1e9427bc2c439779d8b941a7ed042c108de tail zero=true
+input too short: err=kmodel: malformed file out=ea49aa9f6f6cf2d53d454e628ba5a339cc000230c4651655d0237711d747f50b distinct=1
+output too short: err=kmodel: malformed file out=659d36ca563ba4622daabb36a71dafaf6060cdcbf89bb12e75426198496d272c distinct=1
+depthwise with ic != oc: err=kmodel: malformed file out=66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925 distinct=1
+no pooling but a smaller output: err=kmodel: malformed file out=df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119 distinct=1
+unknown pool type: err=kmodel: layer type not supported: pool type 7 out=df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119 distinct=1
+pool output larger than the pooled input: err=kmodel: malformed file out=52e9e3add38bf08350e260942004423cf95fce71609ae1a46b260442db2608bb distinct=2
