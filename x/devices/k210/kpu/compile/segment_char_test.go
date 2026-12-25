@@ -12,8 +12,9 @@ import (
 
 // segmentLines describes gi.segment(i) for every layer i of g: nil, or the layers, groups (with their mode and
 // whether they are widened) and the maps at the ends.
-func segmentLines(g *qnet.Graph) string {
+func segmentLines(g *qnet.Graph, widen bool) string {
 	gi := newGraphInfo(g)
+	gi.widen = widen
 	var b strings.Builder
 	for i := range g.Layers {
 		s := gi.segment(i)
@@ -30,7 +31,7 @@ func segmentLines(g *qnet.Graph) string {
 }
 
 // TestSegmentCharacterisation pins segment on the test graphs (plain chains and forks, stride-2 layers that need a
-// sampling reader, small maps that widen, a scheduled graph) against testdata/segment.golden (set
+// sampling reader, a scheduled graph; with and without Options.Widen on small maps) against testdata/segment.golden (set
 // SEGMENT_GOLDEN_UPDATE=1 to rewrite it after an intended change).
 func TestSegmentCharacterisation(t *testing.T) {
 	sched := func(g *qnet.Graph) *qnet.Graph {
@@ -55,7 +56,9 @@ func TestSegmentCharacterisation(t *testing.T) {
 		{"ssd heads 16x24", ssdHeads(t, 16, 24)},
 		{"tail", tailGraph(t)},
 	} {
-		fmt.Fprintf(&b, "%s:\n%s", c.name, segmentLines(c.g))
+		for _, widen := range []bool{false, true} {
+			fmt.Fprintf(&b, "%s widen=%v:\n%s", c.name, widen, segmentLines(c.g, widen))
+		}
 	}
 	got := b.String()
 	if os.Getenv("SEGMENT_GOLDEN_UPDATE") != "" {
