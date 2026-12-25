@@ -30,15 +30,9 @@ func (u *Unmarshaller) readSingleWAV(path string, cfg config, dstType tensortype
 		return nil, types.NewError("unmarshal", "audio", "failed to create WAV decoder", nil)
 	}
 
-	// Read format info
-	decoder.ReadInfo()
-	if decoder.Err() != nil {
-		return nil, types.NewError("unmarshal", "audio", "failed to read WAV format info", decoder.Err())
-	}
-
-	format := decoder.Format()
-	if format == nil {
-		return nil, types.NewError("unmarshal", "audio", "WAV file has no format info", nil)
+	format, err := readWAVFormat(decoder)
+	if err != nil {
+		return nil, err
 	}
 
 	sampleRate := int(format.SampleRate)
@@ -48,6 +42,94 @@ func (u *Unmarshaller) readSingleWAV(path string, cfg config, dstType tensortype
 	u.lastSampleRate = sampleRate
 	u.lastChannels = numChannels
 
+	bitDepth := wavBitDepth(decoder)
+
+	// Detect if float format (WAV format 3 = IEEE float)
+	isFloat := decoder.WavAudioFormat == 3
+
+	tensorDtype := u.wavTensorDtype(dstType, bitDepth, isFloat)
+
+	if err := checkWAVConfig(cfg, sampleRate, numChannels); err != nil {
+		return nil, err
+	}
+
+	pcm, err := u.readWAVPCM(decoder, format)
+	if err != nil {
+		return nil, err
+	}
+
+	numFrames := len(pcm) / numChannels
+	if numFrames == 0 {
+		return nil, types.NewError("unmarshal", "audio", "WAV file contains no audio data", nil)
+	}
+
+	t, err := u.newWAVTensor(pcm, numFrames, numChannels, tensorDtype, bitDepth, isFloat, tensorFactory)
+	if err != nil {
+		return nil, err
+	}
+
+	// Update statistics
+	atomic.AddInt64(&u.stats.frames, int64(numFrames))
+	atomic.AddInt64(&u.stats.bytes, int64(len(pcm)*4)) // Approximate: int is 4 bytes
+
+	return t, nil
+}
+
+// newWAVTensor creates the [frames, channels] tensor through the factory (or
+// the default one) and fills it from the PCM samples.
+func (u *Unmarshaller) newWAVTensor(pcm []int, numFrames, numChannels int, tensorDtype tensortypes.DataType, bitDepth int, isFloat bool, tensorFactory func(tensortypes.DataType, types.Shape) types.Tensor) (types.Tensor, error) {
+	// Create tensor with shape [frames, channels]
+	shape := tensor.NewShape(numFrames, numChannels)
+
+	// Use provided tensor factory or default
+	if tensorFactory == nil {
+		tensorFactory = func(dtype tensortypes.DataType, shape types.Shape) types.Tensor {
+			return tensor.New(dtype, shape)
+		}
+	}
+
+	// Create tensor
+	t := tensorFactory(tensorDtype, shape)
+	if t == nil {
+		return nil, types.NewError("unmarshal", "audio", "failed to create tensor", nil)
+	}
+
+	// Convert PCM data to tensor data based on dtype
+	if err := u.fillTensorFromPCM(t, pcm, numFrames, numChannels, tensorDtype, bitDepth, isFloat); err != nil {
+		return nil, err
+	}
+
+	return t, nil
+}
+
+// wavTensorDtype is the destination type when one is given; otherwise the
+// type of the file, which is remembered as the last data type.
+func (u *Unmarshaller) wavTensorDtype(dstType tensortypes.DataType, bitDepth int, isFloat bool) tensortypes.DataType {
+	// Map WAV format to tensor dtype
+	if dstType != tensortypes.DT_UNKNOWN {
+		return dstType
+	}
+	tensorDtype := wavFormatToDtype(bitDepth, isFloat)
+	u.lastDataType = tensorDtype
+	return tensorDtype
+}
+
+// readWAVFormat reads the WAV header and returns the stream format.
+func readWAVFormat(decoder *wav.Decoder) (*audio.Format, error) {
+	decoder.ReadInfo()
+	if decoder.Err() != nil {
+		return nil, types.NewError("unmarshal", "audio", "failed to read WAV format info", decoder.Err())
+	}
+
+	format := decoder.Format()
+	if format == nil {
+		return nil, types.NewError("unmarshal", "audio", "WAV file has no format info", nil)
+	}
+	return format, nil
+}
+
+// wavBitDepth is the decoder's bit depth, 16 when the file does not say.
+func wavBitDepth(decoder *wav.Decoder) int {
 	// Detect bit depth from WAV decoder
 	bitDepth := int(decoder.BitDepth)
 	if bitDepth == 0 {
@@ -58,33 +140,30 @@ func (u *Unmarshaller) readSingleWAV(path string, cfg config, dstType tensortype
 		// Default to 16-bit PCM if not detected
 		bitDepth = 16
 	}
+	return bitDepth
+}
 
-	// Detect if float format (WAV format 3 = IEEE float)
-	isFloat := decoder.WavAudioFormat == 3
-
-	// Map WAV format to tensor dtype
-	var tensorDtype tensortypes.DataType
-	if dstType != tensortypes.DT_UNKNOWN {
-		tensorDtype = dstType
-	} else {
-		tensorDtype = wavFormatToDtype(bitDepth, isFloat)
-		u.lastDataType = tensorDtype
-	}
-
+// checkWAVConfig rejects a file whose sample rate or channel count differs
+// from the configured one.
+func checkWAVConfig(cfg config, sampleRate, numChannels int) error {
 	// Validate sample rate if specified
 	if cfg.wav.sampleRate > 0 && cfg.wav.sampleRate != sampleRate {
-		return nil, types.NewError("unmarshal", "audio",
+		return types.NewError("unmarshal", "audio",
 			fmt.Sprintf("sample rate mismatch: file has %d Hz, expected %d Hz (resampling not supported)",
 				sampleRate, cfg.wav.sampleRate), nil)
 	}
 
 	// Validate channels if specified
 	if cfg.wav.channels > 0 && cfg.wav.channels != numChannels {
-		return nil, types.NewError("unmarshal", "audio",
+		return types.NewError("unmarshal", "audio",
 			fmt.Sprintf("channel count mismatch: file has %d channels, expected %d",
 				numChannels, cfg.wav.channels), nil)
 	}
+	return nil
+}
 
+// readWAVPCM reads every frame of the file through pooled buffers.
+func (u *Unmarshaller) readWAVPCM(decoder *wav.Decoder, format *audio.Format) ([]int, error) {
 	// Read all PCM data
 	// Use IntBuffer for PCM data (works for all integer formats)
 	intBuf := &audio.IntBuffer{
@@ -93,7 +172,7 @@ func (u *Unmarshaller) readSingleWAV(path string, cfg config, dstType tensortype
 	}
 
 	// Read all frames using pooled buffers
-	chunkSize := 1024 * numChannels
+	chunkSize := 1024 * int(format.NumChannels)
 	for {
 		// Get pooled buffer
 		bufData := u.intPool.Get(chunkSize)
@@ -118,38 +197,7 @@ func (u *Unmarshaller) readSingleWAV(path string, cfg config, dstType tensortype
 			break
 		}
 	}
-
-	numFrames := len(intBuf.Data) / numChannels
-	if numFrames == 0 {
-		return nil, types.NewError("unmarshal", "audio", "WAV file contains no audio data", nil)
-	}
-
-	// Create tensor with shape [frames, channels]
-	shape := tensor.NewShape(numFrames, numChannels)
-
-	// Use provided tensor factory or default
-	if tensorFactory == nil {
-		tensorFactory = func(dtype tensortypes.DataType, shape types.Shape) types.Tensor {
-			return tensor.New(dtype, shape)
-		}
-	}
-
-	// Create tensor
-	t := tensorFactory(tensorDtype, shape)
-	if t == nil {
-		return nil, types.NewError("unmarshal", "audio", "failed to create tensor", nil)
-	}
-
-	// Convert PCM data to tensor data based on dtype
-	if err := u.fillTensorFromPCM(t, intBuf.Data, numFrames, numChannels, tensorDtype, bitDepth, isFloat); err != nil {
-		return nil, err
-	}
-
-	// Update statistics
-	atomic.AddInt64(&u.stats.frames, int64(numFrames))
-	atomic.AddInt64(&u.stats.bytes, int64(len(intBuf.Data)*4)) // Approximate: int is 4 bytes
-
-	return t, nil
+	return intBuf.Data, nil
 }
 
 // wavFormatToDtype maps WAV file format to tensor data type.
