@@ -99,6 +99,39 @@ const (
 	ProductIDValue = 0x17
 )
 
+// Serial port timings, from the AC Electrical Specifications table of the data sheet (AV02-0366EN, p. 11). The driver
+// waits at least this long at each point; see the doc of each.
+const (
+	// TSRAD is tSRAD, 50 µs: the time from the address of a read to the first bit of its data, for every register but
+	// Motion (0x02) and Motion_Burst (0x50). Read8 waits it between the address and the data.
+	TSRAD = 50 * time.Microsecond
+	// TSRADMotion is tSRAD-MOT, 75 µs: tSRAD for a read of Motion (0x02) or Motion_Burst (0x50). Read8 of Motion and
+	// ReadMotion wait it between the address and the data.
+	TSRADMotion = 75 * time.Microsecond
+	// TSWW is tSWW, 50 µs: the time from the last data bit of a write to the last bit of the next write. Every command
+	// after a write waits it (a write after it) or TSWR (a read after it) before it starts.
+	TSWW = 50 * time.Microsecond
+	// TSWR is tSWR, 50 µs: the time from the last data bit of a write to the last address bit of the next read. A read,
+	// a motion burst or a pixel burst after a write waits it before it starts.
+	TSWR = 50 * time.Microsecond
+	// TSRW is tSRW (and tSRR), 250 ns: the time from the last data bit of a read to the first address bit of the next
+	// command. A command after a Read8 waits it before it starts.
+	TSRW = 250 * time.Nanosecond
+	// TBEXIT is tBEXIT, 4 µs: the time NCS must stay high to end a burst. A command after ReadMotion waits it before it
+	// starts.
+	TBEXIT = 4 * time.Microsecond
+)
+
+// cmdKind is the kind of the command last sent, which decides how long the next one waits before it starts.
+type cmdKind uint8
+
+const (
+	cmdNone cmdKind = iota
+	cmdWrite
+	cmdRead
+	cmdBurst
+)
+
 // MotionData contains motion information from the sensor.
 type MotionData struct {
 	Motion   uint8
@@ -119,6 +152,26 @@ type Device struct {
 	csPin       devices.Pin
 	resetPin    devices.Pin
 	initialized bool
+	last        cmdKind // the command sent last (none before the first)
+}
+
+// gap waits the data sheet's minimum time between the command sent last and next, then records next as the one sent
+// last: TSWW after a write before a write, TSWR after a write before a read or a burst, TSRW after a read, TBEXIT after
+// a burst.
+func (d *Device) gap(next cmdKind) {
+	switch d.last {
+	case cmdWrite:
+		if next == cmdWrite {
+			d.Delay(TSWW)
+		} else {
+			d.Delay(TSWR)
+		}
+	case cmdRead:
+		d.Delay(TSRW)
+	case cmdBurst:
+		d.Delay(TBEXIT)
+	}
+	d.last = next
 }
 
 // New creates a new ADNS3080 connection.
@@ -202,12 +255,14 @@ func (d *Device) ReadMotion() (*MotionData, error) {
 	var data MotionData
 	buf := make([]byte, 7) // motion, dx, dy, squal, shutter_h, shutter_l, max pixel
 
+	d.gap(cmdBurst)
 	d.csPin.Low()
 	// Send motion burst command
 	if _, err := d.bus.Transfer(MotionBurst); err != nil {
 		d.csPin.High()
 		return nil, err
 	}
+	d.Delay(TSRADMotion)
 
 	// Read 7 bytes
 	for i := range buf {
@@ -246,8 +301,8 @@ func (d *Device) FrameCapture(data []byte) (int, error) {
 		return 0, err
 	}
 
+	d.gap(cmdBurst)
 	d.csPin.Low()
-	d.Delay(50 * time.Microsecond)
 
 	// Send pixel burst command
 	if _, err := d.bus.Transfer(PixelBurst); err != nil {
@@ -255,7 +310,7 @@ func (d *Device) FrameCapture(data []byte) (int, error) {
 		return 0, err
 	}
 
-	d.Delay(50 * time.Microsecond)
+	d.Delay(TSRAD)
 
 	started := false
 	timeout := 0
@@ -289,14 +344,17 @@ func (d *Device) FrameCapture(data []byte) (int, error) {
 	}
 
 	d.csPin.High()
-	d.Delay(14 * time.Microsecond)
+	d.Delay(14 * time.Microsecond) // at least TBEXIT
+	d.last = cmdNone
 
 	return PixelsX * PixelsY, nil
 }
 
-// Read8 reads an 8-bit register: it sends the address, waits 20 µs, and returns the byte the sensor answers to a dummy
-// byte. A bus error is returned with 0.
+// Read8 reads an 8-bit register: it sends the address, waits TSRAD (TSRADMotion for Motion), and returns the byte the
+// sensor answers to a dummy byte. Before it starts it waits the gap the previous command needs (TSWR after a write,
+// TSRW after a read, TBEXIT after a motion burst). A bus error is returned with 0.
 func (d *Device) Read8(reg uint8) (uint8, error) {
+	d.gap(cmdRead)
 	d.csPin.Low()
 	defer d.csPin.High()
 
@@ -304,12 +362,18 @@ func (d *Device) Read8(reg uint8) (uint8, error) {
 	if _, err := d.bus.Transfer(reg & 0x7F); err != nil {
 		return 0, err
 	}
-	d.Delay(20 * time.Microsecond)
+	if reg&0x7F == Motion {
+		d.Delay(TSRADMotion)
+	} else {
+		d.Delay(TSRAD)
+	}
 	return d.bus.Transfer(0xFF)
 }
 
-// Write8 writes an 8-bit register.
+// Write8 writes an 8-bit register. Before it starts it waits the gap the previous command needs (TSWW after a write,
+// TSRW after a read, TBEXIT after a motion burst).
 func (d *Device) Write8(reg uint8, value uint8) error {
+	d.gap(cmdWrite)
 	d.csPin.Low()
 	defer d.csPin.High()
 
