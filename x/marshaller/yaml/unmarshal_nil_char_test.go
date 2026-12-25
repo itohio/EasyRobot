@@ -27,8 +27,9 @@ func TestUnmarshalTypedNilDestinationIsAnError(t *testing.T) {
 	var ts *[]float32
 	var ti *int
 	for name, dst := range map[string]any{"tensor": tn, "slice": ts, "int": ti} {
-		if err := unmarshalSafely(t, validTensorYAML, dst); err == nil {
-			t.Errorf("%s: no error", name)
+		err := unmarshalSafely(t, validTensorYAML, dst)
+		if err == nil || !strings.Contains(err.Error(), "dst is a nil") {
+			t.Errorf("%s: error = %v, want one saying the destination is a nil pointer", name, err)
 		}
 	}
 }
