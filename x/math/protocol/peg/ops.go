@@ -380,6 +380,8 @@ func decodeField(buf []byte, spec FieldSpec) (interface{}, error) {
 	case FieldFloat64:
 		bits := binary.LittleEndian.Uint64(buf)
 		return math.Float64frombits(bits), nil
+	case FieldStringFixed:
+		return string(bytes.TrimRight(buf[:required], "\x00")), nil
 	default:
 		return nil, fmt.Errorf("unsupported field type %d", spec.Type)
 	}

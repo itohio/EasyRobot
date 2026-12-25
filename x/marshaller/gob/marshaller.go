@@ -2,6 +2,7 @@ package gob
 
 import (
 	"encoding/gob"
+	"fmt"
 	"io"
 	"reflect"
 
@@ -97,12 +98,8 @@ func (m *Marshaller) valueToGob(value any) (*gobValue, error) {
 		return m.sliceToGob(rv)
 	}
 
-	// Fallback to generic gob encoding
-	// For generic values, we just use gob's default encoding
-	return &gobValue{
-		Kind: "generic",
-		// For generic values, we don't convert them - gob will handle it
-	}, nil
+	// Nothing above can write it, and no unmarshaller can read a record without a payload.
+	return nil, fmt.Errorf("unsupported value type %T", value)
 }
 
 func (m *Marshaller) sliceToGob(rv reflect.Value) (*gobValue, error) {

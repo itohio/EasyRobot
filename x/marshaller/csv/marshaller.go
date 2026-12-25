@@ -269,53 +269,40 @@ func (m *Marshaller) marshalSlice(writer *csv.Writer, rv reflect.Value, hasHeade
 	return m.marshalSliceRow(writer, rv, kind, hasHeader)
 }
 
-// marshalSliceColumn writes the elements of rv one per row, after a "value" header row if hasHeader.
+// marshalSliceColumn writes the elements of rv one per row, after a "value" header row if hasHeader. Nothing is written
+// when the element type is not supported.
 func (m *Marshaller) marshalSliceColumn(writer *csv.Writer, rv reflect.Value, kind reflect.Kind, hasHeader bool) error {
+	cells, err := sliceRowCells(rv, kind)
+	if err != nil {
+		return err
+	}
 	if hasHeader {
 		if err := writer.Write([]string{"value"}); err != nil {
 			return types.NewError("marshal", "csv", "failed to write header", err)
 		}
 	}
-
-	// Write data based on element type
-	switch kind {
-	case reflect.Float32:
-		values := rv.Interface().([]float32)
-		return m.writeFloat32Column(writer, values)
-	case reflect.Float64:
-		values := rv.Interface().([]float64)
-		return m.writeFloat64Column(writer, values)
-	case reflect.Complex64:
-		values := rv.Interface().([]complex64)
-		return m.writeComplex64Column(writer, values)
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		return m.writeIntColumn(writer, rv)
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		return m.writeUintColumn(writer, rv)
-	case reflect.String:
-		values := rv.Interface().([]string)
-		return m.writeStringColumn(writer, values)
-	default:
-		return types.NewError("marshal", "csv", fmt.Sprintf("unsupported slice element type: %s", kind), nil)
+	for _, cell := range cells {
+		if err := writer.Write([]string{cell}); err != nil {
+			return types.NewError("marshal", "csv", "failed to write row", err)
+		}
 	}
+	return nil
 }
 
 // marshalSliceRow writes the elements of rv as one row, after a col_0, col_1, ... header row if hasHeader.
 func (m *Marshaller) marshalSliceRow(writer *csv.Writer, rv reflect.Value, kind reflect.Kind, hasHeader bool) error {
-	length := rv.Len()
+	row, err := sliceRowCells(rv, kind)
+	if err != nil {
+		return err
+	}
 	if hasHeader {
-		header := make([]string, length)
-		for i := 0; i < length; i++ {
+		header := make([]string, len(row))
+		for i := range header {
 			header[i] = fmt.Sprintf("col_%d", i)
 		}
 		if err := writer.Write(header); err != nil {
 			return types.NewError("marshal", "csv", "failed to write header", err)
 		}
-	}
-
-	row, err := sliceRowCells(rv, kind)
-	if err != nil {
-		return err
 	}
 	if err := writer.Write(row); err != nil {
 		return types.NewError("marshal", "csv", "failed to write row", err)
@@ -323,25 +310,22 @@ func (m *Marshaller) marshalSliceRow(writer *csv.Writer, rv reflect.Value, kind 
 	return nil
 }
 
-// sliceRowCells formats the elements of rv, whose elements are of kind kind, as the cells of one CSV row.
+// sliceRowCells formats the elements of rv (a slice or an array whose elements are of kind kind) as one cell each.
 func sliceRowCells(rv reflect.Value, kind reflect.Kind) ([]string, error) {
 	length := rv.Len()
 	row := make([]string, length)
 	switch kind {
 	case reflect.Float32:
-		values := rv.Interface().([]float32)
-		for i, val := range values {
-			row[i] = formatFloat32(val)
+		for i := 0; i < length; i++ {
+			row[i] = formatFloat32(float32(rv.Index(i).Float()))
 		}
 	case reflect.Float64:
-		values := rv.Interface().([]float64)
-		for i, val := range values {
-			row[i] = formatFloat64(val)
+		for i := 0; i < length; i++ {
+			row[i] = formatFloat64(rv.Index(i).Float())
 		}
 	case reflect.Complex64:
-		values := rv.Interface().([]complex64)
-		for i, val := range values {
-			row[i] = formatComplex64(val)
+		for i := 0; i < length; i++ {
+			row[i] = formatComplex64(complex64(rv.Index(i).Complex()))
 		}
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		for i := 0; i < length; i++ {
@@ -352,74 +336,13 @@ func sliceRowCells(rv reflect.Value, kind reflect.Kind) ([]string, error) {
 			row[i] = strconv.FormatUint(rv.Index(i).Uint(), 10)
 		}
 	case reflect.String:
-		values := rv.Interface().([]string)
-		copy(row, values)
+		for i := 0; i < length; i++ {
+			row[i] = rv.Index(i).String()
+		}
 	default:
 		return nil, types.NewError("marshal", "csv", fmt.Sprintf("unsupported slice element type: %s", kind), nil)
 	}
 	return row, nil
-}
-
-// writeFloat32Column writes a float32 column.
-func (m *Marshaller) writeFloat32Column(writer *csv.Writer, values []float32) error {
-	for _, val := range values {
-		if err := writer.Write([]string{formatFloat32(val)}); err != nil {
-			return types.NewError("marshal", "csv", "failed to write row", err)
-		}
-	}
-	return nil
-}
-
-// writeFloat64Column writes a float64 column.
-func (m *Marshaller) writeFloat64Column(writer *csv.Writer, values []float64) error {
-	for _, val := range values {
-		if err := writer.Write([]string{formatFloat64(val)}); err != nil {
-			return types.NewError("marshal", "csv", "failed to write row", err)
-		}
-	}
-	return nil
-}
-
-// writeIntColumn writes an integer column.
-func (m *Marshaller) writeIntColumn(writer *csv.Writer, rv reflect.Value) error {
-	for i := 0; i < rv.Len(); i++ {
-		val := rv.Index(i).Int()
-		if err := writer.Write([]string{strconv.FormatInt(val, 10)}); err != nil {
-			return types.NewError("marshal", "csv", "failed to write row", err)
-		}
-	}
-	return nil
-}
-
-// writeUintColumn writes an unsigned integer column.
-func (m *Marshaller) writeUintColumn(writer *csv.Writer, rv reflect.Value) error {
-	for i := 0; i < rv.Len(); i++ {
-		val := rv.Index(i).Uint()
-		if err := writer.Write([]string{strconv.FormatUint(val, 10)}); err != nil {
-			return types.NewError("marshal", "csv", "failed to write row", err)
-		}
-	}
-	return nil
-}
-
-// writeStringColumn writes a string column.
-func (m *Marshaller) writeStringColumn(writer *csv.Writer, values []string) error {
-	for _, val := range values {
-		if err := writer.Write([]string{val}); err != nil {
-			return types.NewError("marshal", "csv", "failed to write row", err)
-		}
-	}
-	return nil
-}
-
-// writeComplex64Column writes a complex64 column.
-func (m *Marshaller) writeComplex64Column(writer *csv.Writer, values []complex64) error {
-	for _, val := range values {
-		if err := writer.Write([]string{formatComplex64(val)}); err != nil {
-			return types.NewError("marshal", "csv", "failed to write row", err)
-		}
-	}
-	return nil
 }
 
 // formatFloat32 formats a float32 value for CSV.

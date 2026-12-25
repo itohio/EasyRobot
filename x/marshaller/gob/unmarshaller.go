@@ -83,7 +83,11 @@ func (u *Unmarshaller) gobToValue(gv *gobValue, opts types.Options) (any, error)
 		if opts.DestinationType != 0 {
 			return gobToTensorWithConversion(*gv.Tensor, opts.DestinationType, tensorFactory)
 		}
-		return gobToTensor(*gv.Tensor, tensorFactory), nil
+		t, err := gobToTensor(*gv.Tensor, tensorFactory)
+		if err != nil {
+			return nil, err
+		}
+		return t, nil
 
 	case "layer":
 		if gv.Layer == nil {
