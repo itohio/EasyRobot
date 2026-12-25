@@ -1,0 +1,13 @@
+title="Charted"
+prop tags="a,b"
+prop title="Charted"
+edge kind=3 doc:notes/charted.md -> tag:a w=1 src=notes/charted.md
+edge kind=3 doc:notes/charted.md -> tag:b w=1 src=notes/charted.md
+edge kind=3 doc:notes/charted.md -> tag:tagged w=1 src=notes/charted.md
+link {Target:other.md Kind:2 Line:9}
+link {Target:Wiki Page Kind:1 Line:9}
+chunk ord=0 heading=["Charted"] lines=[5 5] tokens=15
+chunk ord=1 heading=["Top heading"] lines=[7 9] tokens=19
+chunk ord=2 heading=["Top heading" "Bigger child"] lines=[11 21] tokens=25
+chunk ord=3 heading=["Top heading" "Bigger child" "Deep"] lines=[23 25] tokens=16
+chunk ord=4 heading=["Second top"] lines=[27 35] tokens=59
