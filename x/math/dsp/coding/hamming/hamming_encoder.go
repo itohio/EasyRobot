@@ -8,7 +8,8 @@ import (
 // Encoder implements Hamming(7,4) encoding at the byte level.
 // It implements the chain.Processor[byte, byte] interface for composability.
 // Hamming(7,4) encodes 4 data bits into 7 bits (4 data + 3 parity).
-// It can correct single-bit errors and detect double-bit errors.
+// The code corrects any single-bit error in a codeword; it cannot detect two or more
+// (see Decoder). Bit 7 of each output byte is always 0.
 // Encodes data by processing bytes as nibbles (4-bit chunks).
 // Each input byte (2 nibbles) produces 2 output bytes (each 7-bit codeword in a byte).
 type Encoder struct {

@@ -7,7 +7,10 @@ import (
 
 // Decoder implements Hamming(7,4) decoding at the byte level.
 // It implements the chain.Processor[byte, byte] interface for composability.
-// Hamming(7,4) can correct single-bit errors and detect double-bit errors.
+// It corrects any single-bit error in a 7-bit codeword. Two or more bit errors in a
+// codeword decode to a wrong value without an error: Hamming(7,4) cannot tell them
+// from a single error, and Process reports nothing. Bit 7 of each codeword byte is not
+// part of the code and is ignored.
 // Decodes data by processing 7-bit codewords back to 4-bit nibbles.
 // Each 2 input bytes (2 codewords) produce 1 output byte (2 nibbles).
 type Decoder struct {
@@ -27,7 +30,7 @@ func NewDecoder() *Decoder {
 }
 
 // decodeCodeword decodes a 7-bit Hamming codeword to a 4-bit nibble.
-// Also detects and corrects single-bit errors.
+// Corrects any single-bit error; two or more bit errors decode to a wrong nibble.
 // Returns the decoded nibble and a boolean indicating if an error was corrected.
 func (h *Decoder) decodeCodeword(codeword uint8) (uint8, bool) {
 	// Extract bits (0-indexed positions)

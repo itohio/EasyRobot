@@ -31,8 +31,8 @@ evidence: "go test -count=1 ./x/math/dsp/coding/hamming → ok, 20/20 PASS (2026
 ## TODOs
 
 - [ ] Add SECDED (8,4) variant using bit 7 and expose detected-uncorrectable count — hamming/hamming_decoder.go:30-72 #p2
-- [ ] Fix "detects double-bit errors" comments — hamming/hamming_encoder.go:13, hamming_decoder.go:12 #p3
-- [ ] Batch writes (one `dst.Write` per chunk) — hamming/hamming_encoder.go:123-134, hamming_decoder.go:158 #p3
+- [x] Fix "detects double-bit errors" comments (done in ER-READ-CODE-34B; pinned by `TestTwoBitErrorsDecodeToAWrongByteWithoutAnError`) — hamming/hamming_encoder.go:13, hamming_decoder.go:12 #p3
+- [x] Batch writes (one `dst.Write` per chunk; done in ER-READ-CODE-34) — hamming/hamming_encoder.go:123-134, hamming_decoder.go:158 #p3
 - [ ] Optional bit packing (7 bits/codeword) and block interleaver for burst channels — hamming/ #p2
 
 ## Links
