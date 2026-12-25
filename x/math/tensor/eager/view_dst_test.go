@@ -26,11 +26,6 @@ type viewOp struct {
 	run       func(a, b, dst types.Tensor) types.Tensor
 }
 
-// stridedInputUnsupported are the operations that read their operands as if they were contiguous (a defect of its own: not
-// about the offset, and not in the four operations ER-READ-CODE-21B fixes): the column view receiver and operand cases
-// skip them. Listed in ER-READ-CODE-21B.
-var stridedInputUnsupported = map[string]bool{"MatMul": true}
-
 func viewOps() []viewOp {
 	e := shape.NewShape(2, 4)
 	return []viewOp{
@@ -51,6 +46,32 @@ func viewOps() []viewOp {
 			diff := New(types.FP32, a.Shape())
 			return a.Subtract(diff, b).ReLU(dst)
 		}},
+		{"ReLU6", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.ReLU6(dst) }},
+		{"LeakyReLU", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.LeakyReLU(dst, 0.1) }},
+		{"ELU", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.ELU(dst, 1.5) }},
+		{"Softplus", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Softplus(dst) }},
+		{"Swish", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Swish(dst) }},
+		{"GELU", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.GELU(dst) }},
+		{"Softmax dim 1", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Softmax(1, dst) }},
+		{"Softmax dim 0", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Softmax(0, dst) }},
+		{"ReLUGrad", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.ReLUGrad(dst, b) }},
+		{"SigmoidGrad", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.SigmoidGrad(dst, b) }},
+		{"TanhGrad", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.TanhGrad(dst, b) }},
+		{"Pow", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Pow(dst, 2) }},
+		{"Log", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Log(dst) }},
+		{"Abs", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Abs(dst) }},
+		{"Sign", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Sign(dst) }},
+		{"Cos", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Cos(dst) }},
+		{"Sin", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Sin(dst) }},
+		{"SubScalar", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.SubScalar(dst, 3) }},
+		{"MulScalar", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.MulScalar(dst, 3) }},
+		{"DivScalar", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.DivScalar(dst, 3) }},
+		{"Less", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Less(dst, b) }},
+		{"Equal", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Equal(dst, b) }},
+		{"GreaterScalar", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.GreaterScalar(dst, 1.5) }},
+		{"Mean over rows", e, e, shape.NewShape(4), func(a, b, dst types.Tensor) types.Tensor { return a.Mean(dst, []int{0}) }},
+		{"Max over columns", e, e, shape.NewShape(2), func(a, b, dst types.Tensor) types.Tensor { return a.Max(dst, []int{1}) }},
+		{"L2Normalize dim 1", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.L2Normalize(dst, 1) }},
 		{"Sigmoid", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Sigmoid(dst) }},
 		{"Tanh", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Tanh(dst) }},
 		{"Greater", e, e, e, func(a, b, dst types.Tensor) types.Tensor { return a.Greater(dst, b) }},
@@ -58,6 +79,12 @@ func viewOps() []viewOp {
 		{"MatMul", shape.NewShape(2, 3), shape.NewShape(3, 4), e, func(a, b, dst types.Tensor) types.Tensor { return a.MatMul(dst, b) }},
 		{"Sum over rows", e, e, shape.NewShape(4), func(a, b, dst types.Tensor) types.Tensor { return a.Sum(dst, []int{0}) }},
 	}
+}
+
+// signedOps get inputs of both signs (every other element negated), so that both branches of the activation run.
+var signedOps = map[string]bool{
+	"ReLU": true, "ReLU of the receiver": true, "Sigmoid": true, "Tanh": true, "ReLU6": true, "LeakyReLU": true, "ELU": true, "Softplus": true,
+	"Swish": true, "GELU": true, "Softmax dim 1": true, "Softmax dim 0": true, "ReLUGrad": true, "SigmoidGrad": true, "TanhGrad": true,
 }
 
 // filled returns a tensor of the shape with distinct, positive, non-integer values that depend on seed.
@@ -130,6 +157,13 @@ func TestOpsOnSliceViews(t *testing.T) {
 	for _, op := range viewOps() {
 		op := op
 		a, b := filled(op.a, 1), filled(op.b, 2)
+		if signedOps[op.name] {
+			for _, x := range []Tensor{a, b} {
+				for i := 1; i < x.Size(); i += 2 {
+					x.SetAt(-x.At(i), i)
+				}
+			}
+		}
 		want := New(types.FP32, op.out)
 		op.run(a, b, want)
 
@@ -183,9 +217,6 @@ func TestOpsOnSliceViews(t *testing.T) {
 			})
 		})
 		t.Run(op.name+"/receiver column view", func(t *testing.T) {
-			if stridedInputUnsupported[op.name] {
-				t.Skip("the operation reads strided operands as contiguous (listed in ER-READ-CODE-21B)")
-			}
 			guardView(t, func() {
 				got := New(types.FP32, op.out)
 				op.run(columnViewOf(a), b, got)
@@ -197,9 +228,6 @@ func TestOpsOnSliceViews(t *testing.T) {
 			})
 		})
 		t.Run(op.name+"/operand column view", func(t *testing.T) {
-			if stridedInputUnsupported[op.name] {
-				t.Skip("the operation reads strided operands as contiguous (listed in ER-READ-CODE-21B)")
-			}
 			guardView(t, func() {
 				got := New(types.FP32, op.out)
 				op.run(a, columnViewOf(b), got)
@@ -241,4 +269,40 @@ func TestMatMulTransposedWithOffsetOperand(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestMatMulTransposedViewOperand: an operand that is a transposed view (the inner step is not 1: no leading dimension
+// can describe it) multiplies like the same values in a tensor of their own, as a receiver and as an operand, 2D and batched.
+func TestMatMulTransposedViewOperand(t *testing.T) {
+	defer deadline(t)()
+	check := func(name string, got, want types.Tensor) {
+		t.Helper()
+		if !got.Shape().Equal(want.Shape()) {
+			t.Fatalf("%s: shape %v, want %v", name, got.Shape(), want.Shape())
+		}
+		for i := 0; i < want.Size(); i++ {
+			if !close32(got.At(i), want.At(i)) {
+				t.Fatalf("%s: element %d = %v, want %v", name, i, got.At(i), want.At(i))
+			}
+		}
+	}
+	// 2D: At is a [2,3] view of a [3,2] tensor
+	a, b := filled(shape.NewShape(3, 2), 1), filled(shape.NewShape(3, 4), 2)
+	at := a.Permute(nil, []int{1, 0}).(Tensor)
+	atCopy := New(types.FP32, at.Shape())
+	atCopy.Copy(at)
+	check("2D receiver", at.MatMul(nil, b), atCopy.MatMul(nil, b))
+	c := filled(shape.NewShape(4, 2), 3)
+	ct := c.Permute(nil, []int{1, 0}).(Tensor) // [2,4]
+	ctCopy := New(types.FP32, ct.Shape())
+	ctCopy.Copy(ct)
+	d := filled(shape.NewShape(3, 2), 4)
+	check("2D operand", d.MatMul(nil, ct), d.MatMul(nil, ctCopy))
+	// batched: [2,3,2] permuted to [2,2,3] on the last two dimensions
+	p := filled(shape.NewShape(2, 3, 2), 5)
+	pt := p.Permute(nil, []int{0, 2, 1}).(Tensor)
+	ptCopy := New(types.FP32, pt.Shape())
+	ptCopy.Copy(pt)
+	q := filled(shape.NewShape(2, 3, 4), 6)
+	check("batched receiver", pt.MatMul(nil, q), ptCopy.MatMul(nil, q))
 }
