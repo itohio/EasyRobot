@@ -80,14 +80,20 @@ func DesignSVF(fc, q, fs float64) SVFCoeffs {
 	for e < svfMaxExp && math.Max(a2, g8)*float64(uint32(1)<<(e+1)) < 1<<15 {
 		e++
 	}
-	m := func(c float64, e uint32) int32 {
-		return int32(math.Min(math.Max(math.Round(c*float64(uint32(1)<<e)), 1), 1<<15-1))
-	}
-	c := SVFCoeffs{M1: m(a1, 15), M2: m(a2, e), M3: m(g8, e), E: e - 15}
+	c := SVFCoeffs{M1: svfMantissa(a1, 15), M2: svfMantissa(a2, e), M3: svfMantissa(g8, e), E: e - 15}
+	gram := svfErrorForm(a1, a2, g, fc, fs)
+	return svfBestNearby(c, gram, a1, a2, g, e)
+}
 
-	// The quadratic form: G[i][j] = sum w Re(conj(J_i) J_j), J the three partial derivatives of
-	// H = a2 g u / D, u = (z+1)/(z-1), D = 1 - a1 p + a2 g r, p = 2/(z+1), r = 2/(z-1).
-	var gram [3][3]float64
+// svfMantissa is c as a mantissa under the exponent e: c*2^e rounded, kept in 1 to 2^15-1.
+func svfMantissa(c float64, e uint32) int32 {
+	return int32(math.Min(math.Max(math.Round(c*float64(uint32(1)<<e)), 1), 1<<15-1))
+}
+
+// svfErrorForm is the quadratic form of the response error in the errors of (a1, a2, g): G[i][j] = sum w Re(conj(J_i)
+// J_j), J the three partial derivatives of H = a2 g u / D, u = (z+1)/(z-1), D = 1 - a1 p + a2 g r, p = 2/(z+1),
+// r = 2/(z-1), over a log-spaced grid of 48 frequencies from fc/8 up to fs/2.
+func svfErrorForm(a1, a2, g, fc, fs float64) (gram [3][3]float64) {
 	w0 := math.Pi * fc / fs / 8 // from fc/8 up to fs/2 (omega = pi): below it H is 1 and the errors vanish
 	const points = 48
 	ratio := math.Pow(math.Pi/w0, 1/float64(points-1))
@@ -109,6 +115,12 @@ func DesignSVF(fc, q, fs float64) SVFCoeffs {
 		}
 		w *= ratio
 	}
+	return gram
+}
+
+// svfBestNearby returns the point of the lattice within 3 steps of the rounded mantissas c (exponent e) at which the
+// error form gram, for the exact coefficients a1, a2 and g, is least; c itself is one of the 343 points.
+func svfBestNearby(c SVFCoeffs, gram [3][3]float64, a1, a2, g float64, e uint32) SVFCoeffs {
 	sc := float64(uint32(1) << e)
 	best := math.Inf(1)
 	out := c
