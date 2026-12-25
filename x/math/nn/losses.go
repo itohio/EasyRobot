@@ -141,7 +141,8 @@ func (c *CrossEntropyLoss) ensureScratchTensors(pred, target tensor.Tensor) {
 type CategoricalCrossEntropy struct {
 	fromLogits bool // If true, apply softmax internally
 	// Pre-allocated scratch tensors for gradient computation
-	predProb      tensor.Tensor // Tensor for softmax result (when fromLogits is true)
+	predProb      tensor.Tensor // Tensor for softmax result (when fromLogits is true), used by Gradient
+	logits        logitsLoss    // What Compute works in when fromLogits is true
 	grad          tensor.Tensor // Scratch tensor for final gradient
 	mask          tensor.Tensor // Mask for pred > 0 (when fromLogits is false)
 	zeros         tensor.Tensor // Zeros tensor for Where operation
@@ -165,21 +166,8 @@ func (c *CategoricalCrossEntropy) Compute(pred, target tensor.Tensor) (float32, 
 	}
 
 	if c.fromLogits {
-		// Apply softmax first (assumes last dimension for classification)
-		predShape := pred.Shape()
-		if len(predShape) == 0 {
-			return 0, fmt.Errorf("CategoricalCrossEntropy.Compute: invalid pred shape")
-		}
-		dim := len(predShape) - 1 // Apply softmax along last dimension
-		// Reuse pre-allocated tensor for softmax result if shape matches
-		if tensor.IsNil(c.predProb) || !c.predProb.Shape().Equal(pred.Shape()) {
-			c.predProb = tensor.New(pred.DataType(), pred.Shape())
-		}
-		pred.Softmax(dim, c.predProb)
-		if tensor.IsNil(c.predProb) {
-			return 0, fmt.Errorf("CategoricalCrossEntropy.Compute: softmax returned nil")
-		}
-		return CrossEntropy(c.predProb, target), nil
+		// Classes are the last dimension
+		return c.logits.compute(pred, target), nil
 	}
 
 	return CrossEntropy(pred, target), nil
