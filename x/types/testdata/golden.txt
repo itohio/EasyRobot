@@ -25,7 +25,7 @@ amd64 CastClampedAny float64 from int32 92c532aeb449
 amd64 CastClampedAny float64 from int64 096dc7cdd453
 amd64 CastClampedAny float64 from int8 bc9c98143c5a
 amd64 CastClampedAny float64 from uint8 e2c5b87cf91c
-amd64 CastClampedAny int from complex64 e9266a27e841
+amd64 CastClampedAny int from complex64 b882fb968d4b
 amd64 CastClampedAny int from float32 b882fb968d4b
 amd64 CastClampedAny int from float64 75b400e7f23d
 amd64 CastClampedAny int from int 4a7b4a7fcf07
@@ -741,8 +741,8 @@ amd64 CastClampedValue float64 from int16 5a8122b850dc
 amd64 CastClampedValue float64 from int32 92c532aeb449
 amd64 CastClampedValue float64 from int64 096dc7cdd453
 amd64 CastClampedValue float64 from int8 bc9c98143c5a
-amd64 CastClampedValue int from float32 e9266a27e841
-amd64 CastClampedValue int from float64 eb8025550e23
+amd64 CastClampedValue int from float32 b882fb968d4b
+amd64 CastClampedValue int from float64 75b400e7f23d
 amd64 CastClampedValue int from int 4a7b4a7fcf07
 amd64 CastClampedValue int from int16 3b4fac7b121b
 amd64 CastClampedValue int from int32 5010be9795a9
@@ -793,9 +793,9 @@ amd64 ClampToInt8Value int8 from int 9cac86d2687e
 amd64 ClampToInt8Value int8 from int16 31fd8bea5e70
 amd64 ClampToInt8Value int8 from int32 917afba32f99
 amd64 ClampToInt8Value int8 from int64 9cac86d2687e
-amd64 ClampToIntComplex int from complex64 e9266a27e841
-amd64 ClampToIntValue int from float32 e9266a27e841
-amd64 ClampToIntValue int from float64 eb8025550e23
+amd64 ClampToIntComplex int from complex64 b882fb968d4b
+amd64 ClampToIntValue int from float32 b882fb968d4b
+amd64 ClampToIntValue int from float64 75b400e7f23d
 amd64 CopyClampedAny n=-1 complex64 from complex64 438b1d6564ad
 amd64 CopyClampedAny n=-1 complex64 from float32 886ef74ad634
 amd64 CopyClampedAny n=-1 complex64 from float64 886ef74ad634
@@ -823,7 +823,7 @@ amd64 CopyClampedAny n=-1 float64 from int32 92c532aeb449
 amd64 CopyClampedAny n=-1 float64 from int64 096dc7cdd453
 amd64 CopyClampedAny n=-1 float64 from int8 bc9c98143c5a
 amd64 CopyClampedAny n=-1 float64 from uint8 e2c5b87cf91c
-amd64 CopyClampedAny n=-1 int from complex64 e9266a27e841
+amd64 CopyClampedAny n=-1 int from complex64 b882fb968d4b
 amd64 CopyClampedAny n=-1 int from float32 e9266a27e841
 amd64 CopyClampedAny n=-1 int from float64 eb8025550e23
 amd64 CopyClampedAny n=-1 int from int 4a7b4a7fcf07
@@ -1549,9 +1549,9 @@ amd64 ValueConvert float64 from int16 5a8122b850dc
 amd64 ValueConvert float64 from int32 92c532aeb449
 amd64 ValueConvert float64 from int64 096dc7cdd453
 amd64 ValueConvert float64 from int8 bc9c98143c5a
-amd64 ValueConvert int from complex64 e9266a27e841
-amd64 ValueConvert int from float32 e9266a27e841
-amd64 ValueConvert int from float64 eb8025550e23
+amd64 ValueConvert int from complex64 b882fb968d4b
+amd64 ValueConvert int from float32 b882fb968d4b
+amd64 ValueConvert int from float64 75b400e7f23d
 amd64 ValueConvert int from int 4a7b4a7fcf07
 amd64 ValueConvert int from int16 3b4fac7b121b
 amd64 ValueConvert int from int32 5010be9795a9
@@ -1589,57 +1589,57 @@ amd64 ValueConvert int8 from int16 31fd8bea5e70
 amd64 ValueConvert int8 from int32 917afba32f99
 amd64 ValueConvert int8 from int64 9cac86d2687e
 amd64 ValueConvert int8 from int8 60ce153f6da3
-amd64 ValueConvertToInt float32 from complex64 97a5063278b7
-amd64 ValueConvertToInt float32 from float32 97a5063278b7
-amd64 ValueConvertToInt float32 from float64 97a5063278b7
+amd64 ValueConvertToInt float32 from complex64 423add05a54b
+amd64 ValueConvertToInt float32 from float32 423add05a54b
+amd64 ValueConvertToInt float32 from float64 423add05a54b
 amd64 ValueConvertToInt float32 from int 338fbbccf0e0
 amd64 ValueConvertToInt float32 from int16 46c211b56e0b
 amd64 ValueConvertToInt float32 from int32 3ee3a5d454bf
 amd64 ValueConvertToInt float32 from int64 338fbbccf0e0
 amd64 ValueConvertToInt float32 from int8 54a39ab74aab
-amd64 ValueConvertToInt float64 from complex64 cc6937697c25
-amd64 ValueConvertToInt float64 from float32 cc6937697c25
-amd64 ValueConvertToInt float64 from float64 561de6307c13
+amd64 ValueConvertToInt float64 from complex64 66e00e46eb46
+amd64 ValueConvertToInt float64 from float32 66e00e46eb46
+amd64 ValueConvertToInt float64 from float64 7ac0956c3d92
 amd64 ValueConvertToInt float64 from int 096dc7cdd453
 amd64 ValueConvertToInt float64 from int16 5a8122b850dc
 amd64 ValueConvertToInt float64 from int32 92c532aeb449
 amd64 ValueConvertToInt float64 from int64 096dc7cdd453
 amd64 ValueConvertToInt float64 from int8 bc9c98143c5a
-amd64 ValueConvertToInt int from complex64 e9266a27e841
-amd64 ValueConvertToInt int from float32 e9266a27e841
-amd64 ValueConvertToInt int from float64 eb8025550e23
+amd64 ValueConvertToInt int from complex64 b882fb968d4b
+amd64 ValueConvertToInt int from float32 b882fb968d4b
+amd64 ValueConvertToInt int from float64 75b400e7f23d
 amd64 ValueConvertToInt int from int 4a7b4a7fcf07
 amd64 ValueConvertToInt int from int16 3b4fac7b121b
 amd64 ValueConvertToInt int from int32 5010be9795a9
 amd64 ValueConvertToInt int from int64 4a7b4a7fcf07
 amd64 ValueConvertToInt int from int8 60ce153f6da3
-amd64 ValueConvertToInt int16 from complex64 b929995b088c
-amd64 ValueConvertToInt int16 from float32 b929995b088c
-amd64 ValueConvertToInt int16 from float64 7fdb6aa6d555
+amd64 ValueConvertToInt int16 from complex64 aa04846c4737
+amd64 ValueConvertToInt int16 from float32 aa04846c4737
+amd64 ValueConvertToInt int16 from float64 f71dcd30c1a6
 amd64 ValueConvertToInt int16 from int f66073cd63e7
 amd64 ValueConvertToInt int16 from int16 3b4fac7b121b
 amd64 ValueConvertToInt int16 from int32 99eb0d007cb3
 amd64 ValueConvertToInt int16 from int64 f66073cd63e7
 amd64 ValueConvertToInt int16 from int8 60ce153f6da3
-amd64 ValueConvertToInt int32 from complex64 b0c57a40a5c0
-amd64 ValueConvertToInt int32 from float32 b0c57a40a5c0
-amd64 ValueConvertToInt int32 from float64 d6210e01c95a
+amd64 ValueConvertToInt int32 from complex64 db3cad0a876d
+amd64 ValueConvertToInt int32 from float32 db3cad0a876d
+amd64 ValueConvertToInt int32 from float64 fa2165ee1727
 amd64 ValueConvertToInt int32 from int ccfdbd70b1a7
 amd64 ValueConvertToInt int32 from int16 3b4fac7b121b
 amd64 ValueConvertToInt int32 from int32 5010be9795a9
 amd64 ValueConvertToInt int32 from int64 ccfdbd70b1a7
 amd64 ValueConvertToInt int32 from int8 60ce153f6da3
-amd64 ValueConvertToInt int64 from complex64 e9266a27e841
-amd64 ValueConvertToInt int64 from float32 e9266a27e841
-amd64 ValueConvertToInt int64 from float64 eb8025550e23
+amd64 ValueConvertToInt int64 from complex64 b882fb968d4b
+amd64 ValueConvertToInt int64 from float32 b882fb968d4b
+amd64 ValueConvertToInt int64 from float64 75b400e7f23d
 amd64 ValueConvertToInt int64 from int 4a7b4a7fcf07
 amd64 ValueConvertToInt int64 from int16 3b4fac7b121b
 amd64 ValueConvertToInt int64 from int32 5010be9795a9
 amd64 ValueConvertToInt int64 from int64 4a7b4a7fcf07
 amd64 ValueConvertToInt int64 from int8 60ce153f6da3
-amd64 ValueConvertToInt int8 from complex64 40b2a65d2b8b
-amd64 ValueConvertToInt int8 from float32 40b2a65d2b8b
-amd64 ValueConvertToInt int8 from float64 73738d60c41a
+amd64 ValueConvertToInt int8 from complex64 554678cd1285
+amd64 ValueConvertToInt int8 from float32 554678cd1285
+amd64 ValueConvertToInt int8 from float64 b186fd9e6f37
 amd64 ValueConvertToInt int8 from int 5ddcb072f880
 amd64 ValueConvertToInt int8 from int16 0970a51a8b73
 amd64 ValueConvertToInt int8 from int32 a2b68f4a11b8
