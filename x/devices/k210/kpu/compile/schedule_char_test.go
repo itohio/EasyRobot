@@ -70,3 +70,23 @@ func TestScheduleRefusesACycle(t *testing.T) {
 		t.Errorf("a refused graph returned %v and %v", s, perm)
 	}
 }
+
+// A layer that read the layer before it by position (From nil) must name its producer once another layer has moved in
+// between: here the head now sits between layer 0 and the chain's first layer.
+func TestScheduleNamesAProducerThatIsNoLongerTheLayerBefore(t *testing.T) {
+	g := forkGraph(t, 3)
+	g.Layers[1].From = nil // reads layer 0 by position
+	s, perm, err := Schedule(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []int{0, 4, 1, 2, 3}; !slices.Equal(perm, want) {
+		t.Fatalf("perm %v, want %v", perm, want)
+	}
+	if want := []int{0}; !slices.Equal(s.Layers[2].From, want) {
+		t.Errorf("the chain's first layer (result layer 2) reads %v, want %v", s.Layers[2].From, want)
+	}
+	if s.Layers[3].From != nil || s.Layers[4].From != nil {
+		t.Errorf("result layers 3 and 4 still follow the layer before them, From %v and %v", s.Layers[3].From, s.Layers[4].From)
+	}
+}
