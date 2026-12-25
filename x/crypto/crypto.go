@@ -3,13 +3,17 @@ package crypto
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"fmt"
 	"io"
+	"strconv"
 
 	b58 "github.com/mr-tron/base58/base58"
 )
 
-// PrivKey is an ed25519 private key, a byte slice of ed25519.PrivateKeySize (64) bytes when made by this package. Its
-// String is the base58 of all of it, so printing a PrivKey prints the secret.
+// PrivKey is an ed25519 private key, a byte slice of ed25519.PrivateKeySize (64) bytes when made by this package. It
+// never prints its bytes: String and Format (every fmt verb) give "PrivKey(redacted, N bytes)". The bytes themselves
+// are reachable by conversion to []byte, and encoders other than fmt (encoding/json, reflection) do not go through
+// Format.
 type PrivKey ed25519.PrivateKey
 
 // PubKey is an ed25519 public key, a byte slice of PublicKeySize (32) bytes when made by this package; its String is
@@ -59,9 +63,15 @@ func FromReader(src io.Reader) (PubKey, PrivKey, error) {
 	return pub, priv, nil
 }
 
-// String returns the private key as base58, secret included.
+// String returns "PrivKey(redacted, N bytes)" for a key of N bytes; no byte of the key is in it.
 func (k PrivKey) String() string {
-	return b58.Encode([]byte(k))
+	return "PrivKey(redacted, " + strconv.Itoa(len(k)) + " bytes)"
+}
+
+// Format implements fmt.Formatter. Every verb (%v, %+v, %#v, %s, %q, %x, %d, ...) writes String, so a PrivKey given to
+// fmt, directly, by pointer, in a slice or as an exported field, never writes its bytes.
+func (k PrivKey) Format(f fmt.State, _ rune) {
+	_, _ = io.WriteString(f, k.String())
 }
 
 // String returns the public key as base58.
