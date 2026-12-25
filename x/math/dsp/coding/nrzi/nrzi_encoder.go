@@ -5,6 +5,7 @@ import (
 
 	"github.com/itohio/EasyRobot/x/buffer"
 	"github.com/itohio/EasyRobot/x/chain"
+	"github.com/itohio/EasyRobot/x/math/dsp/coding/internal/scratch"
 )
 
 // Encoder implements Non-Return-to-Zero Inverted (NRZI) encoding.
@@ -13,6 +14,10 @@ import (
 // This provides robustness to polarity inversion and simple clock recovery.
 // Encodes data by converting binary values to NRZI (1:1 mapping, no size change).
 type Encoder struct {
+	// Scratch kept between calls so that Process allocates nothing once warm: the bytes read and the bytes
+	// made from them. A Encoder keeps state and is not for concurrent use.
+	srcBuf    [256]byte
+	outBuf    []byte
 	lastState bool // Last output state (true = high, false = low)
 }
 
@@ -28,7 +33,6 @@ func NewEncoder() *Encoder {
 // If dst is nil, calculates and returns the theoretical maximum output size.
 // Process implements chain.Processor[byte, byte] interface.
 func (n *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
-	var srcBuf [256]byte
 	totalWritten := 0
 	var readErr error
 
@@ -36,7 +40,7 @@ func (n *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 	if dst == nil {
 		totalRead := 0
 		for readErr == nil {
-			read, err := src.Read(srcBuf[:])
+			read, err := src.Read(n.srcBuf[:])
 			if read == 0 {
 				if err == io.EOF {
 					break
@@ -60,7 +64,7 @@ func (n *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 
 	// Process bytes
 	for readErr == nil {
-		read, err := src.Read(srcBuf[:])
+		read, err := src.Read(n.srcBuf[:])
 		if read == 0 {
 			if err == io.EOF {
 				break
@@ -72,9 +76,9 @@ func (n *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 		}
 
 		// Process each byte bit by bit
-		encodedBuf := make([]byte, read)
+		encodedBuf := scratch.Bytes(&n.outBuf, read)
 		for i := range read {
-			byteVal := srcBuf[i]
+			byteVal := n.srcBuf[i]
 			var encodedByte byte
 
 			// Process each bit (MSB first)
@@ -120,4 +124,3 @@ func (n *Encoder) Reset() {
 
 // Verify interface compliance
 var _ chain.Processor[byte, byte] = (*Encoder)(nil)
-

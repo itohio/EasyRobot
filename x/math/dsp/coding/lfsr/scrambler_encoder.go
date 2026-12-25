@@ -5,6 +5,7 @@ import (
 
 	"github.com/itohio/EasyRobot/x/buffer"
 	"github.com/itohio/EasyRobot/x/chain"
+	"github.com/itohio/EasyRobot/x/math/dsp/coding/internal/scratch"
 )
 
 // Encoder implements LFSR-based scrambling.
@@ -14,6 +15,10 @@ import (
 // Encodes data by XORing with pseudo-random sequence (1:1 mapping, no size change).
 // Common polynomials: x^7 + x^4 + 1 (7-bit), x^15 + x^14 + 1 (15-bit), x^23 + x^18 + 1 (23-bit)
 type Encoder struct {
+	// Scratch kept between calls so that Process allocates nothing once warm: the bytes read and the bytes
+	// made from them. A Encoder keeps state and is not for concurrent use.
+	srcBuf     [256]byte
+	outBuf     []byte
 	polynomial uint32 // LFSR polynomial (taps)
 	state      uint32 // Current LFSR state
 	width      int    // LFSR width in bits
@@ -74,7 +79,6 @@ func (s *Encoder) nextBit() byte {
 // If dst is nil, calculates and returns the theoretical maximum output size.
 // Process implements chain.Processor[byte, byte] interface.
 func (s *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
-	var srcBuf [256]byte
 	totalWritten := 0
 	var readErr error
 
@@ -82,7 +86,7 @@ func (s *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 	if dst == nil {
 		totalRead := 0
 		for readErr == nil {
-			read, err := src.Read(srcBuf[:])
+			read, err := src.Read(s.srcBuf[:])
 			if read == 0 {
 				if err == io.EOF {
 					break
@@ -106,7 +110,7 @@ func (s *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 
 	// Process bytes
 	for readErr == nil {
-		read, err := src.Read(srcBuf[:])
+		read, err := src.Read(s.srcBuf[:])
 		if read == 0 {
 			if err == io.EOF {
 				break
@@ -118,9 +122,9 @@ func (s *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 		}
 
 		// Process each byte bit by bit
-		scrambledBuf := make([]byte, read)
+		scrambledBuf := scratch.Bytes(&s.outBuf, read)
 		for i := range read {
-			byteVal := srcBuf[i]
+			byteVal := s.srcBuf[i]
 			var scrambledByte byte
 
 			// Process each bit (MSB first)
@@ -162,4 +166,3 @@ func (s *Encoder) Reset() {
 
 // Verify interface compliance
 var _ chain.Processor[byte, byte] = (*Encoder)(nil)
-

@@ -5,6 +5,7 @@ import (
 
 	"github.com/itohio/EasyRobot/x/buffer"
 	"github.com/itohio/EasyRobot/x/chain"
+	"github.com/itohio/EasyRobot/x/math/dsp/coding/internal/scratch"
 )
 
 // Decoder implements Differential Manchester decoding.
@@ -12,6 +13,10 @@ import (
 // Decodes Differential Manchester-encoded bytes back to original bytes.
 // Each 2 input bytes produce 1 output byte (2 bytes -> 1 byte).
 type Decoder struct {
+	// Scratch kept between calls so that Process allocates nothing once warm: the bytes read and the bytes
+	// made from them. A Decoder keeps state and is not for concurrent use.
+	srcBuf    [256]byte
+	outBuf    []byte
 	lastState bool   // Last input state (for detecting transitions)
 	buffer    []byte // Buffer for partial bytes
 }
@@ -29,7 +34,6 @@ func NewDecoder() *Decoder {
 // If dst is nil, calculates and returns the theoretical maximum output size.
 // Process implements chain.Processor[byte, byte] interface.
 func (d *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
-	var srcBuf [256]byte
 	totalWritten := 0
 	var readErr error
 
@@ -37,7 +41,7 @@ func (d *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 	if dst == nil {
 		totalRead := len(d.buffer)
 		for readErr == nil {
-			read, err := src.Read(srcBuf[:])
+			read, err := src.Read(d.srcBuf[:])
 			if read == 0 {
 				if err == io.EOF {
 					break
@@ -60,7 +64,7 @@ func (d *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 
 	// Process bytes incrementally
 	for readErr == nil {
-		read, err := src.Read(srcBuf[:])
+		read, err := src.Read(d.srcBuf[:])
 		if read == 0 {
 			if err == io.EOF {
 				break
@@ -76,17 +80,17 @@ func (d *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 		if cap(d.buffer) < combinedSize {
 			combined := make([]byte, combinedSize, combinedSize*2)
 			copy(combined, d.buffer)
-			copy(combined[len(d.buffer):], srcBuf[:read])
+			copy(combined[len(d.buffer):], d.srcBuf[:read])
 			d.buffer = combined
 		} else {
 			oldLen := len(d.buffer)
 			d.buffer = d.buffer[:combinedSize]
-			copy(d.buffer[oldLen:], srcBuf[:read])
+			copy(d.buffer[oldLen:], d.srcBuf[:read])
 		}
 
 		// Process complete pairs (2 bytes = 8 bit periods -> 1 output byte)
 		processedIdx := 0
-		decodedBuf := make([]byte, len(d.buffer)/2)
+		decodedBuf := scratch.Bytes(&d.outBuf, len(d.buffer)/2)
 		decodedIdx := 0
 
 		for processedIdx+2 <= len(d.buffer) {

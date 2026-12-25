@@ -93,7 +93,7 @@ func (g *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 		}
 
 		// Process each byte
-		decodedBuf := make([]byte, n)
+		decodedBuf := srcBuf[:n] // in place: each byte is read before its result is written over it
 		for i := range n {
 			grayVal := srcBuf[i]
 

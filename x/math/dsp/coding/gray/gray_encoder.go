@@ -89,7 +89,7 @@ func (g *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 		}
 
 		// Process each byte
-		encodedBuf := make([]byte, n)
+		encodedBuf := srcBuf[:n] // in place: each byte is read before its result is written over it
 		for i := range n {
 			byteVal := srcBuf[i]
 

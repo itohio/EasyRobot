@@ -24,12 +24,17 @@ type Encoder struct {
 
 	// Buffer for partial blocks (less than k bytes)
 	buffer []byte
+
+	// Scratch kept between calls so that Process allocates nothing once warm: the bytes read and the encoded
+	// block. An Encoder keeps state and is not for concurrent use.
+	srcBuf [256]byte
+	outBuf []byte
 }
 
 // rsEncoderImpl is the internal encoder implementation interface.
 // This allows swapping implementations (library-based or custom).
 type rsEncoderImpl interface {
-	Encode(data []byte) ([]byte, error)
+	Encode(dst, data []byte) ([]byte, error)
 	Reset()
 }
 
@@ -76,7 +81,6 @@ func NewEncoder(n, k int) *Encoder {
 // Process implements chain.Processor[byte, byte] interface.
 func (rs *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
 	// Small buffer for reading chunks
-	var srcBuf [256]byte
 	totalWritten := 0
 	var readErr error
 
@@ -84,7 +88,7 @@ func (rs *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int
 	if dst == nil {
 		totalRead := len(rs.buffer)
 		for readErr == nil {
-			n, err := src.Read(srcBuf[:])
+			n, err := src.Read(rs.srcBuf[:])
 			if n == 0 {
 				if err == io.EOF {
 					break
@@ -111,7 +115,7 @@ func (rs *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int
 
 	// Process incrementally - encode and write blocks as soon as we have complete blocks (k bytes)
 	for readErr == nil {
-		n, err := src.Read(srcBuf[:])
+		n, err := src.Read(rs.srcBuf[:])
 		if n == 0 {
 			if err == io.EOF {
 				break
@@ -130,7 +134,7 @@ func (rs *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int
 		}
 		combined := rs.blockBuf[:combinedSize]
 		copy(combined, rs.buffer)
-		copy(combined[len(rs.buffer):], srcBuf[:n])
+		copy(combined[len(rs.buffer):], rs.srcBuf[:n])
 
 		// Clear buffer (we'll rebuild it with any remaining partial block)
 		rs.buffer = rs.buffer[:0]
@@ -142,7 +146,8 @@ func (rs *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int
 			block := combined[processedIdx : processedIdx+rs.k]
 
 			// Encode block
-			encoded, encodeErr := rs.encoder.Encode(block)
+			encoded, encodeErr := rs.encoder.Encode(rs.outBuf, block)
+			rs.outBuf = encoded // keep the grown scratch
 			if encodeErr != nil {
 				// Encoding failed, save remaining data to buffer
 				rs.buffer = append(rs.buffer, combined[processedIdx:]...)

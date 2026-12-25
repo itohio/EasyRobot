@@ -31,7 +31,11 @@ func NewEncoder() *Encoder {
 // If dst is nil, calculates and returns the theoretical maximum output size.
 // Process implements chain.Processor[byte, byte] interface.
 func (e *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
-	var srcBuf [256]byte
+	// One array for the bytes read and the symbols made from them; it is heap allocated once per call because
+	// it is passed to the interfaces src and dst. The encoder holds no state, so it keeps no scratch of its own
+	// and stays safe to share.
+	var scratch [3 * 256]byte
+	srcBuf, outBuf := scratch[:256], scratch[256:]
 	totalWritten := 0
 	var readErr error
 
@@ -75,7 +79,7 @@ func (e *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 		}
 
 		// Each input byte produces 2 output bytes
-		encodedBuf := make([]byte, read*2)
+		encodedBuf := outBuf[:read*2]
 		encodedIdx := 0
 
 		for i := range read {

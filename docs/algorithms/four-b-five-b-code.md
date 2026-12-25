@@ -28,7 +28,7 @@ evidence: "go test -count=1 ./x/math/dsp/coding/four5b → FAIL TestFourB5B_Roun
 
 ## TODOs
 
-- [ ] Fix nibble order in decoder (`nibble1<<4 | nibble2`) — four5b/fourb5b_decoder.go:129 #p1 #ER-023
+- [x] Fix nibble order — fixed in the Encoder, which now sends the low nibble first (ER-READ-CODE-35); the Decoder was right — four5b/fourb5b_encoder.go #p1 #ER-023
 - [ ] Pack 5-bit symbols into a bit stream (true 1.25× rate) or fix the size comment — four5b/fourb5b_encoder.go:11,112-120 #p2
 - [ ] Report invalid symbols instead of silently dropping bytes — four5b/fourb5b_decoder.go:122-126 #p2
 

@@ -26,11 +26,16 @@ type Decoder struct {
 
 	// Reusable buffer for combining buffer + src (avoids allocations in hot path)
 	combinedBuf []byte
+
+	// Scratch kept between calls so that Process allocates nothing once warm: the bytes read and the decoded
+	// block. A Decoder keeps state and is not for concurrent use.
+	srcBuf [256]byte
+	outBuf []byte
 }
 
 // rsDecoderImpl is the internal decoder implementation interface.
 type rsDecoderImpl interface {
-	Decode(data []byte) ([]byte, error)
+	Decode(dst, data []byte) ([]byte, error)
 	Reset()
 }
 
@@ -76,7 +81,6 @@ func NewDecoder(n, k int) *Decoder {
 func (rs *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
 	// Buffer size: enough for one complete block (n bytes) plus some extra for partial blocks
 	// We only need to buffer up to n-1 bytes for partial blocks
-	var srcBuf [256]byte // Small buffer for reading chunks
 	totalWritten := 0
 	var readErr error
 
@@ -84,7 +88,7 @@ func (rs *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int
 	if dst == nil {
 		totalRead := len(rs.buffer)
 		for readErr == nil {
-			n, err := src.Read(srcBuf[:])
+			n, err := src.Read(rs.srcBuf[:])
 			if n == 0 {
 				if err == io.EOF {
 					break
@@ -110,7 +114,7 @@ func (rs *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int
 	// We'll process incrementally and write as soon as we have complete blocks
 	for readErr == nil {
 		// Read a chunk of data
-		n, err := src.Read(srcBuf[:])
+		n, err := src.Read(rs.srcBuf[:])
 		if n == 0 {
 			if err == io.EOF {
 				break
@@ -131,7 +135,7 @@ func (rs *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int
 
 		// Copy buffer and new data
 		copy(combined, rs.buffer)
-		copy(combined[len(rs.buffer):], srcBuf[:n])
+		copy(combined[len(rs.buffer):], rs.srcBuf[:n])
 
 		// Clear buffer (we'll rebuild it with any remaining partial block)
 		rs.buffer = rs.buffer[:0]
@@ -159,7 +163,10 @@ func (rs *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int
 				block := combined[currentIdx : currentIdx+rs.n]
 
 				// Attempt to decode block
-				decoded, decodeErr := rs.decoder.Decode(block)
+				decoded, decodeErr := rs.decoder.Decode(rs.outBuf, block)
+				if decodeErr == nil {
+					rs.outBuf = decoded // keep the grown scratch
+				}
 				if decodeErr != nil {
 					// Decoding failed - this might not be the right offset
 					// But if we've already decoded some blocks, continue with this alignment
