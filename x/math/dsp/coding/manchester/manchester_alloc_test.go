@@ -2,9 +2,12 @@ package manchester
 
 import (
 	"bytes"
+	"crypto/md5"
+	"encoding/hex"
 	"errors"
 	"io"
 	"testing"
+	"time"
 )
 
 type frameReader struct {
@@ -87,5 +90,78 @@ func TestDecoderProcessCountsWhatDstTook(t *testing.T) {
 		if len(out.b) != limit {
 			t.Errorf("limit %d: the sink holds %d bytes, want the limit", limit, len(out.b))
 		}
+	}
+}
+
+type xorshift uint64
+
+func (x *xorshift) next() uint64 {
+	*x ^= *x << 13
+	*x ^= *x >> 7
+	*x ^= *x << 17
+	return uint64(*x)
+}
+
+// TestDecoderRandomFramesHash decodes 10,000 random frames of 0 to 300 bytes, as written by the standard and the IEEE
+// 802.3 encoders and, for the standard ones, shifted by every bit offset, and hashes what is written; the hash is the
+// one main produced before processBytes took its scratch array from Process.
+func TestDecoderRandomFramesHash(t *testing.T) {
+	timer := time.AfterFunc(20*time.Second, func() { panic("did not finish within 20s") })
+	defer timer.Stop()
+	rng := xorshift(0x9E3779B97F4A7C15)
+	h := md5.New()
+	for i := 0; i < 10000; i++ {
+		frame := make([]byte, rng.next()%301)
+		for j := range frame {
+			frame[j] = byte(rng.next())
+		}
+		for _, mode := range []int{0, 1, 2, 3, 4, 5, 6, 7, 8} {
+			var coded, out frameSink
+			enc, dec := NewEncoder(), NewDecoder()
+			if mode == 8 {
+				enc, dec = NewEncoderIEEE8023(), NewDecoderIEEE8023()
+			}
+			enc.Process(&coded, &frameReader{data: frame})
+			dec.SetBitOffset(mode % 8)
+			n := dec.Process(&out, &frameReader{data: coded.b})
+			if n != len(out.b) {
+				t.Fatalf("frame %d mode %d: Process returned %d but wrote %d", i, mode, n, len(out.b))
+			}
+			h.Write(coded.b)
+			h.Write(out.b)
+		}
+	}
+	if got := hex.EncodeToString(h.Sum(nil)); got != randomFramesHash {
+		t.Errorf("hash of the outputs of 10,000 random frames is %s, want %s", got, randomFramesHash)
+	}
+}
+
+const randomFramesHash = "7fef1801124b8ed004edcdbaced625e4" // measured on main 1b10c87e
+
+// failFirstSink takes half of its first write and returns an error for the rest, then takes everything.
+type failFirstSink struct {
+	b     []byte
+	calls int
+}
+
+func (s *failFirstSink) Write(p []byte) (int, error) {
+	s.calls++
+	if s.calls == 1 {
+		s.b = append(s.b, p[:len(p)/2]...)
+		return len(p) / 2, errors.New("full")
+	}
+	s.b = append(s.b, p...)
+	return len(p), nil
+}
+func (s *failFirstSink) Len() int { return len(s.b) }
+func (s *failFirstSink) Cap() int { return cap(s.b) }
+
+// TestDecoderProcessStopsAtFailedWrite: a failed write ends Process; it does not go on decoding into later writes.
+func TestDecoderProcessStopsAtFailedWrite(t *testing.T) {
+	var coded frameSink
+	NewEncoder().Process(&coded, &frameReader{data: testFrame(40)})
+	out := &failFirstSink{}
+	if n := NewDecoder().Process(out, &frameReader{data: coded.b}); n != 4 || len(out.b) != 4 || out.calls != 1 {
+		t.Errorf("Process returned %d, wrote %d bytes in %d calls, want 4 in 1", n, len(out.b), out.calls)
 	}
 }

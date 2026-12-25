@@ -81,9 +81,11 @@ func (m *Decoder) SetBitOffset(offset int) {
 // If dst is nil, calculates and returns the theoretical maximum output size.
 // Process implements chain.Processor[byte, byte] interface
 func (m *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
-	// Small buffer for reading chunks - enough for a few complete output bytes
+	// One array for reading chunks and for the decoded bytes of a chunk; it is heap allocated once per call
+	// because it is passed to the interfaces src and dst.
 	// Manchester: 2 input bytes -> 1 output byte, so 16 input bytes = 8 output bytes
-	var srcBuf [16]byte
+	var scratch [16 + 128]byte
+	srcBuf, dstBuf := scratch[:16], scratch[16:]
 	totalRead := 0
 	totalWritten := 0
 	var readErr error
@@ -128,8 +130,11 @@ func (m *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 		totalRead += n
 
 		// Process the input bytes and write decoded bytes immediately
-		written := m.processBytes(dst, srcBuf[:n])
+		written, stopped := m.processBytes(dst, srcBuf[:n], dstBuf)
 		totalWritten += written
+		if stopped {
+			return totalWritten
+		}
 
 		if err == io.EOF {
 			break
@@ -142,46 +147,48 @@ func (m *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 	return totalWritten
 }
 
-// processBytes processes a slice of input bytes and writes decoded bytes to dst.
-// Returns the number of bytes written.
-func (m *Decoder) processBytes(dst buffer.Writer[byte], src []byte) int {
+// processBytes processes a slice of input bytes and writes decoded bytes to dst, through dstBuf.
+// Returns the number of bytes dst took and whether it stopped taking them.
+func (m *Decoder) processBytes(dst buffer.Writer[byte], src, dstBuf []byte) (int, bool) {
 	if len(src) == 0 {
-		return 0
+		return 0, false
 	}
 
-	var dstBuf [128]byte // Max output size for 256 input bytes
 	dstIdx := 0
 	srcIdx := 0
 
 	// Handle bit offset for misaligned signals (only on first call)
 	if m.bitOffset > 0 && m.bitPos == 7 {
-		srcIdx, dstIdx, m.currentByte, m.bitPos = m.decodeWithBitOffset(dstBuf[:], src, srcIdx, dstIdx, m.currentByte, m.bitPos)
+		srcIdx, dstIdx, m.currentByte, m.bitPos = m.decodeWithBitOffset(dstBuf, src, srcIdx, dstIdx, m.currentByte, m.bitPos)
 		if dstIdx >= len(dstBuf) {
 			// Write what we have
-			dst.Write(dstBuf[:dstIdx])
-			return dstIdx
+			return writeAll(dst, dstBuf[:dstIdx])
 		}
 	}
 
 	// Fast path: process bytes when aligned (bitOffset == 0 and no partial byte)
 	if m.bitOffset == 0 && m.bitPos == 7 {
-		srcIdx, dstIdx = m.decodeFastPath(dstBuf[:], src, srcIdx, dstIdx)
+		srcIdx, dstIdx = m.decodeFastPath(dstBuf, src, srcIdx, dstIdx)
 		if dstIdx >= len(dstBuf) {
 			// Write what we have
-			dst.Write(dstBuf[:dstIdx])
-			return dstIdx
+			return writeAll(dst, dstBuf[:dstIdx])
 		}
 	}
 
 	// Continue with remaining bytes using lookup table
-	srcIdx, dstIdx, m.currentByte, m.bitPos = m.decodeRemaining(dstBuf[:], src, srcIdx, dstIdx, m.currentByte, m.bitPos)
+	srcIdx, dstIdx, m.currentByte, m.bitPos = m.decodeRemaining(dstBuf, src, srcIdx, dstIdx, m.currentByte, m.bitPos)
 
 	// Write output buffer
-	if dstIdx > 0 {
-		_, _ = dst.Write(dstBuf[:dstIdx])
-	}
+	return writeAll(dst, dstBuf[:dstIdx])
+}
 
-	return dstIdx
+// writeAll writes p to dst; it returns what dst took and whether that was less than all of p.
+func writeAll(dst buffer.Writer[byte], p []byte) (int, bool) {
+	if len(p) == 0 {
+		return 0, false
+	}
+	n, err := dst.Write(p)
+	return n, err != nil || n < len(p)
 }
 
 // decodeWithBitOffset handles decoding with bit alignment offset for misaligned signals.
