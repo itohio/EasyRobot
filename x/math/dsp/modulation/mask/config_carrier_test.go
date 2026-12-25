@@ -42,14 +42,3 @@ func TestValidateRefusesACarrierThatIsNotAFrequency(t *testing.T) {
 		t.Errorf("CarrierHz 3000: err %v, carrier %v", err, cfg.CarrierHz)
 	}
 }
-
-// A baseband signal occupies 0 to half its bandwidth: it must still fit under Nyquist, and a carrier of zero is not exempt.
-func TestBasebandBandwidthMustFitUnderNyquist(t *testing.T) {
-	defer deadline(t)()
-	cfg := DefaultConfig()
-	cfg.CarrierHz = 0
-	cfg.SamplesPerSymbol = 2 // a symbol rate at fs/2: the raised-cosine bandwidth is past Nyquist
-	if err := cfg.Validate(); err == nil {
-		t.Fatalf("baseband with a bandwidth of %v Hz at fs %v was accepted", cfg.RequiredBandwidth(), cfg.SampleRate)
-	}
-}

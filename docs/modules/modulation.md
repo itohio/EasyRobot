@@ -100,7 +100,7 @@ Command: `GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=readonly go test -count=1 -
 - **Sharp edges:**
   1. Modulators silently return 0 when `src` isn't a `BitsReader` of exactly `BitsPerSymbol` bits. A wrong `buffer.NewBits(k)` therefore yields "no samples" with no error (the CLI hits this with `--encoding`: "estimate=0").
   2. Two incompatible sample representations: mpsk/qam use I/Q-interleaved `[]float32`, while iq/internal use `complex64`, and no adapter exists. PSK/QAM are baseband-only, and the CLI writes them as stereo L/R, unusable over a mono voice/acoustic channel.
-  3. `Validate()` silently rewrites user values (mask `CarrierHz` 0→1000, preamble forced ≥20; mpsk loop bandwidth from a 25 dB table).
+  3. `Validate()` silently rewrites user values (mask preamble forced ≥20; mpsk loop bandwidth from a 25 dB table).
   4. DSSS's config shape differs (no `DefaultConfig`; codes and SamplesPerChip derived by hand).
   5. `internal` processors read from `dst` when it is also a Reader and ignore `src`, and some constructors panic.
   6. Thresholds tie detection to the configured `Amplitude`, so the receiver must know the transmit level.

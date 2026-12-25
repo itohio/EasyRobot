@@ -27,7 +27,7 @@ evidence: "go test -count=1 -v ./x/math/dsp/modulation/mask → FAIL 2 (TestRoun
   - **"Preamble" isn't detected, only counted:** the first `PreambleLength` symbols above threshold are assumed to be preamble (`:286-385`). A noise burst before the packet corrupts both the calibration and the alignment.
   - The scale constant 2.5 is a fudge (`:470-474`). Natural-binary level mapping (no Gray) for M>2.
   - Config fields `TimingLoopBandwidth`, `AGCWindow`, `CoherentMode`, `LoopBandwidth/Damping` are validated but never used by the demodulator (`config.go:35-45,110-121`; grep shows no other use). `MinimumSNR` subtracts 10·log10(bits) (`config.go:214`) where mpsk/qam add it; the helpers are inconsistent.
-  - `CarrierHz<=0` is silently replaced by 1000 Hz (`config.go:76-78`), so baseband mode is impossible. That is why `TestRoundtrip_Baseband` fails ("CarrierFrequency should match config: expected 0, actual 1000").
+  - ~~`CarrierHz<=0` was silently replaced by 1000 Hz~~ (fixed: `CarrierHz` 0 is baseband and Validate keeps it; a negative or NaN carrier is an error; `TestRoundtrip_Baseband` passes).
 - **Tested:** 4 pass (`Basics`, `DebugNoise` at 35 dB with a 47-symbol trace, `SingleByte_WithSilence`, `SplitBuffer`). `TestRoundtrip_NoiseScenarios` fails on the SNR-estimate assertion: measured 49.7 dB at a simulated 40 dB, i.e. the estimator **over**-reads (`roundtrip_test.go:335`). It runs at 40/35/min+5/min+3 dB only.
 - **Correct: partial.** Probe (gated Gaussian noise, aligned, 3×1000 symbols; theory = coherent unipolar PAM, average-energy Eb, Gray):
 
@@ -47,7 +47,7 @@ evidence: "go test -count=1 -v ./x/math/dsp/modulation/mask → FAIL 2 (TestRoun
 - [ ] Carrier phase-insensitive detection (I/Q magnitude) or carrier recovery; the current |I| collapses with phase offset or clock drift — mask/demodulator.go:455-478 #p1 #ER-022
 - [ ] Actually detect the preamble (correlate the alternating pattern) before calibrating — mask/demodulator.go:286-385 #p1 #ER-022
 - [ ] Calibrate gain from preamble means per level, not min/max — mask/demodulator.go:329-375 #p2
-- [ ] Allow baseband (CarrierHz=0), or fix the test — mask/config.go:76-78; roundtrip_test.go:209 #p2
+- [x] Allow baseband (CarrierHz=0) — mask/config.go Validate; TestRoundtrip_Baseband, TestValidateKeepsBasebandCarrier
 - [ ] Remove or implement the unused config fields (timing loop, coherent mode, AGC window) — mask/config.go:35-45 #p3
 - [ ] Gray-map levels for M>2 — mask/math.go:8-29 #p2
 - [ ] Replace the 2.5 fudge with envelope-energy normalisation — mask/demodulator.go:470-474 #p3
