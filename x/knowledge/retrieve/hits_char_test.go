@@ -126,3 +126,17 @@ H notes/old.md path="/ws/notes/old.md" kind="md" title="old" score=0.0000 why=["
 		}
 	}
 }
+
+// A weight above 1 is explained like one below it.
+func TestHitsExplainsAWeightAboveOne(t *testing.T) {
+	s := memory.New()
+	t.Cleanup(func() { s.Close() })
+	load(t, s, doc("w/heavy.md", sec{text: "comet tail " + filler(10)}).weight(2), doc("w/plain.md", sec{text: "comet tail " + filler(10)}))
+	res := find(t, newRetriever(s), knowledge.Query{Text: "comet"})
+	if got := hitOf(t, res, "w/heavy.md").Why; !slices.Equal(got, []string{"weight ×2"}) {
+		t.Errorf("heavy why %q", got)
+	}
+	if got := hitOf(t, res, "w/plain.md").Why; len(got) != 0 {
+		t.Errorf("plain why %q, want none", got)
+	}
+}
