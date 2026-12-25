@@ -73,6 +73,9 @@ func TestPlainOperationGetsANewChildMapEveryCall(t *testing.T) {
 
 // TestOptedInOperationGetsTheReusedChildMap: a node whose data type implements graphopt.ChildMapReuser gets one map for every call.
 func TestOptedInOperationGetsTheReusedChildMap(t *testing.T) {
+	if raceOn {
+		t.Skip("under -race sync.Pool drops items at random: the map is not the same on every call")
+	}
 	g, seen, _ := childMapGraph(t, func(s string) reusingNode { return reusingNode{s} })
 	for _, in := range []float32{0, 10, 20} {
 		r, err := g.Compute(nil, in)
