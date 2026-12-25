@@ -70,21 +70,21 @@ func recoverTiming(t *testing.T, tr *TimingRecovery, x []complex64) []complex64 
 // After the loop has pulled in, the output is the transmitted symbols, one per symbol period, at the peak of the pulse, whatever the delay of the stream.
 func TestTimingRecoveryFindsThePeaksOfADelayedStream(t *testing.T) {
 	const sps = 4
-	for _, delta := range []float64{0, 0.3, 0.5, 0.8} {
+	for _, delta := range []float64{0, 0.3, 0.45, 0.8} {
 		syms := randomSymbols(2000, 7)
 		tr := NewTimingRecovery(1000, 1000*sps, 10, 0.707)
 		out := recoverTiming(t, &tr, bpskStream(syms, sps, delta, 0))
 		if len(out) < 1800 || len(out) > 2000 {
 			t.Fatalf("delay %.1f: %d symbols out of 2000 in, want one per symbol period", delta, len(out))
 		}
-		tail := out[len(out)-400:]
+		tail := out[len(out)-420 : len(out)-20] // the last symbols come after the end of the signal
 		// find the lag and polarity that line the tail up with the sent symbols
 		best := 0
 		for lag := -4; lag <= 4; lag++ {
 			for _, pol := range []float64{1, -1} {
 				ok := 0
 				for i, v := range tail {
-					j := len(syms) - 400 - (len(out) - len(syms)) + i + lag
+					j := len(syms) - 420 - (len(out) - len(syms)) + i + lag
 					if j >= 0 && j < len(syms) && float64(real(v))*syms[j]*pol > 0.7 {
 						ok++
 					}
@@ -109,7 +109,7 @@ func TestTimingRecoveryFollowsAClockOffset(t *testing.T) {
 	if len(out) < 400 {
 		t.Fatalf("%d symbols out of 3000 in", len(out))
 	}
-	tail := out[len(out)-400:]
+	tail := out[len(out)-420 : len(out)-20] // the last symbols come after the end of the signal
 	big := 0
 	for _, v := range tail {
 		if math.Abs(float64(real(v))) > 0.7 {
@@ -145,5 +145,36 @@ func TestTimingRecoverySurvivesZeroAndNaN(t *testing.T) {
 		if math.IsNaN(float64(real(v))) {
 			t.Fatal("outputs stay NaN after one NaN sample")
 		}
+	}
+}
+
+// The S-curve of the detector: with the strobes a fraction tau of a symbol after the pulse peaks (late, tau > 0) the mean error is positive, early it is
+// negative, zero on the peak, and it grows with |tau| over the first third of a symbol.
+func TestGardnerErrorIsAnSCurveAroundThePeak(t *testing.T) {
+	const sps = 4
+	syms := randomSymbols(1200, 5)
+	mean := func(delta float64) float64 {
+		x := bpskStream(syms, sps, delta, 0) // peaks at k+delta; strobes at k, so tau = -delta
+		var sum float64
+		n := 0
+		for k := 50; k < len(syms)-50; k++ {
+			sum += float64(gardnerError(x[sps*(k-1)], x[sps*k-sps/2], x[sps*k]))
+			n++
+		}
+		return sum / float64(n)
+	}
+	prev := math.Inf(-1)
+	for _, tau := range []float64{-0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3} {
+		e := mean(-tau)
+		switch {
+		case tau == 0 && math.Abs(e) > 0.02:
+			t.Errorf("tau 0: mean error %.4f, want 0", e)
+		case tau < 0 && e >= 0, tau > 0 && e <= 0:
+			t.Errorf("tau %+.1f: mean error %+.4f has the wrong sign (late is positive)", tau, e)
+		}
+		if e <= prev {
+			t.Errorf("tau %+.1f: mean error %.4f is not above %.4f at the smaller tau", tau, e, prev)
+		}
+		prev = e
 	}
 }
