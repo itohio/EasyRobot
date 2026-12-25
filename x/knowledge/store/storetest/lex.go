@@ -67,7 +67,8 @@ func lexTermFrequencySaturates(t *testing.T, s knowledge.Store) {
 	textDoc(t, s, "sat/once.md", "foo one two three four five six seven eight nine")
 	hits := search(t, s, []string{"foo"}, lexTopK, none)
 	wantDocs(t, hits, "sat/many.md", "sat/once.md")
-	if ratio := hits[0].Score / hits[1].Score; ratio <= 1 || ratio >= 3 {
+	// Written so that a NaN ratio (0/0) fails too.
+	if ratio := hits[0].Score / hits[1].Score; !(ratio > 1 && ratio < 3) {
 		t.Fatalf("score(tf=10)/score(tf=1) = %.3f, want in (1, 3): tf must saturate", ratio)
 	}
 }
