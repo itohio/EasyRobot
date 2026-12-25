@@ -232,43 +232,52 @@ func (w *walker) dir(ctx context.Context, abs, rel string, rules []ignoreRule) e
 			}
 			continue
 		}
-		if w.excluded(r, name) || ignored(rules, r, false) {
-			continue
-		}
-		if secretName(name) || (target != "" && secretName(filepath.Base(target))) {
-			w.secrets++
-			continue
-		}
-		c := w.ing.chunkerFor(r)
-		if c == nil {
-			continue
-		}
-		if info == nil {
-			if info, err = de.Info(); err != nil {
-				w.failed = append(w.failed, r)
-				w.errs = append(w.errs, fmt.Errorf("ingest: stat %q: %w", r, err))
-				continue
-			}
-		}
-		if !info.Mode().IsRegular() {
-			continue
-		}
-		if info.Size() > w.ing.maxSize {
-			w.skipped++
-			continue
-		}
-		w.entries = append(w.entries, entry{
-			rel:     r,
-			abs:     p,
-			id:      w.ing.docID(r),
-			scope:   w.ing.docScope(r),
-			size:    info.Size(),
-			mtime:   info.ModTime(),
-			chunker: c,
-			kind:    kindOf(c, r),
-		})
+		w.file(de, r, p, target, info, rules)
 	}
 	return nil
+}
+
+// file considers one non-directory entry de (root-relative path r, absolute path p) and records it in w.entries
+// when it is a regular file that is not excluded, ignored or secret, has a chunker and is within the size cap. target
+// and info are those of a symlink's target (empty and nil for other entries).
+func (w *walker) file(de fs.DirEntry, r, p, target string, info fs.FileInfo, rules []ignoreRule) {
+	name := de.Name()
+	if w.excluded(r, name) || ignored(rules, r, false) {
+		return
+	}
+	if secretName(name) || (target != "" && secretName(filepath.Base(target))) {
+		w.secrets++
+		return
+	}
+	c := w.ing.chunkerFor(r)
+	if c == nil {
+		return
+	}
+	if info == nil {
+		var err error
+		if info, err = de.Info(); err != nil {
+			w.failed = append(w.failed, r)
+			w.errs = append(w.errs, fmt.Errorf("ingest: stat %q: %w", r, err))
+			return
+		}
+	}
+	if !info.Mode().IsRegular() {
+		return
+	}
+	if info.Size() > w.ing.maxSize {
+		w.skipped++
+		return
+	}
+	w.entries = append(w.entries, entry{
+		rel:     r,
+		abs:     p,
+		id:      w.ing.docID(r),
+		scope:   w.ing.docScope(r),
+		size:    info.Size(),
+		mtime:   info.ModTime(),
+		chunker: c,
+		kind:    kindOf(c, r),
+	})
 }
 
 // excluded applies Source.Exclude: entries without "/" match base names
