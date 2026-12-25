@@ -7,6 +7,7 @@ import (
 
 	"github.com/itohio/EasyRobot/x/math/primitive/fp32"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // ReLUGrad computes the ReLU gradient: dst[i] = gradOutput[i] * (input[i] > 0 ? 1 : 0)
@@ -200,8 +201,7 @@ func (output Tensor) SoftmaxGrad(dst types.Tensor, gradOutput types.Tensor, dim 
 		outputData := types.GetTensorData[[]float32](output.contiguous())
 		gradOutputData := types.GetTensorData[[]float32](contiguousCopy(gradOutput))
 
-		outer, n, inner := softmaxLane(output.shape, dim)
-		fp32.SoftmaxAxisGrad(dstData, gradOutputData, outputData, outer, n, inner)
+		softmaxGradInto(dstData, gradOutputData, outputData, output.shape, dim)
 
 		if IsNil(dst) {
 			return result
@@ -210,4 +210,15 @@ func (output Tensor) SoftmaxGrad(dst types.Tensor, gradOutput types.Tensor, dim 
 	default:
 		panic(fmt.Sprintf("tensor.SoftmaxGrad: unsupported data type: %T", output.Data()))
 	}
+}
+
+// softmaxGradInto computes the softmax gradient along dim for contiguous buffers of the given shape: a vector by the
+// dedicated kernel, other ranks by the general axis kernel (the same bits; measured, the matrix kernels are no faster).
+func softmaxGradInto(dst, gradOutput, output []float32, s shape.Shape, dim int) {
+	if s.Rank() == 1 {
+		fp32.Softmax1DGrad(dst, gradOutput, output, s[0])
+		return
+	}
+	outer, n, inner := softmaxLane(s, dim)
+	fp32.SoftmaxAxisGrad(dst, gradOutput, output, outer, n, inner)
 }
