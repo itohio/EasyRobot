@@ -54,28 +54,46 @@ type exactHit struct {
 // listed in Near are dropped.
 func (x *run) exact() error {
 	var found []exactHit
-	resolve := func(n knowledge.NodeID, reason, sym string) (bool, error) {
-		id, ok, err := x.r.store.Resolve(x.ctx, n)
-		if err != nil {
-			return false, fmt.Errorf("retrieve: resolve %s: %w", n, err)
-		}
-		if ok {
-			found = append(found, exactHit{doc: id, reason: reason, symbol: sym})
-		}
-		return ok, nil
-	}
 	for _, id := range token.IDs(x.q.Text) {
-		if _, err := resolve(knowledge.IDNode(id), "exact id "+id, ""); err != nil {
+		if _, err := x.resolveExact(&found, knowledge.IDNode(id), "exact id "+id, ""); err != nil {
 			return err
 		}
 	}
 	words := queryWords(x.q.Text)
+	if err := x.exactSymbols(&found, words); err != nil {
+		return err
+	}
+	for _, w := range words {
+		if strings.Contains(w, ".") {
+			for _, id := range x.cat.byBase[strings.ToLower(w)] {
+				found = append(found, exactHit{doc: id, reason: "file name " + w})
+			}
+		}
+	}
+	return x.admitExact(found)
+}
+
+// resolveExact resolves node n and, when it names a document, appends it to found with the reason and symbol.
+func (x *run) resolveExact(found *[]exactHit, n knowledge.NodeID, reason, sym string) (bool, error) {
+	id, ok, err := x.r.store.Resolve(x.ctx, n)
+	if err != nil {
+		return false, fmt.Errorf("retrieve: resolve %s: %w", n, err)
+	}
+	if ok {
+		*found = append(*found, exactHit{doc: id, reason: reason, symbol: sym})
+	}
+	return ok, nil
+}
+
+// exactSymbols resolves the identifier-like words as symbols; a mixed-case word that does not resolve is tried
+// qualified by the packages of the top lexical Go hits, until one resolves.
+func (x *run) exactSymbols(found *[]exactHit, words []string) error {
 	var pkgs []string // lazily: packages of the top lexical Go hits
 	for _, w := range words {
 		if !identLike(w) {
 			continue
 		}
-		ok, err := resolve(knowledge.SymNode(w), "defines "+w, w)
+		ok, err := x.resolveExact(found, knowledge.SymNode(w), "defines "+w, w)
 		if err != nil {
 			return err
 		}
@@ -92,21 +110,19 @@ func (x *run) exact() error {
 		}
 		for _, p := range pkgs {
 			sym := p + "." + w
-			if ok, err := resolve(knowledge.SymNode(sym), "defines "+sym, sym); err != nil {
+			if ok, err := x.resolveExact(found, knowledge.SymNode(sym), "defines "+sym, sym); err != nil {
 				return err
 			} else if ok {
 				break
 			}
 		}
 	}
-	for _, w := range words {
-		if strings.Contains(w, ".") {
-			for _, id := range x.cat.byBase[strings.ToLower(w)] {
-				found = append(found, exactHit{doc: id, reason: "file name " + w})
-			}
-		}
-	}
+	return nil
+}
 
+// admitExact makes candidates of the exact hits that pass the filter and are not in Near, with each reason once, and
+// adds the chunk the first hit of a document contributes.
+func (x *run) admitExact(found []exactHit) error {
 	for _, e := range found {
 		if x.near[e.doc] {
 			continue

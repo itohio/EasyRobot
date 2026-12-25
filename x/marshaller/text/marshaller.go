@@ -6,6 +6,7 @@ import (
 	"reflect"
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	nntypes "github.com/itohio/EasyRobot/x/math/nn/types"
 )
 
 // Marshaller implements text-based marshalling that prints object information.
@@ -137,19 +138,44 @@ func (m *Marshaller) marshalModel(w io.Writer, model types.Model) error {
 	name := model.Name()
 	modelType := reflect.TypeOf(model).String()
 	layerCount := model.LayerCount()
+	totalParams, trainableParams := countParameters(model.Parameters())
 
-	// Count total parameters
-	params := model.Parameters()
-	totalParams := 0
-	trainableParams := 0
-	for _, param := range params {
-		pSize := param.Data.Size()
-		totalParams += pSize
-		if param.RequiresGrad {
-			trainableParams += pSize
+	if err := writeModelSummary(w, model, name, modelType, layerCount, totalParams, trainableParams); err != nil {
+		return err
+	}
+
+	// Print each layer
+	if err := writeLayerTableHeader(w); err != nil {
+		return err
+	}
+	for i := 0; i < layerCount; i++ {
+		layer := model.GetLayer(i)
+		if layer == nil {
+			continue
+		}
+		if err := writeLayerRow(w, layer); err != nil {
+			return err
 		}
 	}
 
+	_, err := fmt.Fprintf(w, "%s\n", repeatChar('=', 150))
+	return err
+}
+
+// countParameters returns the number of elements in params and the number of them that require a gradient.
+func countParameters(params map[nntypes.ParamIndex]types.Parameter) (total, trainable int) {
+	for _, param := range params {
+		pSize := param.Data.Size()
+		total += pSize
+		if param.RequiresGrad {
+			trainable += pSize
+		}
+	}
+	return total, trainable
+}
+
+// writeModelSummary writes the five lines that describe the model as a whole.
+func writeModelSummary(w io.Writer, model types.Model, name, modelType string, layerCount, totalParams, trainableParams int) error {
 	_, err := fmt.Fprintf(w, "Model: %s\n", name)
 	if err != nil {
 		return err
@@ -167,12 +193,12 @@ func (m *Marshaller) marshalModel(w io.Writer, model types.Model) error {
 		return err
 	}
 	_, err = fmt.Fprintf(w, "  Can learn: %v\n", model.CanLearn())
-	if err != nil {
-		return err
-	}
+	return err
+}
 
-	// Print each layer
-	_, err = fmt.Fprintf(w, "\nLayers:\n")
+// writeLayerTableHeader writes the blank line, the "Layers:" title, the column names and the rule above the layer rows.
+func writeLayerTableHeader(w io.Writer) error {
+	_, err := fmt.Fprintf(w, "\nLayers:\n")
 	if err != nil {
 		return err
 	}
@@ -181,54 +207,44 @@ func (m *Marshaller) marshalModel(w io.Writer, model types.Model) error {
 		return err
 	}
 	_, err = fmt.Fprintf(w, "%s\n", repeatChar('=', 150))
-	if err != nil {
-		return err
+	return err
+}
+
+// writeLayerRow writes one row of the layer table: name, type, input and output shape (N/A for an empty tensor) and
+// the number of parameter elements, each text cut to its column.
+func writeLayerRow(w io.Writer, layer types.Layer) error {
+	layerName := layer.Name()
+	layerType := reflect.TypeOf(layer).String()
+
+	// Get shapes
+	input := layer.Input()
+	output := layer.Output()
+
+	var inputShape, outputShape string
+	if !input.Empty() {
+		inputShape = fmt.Sprintf("%v", input.Shape())
+	} else {
+		inputShape = "N/A"
+	}
+	if !output.Empty() {
+		outputShape = fmt.Sprintf("%v", output.Shape())
+	} else {
+		outputShape = "N/A"
 	}
 
-	for i := 0; i < layerCount; i++ {
-		layer := model.GetLayer(i)
-		if layer == nil {
-			continue
-		}
-
-		layerName := layer.Name()
-		layerType := reflect.TypeOf(layer).String()
-
-		// Get shapes
-		input := layer.Input()
-		output := layer.Output()
-
-		var inputShape, outputShape string
-		if !input.Empty() {
-			inputShape = fmt.Sprintf("%v", input.Shape())
-		} else {
-			inputShape = "N/A"
-		}
-		if !output.Empty() {
-			outputShape = fmt.Sprintf("%v", output.Shape())
-		} else {
-			outputShape = "N/A"
-		}
-
-		// Count layer parameters
-		layerParams := layer.Parameters()
-		layerParamCount := 0
-		for _, param := range layerParams {
-			layerParamCount += param.Data.Size()
-		}
-
-		_, err = fmt.Fprintf(w, "%-40s %-30s %-20s %-20s %d\n",
-			truncate(layerName, 40),
-			truncate(layerType, 30),
-			truncate(inputShape, 20),
-			truncate(outputShape, 20),
-			layerParamCount)
-		if err != nil {
-			return err
-		}
+	// Count layer parameters
+	layerParams := layer.Parameters()
+	layerParamCount := 0
+	for _, param := range layerParams {
+		layerParamCount += param.Data.Size()
 	}
 
-	_, err = fmt.Fprintf(w, "%s\n", repeatChar('=', 150))
+	_, err := fmt.Fprintf(w, "%-40s %-30s %-20s %-20s %d\n",
+		truncate(layerName, 40),
+		truncate(layerType, 30),
+		truncate(inputShape, 20),
+		truncate(outputShape, 20),
+		layerParamCount)
 	return err
 }
 

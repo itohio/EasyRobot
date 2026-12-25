@@ -67,75 +67,12 @@ func serializeData(data any) ([]byte, DataType, string, error) {
 
 	// Check for protobuf first
 	if msg, ok := data.(proto.Message); ok {
-		bytes, err := proto.Marshal(msg)
-		if err != nil {
-			return nil, 0, "", fmt.Errorf("failed to marshal protobuf: %w", err)
-		}
-		typeName := string(proto.MessageName(msg))
-		if typeName == "" {
-			typeName = reflect.TypeOf(msg).String()
-		}
-		return bytes, DataTypeProtobuf, typeName, nil
+		return serializeProtobuf(msg)
 	}
 
 	// Handle basic types
-	switch v := data.(type) {
-	case []byte:
-		return v, DataTypeBytes, "", nil
-	case string:
-		return []byte(v), DataTypeString, "", nil
-	case int:
-		var buf [8]byte
-		binary.LittleEndian.PutUint64(buf[:], uint64(v))
-		return append([]byte(nil), buf[:]...), DataTypeInt, "", nil
-	case int8:
-		return []byte{byte(v)}, DataTypeInt8, "", nil
-	case int16:
-		var buf [2]byte
-		binary.LittleEndian.PutUint16(buf[:], uint16(v))
-		return append([]byte(nil), buf[:]...), DataTypeInt16, "", nil
-	case int32:
-		var buf [4]byte
-		binary.LittleEndian.PutUint32(buf[:], uint32(v))
-		return append([]byte(nil), buf[:]...), DataTypeInt32, "", nil
-	case int64:
-		var buf [8]byte
-		binary.LittleEndian.PutUint64(buf[:], uint64(v))
-		return append([]byte(nil), buf[:]...), DataTypeInt64, "", nil
-	case uint:
-		var buf [8]byte
-		binary.LittleEndian.PutUint64(buf[:], uint64(v))
-		return append([]byte(nil), buf[:]...), DataTypeUint, "", nil
-	case uint8:
-		return []byte{v}, DataTypeUint8, "", nil
-	case uint16:
-		var buf [2]byte
-		binary.LittleEndian.PutUint16(buf[:], v)
-		return append([]byte(nil), buf[:]...), DataTypeUint16, "", nil
-	case uint32:
-		var buf [4]byte
-		binary.LittleEndian.PutUint32(buf[:], v)
-		return append([]byte(nil), buf[:]...), DataTypeUint32, "", nil
-	case uint64:
-		var buf [8]byte
-		binary.LittleEndian.PutUint64(buf[:], v)
-		return append([]byte(nil), buf[:]...), DataTypeUint64, "", nil
-	case float32:
-		var buf [4]byte
-		binary.LittleEndian.PutUint32(buf[:], math.Float32bits(v))
-		return append([]byte(nil), buf[:]...), DataTypeFloat32, "", nil
-	case float64:
-		var buf [8]byte
-		binary.LittleEndian.PutUint64(buf[:], math.Float64bits(v))
-		return append([]byte(nil), buf[:]...), DataTypeFloat64, "", nil
-	case complex64:
-		// Store complex64 as two float32 values: real, imag
-		var buf [8]byte
-		realBits := math.Float32bits(real(v))
-		imagBits := math.Float32bits(imag(v))
-		binary.LittleEndian.PutUint32(buf[0:4], realBits)
-		binary.LittleEndian.PutUint32(buf[4:8], imagBits)
-		return append([]byte(nil), buf[:]...), DataTypeComplex64, "", nil
+	if payload, dataType, ok := serializeScalar(data); ok {
+		return payload, dataType, "", nil
 	}
 
 	// Handle arrays and slices
@@ -151,6 +88,102 @@ func serializeData(data any) ([]byte, DataType, string, error) {
 	}
 
 	return nil, 0, "", fmt.Errorf("unsupported data type: %T", data)
+}
+
+// serializeProtobuf marshals msg and returns its bytes, DataTypeProtobuf and the message's full name (its Go type when
+// the message has none).
+func serializeProtobuf(msg proto.Message) ([]byte, DataType, string, error) {
+	bytes, err := proto.Marshal(msg)
+	if err != nil {
+		return nil, 0, "", fmt.Errorf("failed to marshal protobuf: %w", err)
+	}
+	typeName := string(proto.MessageName(msg))
+	if typeName == "" {
+		typeName = reflect.TypeOf(msg).String()
+	}
+	return bytes, DataTypeProtobuf, typeName, nil
+}
+
+// serializeScalar encodes a []byte, string, integer, float or complex64 value; ok is false for any other type.
+func serializeScalar(data any) (payload []byte, dataType DataType, ok bool) {
+	switch v := data.(type) {
+	case []byte:
+		return v, DataTypeBytes, true
+	case string:
+		return []byte(v), DataTypeString, true
+	}
+	if payload, dataType, ok = serializeInteger(data); ok {
+		return payload, dataType, true
+	}
+	return serializeFloat(data)
+}
+
+// serializeInteger encodes an int, uint or sized integer little-endian (int and uint as 8 bytes); ok is false for any
+// other type.
+func serializeInteger(data any) (payload []byte, dataType DataType, ok bool) {
+	switch v := data.(type) {
+	case int:
+		var buf [8]byte
+		binary.LittleEndian.PutUint64(buf[:], uint64(v))
+		return append([]byte(nil), buf[:]...), DataTypeInt, true
+	case int8:
+		return []byte{byte(v)}, DataTypeInt8, true
+	case int16:
+		var buf [2]byte
+		binary.LittleEndian.PutUint16(buf[:], uint16(v))
+		return append([]byte(nil), buf[:]...), DataTypeInt16, true
+	case int32:
+		var buf [4]byte
+		binary.LittleEndian.PutUint32(buf[:], uint32(v))
+		return append([]byte(nil), buf[:]...), DataTypeInt32, true
+	case int64:
+		var buf [8]byte
+		binary.LittleEndian.PutUint64(buf[:], uint64(v))
+		return append([]byte(nil), buf[:]...), DataTypeInt64, true
+	case uint:
+		var buf [8]byte
+		binary.LittleEndian.PutUint64(buf[:], uint64(v))
+		return append([]byte(nil), buf[:]...), DataTypeUint, true
+	case uint8:
+		return []byte{v}, DataTypeUint8, true
+	case uint16:
+		var buf [2]byte
+		binary.LittleEndian.PutUint16(buf[:], v)
+		return append([]byte(nil), buf[:]...), DataTypeUint16, true
+	case uint32:
+		var buf [4]byte
+		binary.LittleEndian.PutUint32(buf[:], v)
+		return append([]byte(nil), buf[:]...), DataTypeUint32, true
+	case uint64:
+		var buf [8]byte
+		binary.LittleEndian.PutUint64(buf[:], v)
+		return append([]byte(nil), buf[:]...), DataTypeUint64, true
+	}
+	return nil, 0, false
+}
+
+// serializeFloat encodes a float32, float64 or complex64 (as two float32, real then imaginary) little-endian; ok is
+// false for any other type.
+func serializeFloat(data any) (payload []byte, dataType DataType, ok bool) {
+	switch v := data.(type) {
+	case float32:
+		var buf [4]byte
+		binary.LittleEndian.PutUint32(buf[:], math.Float32bits(v))
+		return append([]byte(nil), buf[:]...), DataTypeFloat32, true
+	case float64:
+		var buf [8]byte
+		binary.LittleEndian.PutUint64(buf[:], math.Float64bits(v))
+		return append([]byte(nil), buf[:]...), DataTypeFloat64, true
+	case complex64:
+		// Store complex64 as two float32 values: real, imag
+		var buf [8]byte
+		realBits := math.Float32bits(real(v))
+		imagBits := math.Float32bits(imag(v))
+		binary.LittleEndian.PutUint32(buf[0:4], realBits)
+		binary.LittleEndian.PutUint32(buf[4:8], imagBits)
+		return append([]byte(nil), buf[:]...), DataTypeComplex64, true
+	}
+	return nil, 0, false
 }
 
 // serializeArrayOrSlice serializes arrays and slices
