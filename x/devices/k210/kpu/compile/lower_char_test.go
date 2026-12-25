@@ -89,6 +89,8 @@ func lowerCases() (names []string, run func(i int) (Conv, error)) {
 	rect.KW = 1
 	add("3x1", rect, Fuse{})
 	add("dw 1x1", dw(1, 1, qi8.PaddingValid, s8, s8), Fuse{})
+	add("max rows", conv(1, 1, qi8.PaddingValid, sh(maxRows, 8, 1), sh(maxRows, 8, 1)), Fuse{})
+	add("one row too many", conv(1, 1, qi8.PaddingValid, sh(maxRows+1, 8, 1), sh(maxRows+1, 8, 1)), Fuse{})
 	add("tall input", conv(1, 1, qi8.PaddingValid, sh(maxRows+2, 8, 1), sh(maxRows+2, 8, 1)), Fuse{})
 	add("dw multiplier 2", dw(3, 1, qi8.PaddingSame, s8, sh(8, 8, 8)), Fuse{})
 	for _, r := range []struct {

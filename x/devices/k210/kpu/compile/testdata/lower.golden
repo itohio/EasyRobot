@@ -21,6 +21,8 @@ kind: error: compile: layer not supported on the KPU: kind fc
 5x5: error: compile: layer not supported on the KPU: 5×5 kernel
 3x1: error: compile: layer not supported on the KPU: 3×1 kernel
 dw 1x1: error: compile: layer not supported on the KPU: 1×1 kernel
+max rows: 5c40e81aee30df2c weights 1 bn 8 act 144
+one row too many: error: compile: layer not supported on the KPU: a 257-row KPU input (at most 256)
 tall input: error: compile: layer not supported on the KPU: a 258-row KPU input (at most 256)
 dw multiplier 2: error: compile: layer not supported on the KPU: depthwise multiplier 2
 short weights: error: kmodel: malformed file: 143 weights, 4 requants, 4 biases for 4 output channels
