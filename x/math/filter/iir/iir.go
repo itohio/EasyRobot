@@ -158,7 +158,12 @@ func NewButterworthLowPass(order int, cutoffHz, sampleRate float32) *IIR {
 	return New(b0, b1, b2, a1, a2)
 }
 
-// NewButterworthHighPass creates a Butterworth high-pass IIR filter.
+// NewButterworthHighPass creates a first-order Butterworth high-pass IIR filter with its -3 dB point at cutoffHz: the bilinear
+// transform of s/(s+1) with the cutoff pre-warped, K = tan(pi*fc/fs):
+//
+//	H(z) = (1 - z^-1)/(1+K) / (1 - alpha*z^-1), alpha = (1-K)/(1+K)
+//
+// Its gain is 0 at DC and 1 at Nyquist. Only the first order is implemented: order must be at least 1 and is otherwise not used.
 func NewButterworthHighPass(order int, cutoffHz, sampleRate float32) *IIR {
 	if order < 1 {
 		panic("filter order must be >= 1")
@@ -167,10 +172,9 @@ func NewButterworthHighPass(order int, cutoffHz, sampleRate float32) *IIR {
 		panic("cutoff frequency must be between 0 and Nyquist frequency")
 	}
 
-	// Simple first-order high-pass for now
-	// H(z) = (1 - z^-1) / (1 - α*z^-1) where α = (tan(π*fc/fs) - 1) / (tan(π*fc/fs) + 1)
 	fc := cutoffHz / sampleRate
-	alpha := (math32.Tan(math32.Pi*fc) - 1.0) / (math32.Tan(math32.Pi*fc) + 1.0)
+	k := math32.Tan(math32.Pi * fc)
+	alpha := (1.0 - k) / (1.0 + k)
 
 	b := []float32{(1.0 + alpha) / 2.0, -(1.0 + alpha) / 2.0}
 	a := []float32{1.0, -alpha}
