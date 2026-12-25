@@ -332,12 +332,12 @@ func zeroMatrix(m mat.Matrix) {
 // Predict performs the prediction step without control input.
 // Computes: x_pred = f(x, dt), P_pred = F * P * F^T + Q
 func (e *EKF) Predict(dt float32) *EKF {
+	// Jacobian F = ∂f/∂x at the previous estimate, before the state moves
+	e.computeStateJacobian(e.x, nil, dt)
+
 	// x_pred = f(x, nil, dt) (nonlinear prediction)
 	xPred := e.fFunc(e.x, nil, dt)
 	copy(e.x, xPred)
-
-	// Compute Jacobian F = ∂f/∂x at current state
-	e.computeStateJacobian(e.x, nil, dt)
 
 	// P_pred = F * P * F^T + Q
 	// First compute F * P
@@ -364,12 +364,12 @@ func (e *EKF) PredictWithControl(u vec.Vector, dt float32) *EKF {
 		panic("ekf: control input dimension mismatch")
 	}
 
+	// Jacobian F = ∂f/∂x at the previous estimate, before the state moves
+	e.computeStateJacobian(e.x, u, dt)
+
 	// x_pred = f(x, u, dt) (nonlinear prediction)
 	xPred := e.fFunc(e.x, u, dt)
 	copy(e.x, xPred)
-
-	// Compute Jacobian F = ∂f/∂x at current state
-	e.computeStateJacobian(e.x, u, dt)
 
 	// P_pred = F * P * F^T + Q
 	// First compute F * P
