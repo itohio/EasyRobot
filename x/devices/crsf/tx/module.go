@@ -37,16 +37,23 @@ type ChannelSource interface {
 // ChannelSourceFunc adapts a function to ChannelSource.
 type ChannelSourceFunc func(us *[crsf.NumChannels]uint16) bool
 
+// RC calls f, so a function can be a ChannelSource.
 func (f ChannelSourceFunc) RC(us *[crsf.NumChannels]uint16) bool { return f(us) }
 
 // TelemetryKind says which field of Telemetry is fresh.
 type TelemetryKind uint8
 
 const (
+	// TelemetryLink is the first TelemetryKind (value 1): Telemetry.Link was updated from a link statistics frame (type
+	// 0x14).
 	TelemetryLink TelemetryKind = iota + 1
+	// TelemetryBattery is the TelemetryKind (value 2) for an updated Telemetry.Battery.
 	TelemetryBattery
+	// TelemetryGPS is the TelemetryKind (value 3) for an updated Telemetry.GPS.
 	TelemetryGPS
+	// TelemetryAttitude is the TelemetryKind (value 4) for an updated Telemetry.Attitude.
 	TelemetryAttitude
+	// TelemetryFlightMode is the TelemetryKind (value 5) for an updated Telemetry.FlightMode.
 	TelemetryFlightMode
 )
 
@@ -69,14 +76,19 @@ type TelemetrySink interface {
 // TelemetrySinkFunc adapts a function to TelemetrySink.
 type TelemetrySinkFunc func(*Telemetry)
 
+// Telemetry calls f, so a function can be a TelemetrySink.
 func (f TelemetrySinkFunc) Telemetry(t *Telemetry) { f(t) }
 
 // State is the module link state.
 type State uint8
 
 const (
+	// StateIdle is the zero State: Run is not running, or has returned.
 	StateIdle State = iota
+	// StateConnecting is the State while Run pings the module and waits for its device info; no RC frames are sent yet.
 	StateConnecting
+	// StateReady is the State once the module has answered with device info: RC frames are sent at the module's rate and
+	// the silence check runs.
 	StateReady
 	// StateSuspended: Suspend stopped the RC frames and the silence check, and kept the port session.
 	StateSuspended
