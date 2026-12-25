@@ -279,8 +279,9 @@ const (
 func applyOptions(baseOpts types.Options, baseCfg config, opts []types.Option) (types.Options, config) {
 	// Start with base options
 	resultOpts := baseOpts
-	if resultOpts.Metadata == nil {
-		resultOpts.Metadata = make(map[string]string)
+	resultOpts.Metadata = make(map[string]string, len(baseOpts.Metadata))
+	for k, v := range baseOpts.Metadata {
+		resultOpts.Metadata[k] = v
 	}
 
 	// Extract callbacks/types from options before applying them
