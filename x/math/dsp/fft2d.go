@@ -262,6 +262,23 @@ func (f *FFT2D) fftRow(row vec.Vector) {
 	}
 }
 
+// mulPacked sets a to a*b, or to a*conj(b) when conjB is set, element by element over spectra in FFT2D's
+// packed layout: every row of 2*cols values holds cols real parts, then cols imaginary parts.
+func mulPacked(a, b []float32, cols int, conjB bool) {
+	stride := 2 * cols
+	for off := 0; off+stride <= len(a) && off+stride <= len(b); off += stride {
+		ar, ai := a[off:off+cols], a[off+cols:off+stride]
+		br, bi := b[off:off+cols], b[off+cols:off+stride]
+		for j := range ar {
+			re, im := br[j], bi[j]
+			if conjB {
+				im = -im
+			}
+			ar[j], ai[j] = ar[j]*re-ai[j]*im, ar[j]*im+ai[j]*re
+		}
+	}
+}
+
 // ifftRow performs inverse FFT on a single row
 func (f *FFT2D) ifftRow(row vec.Vector) {
 	rowData := []float32(row)
@@ -291,7 +308,6 @@ func (f *FFT2D) Convolve(dst, signal, kernel matTypes.Matrix) {
 		panic("Convolve: input dimensions exceed FFT dimensions")
 	}
 
-	bufferSize := f.rows * 2 * f.cols
 	sigFreq, kernFreq := f.spectra()
 
 	// Forward FFTs
@@ -299,20 +315,7 @@ func (f *FFT2D) Convolve(dst, signal, kernel matTypes.Matrix) {
 	f.Forward(kernFreq, kernel)
 
 	// Multiply in frequency domain
-	sigFlat := sigFreq.Flat()
-	kernFlat := kernFreq.Flat()
-	size := bufferSize
-	if len(sigFlat) < size {
-		size = len(sigFlat)
-	}
-	if len(kernFlat) < size {
-		size = len(kernFlat)
-	}
-	sigFlat = sigFlat[:size]
-	kernFlat = kernFlat[:size]
-	for i := range size {
-		sigFlat[i] *= kernFlat[i]
-	}
+	mulPacked(sigFreq.Flat(), kernFreq.Flat(), f.cols, false)
 
 	// Inverse FFT to destination
 	f.Backward(dst, sigFreq)
@@ -350,28 +353,14 @@ func (f *FFT2D) Correlate(dst, signal1, signal2 matTypes.Matrix) {
 		panic("Correlate: input dimensions exceed FFT dimensions")
 	}
 
-	bufferSize := f.rows * 2 * f.cols
 	sig1Freq, sig2Freq := f.spectra()
 
 	// Forward FFTs
 	f.Forward(sig1Freq, signal1)
 	f.Forward(sig2Freq, signal2)
 
-	// For correlation, multiply sig1 with sig2 (for real signals, no conjugation needed)
-	sig1Flat := sig1Freq.Flat()
-	sig2Flat := sig2Freq.Flat()
-	size := bufferSize
-	if len(sig1Flat) < size {
-		size = len(sig1Flat)
-	}
-	if len(sig2Flat) < size {
-		size = len(sig2Flat)
-	}
-	sig1Flat = sig1Flat[:size]
-	sig2Flat = sig2Flat[:size]
-	for i := range size {
-		sig1Flat[i] *= sig2Flat[i]
-	}
+	// For correlation, multiply sig1 with the conjugate of sig2 (as FFT1D.Correlate does)
+	mulPacked(sig1Freq.Flat(), sig2Freq.Flat(), f.cols, true)
 
 	// Inverse FFT to destination
 	f.Backward(dst, sig1Freq)
