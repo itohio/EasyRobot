@@ -16,8 +16,33 @@ import (
 // own order. g is not changed; the result shares its layers' parameters.
 func Schedule(g *qnet.Graph) (*qnet.Graph, []int, error) {
 	n := len(g.Layers)
-	deps := make([][]int, n) // producing layers; the graph input needs none
-	readers := make([][]int, n)
+	st := newSchedState(g)
+	perm := make([]int, 0, n)
+	pos := make([]int, n)
+	for len(perm) < n {
+		next := st.pick()
+		if next < 0 {
+			return nil, nil, fmt.Errorf("compile: schedule: the graph has a cycle or a missing producer")
+		}
+		st.done[next], pos[next] = true, len(perm)
+		perm = append(perm, next)
+	}
+	out := &qnet.Graph{Layers: renumberLayers(g, perm, pos)}
+	out.Outputs = renumberOutputs(g, pos)
+	return out, perm, out.Validate()
+}
+
+// schedState is the dependency graph of the layers and which of them are scheduled.
+type schedState struct {
+	deps    [][]int // producing layers of each layer; the graph input needs none
+	readers [][]int // reading layers of each layer
+	done    []bool
+}
+
+// newSchedState reads each layer's producers from From (the layer before it when From is nil, none for layer 0).
+func newSchedState(g *qnet.Graph) *schedState {
+	n := len(g.Layers)
+	st := &schedState{deps: make([][]int, n), readers: make([][]int, n), done: make([]bool, n)}
 	for i, l := range g.Layers {
 		from := l.From
 		if from == nil && i > 0 {
@@ -25,52 +50,55 @@ func Schedule(g *qnet.Graph) (*qnet.Graph, []int, error) {
 		}
 		for _, p := range from {
 			if p >= 0 {
-				deps[i] = append(deps[i], p)
-				readers[p] = append(readers[p], i)
+				st.deps[i] = append(st.deps[i], p)
+				st.readers[p] = append(st.readers[p], i)
 			}
 		}
 	}
-	done := make([]bool, n)
-	ready := func(i int) bool {
-		if done[i] {
-			return false
-		}
-		for _, p := range deps[i] {
-			if !done[p] {
-				return false
-			}
-		}
-		return true
-	}
-	// held reports whether layer i, the successor of its producer p in g, must
-	// wait for another reader of p that can run now: the branches first.
-	held := func(i int) bool {
-		if len(deps[i]) != 1 || deps[i][0] != i-1 {
-			return false
-		}
-		for _, r := range readers[i-1] {
-			if r != i && ready(r) {
-				return true
-			}
-		}
+	return st
+}
+
+// ready reports whether layer i is not scheduled and all its producers are.
+func (st *schedState) ready(i int) bool {
+	if st.done[i] {
 		return false
 	}
-	perm := make([]int, 0, n)
-	pos := make([]int, n)
-	for len(perm) < n {
-		next := -1
-		for i := 0; i < n && next < 0; i++ {
-			if ready(i) && !held(i) {
-				next = i
-			}
+	for _, p := range st.deps[i] {
+		if !st.done[p] {
+			return false
 		}
-		if next < 0 {
-			return nil, nil, fmt.Errorf("compile: schedule: the graph has a cycle or a missing producer")
-		}
-		done[next], pos[next] = true, len(perm)
-		perm = append(perm, next)
 	}
-	out := &qnet.Graph{Layers: make([]qnet.Layer, n)}
+	return true
+}
+
+// held reports whether layer i, the successor of its producer p in g, must
+// wait for another reader of p that can run now: the branches first.
+func (st *schedState) held(i int) bool {
+	if len(st.deps[i]) != 1 || st.deps[i][0] != i-1 {
+		return false
+	}
+	for _, r := range st.readers[i-1] {
+		if r != i && st.ready(r) {
+			return true
+		}
+	}
+	return false
+}
+
+// pick returns the first layer in graph order that is ready and not held, or -1 if there is none.
+func (st *schedState) pick() int {
+	for i := range st.done {
+		if st.ready(i) && !st.held(i) {
+			return i
+		}
+	}
+	return -1
+}
+
+// renumberLayers returns g's layers in the order perm (result layer k is layer perm[k]), their From rewritten to the
+// new numbers through pos; a layer that read the layer before it and still does keeps From nil.
+func renumberLayers(g *qnet.Graph, perm, pos []int) []qnet.Layer {
+	layers := make([]qnet.Layer, len(g.Layers))
 	for k, old := range perm {
 		l := g.Layers[old]
 		switch {
@@ -91,17 +119,24 @@ func Schedule(g *qnet.Graph) (*qnet.Graph, []int, error) {
 				}
 			}
 		}
-		out.Layers[k] = l
+		layers[k] = l
 	}
+	return layers
+}
+
+// renumberOutputs returns g's Outputs through pos; with none, the last layer is the output and is named only if it
+// has moved.
+func renumberOutputs(g *qnet.Graph, pos []int) []int {
+	n := len(g.Layers)
 	if g.Outputs == nil {
 		if pos[n-1] != n-1 {
-			out.Outputs = []int{pos[n-1]}
+			return []int{pos[n-1]}
 		}
-	} else {
-		out.Outputs = make([]int, len(g.Outputs))
-		for k, o := range g.Outputs {
-			out.Outputs[k] = pos[o]
-		}
+		return nil
 	}
-	return out, perm, out.Validate()
+	outputs := make([]int, len(g.Outputs))
+	for k, o := range g.Outputs {
+		outputs[k] = pos[o]
+	}
+	return outputs
 }
