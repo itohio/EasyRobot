@@ -7,7 +7,7 @@ package fp32
 // C: M × N matrix (row-major, ldC ≥ N)
 // Result: C = alpha*A*B + beta*C
 func Gemm_NN(c, a, b []float32, ldC, ldA, ldB, M, N, K int, alpha, beta float32) {
-	if M == 0 || N == 0 {
+	if M == 0 || N == 0 || K == 0 {
 		return
 	}
 
@@ -30,8 +30,8 @@ func Gemm_NN(c, a, b []float32, ldC, ldA, ldB, M, N, K int, alpha, beta float32)
 		}
 	}
 
-	// If alpha is zero, or the inner size K is 0 (the product is 0), C is just beta*C: done
-	if alpha == 0.0 || K == 0 {
+	// If alpha is zero, we're done
+	if alpha == 0.0 {
 		return
 	}
 
@@ -72,7 +72,7 @@ func Gemm_NN(c, a, b []float32, ldC, ldA, ldB, M, N, K int, alpha, beta float32)
 // C: M × N matrix (row-major, ldC ≥ N)
 // Result: C = alpha*A*B^T + beta*C
 func Gemm_NT(c, a, b []float32, ldC, ldA, ldB, M, N, K int, alpha, beta float32) {
-	if M == 0 || N == 0 {
+	if M == 0 || N == 0 || K == 0 {
 		return
 	}
 
@@ -95,8 +95,8 @@ func Gemm_NT(c, a, b []float32, ldC, ldA, ldB, M, N, K int, alpha, beta float32)
 		}
 	}
 
-	// If alpha is zero, or the inner size K is 0 (the product is 0), C is just beta*C: done
-	if alpha == 0.0 || K == 0 {
+	// If alpha is zero, we're done
+	if alpha == 0.0 {
 		return
 	}
 
@@ -136,7 +136,7 @@ func Gemm_NT(c, a, b []float32, ldC, ldA, ldB, M, N, K int, alpha, beta float32)
 // C: M × N matrix (row-major, ldC ≥ N)
 // Result: C = alpha*A^T*B + beta*C
 func Gemm_TN(c, a, b []float32, ldC, ldA, ldB, M, N, K int, alpha, beta float32) {
-	if M == 0 || N == 0 {
+	if M == 0 || N == 0 || K == 0 {
 		return
 	}
 
@@ -159,8 +159,8 @@ func Gemm_TN(c, a, b []float32, ldC, ldA, ldB, M, N, K int, alpha, beta float32)
 		}
 	}
 
-	// If alpha is zero, or the inner size K is 0 (the product is 0), C is just beta*C: done
-	if alpha == 0.0 || K == 0 {
+	// If alpha is zero, we're done
+	if alpha == 0.0 {
 		return
 	}
 
@@ -201,7 +201,7 @@ func Gemm_TN(c, a, b []float32, ldC, ldA, ldB, M, N, K int, alpha, beta float32)
 // C: M × N matrix (row-major, ldC ≥ N)
 // Result: C = alpha*A^T*B^T + beta*C
 func Gemm_TT(c, a, b []float32, ldC, ldA, ldB, M, N, K int, alpha, beta float32) {
-	if M == 0 || N == 0 {
+	if M == 0 || N == 0 || K == 0 {
 		return
 	}
 
@@ -224,8 +224,8 @@ func Gemm_TT(c, a, b []float32, ldC, ldA, ldB, M, N, K int, alpha, beta float32)
 		}
 	}
 
-	// If alpha is zero, or the inner size K is 0 (the product is 0), C is just beta*C: done
-	if alpha == 0.0 || K == 0 {
+	// If alpha is zero, we're done
+	if alpha == 0.0 {
 		return
 	}
 
@@ -263,7 +263,7 @@ func Gemm_TT(c, a, b []float32, ldC, ldA, ldB, M, N, K int, alpha, beta float32)
 // uplo: 'U' for upper triangle, 'L' for lower triangle
 // Result: C = alpha*A*A^T + beta*C
 func Syrk(c, a []float32, ldC, ldA, N, K int, alpha, beta float32, uplo byte) {
-	if N == 0 {
+	if N == 0 || K == 0 {
 		return
 	}
 
@@ -304,8 +304,8 @@ func Syrk(c, a []float32, ldC, ldA, N, K int, alpha, beta float32, uplo byte) {
 		}
 	}
 
-	// If alpha is zero, or the inner size K is 0 (the product is 0), C is just beta*C: done
-	if alpha == 0.0 || K == 0 {
+	// If alpha is zero, we're done
+	if alpha == 0.0 {
 		return
 	}
 
