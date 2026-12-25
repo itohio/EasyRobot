@@ -89,6 +89,11 @@ func New(eps float32, maxIterations int, cfg ...Config) (*DenavitHartenberg, err
 		scale = 1
 	}
 
+	lower, upper := mat.New(dof, 1), mat.New(dof, 1)
+	for i := range cfg {
+		lower[i][0], upper[i][0] = cfg[i].Min, cfg[i].Max
+	}
+
 	return &DenavitHartenberg{
 		eps:           eps,
 		maxIterations: maxIterations,
@@ -111,6 +116,7 @@ func New(eps float32, maxIterations int, cfg ...Config) (*DenavitHartenberg, err
 			Underactuated:  false,
 			ConstraintRank: dof,
 		},
+		constraints: kintypes.Constraints{StateLower: lower, StateUpper: upper},
 	}, nil
 }
 
@@ -124,8 +130,9 @@ func (p *DenavitHartenberg) Capabilities() kintypes.Capabilities {
 	return p.capabilities
 }
 
-// ConstraintSet returns the zero Constraints, with every matrix nil: nothing in this package sets them; the joint
-// limits are in each Config.
+// ConstraintSet returns the joint limits as the bounds of the state: StateLower and StateUpper are DOF×1 columns of
+// each joint's Config.Min and Config.Max; every other field is nil. The matrices are built once by New and shared by
+// every call.
 func (p *DenavitHartenberg) ConstraintSet() kintypes.Constraints {
 	return p.constraints
 }
