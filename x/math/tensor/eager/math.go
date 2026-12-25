@@ -819,14 +819,10 @@ func (t Tensor) normalizeAxes(dims []int) []int {
 	return axes
 }
 
+// prepareArgmax returns the shape of the ArgMax or ArgMin result along dim (t's shape without dim, [1] for a vector)
+// and dim itself. Its callers have already returned for a nil shape and panicked for a dim outside [0, rank), so t has
+// a rank of at least 1 here.
 func (t Tensor) prepareArgmax(dim int) ([]int, int) {
-	if t.shape == nil || t.shape.Rank() == 0 {
-		panic("tensor.ArgMax: empty tensor")
-	}
-	if dim < 0 || dim >= t.shape.Rank() {
-		panic(fmt.Sprintf("tensor.ArgMax: dimension %d out of range for shape %v", dim, t.shape))
-	}
-
 	shape := make([]int, 0, t.shape.Rank()-1)
 	for i, d := range t.shape {
 		if i != dim {
