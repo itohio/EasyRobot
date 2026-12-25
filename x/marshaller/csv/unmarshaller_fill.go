@@ -25,69 +25,18 @@ func (u *Unmarshaller) fillTensor1D(t types.Tensor, dataRows [][]string, dtype t
 
 	switch dtype {
 	case types.FP32:
-		dataSlice, ok := data.([]float32)
-		if !ok {
-			return types.NewError("unmarshal", "csv", "tensor data is not []float32", nil)
-		}
-		for i, cell := range dataRow {
-			val, err := parseFloat32(cell)
-			if err != nil {
-				return types.NewError("unmarshal", "csv", fmt.Sprintf("col %d: %v", i, err), err)
-			}
-			dataSlice[i] = val
-		}
+		return fillRow(data, "float32", dataRow, parseFloat32)
 	case types.INT32:
-		dataSlice, ok := data.([]int32)
-		if !ok {
-			return types.NewError("unmarshal", "csv", "tensor data is not []int32", nil)
-		}
-		for i, cell := range dataRow {
-			val, err := strconv.ParseInt(cell, 10, 32)
-			if err != nil {
-				return types.NewError("unmarshal", "csv", fmt.Sprintf("col %d: %v", i, err), err)
-			}
-			dataSlice[i] = int32(val)
-		}
+		return fillRow(data, "int32", dataRow, cellInt32)
 	case types.INT16:
-		dataSlice, ok := data.([]int16)
-		if !ok {
-			return types.NewError("unmarshal", "csv", "tensor data is not []int16", nil)
-		}
-		for i, cell := range dataRow {
-			val, err := strconv.ParseInt(cell, 10, 16)
-			if err != nil {
-				return types.NewError("unmarshal", "csv", fmt.Sprintf("col %d: %v", i, err), err)
-			}
-			dataSlice[i] = int16(val)
-		}
+		return fillRow(data, "int16", dataRow, cellInt16)
 	case types.INT8:
-		dataSlice, ok := data.([]int8)
-		if !ok {
-			return types.NewError("unmarshal", "csv", "tensor data is not []int8", nil)
-		}
-		for i, cell := range dataRow {
-			val, err := strconv.ParseInt(cell, 10, 8)
-			if err != nil {
-				return types.NewError("unmarshal", "csv", fmt.Sprintf("col %d: %v", i, err), err)
-			}
-			dataSlice[i] = int8(val)
-		}
+		return fillRow(data, "int8", dataRow, cellInt8)
 	case types.UINT8:
-		dataSlice, ok := data.([]uint8)
-		if !ok {
-			return types.NewError("unmarshal", "csv", "tensor data is not []uint8", nil)
-		}
-		for i, cell := range dataRow {
-			val, err := strconv.ParseUint(cell, 10, 8)
-			if err != nil {
-				return types.NewError("unmarshal", "csv", fmt.Sprintf("col %d: %v", i, err), err)
-			}
-			dataSlice[i] = uint8(val)
-		}
+		return fillRow(data, "uint8", dataRow, cellUint8)
 	default:
 		return types.NewError("unmarshal", "csv", fmt.Sprintf("unsupported tensor dtype: %v", dtype), nil)
 	}
-	return nil
 }
 
 // fillTensor2D fills a 2D tensor with data from CSV rows.
@@ -99,77 +48,75 @@ func (u *Unmarshaller) fillTensor2D(t types.Tensor, dataRows [][]string, dtype t
 
 	switch dtype {
 	case types.FP32:
-		dataSlice, ok := data.([]float32)
-		if !ok {
-			return types.NewError("unmarshal", "csv", "tensor data is not []float32", nil)
-		}
-		for i, row := range dataRows {
-			for j, cell := range row {
-				val, err := parseFloat32(cell)
-				if err != nil {
-					return types.NewError("unmarshal", "csv", fmt.Sprintf("row %d, col %d: %v", i+startRow, j, err), err)
-				}
-				dataSlice[i*numCols+j] = val
-			}
-		}
+		return fillRows(data, "float32", dataRows, numCols, startRow, parseFloat32)
 	case types.INT32:
-		dataSlice, ok := data.([]int32)
-		if !ok {
-			return types.NewError("unmarshal", "csv", "tensor data is not []int32", nil)
-		}
-		for i, row := range dataRows {
-			for j, cell := range row {
-				val, err := strconv.ParseInt(cell, 10, 32)
-				if err != nil {
-					return types.NewError("unmarshal", "csv", fmt.Sprintf("row %d, col %d: %v", i+startRow, j, err), err)
-				}
-				dataSlice[i*numCols+j] = int32(val)
-			}
-		}
+		return fillRows(data, "int32", dataRows, numCols, startRow, cellInt32)
 	case types.INT16:
-		dataSlice, ok := data.([]int16)
-		if !ok {
-			return types.NewError("unmarshal", "csv", "tensor data is not []int16", nil)
-		}
-		for i, row := range dataRows {
-			for j, cell := range row {
-				val, err := strconv.ParseInt(cell, 10, 16)
-				if err != nil {
-					return types.NewError("unmarshal", "csv", fmt.Sprintf("row %d, col %d: %v", i+startRow, j, err), err)
-				}
-				dataSlice[i*numCols+j] = int16(val)
-			}
-		}
+		return fillRows(data, "int16", dataRows, numCols, startRow, cellInt16)
 	case types.INT8:
-		dataSlice, ok := data.([]int8)
-		if !ok {
-			return types.NewError("unmarshal", "csv", "tensor data is not []int8", nil)
-		}
-		for i, row := range dataRows {
-			for j, cell := range row {
-				val, err := strconv.ParseInt(cell, 10, 8)
-				if err != nil {
-					return types.NewError("unmarshal", "csv", fmt.Sprintf("row %d, col %d: %v", i+startRow, j, err), err)
-				}
-				dataSlice[i*numCols+j] = int8(val)
-			}
-		}
+		return fillRows(data, "int8", dataRows, numCols, startRow, cellInt8)
 	case types.UINT8:
-		dataSlice, ok := data.([]uint8)
-		if !ok {
-			return types.NewError("unmarshal", "csv", "tensor data is not []uint8", nil)
-		}
-		for i, row := range dataRows {
-			for j, cell := range row {
-				val, err := strconv.ParseUint(cell, 10, 8)
-				if err != nil {
-					return types.NewError("unmarshal", "csv", fmt.Sprintf("row %d, col %d: %v", i+startRow, j, err), err)
-				}
-				dataSlice[i*numCols+j] = uint8(val)
-			}
-		}
+		return fillRows(data, "uint8", dataRows, numCols, startRow, cellUint8)
 	default:
 		return types.NewError("unmarshal", "csv", fmt.Sprintf("unsupported tensor dtype: %v", dtype), nil)
 	}
+}
+
+// fillRow parses one row into data, which must be a []T named elem.
+func fillRow[T any](data any, elem string, row []string, parse func(string) (T, error)) error {
+	dst, ok := data.([]T)
+	if !ok {
+		return types.NewError("unmarshal", "csv", "tensor data is not []"+elem, nil)
+	}
+	for i, cell := range row {
+		val, err := parse(cell)
+		if err != nil {
+			return types.NewError("unmarshal", "csv", fmt.Sprintf("col %d: %v", i, err), err)
+		}
+		dst[i] = val
+	}
 	return nil
+}
+
+// fillRows parses rows into data, which must be a []T named elem, laying row
+// i at offset i*numCols. startRow numbers the rows in error messages.
+func fillRows[T any](data any, elem string, rows [][]string, numCols, startRow int, parse func(string) (T, error)) error {
+	dst, ok := data.([]T)
+	if !ok {
+		return types.NewError("unmarshal", "csv", "tensor data is not []"+elem, nil)
+	}
+	for i, row := range rows {
+		for j, cell := range row {
+			val, err := parse(cell)
+			if err != nil {
+				return types.NewError("unmarshal", "csv", fmt.Sprintf("row %d, col %d: %v", i+startRow, j, err), err)
+			}
+			dst[i*numCols+j] = val
+		}
+	}
+	return nil
+}
+
+// cellInt32 parses a decimal int32 cell.
+func cellInt32(s string) (int32, error) {
+	v, err := strconv.ParseInt(s, 10, 32)
+	return int32(v), err
+}
+
+// cellInt16 parses a decimal int16 cell.
+func cellInt16(s string) (int16, error) {
+	v, err := strconv.ParseInt(s, 10, 16)
+	return int16(v), err
+}
+
+// cellInt8 parses a decimal int8 cell.
+func cellInt8(s string) (int8, error) {
+	v, err := strconv.ParseInt(s, 10, 8)
+	return int8(v), err
+}
+
+// cellUint8 parses a decimal uint8 cell.
+func cellUint8(s string) (uint8, error) {
+	v, err := strconv.ParseUint(s, 10, 8)
+	return uint8(v), err
 }
