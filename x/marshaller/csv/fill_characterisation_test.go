@@ -1,6 +1,7 @@
 package csv
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
@@ -171,10 +172,29 @@ func TestFillTensor2D_RowPastTheDataIsAnError(t *testing.T) {
 	assert.Equal(t, []float32{1, 2, 3}, d, "the cells that fit are kept")
 }
 
-// A row wider than numCols spills into the next row's cells without an error
-// as long as it stays inside the data (behaviour kept; only the overrun is refused).
-func TestFillTensor2D_WideRowInsideTheDataSpills(t *testing.T) {
+// A row wider than numCols is an error naming the row and its width, even when
+// its extra cell still lands inside the data: it would overwrite the first
+// cell of the next row (it used to do that silently).
+func TestFillTensor2D_WideRowIsAnError(t *testing.T) {
 	d := make([]int32, 4)
-	require.NoError(t, fill2D(d, [][]string{{"1", "2", "3"}}, types.INT32, 2, 0))
-	assert.Equal(t, []int32{1, 2, 3, 0}, d)
+	err := fill2D(d, [][]string{{"1", "2", "3"}, {"4", "5"}}, types.INT32, 2, 5)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "row 5 has 3 cells, numCols is 2")
+	assert.Equal(t, []int32{0, 0, 0, 0}, d, "the offending row is not written at all")
+}
+
+// A row narrower than numCols is still allowed (the rest stays zero).
+func TestFillTensor2D_NarrowRowIsAllowed(t *testing.T) {
+	d := make([]int32, 4)
+	require.NoError(t, fill2D(d, [][]string{{"1"}, {"4", "5"}}, types.INT32, 2, 0))
+	assert.Equal(t, []int32{1, 0, 4, 5}, d)
+}
+
+// Through Unmarshal a ragged file never reaches the fill: encoding/csv
+// refuses it (and the target checks every row against the first row's width).
+func TestUnmarshalRaggedRowsAreRefusedBeforeTheFill(t *testing.T) {
+	var out types.Tensor
+	err := NewUnmarshaller().Unmarshal(strings.NewReader("1,2\n3,4,5\n"), &out, types.WithHint("tensor"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "wrong number of fields")
 }
