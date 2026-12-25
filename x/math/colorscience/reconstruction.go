@@ -62,7 +62,7 @@ type SensorChannel struct {
 	Reading     float32 // Measured response value (optional, can be set later)
 	Uncertainty float32 // Measurement uncertainty/confidence (0 = no weight, >0 = 1/uncertainty² weight). If >0, used as weight in weighted least squares.
 	FilterShape int     // Filter shape model: 0=Gaussian (default), 1=Super-Gaussian (n=4, steeper), 2=Super-Gaussian (n=6, very steep), 3=Boxcar (flat top, sharp sides)
-	Asymmetry   float32 // Asymmetry factor (-1 to 1): 0=symmetric, >0=redshifted, <0=blueshifted. Default 0.
+	Asymmetry   float32 // Asymmetry factor (-1 to 1, clamped): 0=symmetric, >0=redshifted, <0=blueshifted: shifts the centre by Asymmetry·σ/10 of the Super-Gaussian and Boxcar shapes; the Gaussian shape ignores it. Default 0.
 }
 
 // FilterShapeModel defines the filter shape model type.
