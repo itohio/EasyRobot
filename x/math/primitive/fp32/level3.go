@@ -342,15 +342,16 @@ func Syrk(c, a []float32, ldC, ldA, N, K int, alpha, beta float32, uplo byte) {
 	}
 }
 
-// Trmm computes: C = alpha*A*B + beta*C (triangular matrix-matrix multiply)
-// This is BLAS TRMM operation
-// A: M × M triangular matrix (row-major, ldA ≥ M)
+// Trmm computes: C = alpha*op(A)*B + beta*C for side 'L', and C = alpha*B*op(A) + beta*C for side 'R'
+// (triangular matrix-matrix multiply). This is BLAS TRMM with the product added to beta*C.
+// A: triangular, M × M for side 'L' and N × N for side 'R' (row-major, ldA ≥ its order); only the triangle named by uplo is
+// read, and with diag 'U' the diagonal is taken as 1 and not read.
 // B: M × N matrix (row-major, ldB ≥ N)
 // C: M × N matrix (row-major, ldC ≥ N)
-// side: 'L' for left (A*B), 'R' for right (B*A)
-// uplo: 'U' for upper triangle, 'L' for lower triangle
-// trans: 'N' for no transpose, 'T' for transpose
-// diag: 'N' for non-unit diagonal, 'U' for unit diagonal
+// side: 'L' for left (op(A)*B), 'R' for right (B*op(A))
+// uplo: 'U' for the upper triangle, 'L' for the lower triangle
+// trans: 'N' for op(A) = A, 'T' for op(A) = Aᵀ
+// diag: 'N' for a non-unit diagonal, 'U' for a unit diagonal
 func Trmm(c, a, b []float32, ldC, ldA, ldB, M, N int, alpha, beta float32, side, uplo, trans, diag byte) {
 	if M == 0 || N == 0 {
 		return
@@ -358,17 +359,12 @@ func Trmm(c, a, b []float32, ldC, ldA, ldB, M, N int, alpha, beta float32, side,
 
 	// Scale C by beta first
 	if beta != 1.0 {
-		if beta == 0.0 {
-			for i := 0; i < M; i++ {
-				pc := i * ldC
-				for j := 0; j < N; j++ {
+		for i := 0; i < M; i++ {
+			pc := i * ldC
+			for j := 0; j < N; j++ {
+				if beta == 0.0 {
 					c[pc+j] = 0
-				}
-			}
-		} else {
-			for i := 0; i < M; i++ {
-				pc := i * ldC
-				for j := 0; j < N; j++ {
+				} else {
 					c[pc+j] *= beta
 				}
 			}
@@ -380,233 +376,53 @@ func Trmm(c, a, b []float32, ldC, ldA, ldB, M, N int, alpha, beta float32, side,
 		return
 	}
 
+	upper := uplo == 'U' || uplo == 'u'
+	unit := diag == 'U' || diag == 'u'
+	transposed := trans == 'T' || trans == 't'
+
+	// op returns element (r, k) of op(A); the caller keeps (r, k) inside the triangle of op(A), so nothing outside it is read.
+	op := func(r, k int) float32 {
+		if r == k && unit {
+			return 1
+		}
+		if transposed {
+			return a[k*ldA+r]
+		}
+		return a[r*ldA+k]
+	}
+	// opUpper: op(A) is an upper triangle (transposing swaps the triangles).
+	opUpper := upper != transposed
+
 	if side == 'L' || side == 'l' {
-		// C = alpha*A*B + beta*C (left side)
-		if uplo == 'U' || uplo == 'u' {
-			// Upper triangular A
-			if trans == 'T' || trans == 't' {
-				// A^T * B (lower triangular after transpose)
-				if diag == 'U' || diag == 'u' {
-					// Unit diagonal
-					for j := 0; j < N; j++ {
-						for i := M - 1; i >= 0; i-- {
-							sum := b[i*ldB+j]
-							pa := i * ldA
-							for k := i + 1; k < M; k++ {
-								sum += a[pa+k] * c[k*ldC+j]
-							}
-							c[i*ldC+j] = alpha*sum + c[i*ldC+j]
-						}
-					}
-				} else {
-					// Non-unit diagonal
-					for j := 0; j < N; j++ {
-						for i := M - 1; i >= 0; i-- {
-							sum := float32(0.0)
-							pa := i * ldA
-							for k := i; k < M; k++ {
-								sum += a[pa+k] * c[k*ldC+j]
-							}
-							c[i*ldC+j] = alpha*sum + c[i*ldC+j]
-						}
-					}
-				}
-			} else {
-				// A * B (upper triangular)
-				if diag == 'U' || diag == 'u' {
-					// Unit diagonal
-					for j := 0; j < N; j++ {
-						for i := 0; i < M; i++ {
-							sum := b[i*ldB+j]
-							pa := i * ldA
-							for k := i + 1; k < M; k++ {
-								sum += a[pa+k] * b[k*ldB+j]
-							}
-							c[i*ldC+j] = alpha*sum + c[i*ldC+j]
-						}
-					}
-				} else {
-					// Non-unit diagonal
-					for j := 0; j < N; j++ {
-						for i := 0; i < M; i++ {
-							sum := float32(0.0)
-							pa := i * ldA
-							for k := i; k < M; k++ {
-								sum += a[pa+k] * b[k*ldB+j]
-							}
-							c[i*ldC+j] = alpha*sum + c[i*ldC+j]
-						}
-					}
-				}
+		// C[i][j] += alpha * sum_k op(A)[i][k] * B[k][j], k in the triangle row i
+		for i := 0; i < M; i++ {
+			k0, k1 := 0, i
+			if opUpper {
+				k0, k1 = i, M-1
 			}
-		} else {
-			// Lower triangular A
-			if trans == 'T' || trans == 't' {
-				// A^T * B (upper triangular after transpose)
-				if diag == 'U' || diag == 'u' {
-					// Unit diagonal
-					for j := 0; j < N; j++ {
-						for i := 0; i < M; i++ {
-							sum := b[i*ldB+j]
-							for k := 0; k < i; k++ {
-								sum += a[k*ldA+i] * c[k*ldC+j]
-							}
-							c[i*ldC+j] = alpha*sum + c[i*ldC+j]
-						}
-					}
-				} else {
-					// Non-unit diagonal
-					for j := 0; j < N; j++ {
-						for i := 0; i < M; i++ {
-							sum := float32(0.0)
-							for k := 0; k <= i; k++ {
-								sum += a[k*ldA+i] * c[k*ldC+j]
-							}
-							c[i*ldC+j] = alpha*sum + c[i*ldC+j]
-						}
-					}
+			for j := 0; j < N; j++ {
+				sum := float32(0.0)
+				for k := k0; k <= k1; k++ {
+					sum += op(i, k) * b[k*ldB+j]
 				}
-			} else {
-				// A * B (lower triangular)
-				if diag == 'U' || diag == 'u' {
-					// Unit diagonal
-					for j := 0; j < N; j++ {
-						for i := 0; i < M; i++ {
-							sum := b[i*ldB+j]
-							pa := i * ldA
-							for k := 0; k < i; k++ {
-								sum += a[pa+k] * b[k*ldB+j]
-							}
-							c[i*ldC+j] = alpha*sum + c[i*ldC+j]
-						}
-					}
-				} else {
-					// Non-unit diagonal
-					for j := 0; j < N; j++ {
-						for i := 0; i < M; i++ {
-							sum := float32(0.0)
-							pa := i * ldA
-							for k := 0; k <= i; k++ {
-								sum += a[pa+k] * b[k*ldB+j]
-							}
-							c[i*ldC+j] = alpha*sum + c[i*ldC+j]
-						}
-					}
-				}
+				c[i*ldC+j] += alpha * sum
 			}
 		}
-	} else {
-		// C = alpha*B*A + beta*C (right side)
-		// For right side, we need to handle B*A where A is N×N triangular
-		// This is less common but included for completeness
-		// Implementation: treat as (A^T * B^T)^T for computational efficiency
-		// For now, we implement a direct version
-		if uplo == 'U' || uplo == 'u' {
-			// Upper triangular A
-			if trans == 'T' || trans == 't' {
-				// B * A^T (lower triangular after transpose)
-				if diag == 'U' || diag == 'u' {
-					// Unit diagonal
-					for i := 0; i < M; i++ {
-						for j := N - 1; j >= 0; j-- {
-							sum := b[i*ldB+j]
-							for k := j + 1; k < N; k++ {
-								sum += b[i*ldB+k] * a[j*ldA+k]
-							}
-							c[i*ldC+j] = alpha*sum + c[i*ldC+j]
-						}
-					}
-				} else {
-					// Non-unit diagonal
-					for i := 0; i < M; i++ {
-						for j := N - 1; j >= 0; j-- {
-							sum := float32(0.0)
-							for k := j; k < N; k++ {
-								sum += b[i*ldB+k] * a[j*ldA+k]
-							}
-							c[i*ldC+j] = alpha*sum + c[i*ldC+j]
-						}
-					}
-				}
-			} else {
-				// B * A (upper triangular)
-				if diag == 'U' || diag == 'u' {
-					// Unit diagonal
-					for i := 0; i < M; i++ {
-						for j := 0; j < N; j++ {
-							sum := b[i*ldB+j]
-							for k := j + 1; k < N; k++ {
-								sum += b[i*ldB+k] * a[j*ldA+k]
-							}
-							c[i*ldC+j] = alpha*sum + c[i*ldC+j]
-						}
-					}
-				} else {
-					// Non-unit diagonal
-					for i := 0; i < M; i++ {
-						for j := 0; j < N; j++ {
-							sum := float32(0.0)
-							for k := j; k < N; k++ {
-								sum += b[i*ldB+k] * a[j*ldA+k]
-							}
-							c[i*ldC+j] = alpha*sum + c[i*ldC+j]
-						}
-					}
-				}
+		return
+	}
+
+	// C[i][j] += alpha * sum_k B[i][k] * op(A)[k][j], k in the triangle column j
+	for i := 0; i < M; i++ {
+		for j := 0; j < N; j++ {
+			k0, k1 := j, N-1
+			if opUpper {
+				k0, k1 = 0, j
 			}
-		} else {
-			// Lower triangular A
-			if trans == 'T' || trans == 't' {
-				// B * A^T (upper triangular after transpose)
-				if diag == 'U' || diag == 'u' {
-					// Unit diagonal
-					for i := 0; i < M; i++ {
-						for j := 0; j < N; j++ {
-							sum := b[i*ldB+j]
-							for k := 0; k < j; k++ {
-								sum += b[i*ldB+k] * a[k*ldA+j]
-							}
-							c[i*ldC+j] = alpha*sum + c[i*ldC+j]
-						}
-					}
-				} else {
-					// Non-unit diagonal
-					for i := 0; i < M; i++ {
-						for j := 0; j < N; j++ {
-							sum := float32(0.0)
-							for k := 0; k <= j; k++ {
-								sum += b[i*ldB+k] * a[k*ldA+j]
-							}
-							c[i*ldC+j] = alpha*sum + c[i*ldC+j]
-						}
-					}
-				}
-			} else {
-				// B * A (lower triangular)
-				if diag == 'U' || diag == 'u' {
-					// Unit diagonal
-					for i := 0; i < M; i++ {
-						for j := 0; j < N; j++ {
-							sum := b[i*ldB+j]
-							for k := 0; k < j; k++ {
-								sum += b[i*ldB+k] * a[j*ldA+k]
-							}
-							c[i*ldC+j] = alpha*sum + c[i*ldC+j]
-						}
-					}
-				} else {
-					// Non-unit diagonal
-					for i := 0; i < M; i++ {
-						for j := 0; j < N; j++ {
-							sum := float32(0.0)
-							for k := 0; k <= j; k++ {
-								sum += b[i*ldB+k] * a[j*ldA+k]
-							}
-							c[i*ldC+j] = alpha*sum + c[i*ldC+j]
-						}
-					}
-				}
+			sum := float32(0.0)
+			for k := k0; k <= k1; k++ {
+				sum += b[i*ldB+k] * op(k, j)
 			}
+			c[i*ldC+j] += alpha * sum
 		}
 	}
 }
