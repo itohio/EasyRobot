@@ -919,6 +919,7 @@ func TestShiftOperations(t *testing.T) {
 
 // TestBitwiseOperations tests bitwise operations (&, ^, |) in expressions
 func TestBitwiseOperations(t *testing.T) {
+	defer deadline(t)()
 	require := require.New(t)
 	tests := []struct {
 		name          string
@@ -974,19 +975,7 @@ func TestBitwiseOperations(t *testing.T) {
 			}
 			decision, err := prog.Decide(state)
 			require.NoError(err)
-			// Note: Some patterns may return DecisionContinue even when all bytes are present
-			// if the anchor end check is deferred. Accept either DecisionEmit or DecisionContinue.
-			if tt.name == "bitwise XOR invert" {
-				require.Contains([]Decision{DecisionEmit, DecisionContinue}, decision, "should emit or continue")
-				if decision == DecisionContinue {
-					// If continue, try once more with same data to see if it emits
-					decision, err = prog.Decide(state)
-					require.NoError(err)
-					_ = decision // Document that continue is acceptable
-				}
-			} else {
-				require.Equal(DecisionEmit, decision)
-			}
+			require.Equal(DecisionEmit, decision)
 			fields := state.Fields()
 			var exprField *DecodedField
 			for i := range fields {

@@ -351,7 +351,7 @@ func (p *parser) findBaseTypeToken(exprSrc string) (string, error) {
 			}
 			if nextRune == 0 || nextRune == '(' || nextRune == ')' || nextRune == '+' || nextRune == '-' ||
 				nextRune == '*' || nextRune == '/' || nextRune == '<' || nextRune == '>' ||
-				nextRune == '=' || nextRune == '!' || nextRune == '&' || nextRune == '|' ||
+				nextRune == '=' || nextRune == '!' || nextRune == '&' || nextRune == '|' || nextRune == '^' ||
 				unicode.IsSpace(nextRune) {
 				return token, nil
 			}
