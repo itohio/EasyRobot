@@ -49,11 +49,12 @@ func TestScheduleNamesTheMovedLastLayerWhenOutputsIsNil(t *testing.T) {
 
 	// a chain keeps its last layer last: Outputs stays nil
 	c := strideChain(t, 3)
+	c.Outputs = nil
 	cs, _, err := Schedule(c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Outputs == nil && cs.Outputs != nil {
+	if cs.Outputs != nil {
 		t.Errorf("a chain without Outputs came back with %v", cs.Outputs)
 	}
 }
