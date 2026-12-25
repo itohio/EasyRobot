@@ -17,17 +17,33 @@ import (
 // CameraInfo re-exports the shared type for convenience; so do VideoFormat, ControlInfo and
 // CameraController below.
 type CameraInfo = types.CameraInfo
+
+// VideoFormat is types.VideoFormat, re-exported as an alias.
 type VideoFormat = types.VideoFormat
+
+// ControlInfo is types.ControlInfo, re-exported as an alias.
 type ControlInfo = types.ControlInfo
+
+// CameraController is types.CameraController, re-exported as an alias.
 type CameraController = types.CameraController
 
 // DisplayOptions re-exports the shared display type; so do DisplayOption, KeyEvent, MouseEvent,
 // WindowEvent and EventLoop below.
 type DisplayOptions = types.DisplayOptions
+
+// DisplayOption is types.DisplayOption, re-exported as an alias.
 type DisplayOption = types.DisplayOption
+
+// KeyEvent is types.KeyEvent, re-exported as an alias.
 type KeyEvent = types.KeyEvent
+
+// MouseEvent is types.MouseEvent, re-exported as an alias.
 type MouseEvent = types.MouseEvent
+
+// WindowEvent is types.WindowEvent, re-exported as an alias.
 type WindowEvent = types.WindowEvent
+
+// EventLoop is types.EventLoop, re-exported as an alias.
 type EventLoop = types.EventLoop
 
 type sourceKind int
