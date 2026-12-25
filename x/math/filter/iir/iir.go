@@ -182,7 +182,9 @@ func NewButterworthHighPass(order int, cutoffHz, sampleRate float32) *IIR {
 	return New(b[0], b[1], a[1])
 }
 
-// NewButterworthBandPass creates a Butterworth band-pass IIR filter.
+// NewButterworthBandPass creates a second-order band-pass IIR filter (the RBJ cookbook design with Q = centre/bandwidth, centre the
+// geometric mean of the cutoffs): gain 1 at the centre, 0 at DC and Nyquist, about -3 dB at the two cutoffs. order must be even and at least
+// 2 and is otherwise not used.
 func NewButterworthBandPass(order int, lowCutoffHz, highCutoffHz, sampleRate float32) *IIR {
 	if order < 2 || order%2 != 0 {
 		panic("band-pass filter order must be even and >= 2")
@@ -214,7 +216,9 @@ func NewButterworthBandPass(order int, lowCutoffHz, highCutoffHz, sampleRate flo
 	return New(b[0], b[1], b[2], a[1], a[2])
 }
 
-// NewButterworthBandStop creates a Butterworth band-stop IIR filter.
+// NewButterworthBandStop creates a second-order band-stop (notch) IIR filter (the RBJ cookbook design with Q = centre/bandwidth, centre
+// the geometric mean of the cutoffs): gain 1 at DC and Nyquist, 0 at the centre, about -3 dB at the two cutoffs. order must be even and at
+// least 2 and is otherwise not used.
 func NewButterworthBandStop(order int, lowCutoffHz, highCutoffHz, sampleRate float32) *IIR {
 	if order < 2 || order%2 != 0 {
 		panic("band-stop filter order must be even and >= 2")
