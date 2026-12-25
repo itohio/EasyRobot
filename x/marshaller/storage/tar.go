@@ -31,6 +31,9 @@ type tarStorage struct {
 	entryName string
 }
 
+// TarFactory serves types.MappedStorage for paths inside a tar archive, plain or gzip-compressed. A path that exists on
+// disk is opened as that file; otherwise a read-only request reads the entry from the archive, and a writable request
+// gets an in-memory buffer, seeded from the entry if the archive has one, which Commit writes back.
 type TarFactory struct {
 	archivePath string
 
@@ -46,6 +49,8 @@ type writableEntry struct {
 	buffer      *bufferStorage
 }
 
+// NewTarMap returns a TarFactory for the archive at archivePath, with surrounding spaces trimmed; the archive need not
+// exist yet. Commit writes its temporary file in the directory of archivePath.
 func NewTarMap(archivePath string) *TarFactory {
 	return &TarFactory{
 		archivePath: strings.TrimSpace(archivePath),
@@ -55,6 +60,9 @@ func NewTarMap(archivePath string) *TarFactory {
 	}
 }
 
+// Factory returns the types.MappedStorageFactory of f: for a path, it opens the file on disk if there is one, else the
+// archive entry (read-only) or a writable in-memory buffer for it. It returns an error for an empty path, when no entry
+// name can be derived from the path, and, read-only, when the archive is not configured or has no such entry.
 func (f *TarFactory) Factory() types.MappedStorageFactory {
 	return f.create
 }
@@ -178,6 +186,10 @@ func (entry *writableEntry) openStorage(readOnly bool) (types.MappedStorage, err
 	return entry.buffer, nil
 }
 
+// Commit rewrites the archive: it copies the entries that are not being written and writes each writable buffer as its
+// entry, into a temporary file next to the archive (gzip-compressed if the current archive is), then renames it over
+// the archive. It returns nil when nothing was written to and an error when the archive path is empty; on success the
+// written entries are forgotten, so a later request for their paths reads the archive again.
 func (f *TarFactory) Commit() error {
 	f.mu.Lock()
 	if len(f.dirty) == 0 {
