@@ -86,7 +86,11 @@ const (
 type VcselPeriodType uint8
 
 const (
+	// VcselPeriodPreRange is the VcselPeriodType 0, the pre-range pulse period. It is declared only; nothing in this
+	// package takes a VcselPeriodType.
 	VcselPeriodPreRange VcselPeriodType = iota
+	// VcselPeriodFinalRange is the VcselPeriodType 1, the final-range pulse period. It is declared only; nothing in this
+	// package takes a VcselPeriodType.
 	VcselPeriodFinalRange
 )
 
