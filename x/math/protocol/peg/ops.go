@@ -60,22 +60,18 @@ const maxVarintLen = 10
 
 // NewDecodeFieldOp creates an operation that decodes a typed field and adds it to state.
 func NewDecodeFieldOp(spec FieldSpec) ExpressionOp {
-	return func(state State, _ map[int64]Decision) (Decision, bool) {
-		packet := state.Packet()
-		offset := state.Offset()
-
-		switch spec.Type {
-		case FieldStringPascal:
-			return decodePascalString(spec, state, packet, offset)
-		case FieldStringC:
-			return decodeCString(spec, state, packet, offset)
-		case FieldStringFixed:
-			return decodeFixedString(spec, state, packet, offset)
-		case FieldVarintU, FieldVarintS:
-			return decodeVarintField(spec, state, packet, offset)
-		default:
-			return decodeFixedWidthField(spec, state, packet, offset)
-		}
+	// The op for the field's type is chosen once, here, not on every packet.
+	switch spec.Type {
+	case FieldStringPascal:
+		return newPascalStringOp(spec)
+	case FieldStringC:
+		return newCStringOp(spec)
+	case FieldStringFixed:
+		return newFixedStringOp(spec)
+	case FieldVarintU, FieldVarintS:
+		return newVarintOp(spec)
+	default:
+		return newFixedWidthOp(spec)
 	}
 }
 
@@ -91,92 +87,102 @@ func fieldDrop(state State) (Decision, bool) {
 	return DecisionDrop, true
 }
 
-// fieldMatched records the decoded field, advances the offset to end and returns the match outcome.
-func fieldMatched(state State, field DecodedField, end int) (Decision, bool) {
-	state.AddField(field)
-	state.SetOffset(end)
-	state.SetDecision(DecisionContinue)
-	return DecisionContinue, true
+// newPascalStringOp decodes a length-prefixed string field.
+func newPascalStringOp(spec FieldSpec) ExpressionOp {
+	return func(state State, _ map[int64]Decision) (Decision, bool) {
+		packet := state.Packet()
+		offset := state.Offset()
+		if offset >= len(packet) {
+			return fieldNeedMore(state)
+		}
+		length := int(packet[offset])
+		end := offset + 1 + length
+		if end > len(packet) {
+			return fieldNeedMore(state)
+		}
+		value := string(packet[offset+1 : end])
+		state.AddField(DecodedField{Name: spec.Name, Offset: offset, Type: spec.Type, Value: value})
+		state.SetOffset(end)
+		state.SetDecision(DecisionContinue)
+		return DecisionContinue, true
+	}
 }
 
-// decodePascalString decodes a length-prefixed string field.
-func decodePascalString(spec FieldSpec, state State, packet []byte, offset int) (Decision, bool) {
-	if offset >= len(packet) {
-		return fieldNeedMore(state)
+// newCStringOp decodes a NUL-terminated string field.
+func newCStringOp(spec FieldSpec) ExpressionOp {
+	return func(state State, _ map[int64]Decision) (Decision, bool) {
+		packet := state.Packet()
+		offset := state.Offset()
+		i := offset
+		for i < len(packet) && packet[i] != 0 {
+			i++
+		}
+		if i >= len(packet) {
+			return fieldNeedMore(state)
+		}
+		value := string(packet[offset:i])
+		state.AddField(DecodedField{Name: spec.Name, Offset: offset, Type: spec.Type, Value: value})
+		state.SetOffset(i + 1)
+		state.SetDecision(DecisionContinue)
+		return DecisionContinue, true
 	}
-	length := int(packet[offset])
-	end := offset + 1 + length
-	if end > len(packet) {
-		return fieldNeedMore(state)
-	}
-	value := string(packet[offset+1 : end])
-	return fieldMatched(state, DecodedField{Name: spec.Name, Offset: offset, Type: spec.Type, Value: value}, end)
 }
 
-// decodeCString decodes a NUL-terminated string field.
-func decodeCString(spec FieldSpec, state State, packet []byte, offset int) (Decision, bool) {
-	i := offset
-	for i < len(packet) && packet[i] != 0 {
-		i++
+// newFixedStringOp decodes a fixed-size string field, trimming trailing NULs.
+func newFixedStringOp(spec FieldSpec) ExpressionOp {
+	return func(state State, _ map[int64]Decision) (Decision, bool) {
+		packet := state.Packet()
+		offset := state.Offset()
+		if spec.Size <= 0 {
+			return fieldDrop(state)
+		}
+		end := offset + spec.Size
+		if end > len(packet) {
+			return fieldNeedMore(state)
+		}
+		value := string(bytes.TrimRight(packet[offset:end], "\x00"))
+		state.AddField(DecodedField{Name: spec.Name, Offset: offset, Type: spec.Type, Value: value})
+		state.SetOffset(end)
+		state.SetDecision(DecisionContinue)
+		return DecisionContinue, true
 	}
-	if i >= len(packet) {
-		return fieldNeedMore(state)
-	}
-	value := string(packet[offset:i])
-	return fieldMatched(state, DecodedField{Name: spec.Name, Offset: offset, Type: spec.Type, Value: value}, i+1)
 }
 
-// decodeFixedString decodes a fixed-size string field, trimming trailing NULs.
-func decodeFixedString(spec FieldSpec, state State, packet []byte, offset int) (Decision, bool) {
-	if spec.Size <= 0 {
-		return fieldDrop(state)
+// newVarintOp decodes an unsigned or zigzag-signed varint field.
+func newVarintOp(spec FieldSpec) ExpressionOp {
+	return func(state State, _ map[int64]Decision) (Decision, bool) {
+		packet := state.Packet()
+		offset := state.Offset()
+		maxLen := maxVarintLen
+		if offset+maxLen > len(packet) {
+			maxLen = len(packet) - offset
+		}
+		if maxLen <= 0 {
+			return fieldNeedMore(state)
+		}
+		var value interface{}
+		var consumed int
+		if spec.Type == FieldVarintU {
+			val, n := decodeVarintU(packet[offset:])
+			if n > 0 {
+				value = val
+			}
+			consumed = n
+		} else {
+			val, n := decodeVarintS(packet[offset:])
+			if n > 0 {
+				value = val
+			}
+			consumed = n
+		}
+		if consumed <= 0 {
+			return varintDecodeFailed(state, packet, offset, maxLen)
+		}
+		state.AddField(DecodedField{Name: spec.Name, Offset: offset, Value: value, Type: spec.Type})
+		state.SetOffset(offset + consumed)
+		state.SetDecision(DecisionContinue)
+		return DecisionContinue, true
 	}
-	end := offset + spec.Size
-	if end > len(packet) {
-		return fieldNeedMore(state)
-	}
-	value := string(bytes.TrimRight(packet[offset:end], "\x00"))
-	return fieldMatched(state, DecodedField{Name: spec.Name, Offset: offset, Type: spec.Type, Value: value}, end)
-}
-
-// decodeVarintField decodes an unsigned or zigzag-signed varint field.
-func decodeVarintField(spec FieldSpec, state State, packet []byte, offset int) (Decision, bool) {
-	maxLen := maxVarintLen
-	if offset+maxLen > len(packet) {
-		maxLen = len(packet) - offset
-	}
-	if maxLen <= 0 {
-		return fieldNeedMore(state)
-	}
-	var value interface{}
-	var consumed int
-	if spec.Type == FieldVarintU {
-		value, consumed = decodeVarintValueU(packet[offset:])
-	} else {
-		value, consumed = decodeVarintValueS(packet[offset:])
-	}
-	if consumed <= 0 {
-		return varintDecodeFailed(state, packet, offset, maxLen)
-	}
-	return fieldMatched(state, DecodedField{Name: spec.Name, Offset: offset, Value: value, Type: spec.Type}, offset+consumed)
-}
-
-// decodeVarintValueU decodes an unsigned varint, boxing the value (nil when undecodable).
-func decodeVarintValueU(data []byte) (interface{}, int) {
-	val, n := decodeVarintU(data)
-	if n <= 0 {
-		return nil, n
-	}
-	return val, n
-}
-
-// decodeVarintValueS decodes a signed varint, boxing the value (nil when undecodable).
-func decodeVarintValueS(data []byte) (interface{}, int) {
-	val, n := decodeVarintS(data)
-	if n <= 0 {
-		return nil, n
-	}
-	return val, n
 }
 
 // varintDecodeFailed classifies an undecodable varint as need-more or drop.
@@ -190,38 +196,37 @@ func varintDecodeFailed(state State, packet []byte, offset, maxLen int) (Decisio
 	return fieldDrop(state)
 }
 
-// decodeFixedWidthField decodes numeric fields with a statically known size.
-func decodeFixedWidthField(spec FieldSpec, state State, packet []byte, offset int) (Decision, bool) {
-	size := spec.TotalBytes()
-	if size <= 0 {
-		return fieldDrop(state)
-	}
-	end := offset + size
-	if end > len(packet) {
-		return fieldNeedMore(state)
-	}
-	value, err := decodeField(packet[offset:end], spec)
-	if err != nil {
-		return fieldDrop(state)
-	}
-	state.AddField(DecodedField{Name: spec.Name, Offset: offset, Value: value, Type: spec.Type})
-	if spec.Kind == FieldKindLength {
-		setDeclaredLengthFromValue(state, value)
-	}
-	state.SetOffset(end)
-	state.SetDecision(DecisionContinue)
-	return DecisionContinue, true
-}
-
-// setDeclaredLengthFromValue sets the declared packet length from an unsigned length value.
-func setDeclaredLengthFromValue(state State, value interface{}) {
-	switch v := value.(type) {
-	case uint8:
-		state.SetDeclaredLength(int(v))
-	case uint16:
-		state.SetDeclaredLength(int(v))
-	case uint32:
-		state.SetDeclaredLength(int(v))
+// newFixedWidthOp decodes numeric fields with a statically known size.
+func newFixedWidthOp(spec FieldSpec) ExpressionOp {
+	return func(state State, _ map[int64]Decision) (Decision, bool) {
+		packet := state.Packet()
+		offset := state.Offset()
+		size := spec.TotalBytes()
+		if size <= 0 {
+			return fieldDrop(state)
+		}
+		end := offset + size
+		if end > len(packet) {
+			return fieldNeedMore(state)
+		}
+		value, err := decodeField(packet[offset:end], spec)
+		if err != nil {
+			return fieldDrop(state)
+		}
+		state.AddField(DecodedField{Name: spec.Name, Offset: offset, Value: value, Type: spec.Type})
+		if spec.Kind == FieldKindLength {
+			switch v := value.(type) {
+			case uint8:
+				state.SetDeclaredLength(int(v))
+			case uint16:
+				state.SetDeclaredLength(int(v))
+			case uint32:
+				state.SetDeclaredLength(int(v))
+			}
+		}
+		state.SetOffset(end)
+		state.SetDecision(DecisionContinue)
+		return DecisionContinue, true
 	}
 }
 
