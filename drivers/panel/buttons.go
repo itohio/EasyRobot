@@ -15,11 +15,17 @@ import (
 type Button uint8
 
 const (
+	// Menu is the menu key (GPIO2).
 	Menu Button = iota
+	// Exit is the exit key (GPIO1).
 	Exit
+	// Down is the rotary-down key (GPIO4).
 	Down
+	// Confirm is the confirm key (GPIO5).
 	Confirm
+	// Up is the rotary-up key (GPIO6).
 	Up
+	// ButtonCount is the number of keys, not a key: the length of the pins array NewButtons takes.
 	ButtonCount
 )
 
@@ -27,7 +33,9 @@ const (
 type EventKind uint8
 
 const (
+	// Press is the event of a key that went down: its pin read low for the debounce time.
 	Press EventKind = iota
+	// Release is the event of a pressed key that was let go: its pin read high for the debounce time.
 	Release
 )
 
