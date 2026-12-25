@@ -14,6 +14,11 @@ import (
 // never prints its bytes: String and Format (every fmt verb) give "PrivKey(redacted, N bytes)". The bytes themselves
 // are reachable by conversion to []byte, and encoders other than fmt (encoding/json, reflection) do not go through
 // Format.
+//
+// One fmt path PrivKey cannot close: a verb that is wrong for a container (for example %p of a struct or of an array
+// or []any holding a key) makes fmt print the container's bad-verb form, and on that path fmt does not call Format, so
+// the raw bytes are printed. Callers must never format containers of keys with %p (or any verb that is not valid for
+// them).
 type PrivKey ed25519.PrivateKey
 
 // PubKey is an ed25519 public key, a byte slice of PublicKeySize (32) bytes when made by this package; its String is
