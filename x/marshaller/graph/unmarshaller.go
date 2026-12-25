@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 
+	marshalpb "github.com/itohio/EasyRobot/types/marshaller"
 	"github.com/itohio/EasyRobot/x/marshaller/types"
 )
 
@@ -45,35 +46,52 @@ func (u *GraphUnmarshaller) Unmarshal(r io.Reader, dst any, opts ...types.Option
 
 	_, localCfg := applyOptions(u.opts, u.cfg, opts)
 
-	nodeStorage, err := u.storageFactory(localCfg.nodePath, true)
+	storages, err := u.openStorages(localCfg)
 	if err != nil {
-		return types.NewError("unmarshal", "graph", fmt.Sprintf("failed to open node storage: %v", err), err)
+		return err
 	}
-	storages := []types.MappedStorage{nodeStorage}
+	storedGraph, meta, err := loadStoredGraph(storages, localCfg)
+	if err != nil {
+		return err
+	}
+	return assignStoredGraph(dst, storedGraph, meta, localCfg)
+}
 
-	edgeStorage, err := u.storageFactory(localCfg.edgePath, true)
-	if err != nil {
-		closeStorages(storages)
-		return types.NewError("unmarshal", "graph", fmt.Sprintf("failed to open edge storage: %v", err), err)
+// openStorages opens the node, edge and data storages read-only, in that order. If one fails to open the ones opened
+// are closed and the error is returned as an unmarshal error.
+func (u *GraphUnmarshaller) openStorages(cfg config) ([]types.MappedStorage, error) {
+	var storages []types.MappedStorage
+	for _, f := range []struct{ what, path string }{
+		{"node", cfg.nodePath}, {"edge", cfg.edgePath}, {"data", cfg.dataPath},
+	} {
+		s, err := u.storageFactory(f.path, true)
+		if err != nil {
+			closeStorages(storages)
+			return nil, types.NewError("unmarshal", "graph", fmt.Sprintf("failed to open %s storage: %v", f.what, err), err)
+		}
+		storages = append(storages, s)
 	}
-	storages = append(storages, edgeStorage)
+	return storages, nil
+}
 
-	dataStorage, err := u.storageFactory(localCfg.dataPath, true)
-	if err != nil {
+// loadStoredGraph reads the node and edge headers and the graph metadata, checks the protobuf types in the data
+// storage and builds the stored graph over the three storages (node, edge, data). On an error it closes the storages
+// and returns it as an unmarshal error; on success the stored graph owns them. The metadata is nil when the file has
+// none.
+func loadStoredGraph(storages []types.MappedStorage, cfg config) (*StoredGraph, *marshalpb.GraphMetadata, error) {
+	nodeStorage, edgeStorage, dataStorage := storages[0], storages[1], storages[2]
+	fail := func(err error) (*StoredGraph, *marshalpb.GraphMetadata, error) {
 		closeStorages(storages)
-		return types.NewError("unmarshal", "graph", fmt.Sprintf("failed to open data storage: %v", err), err)
+		return nil, nil, types.NewError("unmarshal", "graph", err.Error(), err)
 	}
-	storages = append(storages, dataStorage)
 
 	nodeHeader, err := readNodeFileHeader(nodeStorage)
 	if err != nil {
-		closeStorages(storages)
-		return types.NewError("unmarshal", "graph", err.Error(), err)
+		return fail(err)
 	}
 	edgeHeader, err := readEdgeFileHeader(edgeStorage)
 	if err != nil {
-		closeStorages(storages)
-		return types.NewError("unmarshal", "graph", err.Error(), err)
+		return fail(err)
 	}
 
 	graphKind := graphKindFromByte(nodeHeader.Reserved[0])
@@ -83,22 +101,31 @@ func (u *GraphUnmarshaller) Unmarshal(r io.Reader, dst any, opts ...types.Option
 	}
 	meta, err := readGraphMetadata(dataStorage, metadataOffset)
 	if err != nil {
-		closeStorages(storages)
-		return types.NewError("unmarshal", "graph", err.Error(), err)
+		return fail(err)
 	}
 	if meta != nil {
 		graphKind = graphKindFromProtoKind(meta.GetKind())
 	}
 
-	if err := validateProtobufTypes(dataStorage, localCfg.registeredTypes); err != nil {
-		closeStorages(storages)
-		return types.NewError("unmarshal", "graph", err.Error(), err)
+	if err := validateProtobufTypes(dataStorage, cfg.registeredTypes); err != nil {
+		return fail(err)
 	}
 
-	storedGraph, err := newStoredGraph(nodeStorage, edgeStorage, dataStorage, localCfg.registeredTypes, graphKind)
+	storedGraph, err := newStoredGraph(nodeStorage, edgeStorage, dataStorage, cfg.registeredTypes, graphKind)
 	if err != nil {
 		closeStorages(storages)
-		return types.NewError("unmarshal", "graph", fmt.Sprintf("failed to load stored graph: %v", err), err)
+		return nil, nil, types.NewError("unmarshal", "graph", fmt.Sprintf("failed to load stored graph: %v", err), err)
+	}
+	return storedGraph, meta, nil
+}
+
+// assignStoredGraph stores into dst, a *StoredGraph, *StoredTree, *StoredDecisionTree or *StoredExpressionGraph, the
+// stored graph or the view of it the destination needs. Any other destination, or a destination whose metadata is
+// missing, is an unmarshal error and the stored graph is closed.
+func assignStoredGraph(dst any, storedGraph *StoredGraph, meta *marshalpb.GraphMetadata, cfg config) error {
+	fail := func(err error) error {
+		storedGraph.Close()
+		return types.NewError("unmarshal", "graph", err.Error(), err)
 	}
 
 	switch target := dst.(type) {
@@ -107,29 +134,25 @@ func (u *GraphUnmarshaller) Unmarshal(r io.Reader, dst any, opts ...types.Option
 	case *StoredTree:
 		tree, err := newStoredTree(storedGraph, meta)
 		if err != nil {
-			storedGraph.Close()
-			return types.NewError("unmarshal", "graph", err.Error(), err)
+			return fail(err)
 		}
 		*target = *tree
 	case *StoredDecisionTree:
-		dTree, err := newStoredDecisionTree(storedGraph, meta, localCfg)
+		dTree, err := newStoredDecisionTree(storedGraph, meta, cfg)
 		if err != nil {
-			storedGraph.Close()
-			return types.NewError("unmarshal", "graph", err.Error(), err)
+			return fail(err)
 		}
 		*target = *dTree
 	case *StoredExpressionGraph:
-		expr, err := newStoredExpressionGraph(storedGraph, meta, localCfg)
+		expr, err := newStoredExpressionGraph(storedGraph, meta, cfg)
 		if err != nil {
-			storedGraph.Close()
-			return types.NewError("unmarshal", "graph", err.Error(), err)
+			return fail(err)
 		}
 		*target = *expr
 	default:
 		storedGraph.Close()
 		return types.NewError("unmarshal", "graph", "unsupported destination type", nil)
 	}
-
 	return nil
 }
 
