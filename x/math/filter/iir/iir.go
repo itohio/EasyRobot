@@ -182,9 +182,14 @@ func NewButterworthHighPass(order int, cutoffHz, sampleRate float32) *IIR {
 	return New(b[0], b[1], a[1])
 }
 
-// NewButterworthBandPass creates a second-order band-pass IIR filter (the RBJ cookbook design with Q = centre/bandwidth, centre the
-// geometric mean of the cutoffs): gain 1 at the centre, 0 at DC and Nyquist, about -3 dB at the two cutoffs. order must be even and at least
-// 2 and is otherwise not used.
+// NewButterworthBandPass creates a 2nd-order Butterworth band-pass IIR filter with its -3 dB points at lowCutoffHz and
+// highCutoffHz: the bilinear transform of the analog band-pass B*s/(s^2+B*s+W) with the cutoffs pre-warped,
+// Kl = tan(pi*fl/fs), Kh = tan(pi*fh/fs), B = Kh-Kl, W = Kl*Kh, D = 1+B+W:
+//
+//	b0 = B/D, b1 = 0, b2 = -b0, a1 = 2*(W-1)/D, a2 = (1-B+W)/D
+//
+// Its gain is 0 at DC and at the Nyquist frequency and 1 at its centre. Only the 2nd order is implemented: order must
+// be even and at least 2, and is otherwise not used.
 func NewButterworthBandPass(order int, lowCutoffHz, highCutoffHz, sampleRate float32) *IIR {
 	if order < 2 || order%2 != 0 {
 		panic("band-pass filter order must be even and >= 2")
@@ -193,32 +198,27 @@ func NewButterworthBandPass(order int, lowCutoffHz, highCutoffHz, sampleRate flo
 		panic("low cutoff must be less than high cutoff")
 	}
 
-	// Simple second-order band-pass
-	center := math32.Sqrt(lowCutoffHz * highCutoffHz)
-	bw := highCutoffHz - lowCutoffHz
+	kl := math32.Tan(math32.Pi * lowCutoffHz / sampleRate)
+	kh := math32.Tan(math32.Pi * highCutoffHz / sampleRate)
+	bw := kh - kl
+	w := kl * kh
+	d := 1 + bw + w
 
-	f0 := center / sampleRate
-	q := center / bw
+	b0 := bw / d
+	a1 := 2 * (w - 1) / d
+	a2 := (1 - bw + w) / d
 
-	alpha := math32.Sin(2.0*math32.Pi*f0) / (2.0 * q)
-	cosW0 := math32.Cos(2.0 * math32.Pi * f0)
-
-	b0 := alpha
-	b1 := float32(0.0)
-	b2 := -alpha
-	a0 := 1.0 + alpha
-	a1 := -2.0 * cosW0
-	a2 := 1.0 - alpha
-
-	b := []float32{b0 / a0, b1 / a0, b2 / a0}
-	a := []float32{1.0, a1 / a0, a2 / a0}
-
-	return New(b[0], b[1], b[2], a[1], a[2])
+	return New(b0, 0, -b0, a1, a2)
 }
 
-// NewButterworthBandStop creates a second-order band-stop (notch) IIR filter (the RBJ cookbook design with Q = centre/bandwidth, centre
-// the geometric mean of the cutoffs): gain 1 at DC and Nyquist, 0 at the centre, about -3 dB at the two cutoffs. order must be even and at
-// least 2 and is otherwise not used.
+// NewButterworthBandStop creates a 2nd-order Butterworth band-stop IIR filter with its -3 dB points at lowCutoffHz and
+// highCutoffHz: the bilinear transform of the analog band-stop (s^2+W)/(s^2+B*s+W) with the cutoffs pre-warped,
+// Kl = tan(pi*fl/fs), Kh = tan(pi*fh/fs), B = Kh-Kl, W = Kl*Kh, D = 1+B+W:
+//
+//	b0 = b2 = (1+W)/D, b1 = a1 = 2*(W-1)/D, a2 = (1-B+W)/D
+//
+// Its gain is 1 at DC and at the Nyquist frequency and 0 at its centre. Only the 2nd order is implemented: order must
+// be even and at least 2, and is otherwise not used.
 func NewButterworthBandStop(order int, lowCutoffHz, highCutoffHz, sampleRate float32) *IIR {
 	if order < 2 || order%2 != 0 {
 		panic("band-stop filter order must be even and >= 2")
@@ -227,27 +227,17 @@ func NewButterworthBandStop(order int, lowCutoffHz, highCutoffHz, sampleRate flo
 		panic("low cutoff must be less than high cutoff")
 	}
 
-	// Simple second-order band-stop
-	center := math32.Sqrt(lowCutoffHz * highCutoffHz)
-	bw := highCutoffHz - lowCutoffHz
+	kl := math32.Tan(math32.Pi * lowCutoffHz / sampleRate)
+	kh := math32.Tan(math32.Pi * highCutoffHz / sampleRate)
+	bw := kh - kl
+	w := kl * kh
+	d := 1 + bw + w
 
-	f0 := center / sampleRate
-	q := center / bw
+	b0 := (1 + w) / d
+	b1 := 2 * (w - 1) / d
+	a2 := (1 - bw + w) / d
 
-	alpha := math32.Sin(2.0*math32.Pi*f0) / (2.0 * q)
-	cosW0 := math32.Cos(2.0 * math32.Pi * f0)
-
-	b0 := float32(1.0)
-	b1 := -2.0 * cosW0
-	b2 := float32(1.0)
-	a0 := 1.0 + alpha
-	a1 := -2.0 * cosW0
-	a2 := 1.0 - alpha
-
-	b := []float32{b0 / a0, b1 / a0, b2 / a0}
-	a := []float32{1.0, a1 / a0, a2 / a0}
-
-	return New(b[0], b[1], b[2], a[1], a[2])
+	return New(b0, b1, b0, b1, a2)
 }
 
 // NewChebyshevLowPass creates a Chebyshev I low-pass IIR filter.
