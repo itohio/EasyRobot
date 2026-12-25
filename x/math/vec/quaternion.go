@@ -343,37 +343,43 @@ func (v Quaternion) Slerp(v1 vecTypes.Vector, time, spin float32) vecTypes.Vecto
 // SlerpLong is Slerp without the shorter-arc sign flip: it interpolates from v to v1 (a Quaternion, else it panics) along the arc given by the raw dot product, which is the long way round when the dot product is negative. Nearly opposite inputs keep a unit result; parallel inputs, and exactly opposite ones (the plane of the arc is undefined), get linear weights, so exactly opposite inputs give the zero vector at time 0.5. The caller's value is not modified.
 func (v Quaternion) SlerpLong(v1 vecTypes.Vector, time, spin float32) vecTypes.Vector {
 	other := v1.(Quaternion)
-	slerpLongInto(v[:], other[:], v.Dot(v1), time, spin)
+	cosA := v.Dot(v1)
+	if cosA < 0 {
+		slerpLongObtuse(v[:], other[:], cosA, time, spin)
+		return v
+	}
+	k1, k2 := slerpLongWeights(cosA, time, spin)
+
+	v[0] = k1*v[0] + k2*other[0]
+	v[1] = k1*v[1] + k2*other[1]
+	v[2] = k1*v[2] + k2*other[2]
+	v[3] = k1*v[3] + k2*other[3]
 	return v
 }
 
-// slerpLongInto interpolates the unit vector v in place towards the unit vector other along the long arc of SlerpLong, for
-// cosA = v.other and time and spin as in SlerpLong, and returns v.
-//
-// For cosA >= 0 it is the weighted sum of Slerp: acos is exact enough there. For cosA < 0 acos(cosA) loses the angle as
-// cosA nears -1 (it rounds to -1 within 1e-7), and the weights (sin((1-t)w), sin(tw))/sin w cancel to a unit vector from
-// terms of size 1/sin w. The arc is then built from v and the unit direction e of the part of other perpendicular to v,
-// with sinA its length: other = cosA v + sinA e, w = atan2(sinA, cosA), and the interpolant is cos(t w) v + sin(t w) e,
-// which is the same arc without the cancellation. Parallel vectors (cosA = 1), and exactly opposite ones (e is undefined),
-// get linear weights.
-func slerpLongInto(v, other []float32, cosA, time, spin float32) {
+// slerpLongWeights returns the weights k1, k2 of v and other in SlerpLong for cosA = v.other >= 0 (unit vectors), time and
+// spin as in SlerpLong: the weights of Slerp, with the linear ones for parallel vectors (cosA = 1).
+func slerpLongWeights(cosA, time, spin float32) (k1, k2 float32) {
 	const slerpEpsilon = 1.0e-10
-	if cosA >= 0 {
-		var k1, k2 float32
-		if 1-cosA < slerpEpsilon {
-			k1, k2 = 1-time, time
-		} else {
-			angle := math32.Acos(cosA)
-			sinA := math32.Sin(angle)
-			angleSpin := angle + spin*math32.Pi
-			k1 = math32.Sin(angle-time*angleSpin) / sinA
-			k2 = math32.Sin(time*angleSpin) / sinA
-		}
-		for i := range v {
-			v[i] = k1*v[i] + k2*other[i]
-		}
-		return
+	if 1-cosA < slerpEpsilon {
+		return 1 - time, time
 	}
+	angle := math32.Acos(cosA)
+	sinA := math32.Sin(angle)
+	angleSpin := angle + spin*math32.Pi
+	return math32.Sin(angle-time*angleSpin) / sinA, math32.Sin(time*angleSpin) / sinA
+}
+
+// slerpLongObtuse interpolates the unit vector v in place towards the unit vector other along the long arc of SlerpLong
+// for cosA = v.other < 0, time and spin as in SlerpLong.
+//
+// acos(cosA) loses the angle as cosA nears -1 (it rounds to -1 within 1e-7), and the weights (sin((1-t)w), sin(tw))/sin w
+// cancel to a unit vector from terms of size 1/sin w. The arc is therefore built from v and the unit direction e of the
+// part of other perpendicular to v, with sinA its length: other = cosA v + sinA e, w = atan2(sinA, cosA), and the
+// interpolant is cos(t w) v + sin(t w) e, which is the same arc without the cancellation. Exactly opposite vectors (e is
+// undefined) get linear weights.
+func slerpLongObtuse(v, other []float32, cosA, time, spin float32) {
+	const slerpEpsilon = 1.0e-10
 	var perp float32
 	for i := range v {
 		d := other[i] - cosA*v[i]

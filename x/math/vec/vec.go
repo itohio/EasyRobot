@@ -387,7 +387,16 @@ func (v Vector) Slerp(v1 vecTypes.Vector, time, spin float32) vecTypes.Vector {
 // vectors give the zero vector at time 0.5. Returns v.
 func (v Vector) SlerpLong(v1 vecTypes.Vector, time, spin float32) vecTypes.Vector {
 	other := v1.View().(Vector)
-	slerpLongInto(v, other, v.Dot(v1), time, spin)
+	cosA := v.Dot(v1)
+	if cosA < 0 {
+		slerpLongObtuse(v, other, cosA, time, spin)
+		return v
+	}
+	k1, k2 := slerpLongWeights(cosA, time, spin)
+
+	for i := range v {
+		v[i] = k1*v[i] + k2*other[i]
+	}
 	return v
 }
 
