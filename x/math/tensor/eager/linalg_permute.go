@@ -133,6 +133,7 @@ func (t Tensor) Permute(dst types.Tensor, dims []int) types.Tensor {
 			data:    t.data,        // Same backing array
 			strides: storedStrides, // Permuted strides (or nil if canonical)
 			offset:  t.offset,      // Same offset
+			view:    t.view,        // Same view of it
 		}
 	}
 

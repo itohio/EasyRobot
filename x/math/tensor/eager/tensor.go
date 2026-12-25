@@ -20,11 +20,14 @@ import (
 //     If non-nil, stores explicit strides for non-contiguous layouts (e.g., views, transposes).
 //   - offset: Base offset into the data slice. 0 means tensor starts at beginning of data.
 //     Non-zero offset is used for views (e.g., slices) that reference a portion of larger array.
+//   - view: for a view with a non-zero offset, data[offset:] boxed in an any. Data returns it, so that it does not box
+//     the reslice at every call (a boxed slice header is a heap allocation); withView sets it where a view is made.
 type Tensor struct {
 	shape   shape.Shape
 	data    any
 	strides []int // Optional: if nil, compute from shape (contiguous). If non-nil, explicit strides.
 	offset  int   // Base offset into data. 0 means tensor starts at beginning of data.
+	view    any   // data[offset:] boxed, for offset != 0; nil otherwise (and for a tensor built with an offset by hand)
 }
 
 // New creates a new tensor with the provided data type and shape.
@@ -127,6 +130,16 @@ func (t Tensor) Data() any {
 		return t.DataWithOffset()
 	}
 	return t.data
+}
+
+// withView returns t with its view field set, for a tensor made with a non-zero offset: data[offset:] is boxed here once,
+// so that Data and DataWithOffset return it without allocating.
+func (t Tensor) withView() Tensor {
+	t.view = nil
+	if t.offset != 0 && t.data != nil {
+		t.view = t.DataWithOffset()
+	}
+	return t
 }
 
 // Shape returns a copy of the tensor's shape.
@@ -243,6 +256,9 @@ func (t Tensor) DataWithOffset() any {
 	if t.offset == 0 {
 		return t.data
 	}
+	if t.view != nil {
+		return t.view
+	}
 
 	// Adjust slice by offset (type-agnostic)
 	switch data := t.data.(type) {
@@ -293,7 +309,7 @@ func (t Tensor) Clone() types.Tensor {
 		return nil
 	}
 
-	clonedData := types.CloneTensorDataTo(t.DataType(), t.Data())
+	clonedData := types.CloneTensorDataTo(t.DataType(), t.data) // the whole buffer: the clone keeps the offset
 	clonedShape := t.Shape().Clone()
 
 	// Clone strides if present
@@ -308,7 +324,7 @@ func (t Tensor) Clone() types.Tensor {
 		data:    clonedData,
 		strides: clonedStrides,
 		offset:  t.offset,
-	}
+	}.withView()
 }
 
 // Copy copies data from src tensor into this tensor.
@@ -654,7 +670,7 @@ func (t Tensor) Reshape(dst types.Tensor, newShape shape.Shape) types.Tensor {
 			newStrides = nil
 		}
 
-		return Tensor{shape: sh, data: t.data, strides: newStrides, offset: t.offset}
+		return Tensor{shape: sh, data: t.data, strides: newStrides, offset: t.offset, view: t.view}
 	}
 
 	// Validate dst shape matches newShape
@@ -728,7 +744,7 @@ func (t Tensor) Slice(dst types.Tensor, dim int, start int, length int) types.Te
 			data:    t.data,     // Same backing array
 			strides: newStrides, // Preserved original strides (slicing doesn't change stride pattern)
 			offset:  newOffset,  // Adjusted offset
-		}
+		}.withView()
 	}
 
 	// Copy to dst (existing behavior)
