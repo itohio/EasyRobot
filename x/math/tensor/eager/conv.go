@@ -210,7 +210,7 @@ func (t Tensor) Conv1D(dst types.Tensor, kernel, bias types.Tensor, stride, padd
 	switch t.Data().(type) {
 	case []float32:
 		// Extract raw data slices IMMEDIATELY - no tensor wrappers
-		tData := types.GetTensorData[[]float32](t)
+		tData := t.float32Data() // not GetTensorData(t): converting a Tensor to a types.Tensor copies it to the heap
 		kernelData := types.GetTensorData[[]float32](kernel)
 
 		// Handle bias - extract data or prepare for scalar handling
@@ -233,23 +233,26 @@ func (t Tensor) Conv1D(dst types.Tensor, kernel, bias types.Tensor, stride, padd
 			}
 		}
 
-		// Calculate final output shape
+		// Calculate final output shape, on the stack: a tensor of it is made only when there is no dst.
+		var finalDims [3]int
 		var finalShape shape.Shape
 		if len(tShape) == 2 {
-			finalShape = shape.NewShape(outChannels, outLen)
+			finalDims = [3]int{outChannels, outLen}
+			finalShape = finalDims[:2]
 		} else {
-			finalShape = shape.NewShape(batchSize, outChannels, outLen)
+			finalDims = [3]int{batchSize, outChannels, outLen}
+			finalShape = finalDims[:]
 		}
 
 		// Create ONLY the final result tensor (or use dst)
 		var result types.Tensor
 		var resultData []float32
 		if IsNil(dst) {
-			result = New(t.DataType(), finalShape)
+			result = New(t.DataType(), finalShape.Clone())
 			resultData = types.GetTensorData[[]float32](result)
 		} else {
 			if !dst.Shape().Equal(finalShape) {
-				panic(fmt.Sprintf("tensor.Conv1D: destination shape mismatch: expected %v, got %v", finalShape, dst.Shape()))
+				panic(fmt.Sprintf("tensor.Conv1D: destination shape mismatch: expected %v, got %v", finalShape.Clone(), dst.Shape()))
 			}
 			result = dst
 			resultData = types.GetTensorData[[]float32](dst)

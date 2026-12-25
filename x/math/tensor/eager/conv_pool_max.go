@@ -111,13 +111,13 @@ func (t Tensor) MaxPool2DWithIndices(dst types.Tensor, indicesDst types.Tensor, 
 	}
 
 	if len(kernelSize) != 2 {
-		panic(fmt.Sprintf("tensor.MaxPool2DWithIndices: kernelSize must have 2 elements [kernelH, kernelW], got %v", kernelSize))
+		panic(fmt.Sprintf("tensor.MaxPool2DWithIndices: kernelSize must have 2 elements [kernelH, kernelW], got %v", slices.Clone(kernelSize)))
 	}
 	if len(stride) != 2 {
-		panic(fmt.Sprintf("tensor.MaxPool2DWithIndices: stride must have 2 elements [strideH, strideW], got %v", stride))
+		panic(fmt.Sprintf("tensor.MaxPool2DWithIndices: stride must have 2 elements [strideH, strideW], got %v", slices.Clone(stride)))
 	}
 	if len(padding) != 2 {
-		panic(fmt.Sprintf("tensor.MaxPool2DWithIndices: padding must have 2 elements [padH, padW], got %v", padding))
+		panic(fmt.Sprintf("tensor.MaxPool2DWithIndices: padding must have 2 elements [padH, padW], got %v", slices.Clone(padding)))
 	}
 
 	batchSize := tShape[0]
@@ -135,7 +135,9 @@ func (t Tensor) MaxPool2DWithIndices(dst types.Tensor, indicesDst types.Tensor, 
 	// Calculate output dimensions
 	outHeight := (inHeight+2*padH-kernelH)/strideH + 1
 	outWidth := (inWidth+2*padW-kernelW)/strideW + 1
-	outputShape := shape.NewShape(batchSize, channels, outHeight, outWidth)
+	// The shape stays on the stack: a tensor of it is made only when there is no dst.
+	outputDims := [4]int{batchSize, channels, outHeight, outWidth}
+	outputShape := shape.Shape(outputDims[:])
 	indicesShape := outputShape
 
 	switch t.Data().(type) {
@@ -144,11 +146,11 @@ func (t Tensor) MaxPool2DWithIndices(dst types.Tensor, indicesDst types.Tensor, 
 		var result types.Tensor
 		var resultData []float32
 		if IsNil(dst) {
-			result = New(t.DataType(), outputShape)
+			result = New(t.DataType(), outputShape.Clone())
 			resultData = types.GetTensorData[[]float32](result)
 		} else {
 			if !outputShape.Equal(dst.Shape()) {
-				panic(fmt.Sprintf("tensor.MaxPool2DWithIndices: destination shape mismatch: expected %v, got %v", outputShape, dst.Shape()))
+				panic(fmt.Sprintf("tensor.MaxPool2DWithIndices: destination shape mismatch: expected %v, got %v", outputShape.Clone(), dst.Shape()))
 			}
 			result = dst
 			resultData = types.GetTensorData[[]float32](dst)
@@ -160,17 +162,17 @@ func (t Tensor) MaxPool2DWithIndices(dst types.Tensor, indicesDst types.Tensor, 
 		if IsNil(indicesDst) {
 			indicesSize := batchSize * channels * outHeight * outWidth
 			indicesDataInt32 = make([]int32, indicesSize)
-			indices = FromArray(indicesShape, indicesDataInt32)
+			indices = FromArray(indicesShape.Clone(), indicesDataInt32)
 		} else {
 			if !indicesShape.Equal(indicesDst.Shape()) {
-				panic(fmt.Sprintf("tensor.MaxPool2DWithIndices: indices destination shape mismatch: expected %v, got %v", indicesShape, indicesDst.Shape()))
+				panic(fmt.Sprintf("tensor.MaxPool2DWithIndices: indices destination shape mismatch: expected %v, got %v", indicesShape.Clone(), indicesDst.Shape()))
 			}
 			indices = indicesDst
 			indicesDataInt32 = types.GetTensorData[[]int32](indicesDst)
 		}
 
 		// Perform max pooling with indices using fp32
-		tData := types.GetTensorData[[]float32](t)
+		tData := t.float32Data()
 		fp32.MaxPool2DWithIndices(
 			resultData,
 			tData,
@@ -215,13 +217,13 @@ func (t Tensor) MaxPool2DBackward(dst types.Tensor, gradOutput types.Tensor, ind
 	}
 
 	if len(kernelSize) != 2 {
-		panic(fmt.Sprintf("tensor.MaxPool2DBackward: kernelSize must have 2 elements [kernelH, kernelW], got %v", kernelSize))
+		panic(fmt.Sprintf("tensor.MaxPool2DBackward: kernelSize must have 2 elements [kernelH, kernelW], got %v", slices.Clone(kernelSize)))
 	}
 	if len(stride) != 2 {
-		panic(fmt.Sprintf("tensor.MaxPool2DBackward: stride must have 2 elements [strideH, strideW], got %v", stride))
+		panic(fmt.Sprintf("tensor.MaxPool2DBackward: stride must have 2 elements [strideH, strideW], got %v", slices.Clone(stride)))
 	}
 	if len(padding) != 2 {
-		panic(fmt.Sprintf("tensor.MaxPool2DBackward: padding must have 2 elements [padH, padW], got %v", padding))
+		panic(fmt.Sprintf("tensor.MaxPool2DBackward: padding must have 2 elements [padH, padW], got %v", slices.Clone(padding)))
 	}
 
 	batchSize := tShape[0]
@@ -231,7 +233,9 @@ func (t Tensor) MaxPool2DBackward(dst types.Tensor, gradOutput types.Tensor, ind
 
 	outHeight := gradOutputShape[2]
 	outWidth := gradOutputShape[3]
-	expectedShape := shape.NewShape(batchSize, channels, inHeight, inWidth)
+	// The shape stays on the stack: a tensor of it is made only when there is no dst.
+	expectedDims := [4]int{batchSize, channels, inHeight, inWidth}
+	expectedShape := shape.Shape(expectedDims[:])
 
 	kernelH := kernelSize[0]
 	kernelW := kernelSize[1]
@@ -246,11 +250,11 @@ func (t Tensor) MaxPool2DBackward(dst types.Tensor, gradOutput types.Tensor, ind
 		var result types.Tensor
 		var gradInputData []float32
 		if IsNil(dst) {
-			result = New(t.DataType(), expectedShape)
+			result = New(t.DataType(), expectedShape.Clone())
 			gradInputData = types.GetTensorData[[]float32](result)
 		} else {
 			if !expectedShape.Equal(dst.Shape()) {
-				panic(fmt.Sprintf("tensor.MaxPool2DBackward: destination shape mismatch: expected %v, got %v", expectedShape, dst.Shape()))
+				panic(fmt.Sprintf("tensor.MaxPool2DBackward: destination shape mismatch: expected %v, got %v", expectedShape.Clone(), dst.Shape()))
 			}
 			result = dst
 			gradInputData = types.GetTensorData[[]float32](dst)
@@ -259,7 +263,7 @@ func (t Tensor) MaxPool2DBackward(dst types.Tensor, gradOutput types.Tensor, ind
 		// Get data
 		gradOutputData := types.GetTensorData[[]float32](gradOutput)
 		indicesDataInt32 := types.GetTensorData[[]int32](indices)
-		tData := types.GetTensorData[[]float32](t)
+		tData := t.float32Data()
 
 		// Call fp32.MaxPool2DBackward
 		fp32.MaxPool2DBackward(

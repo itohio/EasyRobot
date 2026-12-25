@@ -4,6 +4,7 @@ package eager
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/itohio/EasyRobot/x/math/primitive/fp32"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
@@ -32,13 +33,13 @@ func (t Tensor) Im2Col(dst types.Tensor, kernelSize, stride, padding []int) type
 	}
 
 	if len(kernelSize) != 2 {
-		panic(fmt.Sprintf("tensor.Im2Col: kernelSize must have 2 elements [kernelH, kernelW], got %v", kernelSize))
+		panic(fmt.Sprintf("tensor.Im2Col: kernelSize must have 2 elements [kernelH, kernelW], got %v", slices.Clone(kernelSize)))
 	}
 	if len(stride) != 2 {
-		panic(fmt.Sprintf("tensor.Im2Col: stride must have 2 elements [strideH, strideW], got %v", stride))
+		panic(fmt.Sprintf("tensor.Im2Col: stride must have 2 elements [strideH, strideW], got %v", slices.Clone(stride)))
 	}
 	if len(padding) != 2 {
-		panic(fmt.Sprintf("tensor.Im2Col: padding must have 2 elements [padH, padW], got %v", padding))
+		panic(fmt.Sprintf("tensor.Im2Col: padding must have 2 elements [padH, padW], got %v", slices.Clone(padding)))
 	}
 
 	batchSize := tShape[0]
@@ -60,7 +61,8 @@ func (t Tensor) Im2Col(dst types.Tensor, kernelSize, stride, padding []int) type
 	// Output shape: [batch*outHeight*outWidth, channels*kernelH*kernelW]
 	colHeight := batchSize * outHeight * outWidth
 	colWidth := channels * kernelH * kernelW
-	outputShape := shape.NewShape(colHeight, colWidth)
+	outputDims := [2]int{colHeight, colWidth} // on the stack: a tensor of it is made only when there is no dst
+	outputShape := shape.Shape(outputDims[:])
 
 	switch t.Data().(type) {
 	case []float32:
@@ -68,19 +70,19 @@ func (t Tensor) Im2Col(dst types.Tensor, kernelSize, stride, padding []int) type
 		var result types.Tensor
 		var resultData []float32
 		if IsNil(dst) {
-			result = New(t.DataType(), outputShape)
+			result = New(t.DataType(), outputShape.Clone())
 			resultData = types.GetTensorData[[]float32](result)
 		} else {
 			// Validate dst shape matches output shape
 			if !outputShape.Equal(dst.Shape()) {
-				panic(fmt.Sprintf("tensor.Im2Col: destination shape mismatch: expected %v, got %v", outputShape, dst.Shape()))
+				panic(fmt.Sprintf("tensor.Im2Col: destination shape mismatch: expected %v, got %v", outputShape.Clone(), dst.Shape()))
 			}
 			result = dst
 			resultData = types.GetTensorData[[]float32](dst)
 		}
 
 		// Call fp32.Im2Col
-		tData := types.GetTensorData[[]float32](t)
+		tData := t.float32Data()
 		fp32.Im2Col(
 			resultData,
 			tData,
@@ -124,16 +126,16 @@ func (t Tensor) Col2Im(dst types.Tensor, outputShape, kernelSize, stride, paddin
 	}
 
 	if len(outputShape) != 4 {
-		panic(fmt.Sprintf("tensor.Col2Im: outputShape must be 4D [batch, channels, height, width], got %v", outputShape))
+		panic(fmt.Sprintf("tensor.Col2Im: outputShape must be 4D [batch, channels, height, width], got %v", slices.Clone(outputShape)))
 	}
 	if len(kernelSize) != 2 {
-		panic(fmt.Sprintf("tensor.Col2Im: kernelSize must have 2 elements [kernelH, kernelW], got %v", kernelSize))
+		panic(fmt.Sprintf("tensor.Col2Im: kernelSize must have 2 elements [kernelH, kernelW], got %v", slices.Clone(kernelSize)))
 	}
 	if len(stride) != 2 {
-		panic(fmt.Sprintf("tensor.Col2Im: stride must have 2 elements [strideH, strideW], got %v", stride))
+		panic(fmt.Sprintf("tensor.Col2Im: stride must have 2 elements [strideH, strideW], got %v", slices.Clone(stride)))
 	}
 	if len(padding) != 2 {
-		panic(fmt.Sprintf("tensor.Col2Im: padding must have 2 elements [padH, padW], got %v", padding))
+		panic(fmt.Sprintf("tensor.Col2Im: padding must have 2 elements [padH, padW], got %v", slices.Clone(padding)))
 	}
 
 	batchSize := outputShape[0]
@@ -158,7 +160,8 @@ func (t Tensor) Col2Im(dst types.Tensor, outputShape, kernelSize, stride, paddin
 		panic(fmt.Sprintf("tensor.Col2Im: col height %d doesn't match expected %d", colHeight, batchSize*outHeight*outWidth))
 	}
 
-	expectedOutputShape := shape.NewShape(batchSize, channels, height, width)
+	expectedDims := [4]int{batchSize, channels, height, width} // on the stack: a tensor of it is made only when there is no dst
+	expectedOutputShape := shape.Shape(expectedDims[:])
 
 	switch t.Data().(type) {
 	case []float32:
@@ -166,19 +169,19 @@ func (t Tensor) Col2Im(dst types.Tensor, outputShape, kernelSize, stride, paddin
 		var result types.Tensor
 		var resultData []float32
 		if IsNil(dst) {
-			result = New(t.DataType(), expectedOutputShape)
+			result = New(t.DataType(), expectedOutputShape.Clone())
 			resultData = types.GetTensorData[[]float32](result)
 		} else {
 			// Validate dst shape matches expected output shape
 			if !expectedOutputShape.Equal(dst.Shape()) {
-				panic(fmt.Sprintf("tensor.Col2Im: destination shape mismatch: expected %v, got %v", expectedOutputShape, dst.Shape()))
+				panic(fmt.Sprintf("tensor.Col2Im: destination shape mismatch: expected %v, got %v", expectedOutputShape.Clone(), dst.Shape()))
 			}
 			result = dst
 			resultData = types.GetTensorData[[]float32](dst)
 		}
 
 		// Call fp32.Col2Im (which clears the destination before accumulation)
-		tData := types.GetTensorData[[]float32](t)
+		tData := t.float32Data()
 		fp32.Col2Im(
 			resultData,
 			tData,

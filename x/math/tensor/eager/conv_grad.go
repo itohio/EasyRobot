@@ -4,6 +4,7 @@ package eager
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/itohio/EasyRobot/x/math/primitive/fp32"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
@@ -63,10 +64,10 @@ func (t Tensor) Conv2DKernelGrad(dst types.Tensor, outputGrad types.Tensor, kern
 
 	// Validate stride and padding
 	if len(stride) != 2 {
-		panic(fmt.Sprintf("tensor.Conv2DKernelGrad: stride must have 2 elements [strideH, strideW], got %v", stride))
+		panic(fmt.Sprintf("tensor.Conv2DKernelGrad: stride must have 2 elements [strideH, strideW], got %v", slices.Clone(stride)))
 	}
 	if len(padding) != 2 {
-		panic(fmt.Sprintf("tensor.Conv2DKernelGrad: padding must have 2 elements [padH, padW], got %v", padding))
+		panic(fmt.Sprintf("tensor.Conv2DKernelGrad: padding must have 2 elements [padH, padW], got %v", slices.Clone(padding)))
 	}
 
 	strideH := stride[0]
@@ -93,7 +94,7 @@ func (t Tensor) Conv2DKernelGrad(dst types.Tensor, outputGrad types.Tensor, kern
 		}
 
 		// Call fp32.Conv2DKernelGrad
-		tData := types.GetTensorData[[]float32](t)
+		tData := t.float32Data() // not GetTensorData(t): converting a Tensor to a types.Tensor copies it to the heap
 		outputGradData := types.GetTensorData[[]float32](outputGrad)
 		fp32.Conv2DKernelGrad(
 			kernelGradData,
@@ -208,7 +209,7 @@ func (t Tensor) Conv1DKernelGrad(dst types.Tensor, outputGrad types.Tensor, kern
 		}
 
 		// Call fp32.Conv1DKernelGrad
-		tData := types.GetTensorData[[]float32](t)
+		tData := t.float32Data() // not GetTensorData(t): converting a Tensor to a types.Tensor copies it to the heap
 		outputGradData := types.GetTensorData[[]float32](outputGrad)
 		fp32.Conv1DKernelGrad(
 			kernelGradData,

@@ -4,6 +4,7 @@ package eager
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/itohio/EasyRobot/x/math/primitive/fp32"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
@@ -102,13 +103,13 @@ func (t Tensor) AvgPool2DBackward(dst types.Tensor, gradOutput types.Tensor, ker
 	}
 
 	if len(kernelSize) != 2 {
-		panic(fmt.Sprintf("tensor.AvgPool2DBackward: kernelSize must have 2 elements [kernelH, kernelW], got %v", kernelSize))
+		panic(fmt.Sprintf("tensor.AvgPool2DBackward: kernelSize must have 2 elements [kernelH, kernelW], got %v", slices.Clone(kernelSize)))
 	}
 	if len(stride) != 2 {
-		panic(fmt.Sprintf("tensor.AvgPool2DBackward: stride must have 2 elements [strideH, strideW], got %v", stride))
+		panic(fmt.Sprintf("tensor.AvgPool2DBackward: stride must have 2 elements [strideH, strideW], got %v", slices.Clone(stride)))
 	}
 	if len(padding) != 2 {
-		panic(fmt.Sprintf("tensor.AvgPool2DBackward: padding must have 2 elements [padH, padW], got %v", padding))
+		panic(fmt.Sprintf("tensor.AvgPool2DBackward: padding must have 2 elements [padH, padW], got %v", slices.Clone(padding)))
 	}
 
 	batchSize := tShape[0]
@@ -118,7 +119,9 @@ func (t Tensor) AvgPool2DBackward(dst types.Tensor, gradOutput types.Tensor, ker
 
 	outHeight := gradOutputShape[2]
 	outWidth := gradOutputShape[3]
-	expectedShape := shape.NewShape(batchSize, channels, inHeight, inWidth)
+	// The shape stays on the stack: a tensor of it is made only when there is no dst.
+	expectedDims := [4]int{batchSize, channels, inHeight, inWidth}
+	expectedShape := shape.Shape(expectedDims[:])
 
 	kernelH := kernelSize[0]
 	kernelW := kernelSize[1]
@@ -133,11 +136,11 @@ func (t Tensor) AvgPool2DBackward(dst types.Tensor, gradOutput types.Tensor, ker
 		var result types.Tensor
 		var gradInputData []float32
 		if IsNil(dst) {
-			result = New(t.DataType(), expectedShape)
+			result = New(t.DataType(), expectedShape.Clone())
 			gradInputData = types.GetTensorData[[]float32](result)
 		} else {
 			if !expectedShape.Equal(dst.Shape()) {
-				panic(fmt.Sprintf("tensor.AvgPool2DBackward: destination shape mismatch: expected %v, got %v", expectedShape, dst.Shape()))
+				panic(fmt.Sprintf("tensor.AvgPool2DBackward: destination shape mismatch: expected %v, got %v", expectedShape.Clone(), dst.Shape()))
 			}
 			result = dst
 			gradInputData = types.GetTensorData[[]float32](dst)
@@ -183,7 +186,8 @@ func (t Tensor) GlobalAvgPool2D(dst types.Tensor) types.Tensor {
 	channels := tShape[1]
 	height := tShape[2]
 	width := tShape[3]
-	outputShape := shape.NewShape(batchSize, channels)
+	outputDims := [2]int{batchSize, channels} // on the stack: a tensor of it is made only when there is no dst
+	outputShape := shape.Shape(outputDims[:])
 
 	switch t.Data().(type) {
 	case []float32:
@@ -191,18 +195,18 @@ func (t Tensor) GlobalAvgPool2D(dst types.Tensor) types.Tensor {
 		var result types.Tensor
 		var resultData []float32
 		if IsNil(dst) {
-			result = New(t.DataType(), outputShape)
+			result = New(t.DataType(), outputShape.Clone())
 			resultData = types.GetTensorData[[]float32](result)
 		} else {
 			if !outputShape.Equal(dst.Shape()) {
-				panic(fmt.Sprintf("tensor.GlobalAvgPool2D: destination shape mismatch: expected %v, got %v", outputShape, dst.Shape()))
+				panic(fmt.Sprintf("tensor.GlobalAvgPool2D: destination shape mismatch: expected %v, got %v", outputShape.Clone(), dst.Shape()))
 			}
 			result = dst
 			resultData = types.GetTensorData[[]float32](dst)
 		}
 
 		// Perform global average pooling using fp32
-		tData := types.GetTensorData[[]float32](t)
+		tData := t.float32Data()
 		fp32.GlobalAvgPool2D(
 			resultData,
 			tData,
@@ -235,7 +239,7 @@ func (t Tensor) AdaptiveAvgPool2D(dst types.Tensor, outputSize []int) types.Tens
 	}
 
 	if len(outputSize) != 2 {
-		panic(fmt.Sprintf("tensor.AdaptiveAvgPool2D: outputSize must have 2 elements [outHeight, outWidth], got %v", outputSize))
+		panic(fmt.Sprintf("tensor.AdaptiveAvgPool2D: outputSize must have 2 elements [outHeight, outWidth], got %v", slices.Clone(outputSize)))
 	}
 
 	batchSize := tShape[0]
@@ -247,10 +251,11 @@ func (t Tensor) AdaptiveAvgPool2D(dst types.Tensor, outputSize []int) types.Tens
 	outWidth := outputSize[1]
 
 	if outHeight <= 0 || outWidth <= 0 {
-		panic(fmt.Sprintf("tensor.AdaptiveAvgPool2D: outputSize must be positive, got %v", outputSize))
+		panic(fmt.Sprintf("tensor.AdaptiveAvgPool2D: outputSize must be positive, got %v", slices.Clone(outputSize)))
 	}
 
-	outputShape := shape.NewShape(batchSize, channels, outHeight, outWidth)
+	outputDims := [4]int{batchSize, channels, outHeight, outWidth} // on the stack: a tensor of it is made only when there is no dst
+	outputShape := shape.Shape(outputDims[:])
 
 	switch t.Data().(type) {
 	case []float32:
@@ -258,18 +263,18 @@ func (t Tensor) AdaptiveAvgPool2D(dst types.Tensor, outputSize []int) types.Tens
 		var result types.Tensor
 		var resultData []float32
 		if IsNil(dst) {
-			result = New(t.DataType(), outputShape)
+			result = New(t.DataType(), outputShape.Clone())
 			resultData = types.GetTensorData[[]float32](result)
 		} else {
 			if !outputShape.Equal(dst.Shape()) {
-				panic(fmt.Sprintf("tensor.AdaptiveAvgPool2D: destination shape mismatch: expected %v, got %v", outputShape, dst.Shape()))
+				panic(fmt.Sprintf("tensor.AdaptiveAvgPool2D: destination shape mismatch: expected %v, got %v", outputShape.Clone(), dst.Shape()))
 			}
 			result = dst
 			resultData = types.GetTensorData[[]float32](dst)
 		}
 
 		// Perform adaptive average pooling using fp32
-		tData := types.GetTensorData[[]float32](t)
+		tData := t.float32Data()
 		fp32.AdaptiveAvgPool2D(
 			resultData,
 			tData,
