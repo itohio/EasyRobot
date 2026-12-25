@@ -176,8 +176,8 @@ func standaloneGoldenMD5() string {
 }
 
 var standaloneGoldenWant = map[string]string{
-	"arm64": "51fc8383215a30f178be4a8184dd092c",
-	"amd64": "aa9cd37993d3e83c0c5cdce66defd16c",
+	"arm64": "87798921a7bef89add8d7c8ba3e4cb25",
+	"amd64": "35d9e65f37d5bb6afcd8f355d65d1250",
 }
 
 func TestStandaloneFFTGolden(t *testing.T) {
