@@ -16,30 +16,9 @@ func (c *converter) conv(o *operator, depthwise bool) error {
 	if err != nil {
 		return err
 	}
-	f := &c.m.f
-	var pad, act uint8
-	var sw, sh, dw, dh, mult int32
-	if depthwise {
-		if o.optType != optDepthwiseConv2D {
-			return ErrFormat
-		}
-		pad, sw, sh = f.fieldU8(o.opts, dwPadding, 0), f.fieldI32(o.opts, dwStrideW, 1), f.fieldI32(o.opts, dwStrideH, 1)
-		mult, act = f.fieldI32(o.opts, dwMultiplier, 1), f.fieldU8(o.opts, dwAct, 0)
-		dw, dh = f.fieldI32(o.opts, dwDilW, 1), f.fieldI32(o.opts, dwDilH, 1)
-	} else {
-		if o.optType != optConv2D {
-			return ErrFormat
-		}
-		pad, sw, sh = f.fieldU8(o.opts, convPadding, 0), f.fieldI32(o.opts, convStrideW, 1), f.fieldI32(o.opts, convStrideH, 1)
-		act = f.fieldU8(o.opts, convAct, 0)
-		dw, dh = f.fieldI32(o.opts, convDilW, 1), f.fieldI32(o.opts, convDilH, 1)
-	}
-	if dw != 1 || dh != 1 {
-		return c.fail("dilation is not supported")
-	}
-	p, ok := padding(pad)
-	if !ok {
-		return ErrFormat
+	g, err := c.convOptions(o, depthwise)
+	if err != nil {
+		return err
 	}
 	wt, _, err := c.tensorAt(o, 1, false)
 	if err != nil {
@@ -49,40 +28,16 @@ func (c *converter) conv(o *operator, depthwise bool) error {
 		return c.fail("weights must be rank 4")
 	}
 	kh, kw := int(wt.shape[1]), int(wt.shape[2])
-	lo, hi, err := c.actRange(act, oq)
+	lo, hi, err := c.actRange(g.act, oq)
 	if err != nil {
 		return err
 	}
 	l := qnet.Layer{
 		In: x.shape, InQ: x.q, Out: os, OutQ: oq,
-		KH: kh, KW: kw, StrideH: int(sh), StrideW: int(sw), Padding: p,
+		KH: kh, KW: kw, StrideH: int(g.sh), StrideW: int(g.sw), Padding: g.pad,
 		ActMin: lo, ActMax: hi, Round: qi8.RoundTFLite,
 	}
-	var scales []float32
-	switch {
-	case !depthwise:
-		l.Kind = qnet.Conv2D
-		l.Weights, scales, l.WZP, err = c.weights(o, 1, []int32{int32(os.C), int32(kh), int32(kw), int32(x.shape.C)}, os.C, 0)
-	case os.C == x.shape.C:
-		l.Kind = qnet.DepthwiseConv2D
-		l.Weights, scales, l.WZP, err = c.weights(o, 1, []int32{1, int32(kh), int32(kw), int32(os.C)}, os.C, 3)
-	case x.shape.C == 1 && int(mult) == os.C:
-		// Depthwise over one channel with multiplier M is a Conv2D with M
-		// outputs: weights [1][kh][kw][M] → OHWI [M][kh][kw][1].
-		var w []int8
-		w, scales, l.WZP, err = c.weights(o, 1, []int32{1, int32(kh), int32(kw), int32(os.C)}, os.C, 3)
-		if err == nil {
-			l.Kind = qnet.Conv2D
-			l.Weights = make([]int8, len(w))
-			for m := range os.C {
-				for t := range kh * kw {
-					l.Weights[m*kh*kw+t] = w[t*os.C+m]
-				}
-			}
-		}
-	default:
-		return c.fail("depthwise channel multiplier > 1 on a multi-channel input is not supported")
-	}
+	scales, err := c.convWeights(o, &l, depthwise, int(g.mult))
 	if err != nil {
 		return err
 	}
@@ -93,6 +48,78 @@ func (c *converter) conv(o *operator, depthwise bool) error {
 		return err
 	}
 	return c.emit(l, outIdx, x.from)
+}
+
+// convGeometry is the options of a CONV_2D or DEPTHWISE_CONV_2D operator that qnet takes.
+type convGeometry struct {
+	pad    qi8.Padding
+	act    uint8
+	sw, sh int32
+	mult   int32 // the depth multiplier; 0 for CONV_2D
+}
+
+// convOptions reads the options of operator o: ErrFormat when they are not those of its kind or the padding is
+// unknown, an unsupported-operator error for dilation.
+func (c *converter) convOptions(o *operator, depthwise bool) (convGeometry, error) {
+	f := &c.m.f
+	var g convGeometry
+	var pad uint8
+	var dw, dh int32
+	if depthwise {
+		if o.optType != optDepthwiseConv2D {
+			return g, ErrFormat
+		}
+		pad, g.sw, g.sh = f.fieldU8(o.opts, dwPadding, 0), f.fieldI32(o.opts, dwStrideW, 1), f.fieldI32(o.opts, dwStrideH, 1)
+		g.mult, g.act = f.fieldI32(o.opts, dwMultiplier, 1), f.fieldU8(o.opts, dwAct, 0)
+		dw, dh = f.fieldI32(o.opts, dwDilW, 1), f.fieldI32(o.opts, dwDilH, 1)
+	} else {
+		if o.optType != optConv2D {
+			return g, ErrFormat
+		}
+		pad, g.sw, g.sh = f.fieldU8(o.opts, convPadding, 0), f.fieldI32(o.opts, convStrideW, 1), f.fieldI32(o.opts, convStrideH, 1)
+		g.act = f.fieldU8(o.opts, convAct, 0)
+		dw, dh = f.fieldI32(o.opts, convDilW, 1), f.fieldI32(o.opts, convDilH, 1)
+	}
+	if dw != 1 || dh != 1 {
+		return g, c.fail("dilation is not supported")
+	}
+	p, ok := padding(pad)
+	if !ok {
+		return g, ErrFormat
+	}
+	g.pad = p
+	return g, nil
+}
+
+// convWeights sets l's kind, weights and weight zero point from the weights tensor of operator o and returns the
+// weights' per-channel scales. A depthwise layer over one channel with multiplier M becomes a Conv2D with M outputs.
+func (c *converter) convWeights(o *operator, l *qnet.Layer, depthwise bool, mult int) (scales []float32, err error) {
+	kh, kw, oc, ic := l.KH, l.KW, l.Out.C, l.In.C
+	switch {
+	case !depthwise:
+		l.Kind = qnet.Conv2D
+		l.Weights, scales, l.WZP, err = c.weights(o, 1, []int32{int32(oc), int32(kh), int32(kw), int32(ic)}, oc, 0)
+	case oc == ic:
+		l.Kind = qnet.DepthwiseConv2D
+		l.Weights, scales, l.WZP, err = c.weights(o, 1, []int32{1, int32(kh), int32(kw), int32(oc)}, oc, 3)
+	case ic == 1 && mult == oc:
+		// Depthwise over one channel with multiplier M is a Conv2D with M
+		// outputs: weights [1][kh][kw][M] → OHWI [M][kh][kw][1].
+		var w []int8
+		w, scales, l.WZP, err = c.weights(o, 1, []int32{1, int32(kh), int32(kw), int32(oc)}, oc, 3)
+		if err == nil {
+			l.Kind = qnet.Conv2D
+			l.Weights = make([]int8, len(w))
+			for m := range oc {
+				for t := range kh * kw {
+					l.Weights[m*kh*kw+t] = w[t*oc+m]
+				}
+			}
+		}
+	default:
+		return nil, c.fail("depthwise channel multiplier > 1 on a multi-channel input is not supported")
+	}
+	return scales, err
 }
 
 func (c *converter) fc(o *operator) error {
