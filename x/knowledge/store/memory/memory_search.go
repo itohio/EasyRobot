@@ -44,6 +44,28 @@ func (s *Store) SearchLex(ctx context.Context, q knowledge.LexQuery, k int, f kn
 		return nil, nil
 	}
 
+	cands := s.scoreCandidates(terms, f)
+	if len(cands) == 0 {
+		return nil, nil
+	}
+	sortCandidates(cands)
+	cands = cands[:min(k, len(cands))]
+	hits := make([]knowledge.ChunkHit, len(cands))
+	for i, c := range cands {
+		var m []string
+		for _, t := range terms {
+			if _, ok := s.postings[t][c.chunk]; ok {
+				m = append(m, t)
+			}
+		}
+		hits[i] = knowledge.ChunkHit{Chunk: c.chunk, Doc: c.doc, Score: c.score, Matched: m}
+	}
+	return hits, nil
+}
+
+// scoreCandidates returns the chunks that contain any of terms and pass f, each with its BM25 score summed over the
+// terms it contains (in no particular order). The caller holds the read lock.
+func (s *Store) scoreCandidates(terms []string, f knowledge.Filter) []candidate {
 	n := float64(len(s.chunks))
 	avgL := float64(s.totalLen) / n
 	pass := map[knowledge.DocID]bool{}
@@ -84,9 +106,11 @@ func (s *Store) SearchLex(ctx context.Context, q knowledge.LexQuery, k int, f kn
 			cands[i].score += idf * x * (k1 + 1) / (x + k1*(1-b+b*float64(rowLen)/avgL))
 		}
 	}
-	if len(cands) == 0 {
-		return nil, nil
-	}
+	return cands
+}
+
+// sortCandidates orders cands by score descending, then DocID, Ord and ChunkID.
+func sortCandidates(cands []candidate) {
 	slices.SortFunc(cands, func(a, b candidate) int {
 		if c := cmp.Compare(b.score, a.score); c != 0 {
 			return c
@@ -99,18 +123,6 @@ func (s *Store) SearchLex(ctx context.Context, q knowledge.LexQuery, k int, f kn
 		}
 		return slices.Compare(a.chunk[:], b.chunk[:])
 	})
-	cands = cands[:min(k, len(cands))]
-	hits := make([]knowledge.ChunkHit, len(cands))
-	for i, c := range cands {
-		var m []string
-		for _, t := range terms {
-			if _, ok := s.postings[t][c.chunk]; ok {
-				m = append(m, t)
-			}
-		}
-		hits[i] = knowledge.ChunkHit{Chunk: c.chunk, Doc: c.doc, Score: c.score, Matched: m}
-	}
-	return hits, nil
 }
 
 // Neighbors returns edges touching any seed, of the given kinds (all when
