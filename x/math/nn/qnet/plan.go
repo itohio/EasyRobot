@@ -82,7 +82,35 @@ func PlanMemory(g *Graph, backends ...Backend) (*MemPlan, error) {
 	n := len(g.Layers)
 	p := &MemPlan{Scratch: make([]Region, n), Out: make([]Region, n)}
 
-	readers := make([]int, n) // last layer that reads each layer's output
+	readers := g.lastReaders()
+	isOut := g.outputMask()
+	segOf, err := g.planSegments(p, backends, readers, isOut)
+	if err != nil {
+		return nil, err
+	}
+	p.planPersistent(g)
+	owner, born, last := g.tensorOwners(p, segOf)
+	g.extendLifetimes(p, segOf, owner, last, readers, isOut)
+	off := p.placeTensors(g, owner, born, last)
+	p.setOut(g, owner, off)
+	return p, nil
+}
+
+// Tensor owners and Out offsets: a layer's output lives in the arena tensor
+// of its owner layer, or is one of these.
+const (
+	ownerInput = -1 // the caller's input (a Reshape of it)
+	ownerFused = -2 // inside a backend's fused segment
+	ownerConst = -3 // a Const's Weights (or a Reshape of one)
+
+	offInput = -1 // Out.Off of a tensor that is the caller's input
+	offConst = -2 // Out.Off of a tensor that is a Const's Weights
+)
+
+// lastReaders returns, per layer, the last layer that reads its output (−1:
+// none).
+func (g *Graph) lastReaders() []int {
+	readers := make([]int, len(g.Layers)) // last layer that reads each layer's output
 	for i := range readers {
 		readers[i] = -1
 	}
@@ -93,10 +121,22 @@ func PlanMemory(g *Graph, backends ...Backend) (*MemPlan, error) {
 			}
 		}
 	}
-	isOut := make([]bool, n) // graph outputs: live to the end, never fused away
+	return readers
+}
+
+// outputMask marks the graph outputs: live to the end, never fused away.
+func (g *Graph) outputMask() []bool {
+	isOut := make([]bool, len(g.Layers)) // graph outputs: live to the end, never fused away
 	for k := range g.NumOutputs() {
 		isOut[g.outputLayer(k)] = true
 	}
+	return isOut
+}
+
+// planSegments asks the backends in order at each layer, appends the segments
+// to p and returns the segment index of every layer (ErrClaim on a bad claim).
+func (g *Graph) planSegments(p *MemPlan, backends []Backend, readers []int, isOut []bool) ([]int, error) {
+	n := len(g.Layers)
 	segOf := make([]int, n)
 	for i := 0; i < n; {
 		seg := Segment{First: i, Count: 1}
@@ -117,8 +157,12 @@ func PlanMemory(g *Graph, backends ...Backend) (*MemPlan, error) {
 		p.Segments = append(p.Segments, seg)
 		i += seg.Count
 	}
+	return segOf, nil
+}
 
-	// Persistent: CPU layers' backend scratch.
+// planPersistent places the CPU layers' backend scratch in the persistent
+// region.
+func (p *MemPlan) planPersistent(g *Graph) {
 	for _, s := range p.Segments {
 		if s.Backend != nil {
 			continue
@@ -128,21 +172,25 @@ func PlanMemory(g *Graph, backends ...Backend) (*MemPlan, error) {
 			p.Persistent += alignUp(m)
 		}
 	}
+}
 
-	// Tensors: owner[i] is the layer whose arena tensor holds i's output
-	// (−1: the caller's input; −2: inside a fused segment; −3: constant).
-	owner := make([]int, n)
-	born := make([]int, n)
-	last := make([]int, n)
+// tensorOwners returns, per layer, the layer whose arena tensor holds its
+// output (ownerInput, ownerFused or ownerConst otherwise) and, for owners,
+// the segment where the tensor is born and, initially, last used.
+func (g *Graph) tensorOwners(p *MemPlan, segOf []int) (owner, born, last []int) {
+	n := len(g.Layers)
+	owner = make([]int, n)
+	born = make([]int, n)
+	last = make([]int, n)
 	for i := range g.Layers {
 		s := &p.Segments[segOf[i]]
 		switch {
 		case i != s.First+s.Count-1:
-			owner[i] = -2
+			owner[i] = ownerFused
 		case s.Backend == nil && g.Layers[i].Kind == Const:
-			owner[i] = -3
+			owner[i] = ownerConst
 		case s.Backend == nil && g.Layers[i].Kind == Reshape:
-			owner[i] = -1
+			owner[i] = ownerInput
 			if pr := g.producer(i, 0); pr >= 0 {
 				owner[i] = owner[pr]
 			}
@@ -152,6 +200,12 @@ func PlanMemory(g *Graph, backends ...Backend) (*MemPlan, error) {
 			last[i] = segOf[i]
 		}
 	}
+	return owner, born, last
+}
+
+// extendLifetimes stretches each tensor's last use to its readers' segments,
+// and to the end for graph outputs.
+func (g *Graph) extendLifetimes(p *MemPlan, segOf, owner, last, readers []int, isOut []bool) {
 	for i := range g.Layers {
 		if o := owner[i]; o >= 0 && readers[i] >= 0 {
 			last[o] = max(last[o], segOf[readers[i]])
@@ -162,7 +216,11 @@ func PlanMemory(g *Graph, backends ...Backend) (*MemPlan, error) {
 			last[o] = len(p.Segments) // graph outputs stay live
 		}
 	}
+}
 
+// placeTensors assigns every tensor an activation offset (greedy, largest
+// first), sets p.Activations and returns the offset per owner layer.
+func (p *MemPlan) placeTensors(g *Graph, owner, born, last []int) []int {
 	var ts []int
 	for i := range owner {
 		if owner[i] == i {
@@ -176,39 +234,50 @@ func PlanMemory(g *Graph, backends ...Backend) (*MemPlan, error) {
 		}
 		return born[ts[a]] < born[ts[b]]
 	})
-	off := make([]int, n)
+	off := make([]int, len(g.Layers))
 	var placed []int
 	for _, t := range ts {
 		size := alignUp(g.Layers[t].Out.Len())
-		var busy []Region
-		for _, q := range placed {
-			if born[t] <= last[q] && born[q] <= last[t] {
-				busy = append(busy, Region{Off: off[q], Len: alignUp(g.Layers[q].Out.Len())})
-			}
-		}
-		sort.Slice(busy, func(a, b int) bool { return busy[a].Off < busy[b].Off })
-		o := 0
-		for _, r := range busy {
-			if o+size <= r.Off {
-				break
-			}
-			o = max(o, r.Off+r.Len)
-		}
+		o := firstFit(g, t, size, placed, off, born, last)
 		off[t] = o
 		placed = append(placed, t)
 		p.Activations = max(p.Activations, o+size)
 	}
+	return off
+}
+
+// firstFit returns the lowest offset for tensor t (size bytes, aligned) that
+// does not overlap a placed tensor whose lifetime overlaps t's.
+func firstFit(g *Graph, t, size int, placed, off, born, last []int) int {
+	var busy []Region
+	for _, q := range placed {
+		if born[t] <= last[q] && born[q] <= last[t] {
+			busy = append(busy, Region{Off: off[q], Len: alignUp(g.Layers[q].Out.Len())})
+		}
+	}
+	sort.Slice(busy, func(a, b int) bool { return busy[a].Off < busy[b].Off })
+	o := 0
+	for _, r := range busy {
+		if o+size <= r.Off {
+			break
+		}
+		o = max(o, r.Off+r.Len)
+	}
+	return o
+}
+
+// setOut fills p.Out from the owners and tensor offsets.
+func (p *MemPlan) setOut(g *Graph, owner, off []int) {
 	for i := range g.Layers {
 		switch o := owner[i]; {
-		case o == -1:
-			p.Out[i] = Region{Off: -1, Len: g.Layers[i].Out.Len()}
-		case o == -3:
-			p.Out[i] = Region{Off: -2, Len: g.Layers[i].Out.Len()}
+		case o == ownerInput:
+			p.Out[i] = Region{Off: offInput, Len: g.Layers[i].Out.Len()}
+		case o == ownerConst:
+			p.Out[i] = Region{Off: offConst, Len: g.Layers[i].Out.Len()}
 		case o >= 0:
 			p.Out[i] = Region{Off: p.Persistent + off[o], Len: g.Layers[i].Out.Len()}
 		}
 	}
-	return p, nil
 }
 
 // chain reports whether layers [i, i+c) form a claimable chain: single-input
