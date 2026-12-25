@@ -71,14 +71,23 @@ func TestProtoToTensorInvalidCharacterisation(t *testing.T) {
 	}
 }
 
-// A destination type the tensor cannot SetAt into (INT32 here) panics in the
-// conversion path; pinned as is.
-func TestProtoToTensorConvertToInt32PanicsCharacterisation(t *testing.T) {
-	defer func() {
-		if r := recover(); r != "tensor.setElementAtIndex: unsupported data type" {
-			t.Errorf("recovered %v, want the unsupported data type panic", r)
+// Every destination type converts element by element through SetAt: a fraction is cut toward zero, a value outside an
+// integer type's range is clamped, and a complex destination gets a zero imaginary part.
+func TestProtoToTensorConvertsToEveryDestination(t *testing.T) {
+	pt := &pb.Tensor{Dtype: "fp32", Shape: []int32{3}, DataF32: []float32{1.9, -2.9, 300}}
+	for _, c := range []struct {
+		dest types.DataType
+		want string
+	}{
+		{types.INT32, "[1 -2 300]"},
+		{types.INT64, "[1 -2 300]"},
+		{types.INT, "[1 -2 300]"},
+		{types.UINT8, "[1 0 255]"},
+		{types.C64, "[(1.9+0i) (-2.9+0i) (300+0i)]"},
+	} {
+		got, err := protoToTensor(pt, c.dest, testFactory)
+		if err != nil || fmt.Sprint(got.Data()) != c.want {
+			t.Errorf("to %v: %v, %v; want %s", c.dest, got, err, c.want)
 		}
-	}()
-	protoToTensor(&pb.Tensor{Dtype: "fp32", Shape: []int32{1}, DataF32: []float32{1.9}}, types.INT32, testFactory)
-	t.Error("no panic")
+	}
 }

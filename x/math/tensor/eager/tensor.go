@@ -2,6 +2,7 @@ package eager
 
 import (
 	"fmt"
+	"math"
 	"unsafe"
 
 	"github.com/itohio/EasyRobot/x/iter"
@@ -347,7 +348,8 @@ func (t Tensor) elementIndex(indices []int, strides []int) int {
 	return idx
 }
 
-// getElementAtIndex returns the element at the given linear index, converting from the actual data type to float64.
+// getElementAtIndex returns the element at the given linear index, converting from the actual data type to float64
+// (a complex64 element gives its real part).
 // The index is relative to the tensor's offset.
 func (t Tensor) getElementAtIndex(index int) float64 {
 	if t.data == nil {
@@ -378,12 +380,39 @@ func (t Tensor) getElementAtIndex(index int) float64 {
 			panic("tensor.getElementAtIndex: index out of bounds")
 		}
 		return types1.CastClampedValue[int8, float64](data[adjustedIndex])
+	case []int64:
+		if adjustedIndex >= len(data) {
+			panic("tensor.getElementAtIndex: index out of bounds")
+		}
+		return types1.CastClampedValue[int64, float64](data[adjustedIndex])
+	case []int32:
+		if adjustedIndex >= len(data) {
+			panic("tensor.getElementAtIndex: index out of bounds")
+		}
+		return types1.CastClampedValue[int32, float64](data[adjustedIndex])
+	case []int:
+		if adjustedIndex >= len(data) {
+			panic("tensor.getElementAtIndex: index out of bounds")
+		}
+		return types1.CastClampedValue[int, float64](data[adjustedIndex])
+	case []uint8:
+		if adjustedIndex >= len(data) {
+			panic("tensor.getElementAtIndex: index out of bounds")
+		}
+		return float64(data[adjustedIndex])
+	case []complex64:
+		if adjustedIndex >= len(data) {
+			panic("tensor.getElementAtIndex: index out of bounds")
+		}
+		return float64(real(data[adjustedIndex]))
 	default:
-		panic(fmt.Sprintf("tensor.getElementAtIndex: unsupported data type"))
+		panic(fmt.Sprintf("tensor.getElementAtIndex: unsupported data type %T", t.data))
 	}
 }
 
-// setElementAtIndex sets the element at the given linear index, converting from float64 to the actual data type.
+// setElementAtIndex sets the element at the given linear index, converting from float64 to the actual data type: a
+// fraction is cut toward zero, a value outside an integer type's range is clamped, and a complex64 element gets a zero
+// imaginary part.
 // The index is relative to the tensor's offset.
 func (t Tensor) setElementAtIndex(index int, value float64) {
 	if t.data == nil {
@@ -414,9 +443,45 @@ func (t Tensor) setElementAtIndex(index int, value float64) {
 			panic("tensor.setElementAtIndex: index out of bounds")
 		}
 		data[adjustedIndex] = types1.CastClampedValue[float64, int8](value)
+	case []int64:
+		if adjustedIndex >= len(data) {
+			panic("tensor.setElementAtIndex: index out of bounds")
+		}
+		data[adjustedIndex] = types1.CastClampedValue[float64, int64](value)
+	case []int32:
+		if adjustedIndex >= len(data) {
+			panic("tensor.setElementAtIndex: index out of bounds")
+		}
+		data[adjustedIndex] = types1.CastClampedValue[float64, int32](value)
+	case []int:
+		if adjustedIndex >= len(data) {
+			panic("tensor.setElementAtIndex: index out of bounds")
+		}
+		data[adjustedIndex] = types1.CastClampedValue[float64, int](value)
+	case []uint8:
+		if adjustedIndex >= len(data) {
+			panic("tensor.setElementAtIndex: index out of bounds")
+		}
+		data[adjustedIndex] = clampUint8(value)
+	case []complex64:
+		if adjustedIndex >= len(data) {
+			panic("tensor.setElementAtIndex: index out of bounds")
+		}
+		data[adjustedIndex] = complex(float32(value), 0)
 	default:
-		panic(fmt.Sprintf("tensor.setElementAtIndex: unsupported data type"))
+		panic(fmt.Sprintf("tensor.setElementAtIndex: unsupported data type %T", t.data))
 	}
+}
+
+// clampUint8 converts v to a uint8: a fraction is cut toward zero and a value outside [0, 255] is clamped to it.
+func clampUint8(v float64) uint8 {
+	if v > math.MaxUint8 {
+		return math.MaxUint8
+	}
+	if v < 0 {
+		return 0
+	}
+	return uint8(v)
 }
 
 // At returns the element at the given indices.
