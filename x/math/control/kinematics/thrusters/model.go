@@ -9,6 +9,10 @@ import (
 
 const wrenchSize = 6
 
+// Model is the kinematics of a rigid body driven by N thrusters, a kintypes.Bidirectional: Forward turns the thruster
+// commands into the body wrench, Backward allocates commands for a desired wrench. State and control columns are 2N
+// rows, [thrust, torque] per thruster. It keeps the last commands and result inside, so it is not safe for concurrent
+// use.
 type Model struct {
 	body      Body
 	thrusters []Thruster
@@ -22,6 +26,8 @@ type Model struct {
 
 var _ kintypes.Bidirectional = (*Model)(nil)
 
+// NewModel returns a Model for body and thrusters. It returns ErrInvalidMass for a mass of 0 or less, ErrInvalidInertia
+// for a singular inertia matrix, and ErrInfeasible for no thrusters. The thrusters slice is kept, not copied.
 func NewModel(body Body, thrusters []Thruster) (*Model, error) {
 	if err := validateBody(body); err != nil {
 		return nil, err
@@ -53,14 +59,19 @@ func NewModel(body Body, thrusters []Thruster) (*Model, error) {
 	}, nil
 }
 
+// Dimensions returns the sizes of the state and control columns: StateRows, ControlSize and ActuatorSize are 2N for N
+// thrusters, StateCols is 1.
 func (m *Model) Dimensions() kintypes.Dimensions {
 	return m.dimensions
 }
 
+// Capabilities returns Holonomic and Omnidirectional true and ConstraintRank 6, the wrench size.
 func (m *Model) Capabilities() kintypes.Capabilities {
 	return m.capabilities
 }
 
+// ConstraintSet returns the zero Constraints, every matrix nil: the limits are each Thruster's ThrustLimit and
+// TorqueLimit.
 func (*Model) ConstraintSet() kintypes.Constraints {
 	return kintypes.Constraints{}
 }
