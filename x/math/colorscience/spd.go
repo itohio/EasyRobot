@@ -230,20 +230,45 @@ type CalibrationPoint struct {
 // Example: Calibrate(0, 400.0, 100, 700.0) calibrates so that index 0 = 400nm, index 100 = 700nm,
 // and wavelengths for intermediate indices are linearly interpolated.
 func (spd SPD) Calibrate(pairs ...float32) (SPD, error) {
+	calPoints, err := spd.calibrationPoints(pairs)
+	if err != nil {
+		return SPD{}, err
+	}
+
+	calibratedWavelengths := vec.New(spd.Len())
+	values := spd.Values()
+
+	extrapolateBefore(calibratedWavelengths, calPoints)
+
+	// Set calibration point wavelengths directly
+	for _, cp := range calPoints {
+		calibratedWavelengths[cp.Index] = cp.Wavelength
+	}
+
+	interpolateBetween(calibratedWavelengths, calPoints)
+	extrapolateAfter(calibratedWavelengths, calPoints)
+
+	// Create new SPD with calibrated wavelengths and original values
+	return NewSPD(calibratedWavelengths, values), nil
+}
+
+// calibrationPoints validates the SPD and the (index, wavelength) pairs and
+// returns the points sorted by index.
+func (spd SPD) calibrationPoints(pairs []float32) ([]CalibrationPoint, error) {
 	if spd.Matrix == nil {
-		return SPD{}, fmt.Errorf("SPD matrix cannot be nil")
+		return nil, fmt.Errorf("SPD matrix cannot be nil")
 	}
 
 	if len(pairs) == 0 {
-		return SPD{}, fmt.Errorf("pairs cannot be empty")
+		return nil, fmt.Errorf("pairs cannot be empty")
 	}
 
 	if len(pairs)%2 != 0 {
-		return SPD{}, fmt.Errorf("pairs length must be even (index, wavelength pairs), got %d", len(pairs))
+		return nil, fmt.Errorf("pairs length must be even (index, wavelength pairs), got %d", len(pairs))
 	}
 
 	if spd.Len() == 0 {
-		return SPD{}, fmt.Errorf("SPD cannot be empty")
+		return nil, fmt.Errorf("SPD cannot be empty")
 	}
 
 	// Parse calibration points from pairs
@@ -254,7 +279,7 @@ func (spd SPD) Calibrate(pairs ...float32) (SPD, error) {
 
 		// Validate index
 		if idx < 0 || idx >= spd.Len() {
-			return SPD{}, fmt.Errorf("calibration point index %d out of range [0, %d)", idx, spd.Len())
+			return nil, fmt.Errorf("calibration point index %d out of range [0, %d)", idx, spd.Len())
 		}
 
 		calPoints = append(calPoints, CalibrationPoint{
@@ -264,7 +289,7 @@ func (spd SPD) Calibrate(pairs ...float32) (SPD, error) {
 	}
 
 	if len(calPoints) < 2 {
-		return SPD{}, fmt.Errorf("at least 2 calibration points required, got %d", len(calPoints))
+		return nil, fmt.Errorf("at least 2 calibration points required, got %d", len(calPoints))
 	}
 
 	// Sort calibration points by index
@@ -275,15 +300,15 @@ func (spd SPD) Calibrate(pairs ...float32) (SPD, error) {
 	// Check for duplicate indices
 	for i := 0; i < len(calPoints)-1; i++ {
 		if calPoints[i].Index == calPoints[i+1].Index {
-			return SPD{}, fmt.Errorf("duplicate calibration point at index %d", calPoints[i].Index)
+			return nil, fmt.Errorf("duplicate calibration point at index %d", calPoints[i].Index)
 		}
 	}
+	return calPoints, nil
+}
 
-	// Calculate wavelengths for all indices using cubic Catmull-Rom spline interpolation
-	calibratedWavelengths := vec.New(spd.Len())
-	values := spd.Values()
-
-	// Handle indices before first calibration point (extrapolate using linear)
+// extrapolateBefore fills the indices before the first calibration point
+// linearly, with the slope of the first two points.
+func extrapolateBefore(wavelengths vec.Vector, calPoints []CalibrationPoint) {
 	firstIdx := calPoints[0].Index
 	firstWl := calPoints[0].Wavelength
 	if firstIdx > 0 {
@@ -294,22 +319,20 @@ func (spd SPD) Calibrate(pairs ...float32) (SPD, error) {
 			slope := (secondWl - firstWl) / float32(secondIdx-firstIdx)
 
 			for i := 0; i < firstIdx; i++ {
-				calibratedWavelengths[i] = firstWl + slope*float32(i-firstIdx)
+				wavelengths[i] = firstWl + slope*float32(i-firstIdx)
 			}
 		} else {
 			// Single point - constant wavelength (shouldn't happen due to check above)
 			for i := 0; i < firstIdx; i++ {
-				calibratedWavelengths[i] = firstWl
+				wavelengths[i] = firstWl
 			}
 		}
 	}
+}
 
-	// Set calibration point wavelengths directly
-	for _, cp := range calPoints {
-		calibratedWavelengths[cp.Index] = cp.Wavelength
-	}
-
-	// Interpolate between calibration points using cubic Catmull-Rom spline
+// interpolateBetween fills the indices between neighbouring calibration
+// points with a cubic Catmull-Rom spline.
+func interpolateBetween(wavelengths vec.Vector, calPoints []CalibrationPoint) {
 	for pIdx := 0; pIdx < len(calPoints)-1; pIdx++ {
 		idx0 := calPoints[pIdx].Index
 		wl0 := calPoints[pIdx].Wavelength
@@ -344,33 +367,33 @@ func (spd SPD) Calibrate(pairs ...float32) (SPD, error) {
 		for i := idx0 + 1; i < idx1; i++ {
 			// Normalized parameter t in [0, 1] for the segment [idx0, idx1]
 			t := float32(i-idx0) / float32(idx1-idx0)
-			calibratedWavelengths[i] = interpolation.CubicCatmulRomSpline1D(p1, p2, p3, p4, t)
+			wavelengths[i] = interpolation.CubicCatmulRomSpline1D(p1, p2, p3, p4, t)
 		}
 	}
+}
 
-	// Handle indices after last calibration point (extrapolate using linear)
+// extrapolateAfter fills the indices after the last calibration point
+// linearly, with the slope of the last two points.
+func extrapolateAfter(wavelengths vec.Vector, calPoints []CalibrationPoint) {
 	lastIdx := calPoints[len(calPoints)-1].Index
 	lastWl := calPoints[len(calPoints)-1].Wavelength
-	if lastIdx < spd.Len()-1 {
+	if lastIdx < len(wavelengths)-1 {
 		// Use slope from last two points for linear extrapolation
 		if len(calPoints) >= 2 {
 			secondLastIdx := calPoints[len(calPoints)-2].Index
 			secondLastWl := calPoints[len(calPoints)-2].Wavelength
 			slope := (lastWl - secondLastWl) / float32(lastIdx-secondLastIdx)
 
-			for i := lastIdx + 1; i < spd.Len(); i++ {
-				calibratedWavelengths[i] = lastWl + slope*float32(i-lastIdx)
+			for i := lastIdx + 1; i < len(wavelengths); i++ {
+				wavelengths[i] = lastWl + slope*float32(i-lastIdx)
 			}
 		} else {
 			// Single point - constant wavelength (shouldn't happen)
-			for i := lastIdx + 1; i < spd.Len(); i++ {
-				calibratedWavelengths[i] = lastWl
+			for i := lastIdx + 1; i < len(wavelengths); i++ {
+				wavelengths[i] = lastWl
 			}
 		}
 	}
-
-	// Create new SPD with calibrated wavelengths and original values
-	return NewSPD(calibratedWavelengths, values), nil
 }
 
 // Reconstruct reconstructs the SPD values from measurements of multiple photodetectors with known spectral responses.
