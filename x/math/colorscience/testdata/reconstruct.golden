@@ -1,0 +1,15 @@
+square: err=<nil> 1 2 3 4
+tall inconsistent: err=<nil> 1.4 2.4 3.4 4.4
+wide (fewer sensors than wavelengths): err=failed to compute pseudo-inverse: pseudo-inverse computation failed
+coarse sensor grids: err=<nil> 0 5 0 3
+negatives clamped: err=<nil> 0 2 0 4
+damped lambda 0.5: err=<nil> 1.5619 2.3619 3.1619 3.9619
+damped lambda 2: err=<nil> 0.33333 0.33333 1 1
+damped lambda 0 on a singular system: err=failed to invert regularized matrix: matrix is singular (determinant near zero)
+damped negative lambda is squared: err=<nil> 1.5619 2.3619 3.1619 3.9619
+nil matrix: err=SPD matrix cannot be nil
+no sensors: err=at least one sensor response required
+empty wavelengths: err=SPD wavelengths must not be empty
+values shorter than wavelengths: err=SPD values length (2) must match wavelengths length (4)
+all-zero wavelengths: err=<nil> 0.25 0.25 0.25 0.25
+nil response: err=sensor 2 (c) has nil response
