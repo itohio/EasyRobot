@@ -154,15 +154,19 @@ func (c *Encoder) generateTable() []uint32 {
 // If dst is nil, calculates and returns the theoretical maximum output size.
 // Process implements chain.Processor[byte, byte] interface.
 func (c *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
-	var srcBuf [256]byte
-	var dataBuf []byte // Buffer to accumulate all data for CRC calculation
+	// One array for the bytes read and the CRC bytes; it is heap allocated once per call because it is passed to
+	// the interfaces src and dst. The encoder holds no state, so it keeps no scratch of its own and stays safe to
+	// share.
+	var scratch [256 + 4]byte
+	srcBuf := scratch[:256]
+	crc := c.initial // running CRC of the data written so far
 	totalRead := 0
 	var readErr error
 	crcBytes := c.width / 8
 
 	// Read all available data from source
 	for readErr == nil {
-		n, err := src.Read(srcBuf[:])
+		n, err := src.Read(srcBuf)
 		if n == 0 {
 			if err == io.EOF {
 				break
@@ -183,8 +187,8 @@ func (c *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 			continue
 		}
 
-		// Buffer data for CRC calculation
-		dataBuf = append(dataBuf, srcBuf[:n]...)
+		// Fold the data into the CRC
+		crc = c.update(crc, srcBuf[:n])
 
 		// Write data to destination
 		_, writeErr := dst.Write(srcBuf[:n])
@@ -206,13 +210,11 @@ func (c *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 		return totalRead + crcBytes
 	}
 
-	// Calculate and append CRC if we read any data
-	if len(dataBuf) > 0 {
-		// Calculate CRC
-		crc := c.calculateCRC(dataBuf)
-
+	// Append the CRC if we read any data
+	if totalRead > 0 {
 		// Append CRC bytes (little-endian)
-		crcData := make([]byte, crcBytes)
+		crc = c.finish(crc)
+		crcData := scratch[256 : 256+crcBytes]
 		for i := 0; i < crcBytes; i++ {
 			crcData[i] = byte(crc >> (i * 8))
 		}
@@ -222,19 +224,21 @@ func (c *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 	return totalRead + crcBytes
 }
 
-// calculateCRC calculates the CRC value for the given data.
-func (c *Encoder) calculateCRC(data []byte) uint32 {
-	crc := c.initial
-	mask := uint32((1 << c.width) - 1)
-	if c.width == 32 {
-		mask = 0xFFFFFFFF
-	}
-
+// update folds data into a running CRC that started at c.initial.
+func (c *Encoder) update(crc uint32, data []byte) uint32 {
 	for _, b := range data {
 		idx := byte((crc ^ uint32(b)) & 0xFF)
 		crc = (crc >> 8) ^ c.table[idx]
 	}
+	return crc
+}
 
+// finish turns a running CRC into the value that is sent.
+func (c *Encoder) finish(crc uint32) uint32 {
+	mask := uint32((1 << c.width) - 1)
+	if c.width == 32 {
+		mask = 0xFFFFFFFF
+	}
 	return (crc ^ c.xorOut) & mask
 }
 

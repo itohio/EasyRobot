@@ -1,7 +1,15 @@
 package rs
 
 import (
-	"fmt"
+	"errors"
+	"slices"
+)
+
+// The errors the placeholder library implementation returns. They are values, not fmt.Errorf results, so that
+// a Decoder probing for the block alignment of a stream does not allocate for each failed attempt.
+var (
+	errBlockLength   = errors.New("rs: block length does not match the code")
+	errTooManyErrors = errors.New("rs: too many errors")
 )
 
 // libraryRSEncoder implements rsEncoderImpl using a simple RS implementation.
@@ -18,15 +26,16 @@ func newLibraryRSEncoder(n, k int) rsEncoderImpl {
 	}
 }
 
-func (e *libraryRSEncoder) Encode(data []byte) ([]byte, error) {
+// Encode appends the codeword of data to dst[:0] and returns it; dst is reused when it has room for n bytes.
+func (e *libraryRSEncoder) Encode(dst, data []byte) ([]byte, error) {
 	if len(data) != e.k {
-		return nil, fmt.Errorf("data length %d does not match k=%d", len(data), e.k)
+		return nil, errBlockLength
 	}
 
 	// Simple systematic RS encoding: data + parity
 	// For a real implementation, this would use Galois field arithmetic
 	// This is a placeholder that demonstrates the interface
-	encoded := make([]byte, e.n)
+	encoded := slices.Grow(dst[:0], e.n)[:e.n]
 	copy(encoded, data)
 
 	// Calculate parity bytes (simplified - real RS uses GF arithmetic)
@@ -63,9 +72,10 @@ func newLibraryRSDecoder(n, k int) rsDecoderImpl {
 	}
 }
 
-func (d *libraryRSDecoder) Decode(data []byte) ([]byte, error) {
+// Decode appends the data of the block to dst[:0] and returns it; dst is reused when it has room for k bytes.
+func (d *libraryRSDecoder) Decode(dst, data []byte) ([]byte, error) {
 	if len(data) != d.n {
-		return nil, fmt.Errorf("data length %d does not match n=%d", len(data), d.n)
+		return nil, errBlockLength
 	}
 
 	// Simple error detection and correction
@@ -90,12 +100,11 @@ func (d *libraryRSDecoder) Decode(data []byte) ([]byte, error) {
 
 	// If too many errors, correction fails
 	if errors > d.t {
-		return nil, fmt.Errorf("too many errors (%d > %d)", errors, d.t)
+		return nil, errTooManyErrors
 	}
 
 	// Return data portion (systematic encoding)
-	decoded := make([]byte, d.k)
-	decoded = decoded[:d.k] // BCE hint
+	decoded := slices.Grow(dst[:0], d.k)[:d.k]
 	copy(decoded, dataPortion)
 
 	// Simple error correction: if parity mismatch, try to correct

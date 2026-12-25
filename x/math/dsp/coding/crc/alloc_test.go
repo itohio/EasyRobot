@@ -9,7 +9,7 @@ import (
 // TestProcessAllocations: one Process call, warm and with room reserved in the sink, allocates at most this
 // many times on frames of 16, 64 and 256 bytes.
 func TestProcessAllocations(t *testing.T) {
-	codectest.CheckAllocs(t, NewEncoderCRC16(), NewDecoderCRC16(), 0, 1)
+	codectest.CheckAllocs(t, NewEncoderCRC16(), NewDecoderCRC16(), 1, 1)
 }
 
 // TestOutputUnchanged pins the bytes the codec writes: the md5 of the encoding and the decoding (whole and in short
