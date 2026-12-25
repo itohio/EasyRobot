@@ -15,12 +15,19 @@ import (
 type FeatureType int
 
 const (
+	// ORB selects gocv's ORB detector (gocv.NewORB). It is the zero FeatureType, and what New uses for an unknown value.
 	ORB FeatureType = iota
+	// SIFT selects gocv's SIFT detector (gocv.NewSIFT).
 	SIFT
+	// FAST selects gocv's FAST feature detector (gocv.NewFastFeatureDetector); it finds keypoints only.
 	FAST
+	// GFTT selects gocv's good-features-to-track detector (gocv.NewGFTTDetector); it finds keypoints only.
 	GFTT
+	// KAZE selects gocv's KAZE detector (gocv.NewKAZE).
 	KAZE
+	// AKAZE selects gocv's AKAZE detector (gocv.NewAKAZE).
 	AKAZE
+	// BRISK selects gocv's BRISK detector (gocv.NewBRISK).
 	BRISK
 )
 
