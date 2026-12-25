@@ -87,8 +87,8 @@ func (u *Unmarshaller) Unmarshal(r io.Reader, dst any, opts ...types.Option) err
 
 	// Determine destination type and unmarshal
 	dstValue := reflect.ValueOf(dst)
-	if dstValue.Kind() != reflect.Ptr {
-		return types.NewError("unmarshal", "csv", "destination must be a pointer", nil)
+	if dstValue.Kind() != reflect.Ptr || dstValue.IsNil() {
+		return types.NewError("unmarshal", "csv", "destination must be a non-nil pointer", nil)
 	}
 
 	dstElem := dstValue.Elem()
