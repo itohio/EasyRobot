@@ -48,7 +48,8 @@ type WindowParams struct {
 	Param float32 // Used for Gaussian (sigma) and Tukey (alpha) windows
 }
 
-// ApplyWindowVector applies a window function to a vector in-place
+// ApplyWindowVector applies a window function to a vector in-place. A vector of one sample is left unchanged: the
+// window of length 1 is 1 for every type.
 func ApplyWindowVector(v vecTypes.Vector, params WindowParams) {
 	data, shared := vectorData(v)
 	applyWindow(data, params)
@@ -67,7 +68,7 @@ func ApplyWindowMatrix(m matTypes.Matrix, params WindowParams) {
 }
 
 // CreateWindowVector fills dst with the specified window and returns it as vec.Vector.
-// If dst has insufficient capacity, a new slice is allocated.
+// If dst has insufficient capacity, a new slice is allocated. The window of length 1 is [1] for every type.
 func CreateWindowVector(length int, params WindowParams, dst []float32) vecTypes.Vector {
 	data := ensureBuffer(dst, length)
 	setOnes(data)
@@ -120,9 +121,10 @@ var windowFuncs = [...]func(data []float32, param float32){
 }
 
 // applyWindow applies the window function to the data slice in-place. A type that is not in
-// windowFuncs leaves the data as it is.
+// windowFuncs leaves the data as it is, and so does a slice of fewer than two samples: the
+// formulas divide by N-1, and the window of one sample is 1 (as in numpy and scipy).
 func applyWindow(data []float32, params WindowParams) {
-	if len(data) == 0 {
+	if len(data) < 2 {
 		return
 	}
 	if t := int(params.Type); t >= 0 && t < len(windowFuncs) {

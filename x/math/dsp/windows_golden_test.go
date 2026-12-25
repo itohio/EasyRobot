@@ -96,12 +96,6 @@ func TestApplyWindowGolden(t *testing.T) {
 				t.Fatalf("case %d: %v", i, err)
 			}
 			g, w := math.Float32frombits(uint32(gb)), math.Float32frombits(uint32(wb))
-			if math.IsNaN(float64(w)) { // a window of one sample divides 0 by 0 (kept as it is); NaN's sign differs by architecture
-				if !math.IsNaN(float64(g)) {
-					t.Errorf("case %d (%s) sample %d: got %v, golden NaN", i, names[i], j, g)
-				}
-				continue
-			}
 			if d := math.Abs(float64(g) - float64(w)); !(d <= windowGoldenTol*math.Max(1, math.Abs(float64(w)))) {
 				t.Errorf("case %d (%s) sample %d: got %v, golden %v", i, names[i], j, g, w)
 			}
