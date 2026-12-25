@@ -1,6 +1,8 @@
 package dsp
 
 import (
+	"math"
+
 	"github.com/chewxy/math32"
 	matTypes "github.com/itohio/EasyRobot/x/math/mat/types"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
@@ -12,7 +14,7 @@ type MeasurementResult struct {
 	RMS      float32
 	Peak     float32
 	Mean     float32
-	Variance float32
+	Variance float32 // population variance: the mean squared deviation from Mean, divided by the sample count
 	SNR      float32 // Signal-to-Noise Ratio
 	THD      float32 // Total Harmonic Distortion (placeholder)
 }
@@ -26,23 +28,7 @@ func Measure1D(signal vecTypes.Vector) MeasurementResult {
 		return MeasurementResult{}
 	}
 
-	// RMS
-	rms := float32(0)
-	sum := float32(0)
-	sumSq := float32(0)
-	peak := float32(0)
-
-	for _, v := range data {
-		sum += v
-		sumSq += v * v
-		if abs := math32.Abs(v); abs > peak {
-			peak = abs
-		}
-	}
-
-	rms = math32.Sqrt(sumSq / float32(n))
-	mean := sum / float32(n)
-	variance := (sumSq / float32(n)) - (mean * mean)
+	rms, peak, mean, variance := realMoments(data)
 
 	return MeasurementResult{
 		RMS:      rms,
@@ -62,23 +48,7 @@ func Measure2D(signal matTypes.Matrix) MeasurementResult {
 		return MeasurementResult{}
 	}
 
-	// RMS
-	rms := float32(0)
-	sum := float32(0)
-	sumSq := float32(0)
-	peak := float32(0)
-
-	for _, v := range flat {
-		sum += v
-		sumSq += v * v
-		if abs := math32.Abs(v); abs > peak {
-			peak = abs
-		}
-	}
-
-	rms = math32.Sqrt(sumSq / float32(n))
-	mean := sum / float32(n)
-	variance := (sumSq / float32(n)) - (mean * mean)
+	rms, peak, mean, variance := realMoments(flat)
 
 	return MeasurementResult{
 		RMS:      rms,
@@ -106,23 +76,7 @@ func Measure1DC(signal types.Tensor) MeasurementResult {
 	}
 
 	// For complex signals, use magnitude for measurements
-	var sumMag, sumMagSq float32
-	peak := float32(0)
-
-	for _, v := range data {
-		realVal := real(v)
-		imagVal := imag(v)
-		mag := math32.Sqrt(realVal*realVal + imagVal*imagVal)
-		sumMag += mag
-		sumMagSq += mag * mag
-		if mag > peak {
-			peak = mag
-		}
-	}
-
-	rms := math32.Sqrt(sumMagSq / float32(n))
-	mean := sumMag / float32(n)
-	variance := (sumMagSq / float32(n)) - (mean * mean)
+	rms, peak, mean, variance := magnitudeMoments(data)
 
 	// Convert to real array for SNR calculation
 	realData := make([]float32, n)
@@ -156,23 +110,7 @@ func Measure2DC(signal types.Tensor) MeasurementResult {
 	}
 
 	// For complex signals, use magnitude for measurements
-	var sumMag, sumMagSq float32
-	peak := float32(0)
-
-	for _, v := range data {
-		realVal := real(v)
-		imagVal := imag(v)
-		mag := math32.Sqrt(realVal*realVal + imagVal*imagVal)
-		sumMag += mag
-		sumMagSq += mag * mag
-		if mag > peak {
-			peak = mag
-		}
-	}
-
-	rms := math32.Sqrt(sumMagSq / float32(n))
-	mean := sumMag / float32(n)
-	variance := (sumMagSq / float32(n)) - (mean * mean)
+	rms, peak, mean, variance := magnitudeMoments(data)
 
 	// Convert to real array for SNR calculation
 	realData := make([]float32, n)
@@ -190,6 +128,53 @@ func Measure2DC(signal types.Tensor) MeasurementResult {
 }
 
 // Helper functions
+
+// realMoments returns the RMS, the peak |x|, the mean and the population variance (the mean squared deviation, divided
+// by n) of data, which must not be empty. The sums are in float64 and the variance is the mean of (x - mean)^2, not
+// mean(x^2) - mean(x)^2, which in float32 cancels away every digit of a signal with a large offset.
+func realMoments(data []float32) (rms, peak, mean, variance float32) {
+	n := float64(len(data))
+	var sum, sumSq float64
+	for _, v := range data {
+		sum += float64(v)
+		sumSq += float64(v) * float64(v)
+		if abs := math32.Abs(v); abs > peak {
+			peak = abs
+		}
+	}
+	m := sum / n
+	var dev float64
+	for _, v := range data {
+		d := float64(v) - m
+		dev += d * d
+	}
+	return float32(math.Sqrt(sumSq / n)), peak, float32(m), float32(dev / n)
+}
+
+// magnitudeMoments is realMoments of the magnitudes |z| of data, which must not be empty.
+func magnitudeMoments(data []complex64) (rms, peak, mean, variance float32) {
+	n := float64(len(data))
+	var sum, sumSq float64
+	var peak64 float64
+	for _, v := range data {
+		re, im := float64(real(v)), float64(imag(v))
+		sq := re*re + im*im
+		mag := math.Sqrt(sq)
+		sum += mag
+		sumSq += sq
+		if mag > peak64 {
+			peak64 = mag
+		}
+	}
+	m := sum / n
+	var dev float64
+	for _, v := range data {
+		re, im := float64(real(v)), float64(imag(v))
+		d := math.Sqrt(re*re+im*im) - m
+		dev += d * d
+	}
+	return float32(math.Sqrt(sumSq / n)), float32(peak64), float32(m), float32(dev / n)
+}
 
 func calculateSNR(data []float32) float32 {
 	if len(data) == 0 {
