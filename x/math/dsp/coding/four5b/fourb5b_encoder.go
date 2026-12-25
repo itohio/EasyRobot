@@ -101,22 +101,12 @@ func (f *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 		for i := range read {
 			byteVal := srcBuf[i]
 
-			// Process high nibble (bits 4-7)
-			highNibble := (byteVal >> 4) & 0x0F
-			high5b := f.encodeTable[highNibble]
-
-			// Process low nibble (bits 0-3)
-			lowNibble := byteVal & 0x0F
-			low5b := f.encodeTable[lowNibble]
-
-			// Pack 10 bits into 2 bytes
-			// First byte: high 5 bits of high5b (3 bits) + low 2 bits of low5b (2 bits) = 5 bits
-			// Actually, we need to pack: high5b (5 bits) + low5b (5 bits) = 10 bits
-			// Byte 0: bits 7-3 = high5b[4:0], bits 2-0 = low5b[4:2]
-			// Byte 1: bits 7-5 = low5b[1:0] + padding, but this is messy
-			// Better: store each 5-bit symbol in a byte (bit 7 unused, bits 6-5 unused)
-			encodedBuf[encodedIdx] = high5b
-			encodedBuf[encodedIdx+1] = low5b
+			// Each 5-bit symbol is stored in a byte (bits 7-5 unused). The low-order nibble's symbol is sent
+			// first, the high-order nibble's second: the order of 100BASE-TX (IEEE 802.3 clause 24, the MII
+			// sends TXD<3:0> of an octet first) and the order the Decoder reads them in. The symbols are the data
+			// half of the table of ANSI X3.263 (FDDI TP-PMD) and 100BASE-TX, encodeTable above.
+			encodedBuf[encodedIdx] = f.encodeTable[byteVal&0x0F]
+			encodedBuf[encodedIdx+1] = f.encodeTable[(byteVal>>4)&0x0F]
 			encodedIdx += 2
 		}
 
