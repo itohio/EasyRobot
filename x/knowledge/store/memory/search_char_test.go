@@ -92,6 +92,7 @@ func TestSearchLexCharacterisation(t *testing.T) {
 	putSearch(t, s, "src/gamma.go", "go", "code", [3]string{"", "Engine", "func the engine common"}, [3]string{"", "Wheel", "the wheel common"})
 	putSearch(t, s, "src/tie1.go", "go", "code", [3]string{"", "", "the same words here common"})
 	putSearch(t, s, "src/tie2.go", "go", "code", [3]string{"", "", "the same words here common"})
+	putSearch(t, s, "src/twin.go", "go", "code", [3]string{"", "", "twin chunk common"}, [3]string{"", "", "twin chunk common"})
 	putSearch(t, s, "other/delta.txt", "text", "ws", [3]string{"", "", "the rare zebra the common"})
 
 	none := knowledge.Filter{}
@@ -106,6 +107,7 @@ func TestSearchLexCharacterisation(t *testing.T) {
 		{"missing term", []string{"nonexistent"}, 10, none},
 		{"missing and present", []string{"nonexistent", "zebra"}, 10, none},
 		{"same words (ties)", []string{"same"}, 10, none},
+		{"twin chunks of one document (tie by ordinal)", []string{"twin"}, 10, none},
 		{"k=1", []string{"engine", "wheel"}, 1, none},
 		{"k=3", []string{"engine", "wheel"}, 3, none},
 		{"k=0", []string{"engine"}, 0, none},
