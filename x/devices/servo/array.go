@@ -51,7 +51,11 @@ func (a *ServoArray) Set(values []float32) error {
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	return a.set(values)
+}
 
+// set writes the pulse widths for values. The caller holds a.mu and has checked len(values).
+func (a *ServoArray) set(values []float32) error {
 	for i, value := range values {
 		if i >= len(a.motors) || i >= len(a.channels) {
 			continue
@@ -82,6 +86,6 @@ func (a *ServoArray) Stop() error {
 		values[i] = a.motors[i].Default
 	}
 
-	return a.Set(values)
+	return a.set(values)
 }
 
