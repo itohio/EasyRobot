@@ -12,6 +12,9 @@ import (
 // It implements the chain.Processor[byte, byte] interface for composability.
 // The decoder handles streaming data with unknown boundaries.
 // Note: Decoder doesn't expect padding - it only decodes complete blocks (no padding).
+//
+// A block with more byte errors than the code corrects (t = (n-k)/2) is dropped: Process writes nothing for it and the
+// returned count is smaller, with no other signal.
 type Decoder struct {
 	// RS code parameters
 	n int // Total codeword length (data + parity)
@@ -79,6 +82,9 @@ func NewDecoder(n, k int) *Decoder {
 // Decodes and writes bytes as soon as complete blocks (n bytes) are available.
 // If dst is nil, calculates and returns the theoretical maximum output size.
 // Process implements chain.Processor[byte, byte] interface.
+//
+// A block that cannot be corrected (more than t byte errors, where it can tell) is dropped: Process writes nothing
+// for it, the bytes it returns do not include it, and the count is smaller than the blocks read would give.
 func (rs *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
 	// Buffer size: enough for one complete block (n bytes) plus some extra for partial blocks
 	// We only need to buffer up to n-1 bytes for partial blocks
