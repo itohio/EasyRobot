@@ -598,7 +598,7 @@ func TestTrmv(t *testing.T) {
 func TestLevel2Empty(t *testing.T) {
 	a := []float32{1, 2, 3, 4, 5, 6}
 	x := []float32{1, 2}
-	y := []float32{0, 0}
+	y := []float32{0, 0, 0} // Gemv_T with N=3 scales a y of 3 elements by beta even when M is 0
 
 	require.NotPanics(t, func() {
 		// M=0 or N=0 should not panic
