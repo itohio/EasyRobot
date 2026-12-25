@@ -28,6 +28,7 @@ type Kalman struct {
 	tempM  mat.Matrix // Temporary for P-related products (n x n)
 	tempHP mat.Matrix // Temporary for H*P (m x n)
 	tempHT mat.Matrix // Temporary for H^T (n x m)
+	tempPH mat.Matrix // Temporary for P_pred * H^T (n x m)
 	tempN  mat.Matrix // Temporary for matrix operations
 	tempN2 mat.Matrix // Temporary for matrix operations (n x n)
 	tempV  vec.Vector // Temporary for vector operations
@@ -82,6 +83,7 @@ func New(n, m int, F, H, Q, R mat.Matrix) *Kalman {
 		tempM:     mat.New(n, n),
 		tempHP:    mat.New(m, n),
 		tempHT:    mat.New(n, m),
+		tempPH:    mat.New(n, m),
 		tempN:     mat.New(m, m),
 		tempN2:    mat.New(n, n),
 		tempV:     vec.New(n),
@@ -140,6 +142,7 @@ func NewWithControl(n, m, k int, F, H, B, Q, R mat.Matrix) *Kalman {
 		tempM:     mat.New(n, n),
 		tempHP:    mat.New(m, n),
 		tempHT:    mat.New(n, m),
+		tempPH:    mat.New(n, m),
 		tempN:     mat.New(m, m),
 		tempN2:    mat.New(n, n),
 		tempV:     vec.New(n),
@@ -304,8 +307,8 @@ func (k *Kalman) update(z vec.Vector) *Kalman {
 
 	// Kalman gain: K = P_pred * H^T * S^-1
 	// First compute P_pred * H^T
-	zeroMatrix(k.tempM)
-	k.tempM.Mul(k.P, k.tempHT)
+	zeroMatrix(k.tempPH)
+	k.tempPH.Mul(k.P, k.tempHT)
 
 	// Compute S^-1
 	zeroMatrix(k.tempN)
@@ -316,7 +319,7 @@ func (k *Kalman) update(z vec.Vector) *Kalman {
 
 	// K = (P_pred * H^T) * S^-1
 	zeroMatrix(k.K)
-	k.K.Mul(k.tempM, k.tempN)
+	k.K.Mul(k.tempPH, k.tempN)
 
 	// Update state: x = x_pred + K * y
 	k.tempV.FillC(0)
