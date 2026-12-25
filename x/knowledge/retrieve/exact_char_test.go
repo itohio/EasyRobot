@@ -15,7 +15,13 @@ import (
 type resolveFake struct {
 	knowledge.Store
 	log  []string
+	gets []knowledge.DocID // GetDoc calls
 	fail map[knowledge.NodeID]error
+}
+
+func (r *resolveFake) GetDoc(ctx context.Context, id knowledge.DocID) (knowledge.Doc, bool, error) {
+	r.gets = append(r.gets, id)
+	return r.Store.GetDoc(ctx, id)
 }
 
 func (r *resolveFake) Resolve(ctx context.Context, n knowledge.NodeID) (knowledge.DocID, bool, error) {
@@ -88,9 +94,25 @@ func TestExactMergesReasonsAndSkipsNear(t *testing.T) {
 	if got, want := whyOf(res, "notes/authority.md"), []string{"exact id DEV-061", "file name authority.md"}; !slices.Equal(got, want) {
 		t.Errorf("why %q, want %q", got, want)
 	}
+	// the same reason twice (a symbol written in full, and bare and then qualified) is kept once
+	s := memory.New()
+	t.Cleanup(func() { s.Close() })
+	load(t, s, doc("code/keys/keys.go",
+		sec{heading: "ClientPermissions", symbol: "keys.ClientPermissions", text: "func ClientPermissions() {}"},
+	).definesSym("keys.ClientPermissions").prop("package", "keys"))
+	res = find(t, newRetriever(s), knowledge.Query{Text: "keys.ClientPermissions ClientPermissions"})
+	if got, want := whyOf(res, "code/keys/keys.go"), []string{"defines keys.ClientPermissions"}; !slices.Equal(got, want) {
+		t.Errorf("repeated symbol: why %q, want %q", got, want)
+	}
+
+	// a Near document is not looked up as an exact hit
+	f = exactCorpus(t)
 	res = find(t, newRetriever(f), knowledge.Query{Text: "DEV-061", Near: []knowledge.DocID{"notes/authority.md"}})
 	if got := whyOf(res, "notes/authority.md"); slices.Contains(got, "exact id DEV-061") {
 		t.Errorf("a Near document is an exact hit: %q", got)
+	}
+	if len(f.gets) != 0 {
+		t.Errorf("GetDoc calls %q for a query whose only exact hit is in Near, want none", f.gets)
 	}
 }
 
