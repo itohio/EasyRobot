@@ -60,7 +60,7 @@ func (m *Marshaller) Marshal(w io.Writer, value any, opts ...types.Option) error
 }
 
 func (m *Marshaller) valueToJSON(value any) (*jsonValue, error) {
-	if value == nil {
+	if value == nil || isNilPointer(value) {
 		return nil, types.NewError("marshal", "json", "nil value", nil)
 	}
 
@@ -145,4 +145,11 @@ func sliceValue(value any) *jsonValue {
 		SliceType: rv.Type().String(),
 		SliceData: value,
 	}
+}
+
+// isNilPointer reports whether value is a nil pointer of some type, which has
+// no content to encode and no usable methods.
+func isNilPointer(value any) bool {
+	rv := reflect.ValueOf(value)
+	return rv.Kind() == reflect.Pointer && rv.IsNil()
 }
