@@ -222,6 +222,15 @@ func matMulReturn(dst types.Tensor, result Tensor, inDst, batched bool) types.Te
 // Uses fp32 primitive.Axpy internally.
 // Returns the tensor itself for method chaining.
 // Converts float64 alpha to float32 for internal computation.
+// addScaledStrided does target += alpha * other for operands with any strides: other is copied (strides honoured) into
+// a contiguous scratch tensor, scaled, and added with Add, which honours the strides of target.
+func addScaledStrided(target, other types.Tensor, alpha float32) {
+	scratch := New(types.FP32, other.Shape())
+	scratch.Copy(other)
+	scratch.ScalarMul(nil, float64(alpha))
+	target.Add(target, scratch)
+}
+
 // AddScaled computes dst = t + alpha * other (scaled addition).
 // If dst is nil, operation is in-place (modifies t) and returns t.
 // If dst is provided, writes result to dst and returns dst.
@@ -252,11 +261,8 @@ func (t Tensor) AddScaled(dst types.Tensor, other types.Tensor, alpha float64) t
 				return &t
 			}
 
-			// Handle strided case manually
-			size := t.Size()
-			for i := 0; i < size; i++ {
-				tData[i] += alpha32 * otherData[i]
-			}
+			// Strided operand: the kernel above and a linear loop would pair the wrong elements
+			addScaledStrided(t, other, alpha32)
 			return &t
 		}
 
@@ -281,11 +287,8 @@ func (t Tensor) AddScaled(dst types.Tensor, other types.Tensor, alpha float64) t
 			return dst
 		}
 
-		// Handle strided case
-		size := t.Size()
-		for i := 0; i < size; i++ {
-			dstData[i] += alpha32 * otherData[i]
-		}
+		// Strided operand or destination
+		addScaledStrided(dst, other, alpha32)
 		return dst
 	default:
 		panic(fmt.Sprintf("tensor.AddScaled: unsupported data type: %T", t.Data()))

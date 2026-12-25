@@ -8,6 +8,30 @@ import (
 	types1 "github.com/itohio/EasyRobot/x/types"
 )
 
+// applyUnary runs the contiguous float32 kernel on t, writing into dst (into t itself when dst is nil or empty). Operands
+// that are contiguous go straight to the kernel; a strided t or dst (a column view, a transposed view) goes through
+// contiguous scratch copies, because the kernel indexes both linearly.
+func applyUnary(name string, t Tensor, dst types.Tensor, kernel func(dst, src []float32, n int)) types.Tensor {
+	var result types.Tensor = t
+	if dst != nil && !dst.Empty() {
+		if !t.Shape().Equal(dst.Shape()) {
+			panic("tensor." + name + ": destination shape mismatch")
+		}
+		result = dst
+	}
+	size := t.Size()
+	if t.IsContiguous() && result.IsContiguous() {
+		kernel(types.GetTensorData[[]float32](result), types.GetTensorData[[]float32](t), size)
+		return result
+	}
+	src := New(types.FP32, t.Shape())
+	src.Copy(t)
+	out := New(types.FP32, t.Shape())
+	kernel(types.GetTensorData[[]float32](out), types.GetTensorData[[]float32](src), size)
+	result.Copy(out)
+	return result
+}
+
 // ReLU applies the Rectified Linear Unit activation function: dst[i] = max(0, t[i])
 // If dst is nil, creates a new tensor. Otherwise writes to dst.
 func (t Tensor) ReLU(dst types.Tensor) types.Tensor {
@@ -17,26 +41,7 @@ func (t Tensor) ReLU(dst types.Tensor) types.Tensor {
 
 	switch t.Data().(type) {
 	case []float32:
-		var tData []float32
-		var dstData []float32
-		var result types.Tensor
-		if dst == nil || dst.Empty() {
-			tData = types.GetTensorData[[]float32](t)
-			dstData = types.GetTensorData[[]float32](t)
-			result = t
-		} else {
-			if !t.Shape().Equal(dst.Shape()) {
-				panic("tensor.ReLU: destination shape mismatch")
-			}
-
-			tData = types.GetTensorData[[]float32](t)
-			dstData = types.GetTensorData[[]float32](dst)
-			result = dst
-		}
-
-		size := t.Size()
-		fp32.ReLU(dstData, tData, size)
-		return result
+		return applyUnary("ReLU", t, dst, fp32.ReLU)
 	default:
 		panic(fmt.Sprintf("tensor.ReLU: unsupported data type: %T", t.Data()))
 	}
@@ -51,26 +56,7 @@ func (t Tensor) Sigmoid(dst types.Tensor) types.Tensor {
 
 	switch t.Data().(type) {
 	case []float32:
-		var tData []float32
-		var dstData []float32
-		var result types.Tensor
-		if dst == nil || dst.Empty() {
-			tData = types.GetTensorData[[]float32](t)
-			dstData = types.GetTensorData[[]float32](t)
-			result = t
-		} else {
-			if !t.Shape().Equal(dst.Shape()) {
-				panic("tensor.Sigmoid: destination shape mismatch")
-			}
-
-			tData = types.GetTensorData[[]float32](t)
-			dstData = types.GetTensorData[[]float32](dst)
-			result = dst
-		}
-
-		size := t.Size()
-		fp32.Sigmoid(dstData, tData, size)
-		return result
+		return applyUnary("Sigmoid", t, dst, fp32.Sigmoid)
 	default:
 		panic(fmt.Sprintf("tensor.Sigmoid: unsupported data type: %T", t.Data()))
 	}
@@ -85,26 +71,7 @@ func (t Tensor) Tanh(dst types.Tensor) types.Tensor {
 
 	switch t.Data().(type) {
 	case []float32:
-		var tData []float32
-		var dstData []float32
-		var result types.Tensor
-		if dst == nil || dst.Empty() {
-			tData = types.GetTensorData[[]float32](t)
-			dstData = types.GetTensorData[[]float32](t)
-			result = t
-		} else {
-			if !t.Shape().Equal(dst.Shape()) {
-				panic("tensor.Tanh: destination shape mismatch")
-			}
-
-			tData = types.GetTensorData[[]float32](t)
-			dstData = types.GetTensorData[[]float32](dst)
-			result = dst
-		}
-
-		size := t.Size()
-		fp32.Tanh(dstData, tData, size)
-		return result
+		return applyUnary("Tanh", t, dst, fp32.Tanh)
 	default:
 		panic(fmt.Sprintf("tensor.Tanh: unsupported data type: %T", t.Data()))
 	}
