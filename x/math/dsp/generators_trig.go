@@ -15,7 +15,7 @@ type SineGenerator struct {
 	count      int64 // samples generated so far
 }
 
-// NewSineGenerator creates a new sine generator
+// NewSineGenerator creates a new sinusoid generator
 func NewSineGenerator(sampleRate, frequency, amplitude, phase float32) SineGenerator {
 	return SineGenerator{
 		sampleRate: sampleRate,
