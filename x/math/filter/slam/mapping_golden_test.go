@@ -23,11 +23,32 @@ var updateGolden = flag.Bool("update", false, "rewrite testdata/mapping_golden.t
 
 const goldenPath = "testdata/mapping_golden.txt"
 
-// goldenTolerance applies off arm64. math32.Sin and Cos are pure Go, and the
-// arm64 compiler fuses a*b+c where amd64 does not, so a cell can differ in the
-// last bits on another architecture. A wrong cell is off by at least 0.8
-// (one log-odds step is log(0.7/0.3)).
+// goldenTolerance applies on an architecture that has no golden file of its own.
+// math32.Sin and Cos are pure Go, and the arm64 compiler fuses a*b+c where
+// amd64 does not, so a cell can differ in the last bits. A wrong cell is off by
+// at least 0.8 (one log-odds step is log(0.7/0.3)).
 const goldenTolerance = 1e-3
+
+// goldenFile is the golden file of this architecture, and whether the grid must
+// match it bit for bit. A ray that ends within a rounding error of a cell edge
+// (the axis-aligned rays of a 360-beam scan from a cell corner) ends in the cell
+// on one side of the edge on one architecture and in the one on the other side
+// on another, because the end cell is int(position + sin*length) of values that
+// differ in their last bits: that is a whole cell, 0.8 or more, which no
+// tolerance can absorb, so amd64 has its own file (written with
+// GOARCH=amd64 go test -run TestInverseSensorModelGolden -update) and arm64 keeps
+// the original. Another architecture is compared with the arm64 file and the
+// tolerance.
+func goldenFile() (path string, exact bool) {
+	if runtime.GOARCH == "arm64" {
+		return goldenPath, true
+	}
+	own := "testdata/mapping_golden_" + runtime.GOARCH + ".txt"
+	if _, err := os.Stat(own); err == nil || *updateGolden {
+		return own, true
+	}
+	return goldenPath, false
+}
 
 const (
 	goldenRows = 24
@@ -249,14 +270,16 @@ func writeGolden(t *testing.T, cases []goldenCase) {
 			b.WriteByte('\n')
 		}
 	}
-	if err := os.WriteFile(goldenPath, []byte(b.String()), 0o644); err != nil {
+	path, _ := goldenFile()
+	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func readGolden(t *testing.T) map[string]mat.Matrix {
 	t.Helper()
-	f, err := os.Open(goldenPath)
+	path, _ := goldenFile()
+	f, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,7 +326,7 @@ func TestInverseSensorModelGolden(t *testing.T) {
 	if len(want) != len(cases) {
 		t.Fatalf("golden file has %d cases, the test has %d", len(want), len(cases))
 	}
-	exact := runtime.GOARCH == "arm64"
+	_, exact := goldenFile()
 	for _, c := range cases {
 		c := c
 		t.Run(c.name, func(t *testing.T) {
