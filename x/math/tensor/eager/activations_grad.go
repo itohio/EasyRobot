@@ -162,8 +162,8 @@ func (output Tensor) TanhGrad(dst types.Tensor, gradOutput types.Tensor) types.T
 	}
 }
 
-// SoftmaxGrad computes the softmax gradient along the specified dimension.
-// Currently supports 1D tensors and 2D tensors with dim=0 (rows) or dim=1 (columns).
+// SoftmaxGrad computes the softmax gradient along the specified dimension of a tensor of any rank:
+// dst = output * (gradOutput - sum(gradOutput * output)), the sum over the elements along dim.
 // If dst is nil, creates a new tensor. Otherwise writes to dst.
 func (output Tensor) SoftmaxGrad(dst types.Tensor, gradOutput types.Tensor, dim int) types.Tensor {
 	if output.shape == nil {
@@ -200,25 +200,8 @@ func (output Tensor) SoftmaxGrad(dst types.Tensor, gradOutput types.Tensor, dim 
 		outputData := types.GetTensorData[[]float32](output.contiguous())
 		gradOutputData := types.GetTensorData[[]float32](contiguousCopy(gradOutput))
 
-		if output.shape.Rank() == 1 {
-			// Softmax1DGrad
-			size := output.Size()
-			fp32.Softmax1DGrad(dstData, gradOutputData, outputData, size)
-		} else if output.shape.Rank() == 2 {
-			rows := output.shape[0]
-			cols := output.shape[1]
-			if dim == 0 {
-				// Softmax2DRowsGrad
-				fp32.Softmax2DRowsGrad(dstData, gradOutputData, outputData, rows, cols)
-			} else if dim == 1 {
-				// Softmax2DColsGrad
-				fp32.Softmax2DColsGrad(dstData, gradOutputData, outputData, rows, cols)
-			} else {
-				panic("tensor.SoftmaxGrad: invalid dimension for 2D tensor")
-			}
-		} else {
-			panic("tensor.SoftmaxGrad: only 1D and 2D tensors supported")
-		}
+		outer, n, inner := softmaxLane(output.shape, dim)
+		fp32.SoftmaxAxisGrad(dstData, gradOutputData, outputData, outer, n, inner)
 
 		if IsNil(dst) {
 			return result

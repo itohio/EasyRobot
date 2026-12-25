@@ -60,9 +60,9 @@ type Activations interface {
 	// This is an optimized gradient computation that directly uses fp32.TanhGrad primitive.
 	TanhGrad(dst Tensor, gradOutput Tensor) Tensor
 
-	// SoftmaxGrad computes the softmax gradient along the specified dimension.
-	// Currently supports 1D tensors and 2D tensors with dim=0 (rows) or dim=1 (columns).
+	// SoftmaxGrad computes the softmax gradient along the specified dimension of a tensor of any rank:
+	// dst = output * (gradOutput - sum(gradOutput * output)), the sum over the elements along dim.
 	// If dst is nil, creates a new tensor. Otherwise writes to dst.
-	// This is an optimized gradient computation that directly uses fp32.Softmax*Grad primitives.
+	// This is an optimized gradient computation that directly uses the fp32.SoftmaxAxisGrad primitive.
 	SoftmaxGrad(dst Tensor, gradOutput Tensor, dim int) Tensor
 }

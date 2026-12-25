@@ -1,5 +1,7 @@
 # Multi-dimensional Softmax Support Plan
 
+**Status: done (ER-READ-CODE-39).** `fp32.SoftmaxAxis` and `fp32.SoftmaxAxisGrad` run the `(outer, axis, inner)` decomposition for every rank, reading `src` and writing `dst` per lane, so no scratch buffer is needed; ranks 1 and 2 go through the same kernels with bit-identical results, so there are no separate fast paths. The text below is the original plan.
+
 ## Goal
 Extend `Tensor.Softmax` and `Tensor.SoftmaxGrad` so they operate on tensors of arbitrary rank, not just rank-1 or rank-2, while retaining compatible behaviour with existing call sites.
 

@@ -275,6 +275,68 @@ func Softmax2DColsGrad(dst, gradOutput, output []float32, rows, cols int) {
 	}
 }
 
+// SoftmaxAxis applies softmax along one axis of a contiguous row-major array of any rank, seen as outer x n x inner: for
+// each (o, i) the n elements at (o*n+k)*inner+i, k = 0..n-1, become exp(x - max) / sum(exp(x - max)). outer is the product of
+// the dimensions before the axis, n the axis length and inner the product of those after it. src and dst may be the same
+// slice. It computes in the order of Softmax1D, Softmax2DRows and Softmax2DCols (the axis of a vector, of the rows of a
+// matrix, of its columns), whose results it reproduces.
+func SoftmaxAxis(dst, src []float32, outer, n, inner int) {
+	if outer <= 0 || n <= 0 || inner <= 0 {
+		return
+	}
+	for o := 0; o < outer; o++ {
+		for i := 0; i < inner; i++ {
+			base := o*n*inner + i
+
+			maxVal := src[base]
+			for k := 1; k < n; k++ {
+				if v := src[base+k*inner]; v > maxVal {
+					maxVal = v
+				}
+			}
+
+			var sum float32
+			for k := 0; k < n; k++ {
+				idx := base + k*inner
+				dst[idx] = float32(math.Exp(float64(src[idx] - maxVal)))
+				sum += dst[idx]
+			}
+
+			if sum > 0 {
+				invSum := 1.0 / sum
+				for k := 0; k < n; k++ {
+					dst[base+k*inner] *= invSum
+				}
+			}
+		}
+	}
+}
+
+// SoftmaxAxisGrad computes the softmax gradient along one axis of a contiguous row-major array of any rank, seen as
+// outer x n x inner as in SoftmaxAxis: for each lane dst = output * (gradOutput - sum(gradOutput * output)). dst may be
+// gradOutput or output.
+func SoftmaxAxisGrad(dst, gradOutput, output []float32, outer, n, inner int) {
+	if outer <= 0 || n <= 0 || inner <= 0 {
+		return
+	}
+	for o := 0; o < outer; o++ {
+		for i := 0; i < inner; i++ {
+			base := o*n*inner + i
+
+			var sum float32
+			for k := 0; k < n; k++ {
+				idx := base + k*inner
+				sum += gradOutput[idx] * output[idx]
+			}
+
+			for k := 0; k < n; k++ {
+				idx := base + k*inner
+				dst[idx] = output[idx] * (gradOutput[idx] - sum)
+			}
+		}
+	}
+}
+
 // ReLUGradStride computes ReLU gradient with stride support: dst[i] = gradOutput[i] * (input[i] > 0 ? 1 : 0)
 // Supports non-contiguous tensors via stride-based access.
 func ReLUGradStride(dst, gradOutput, input []float32, sh []int, stridesDst, stridesGrad, stridesInput []int) {

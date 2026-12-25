@@ -6,6 +6,7 @@ import (
 	"github.com/itohio/EasyRobot/x/math/primitive/fp32"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
 	types1 "github.com/itohio/EasyRobot/x/types"
+	"github.com/itohio/EasyRobot/x/types/shape"
 )
 
 // applyUnary runs the contiguous float32 kernel on t, writing into dst (into t itself when dst is nil or empty). Operands
@@ -79,9 +80,9 @@ func (t Tensor) Tanh(dst types.Tensor) types.Tensor {
 	}
 }
 
-// Softmax applies softmax along the specified dimension.
-// Currently supports 1D tensors and 2D tensors with dim=0 (rows) or dim=1 (columns).
-// If dst is nil, creates a new tensor. Otherwise writes to dst.
+// Softmax applies softmax along the specified dimension of a tensor of any rank: for each position of the other
+// dimensions, exp(x - max) / sum(exp(x - max)) over the elements along dim.
+// If dst is nil, the receiver is overwritten and returned. Otherwise writes to dst.
 func (t Tensor) Softmax(dim int, dst types.Tensor) types.Tensor {
 	if t.shape == nil {
 		return nil
@@ -122,37 +123,26 @@ func (t Tensor) Softmax(dim int, dst types.Tensor) types.Tensor {
 			result = dst
 		}
 
-		dstShape := t.shape
-		if dst != nil && !dst.Empty() {
-			dstShape = dst.Shape()
-		}
-
-		if t.shape.Rank() == 1 {
-			// Softmax1D reads from src and writes to dst
-			fp32.Softmax1D(tData, dstData, t.Size())
-		} else if t.shape.Rank() == 2 {
-			// Softmax2D functions operate in-place on dst, so copy first if needed
-			if dst != nil && !dst.Empty() {
-				// Both are contiguous (a strided one is handled above) and of one shape: a plain copy, which, unlike
-				// CopyStridedShaped, needs the strides of neither (computing a contiguous tensor's strides allocates).
-				n := t.Size()
-				copy(dstData[:n], tData[:n])
-			}
-			if dim == 0 {
-				fp32.Softmax2DRows(dstData, dstShape[0], dstShape[1])
-			} else if dim == 1 {
-				fp32.Softmax2DCols(dstData, dstShape[0], dstShape[1])
-			} else {
-				panic("tensor.Softmax: invalid dimension for 2D tensor")
-			}
-		} else {
-			panic("tensor.Softmax: only 1D and 2D tensors supported")
-		}
+		outer, n, inner := softmaxLane(t.shape, dim)
+		fp32.SoftmaxAxis(dstData, tData, outer, n, inner)
 
 		return result
 	default:
 		panic(fmt.Sprintf("tensor.Softmax: unsupported data type: %T", t.Data()))
 	}
+}
+
+// softmaxLane splits a shape at dim into the sizes softmax runs over: outer is the product of the dimensions before
+// dim, n the length of dim and inner the product of the dimensions after it.
+func softmaxLane(s shape.Shape, dim int) (outer, n, inner int) {
+	outer, inner = 1, 1
+	for i := 0; i < dim; i++ {
+		outer *= s[i]
+	}
+	for i := dim + 1; i < len(s); i++ {
+		inner *= s[i]
+	}
+	return outer, s[dim], inner
 }
 
 // ReLU6 applies ReLU6 activation: result[i] = min(max(t[i], 0), 6) (matches tf.nn.relu6).
