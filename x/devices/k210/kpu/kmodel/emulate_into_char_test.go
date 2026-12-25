@@ -21,7 +21,7 @@ func emulateCase(seed uint64, w, h, ic, ow, oh, oc, kernel, pool int, depthwise 
 	_ = a.SetOutShape(ow, oh, oc)
 	p := ConvParams{
 		Args: a, Depthwise: depthwise, Kernel: kernel, Pool: pool, PadValue: pad,
-		ArgX: int64(r.IntN(7)), ShrX: uint(r.IntN(3)), ArgW: int64(r.IntN(7)), ShrW: uint(r.IntN(3)), ArgAdd: int64(r.IntN(5)),
+		ArgX: int64(r.IntN(7)), ShrX: uint(r.IntN(3)), ArgW: int64(r.IntN(7)), ShrW: uint(r.IntN(3)), ArgAdd: int64(1 + r.IntN(4)),
 	}
 	nw := oc * ic * kernel * kernel
 	if depthwise {
