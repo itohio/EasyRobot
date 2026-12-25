@@ -211,10 +211,14 @@ func (d *Demodulator) decodePayload(i, q, energy, mag float32) int {
 	d.logLockChange()
 
 	noiseMag := math32.Hypot(iRot-ideal.i, qRot-ideal.q)
-	d.recordSNR(ideal, noiseMag)
-	d.recordReceivedMagnitude(iRot, qRot)
-	d.recordPhaseError(math32.Abs(phaseError))
-	d.recordConstellationError(noiseMag)
+	// The statistics are of the signal: an active transmission still decodes the quiet windows after its packet (the loops may recover it), but a
+	// window with no signal is a sample at the origin whose distance from its "ideal" point is the point's own magnitude, not noise.
+	if energy >= d.energyThreshold() {
+		d.recordSNR(ideal, noiseMag)
+		d.recordReceivedMagnitude(iRot, qRot)
+		d.recordPhaseError(math32.Abs(phaseError))
+		d.recordConstellationError(noiseMag)
+	}
 
 	d.logDecoded(symbol, iRot, qRot, ideal, phaseError, noiseMag, mag, energy)
 	d.updateLoop(phaseError, d.cfg.SymbolSeparationMetric()*loopErrorStep)
