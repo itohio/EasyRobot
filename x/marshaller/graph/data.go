@@ -201,100 +201,120 @@ func deserializeData(data []byte, dataType DataType, typeName string, registry m
 
 	switch dataType {
 	case DataTypeProtobuf:
-		if typeName == "" {
-			return nil, fmt.Errorf("missing protobuf type information")
-		}
-		if registry == nil {
-			return nil, fmt.Errorf("protobuf type %q not registered", typeName)
-		}
-		prototype, ok := registry[typeName]
-		if !ok || prototype == nil {
-			return nil, fmt.Errorf("protobuf type %q not registered", typeName)
-		}
-		msg := proto.Clone(prototype)
-		if err := proto.Unmarshal(data, msg); err != nil {
-			return nil, fmt.Errorf("failed to unmarshal protobuf data: %w", err)
-		}
-		return msg, nil
+		return deserializeProtobuf(data, typeName, registry)
 	case DataTypeBytes:
 		return data, nil
 	case DataTypeString:
 		return string(data), nil
-	case DataTypeInt:
-		if len(data) < 8 {
-			return nil, fmt.Errorf("insufficient data for int: need 8 bytes, got %d", len(data))
-		}
-		return int(binary.LittleEndian.Uint64(data)), nil
-	case DataTypeInt8:
-		if len(data) < 1 {
-			return nil, fmt.Errorf("insufficient data for int8: need 1 byte, got %d", len(data))
-		}
-		return int8(data[0]), nil
-	case DataTypeInt16:
-		if len(data) < 2 {
-			return nil, fmt.Errorf("insufficient data for int16: need 2 bytes, got %d", len(data))
-		}
-		return int16(binary.LittleEndian.Uint16(data)), nil
-	case DataTypeInt32:
-		if len(data) < 4 {
-			return nil, fmt.Errorf("insufficient data for int32: need 4 bytes, got %d", len(data))
-		}
-		return int32(binary.LittleEndian.Uint32(data)), nil
-	case DataTypeInt64:
-		if len(data) < 8 {
-			return nil, fmt.Errorf("insufficient data for int64: need 8 bytes, got %d", len(data))
-		}
-		return int64(binary.LittleEndian.Uint64(data)), nil
-	case DataTypeUint:
-		if len(data) < 8 {
-			return nil, fmt.Errorf("insufficient data for uint: need 8 bytes, got %d", len(data))
-		}
-		return uint(binary.LittleEndian.Uint64(data)), nil
-	case DataTypeUint8:
-		if len(data) < 1 {
-			return nil, fmt.Errorf("insufficient data for uint8: need 1 byte, got %d", len(data))
-		}
-		return uint8(data[0]), nil
-	case DataTypeUint16:
-		if len(data) < 2 {
-			return nil, fmt.Errorf("insufficient data for uint16: need 2 bytes, got %d", len(data))
-		}
-		return binary.LittleEndian.Uint16(data), nil
-	case DataTypeUint32:
-		if len(data) < 4 {
-			return nil, fmt.Errorf("insufficient data for uint32: need 4 bytes, got %d", len(data))
-		}
-		return binary.LittleEndian.Uint32(data), nil
-	case DataTypeUint64:
-		if len(data) < 8 {
-			return nil, fmt.Errorf("insufficient data for uint64: need 8 bytes, got %d", len(data))
-		}
-		return binary.LittleEndian.Uint64(data), nil
-	case DataTypeFloat32:
-		if len(data) < 4 {
-			return nil, fmt.Errorf("insufficient data for float32: need 4 bytes, got %d", len(data))
-		}
-		bits := binary.LittleEndian.Uint32(data)
-		return math.Float32frombits(bits), nil
-	case DataTypeFloat64:
-		if len(data) < 8 {
-			return nil, fmt.Errorf("insufficient data for float64: need 8 bytes, got %d", len(data))
-		}
-		bits := binary.LittleEndian.Uint64(data)
-		return math.Float64frombits(bits), nil
-	case DataTypeComplex64:
-		if len(data) < 8 {
-			return nil, fmt.Errorf("insufficient data for complex64: need 8 bytes, got %d", len(data))
-		}
-		realBits := binary.LittleEndian.Uint32(data[0:4])
-		imagBits := binary.LittleEndian.Uint32(data[4:8])
-		realVal := math.Float32frombits(realBits)
-		imagVal := math.Float32frombits(imagBits)
-		return complex(realVal, imagVal), nil
 	case DataTypeArray, DataTypeSlice:
 		return deserializeArrayOrSlice(data, dataType, registry)
 	default:
+		return deserializeScalar(data, dataType)
+	}
+}
+
+// deserializeProtobuf unmarshals data into a clone of the registered prototype named typeName.
+func deserializeProtobuf(data []byte, typeName string, registry map[string]proto.Message) (any, error) {
+	if typeName == "" {
+		return nil, fmt.Errorf("missing protobuf type information")
+	}
+	if registry == nil {
+		return nil, fmt.Errorf("protobuf type %q not registered", typeName)
+	}
+	prototype, ok := registry[typeName]
+	if !ok || prototype == nil {
+		return nil, fmt.Errorf("protobuf type %q not registered", typeName)
+	}
+	msg := proto.Clone(prototype)
+	if err := proto.Unmarshal(data, msg); err != nil {
+		return nil, fmt.Errorf("failed to unmarshal protobuf data: %w", err)
+	}
+	return msg, nil
+}
+
+// needBytes returns an error when data is shorter than n bytes for the named kind.
+func needBytes(data []byte, n int, kind string) error {
+	if len(data) >= n {
+		return nil
+	}
+	// 1-byte kinds never get here: deserializeData returns early on empty data.
+	return fmt.Errorf("insufficient data for %s: need %d bytes, got %d", kind, n, len(data))
+}
+
+// scalarSize is the encoded size and name of a fixed-size scalar data type.
+func scalarSize(dataType DataType) (size int, kind string, ok bool) {
+	switch dataType {
+	case DataTypeInt8:
+		return 1, "int8", true
+	case DataTypeUint8:
+		return 1, "uint8", true
+	case DataTypeInt16:
+		return 2, "int16", true
+	case DataTypeUint16:
+		return 2, "uint16", true
+	case DataTypeInt32:
+		return 4, "int32", true
+	case DataTypeUint32:
+		return 4, "uint32", true
+	case DataTypeFloat32:
+		return 4, "float32", true
+	case DataTypeInt:
+		return 8, "int", true
+	case DataTypeInt64:
+		return 8, "int64", true
+	case DataTypeUint:
+		return 8, "uint", true
+	case DataTypeUint64:
+		return 8, "uint64", true
+	case DataTypeFloat64:
+		return 8, "float64", true
+	case DataTypeComplex64:
+		return 8, "complex64", true
+	}
+	return 0, "", false
+}
+
+// deserializeScalar decodes a fixed-size little-endian integer, float or complex64 from the front of data.
+func deserializeScalar(data []byte, dataType DataType) (any, error) {
+	size, kind, ok := scalarSize(dataType)
+	if !ok {
 		return nil, fmt.Errorf("unknown data type: %d", dataType)
+	}
+	if err := needBytes(data, size, kind); err != nil {
+		return nil, err
+	}
+	return decodeScalar(data, dataType), nil
+}
+
+// decodeScalar decodes data, already checked to hold scalarSize(dataType) bytes.
+func decodeScalar(data []byte, dataType DataType) any {
+	switch dataType {
+	case DataTypeInt:
+		return int(binary.LittleEndian.Uint64(data))
+	case DataTypeInt8:
+		return int8(data[0])
+	case DataTypeInt16:
+		return int16(binary.LittleEndian.Uint16(data))
+	case DataTypeInt32:
+		return int32(binary.LittleEndian.Uint32(data))
+	case DataTypeInt64:
+		return int64(binary.LittleEndian.Uint64(data))
+	case DataTypeUint:
+		return uint(binary.LittleEndian.Uint64(data))
+	case DataTypeUint8:
+		return data[0]
+	case DataTypeUint16:
+		return binary.LittleEndian.Uint16(data)
+	case DataTypeUint32:
+		return binary.LittleEndian.Uint32(data)
+	case DataTypeUint64:
+		return binary.LittleEndian.Uint64(data)
+	case DataTypeFloat32:
+		return math.Float32frombits(binary.LittleEndian.Uint32(data))
+	case DataTypeFloat64:
+		return math.Float64frombits(binary.LittleEndian.Uint64(data))
+	default: // DataTypeComplex64
+		return complex(math.Float32frombits(binary.LittleEndian.Uint32(data[0:4])), math.Float32frombits(binary.LittleEndian.Uint32(data[4:8])))
 	}
 }
 
