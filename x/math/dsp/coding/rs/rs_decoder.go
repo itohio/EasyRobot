@@ -13,8 +13,11 @@ import (
 // The decoder handles streaming data with unknown boundaries.
 // Note: Decoder doesn't expect padding - it only decodes complete blocks (no padding).
 //
-// A block with more byte errors than the code corrects (t = (n-k)/2) is dropped: Process writes nothing for it and the
-// returned count is smaller, with no other signal.
+// A block that cannot be corrected (more than t = (n-k)/2 byte errors) is dropped: Process writes nothing for it and
+// returns a smaller count, with no other signal. A block within t errors of a different codeword decodes to that
+// codeword, which no Reed-Solomon decoder can tell from a corrected block. The decoder finds block boundaries in the
+// stream by trying windows; a window that is not at the start of a read, nor a whole number of blocks on, is accepted
+// only if it is already a codeword.
 type Decoder struct {
 	// RS code parameters
 	n int // Total codeword length (data + parity)
