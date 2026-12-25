@@ -94,57 +94,16 @@ func (c *converter) fail(reason string) error {
 
 func (c *converter) run() (qnet.Graph, error) {
 	m := c.m
-	f := &m.f
 	if m.inputs.n != 1 || m.outputs.n < 1 {
-		c.op, c.opName = -1, "SUBGRAPH"
-		return qnet.Graph{}, c.fail("need exactly one input and at least one output")
+		return qnet.Graph{}, c.failSubgraph("need exactly one input and at least one output")
 	}
-	in := int(f.vecI32(m.inputs, 0))
-	c.prod[in] = -1
-	for i := range m.ops.n {
-		o, err := m.operator(i)
-		if err != nil {
-			return qnet.Graph{}, err
-		}
-		c.op, c.opName = i, o.name()
-		if c.detect && string(o.custom) == postProcessOp {
-			if i != m.ops.n-1 {
-				return qnet.Graph{}, c.fail("must be the last operator")
-			}
-			if err := c.postProcess(&o); err != nil {
-				return qnet.Graph{}, err
-			}
-			break
-		}
-		if err := c.convert(&o); err != nil {
-			return qnet.Graph{}, err
-		}
+	c.prod[int(m.f.vecI32(m.inputs, 0))] = -1
+	if err := c.convertOperators(); err != nil {
+		return qnet.Graph{}, err
 	}
-	outT := c.cutOuts
-	if c.detect && outT == nil {
-		c.op, c.opName = -1, "SUBGRAPH"
-		return qnet.Graph{}, c.fail("no " + postProcessOp + " operator")
-	}
-	if !c.detect {
-		outT = make([]int, m.outputs.n)
-		for k := range outT {
-			outT[k] = int(f.vecI32(m.outputs, k))
-		}
-	}
-	outs := make([]int, len(outT))
-	lastIsOut := false
-	for k := range outs {
-		p, ok := c.prod[outT[k]]
-		if !ok || p < 0 {
-			c.op, c.opName = -1, "SUBGRAPH"
-			return qnet.Graph{}, c.fail("every graph output must be produced by an operator")
-		}
-		outs[k] = p
-		lastIsOut = lastIsOut || p == len(c.layers)-1
-	}
-	if !lastIsOut {
-		c.op, c.opName = -1, "SUBGRAPH"
-		return qnet.Graph{}, c.fail("the last operator's output must be a graph output")
+	outs, err := c.outputLayers()
+	if err != nil {
+		return qnet.Graph{}, err
 	}
 	g := qnet.Graph{Layers: c.layers}
 	if len(outs) > 1 || outs[0] != len(c.layers)-1 {
@@ -157,7 +116,67 @@ func (c *converter) run() (qnet.Graph, error) {
 		}
 		return qnet.Graph{}, c.fail("converted layer is invalid: " + err.Error())
 	}
-	return g, f.err
+	return g, m.f.err
+}
+
+// failSubgraph is fail for a problem of the subgraph rather than of an operator.
+func (c *converter) failSubgraph(reason string) error {
+	c.op, c.opName = -1, "SUBGRAPH"
+	return c.fail(reason)
+}
+
+// convertOperators converts the operators in order. In detection mode the
+// post-process operator must come last; it is cut, not converted.
+func (c *converter) convertOperators() error {
+	m := c.m
+	for i := range m.ops.n {
+		o, err := m.operator(i)
+		if err != nil {
+			return err
+		}
+		c.op, c.opName = i, o.name()
+		if c.detect && string(o.custom) == postProcessOp {
+			if i != m.ops.n-1 {
+				return c.fail("must be the last operator")
+			}
+			return c.postProcess(&o)
+		}
+		if err := c.convert(&o); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// outputLayers returns the index of the layer producing each graph output: the
+// cut tensors in detection mode, the subgraph outputs otherwise. Every output
+// must come from an operator and the last layer must be one of them.
+func (c *converter) outputLayers() ([]int, error) {
+	m := c.m
+	outT := c.cutOuts
+	if c.detect && outT == nil {
+		return nil, c.failSubgraph("no " + postProcessOp + " operator")
+	}
+	if !c.detect {
+		outT = make([]int, m.outputs.n)
+		for k := range outT {
+			outT[k] = int(m.f.vecI32(m.outputs, k))
+		}
+	}
+	outs := make([]int, len(outT))
+	lastIsOut := false
+	for k := range outs {
+		p, ok := c.prod[outT[k]]
+		if !ok || p < 0 {
+			return nil, c.failSubgraph("every graph output must be produced by an operator")
+		}
+		outs[k] = p
+		lastIsOut = lastIsOut || p == len(c.layers)-1
+	}
+	if !lastIsOut {
+		return nil, c.failSubgraph("the last operator's output must be a graph output")
+	}
+	return outs, nil
 }
 
 // isOutput reports whether tensor idx is a graph output.
