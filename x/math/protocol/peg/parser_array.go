@@ -113,8 +113,8 @@ func (p *parser) parseStructField() (node, error) {
 
 	// Parse field type
 	if p.peek() == '%' {
-		// Nested field (could be another struct or array)
-		return p.parseField()
+		// Nested field (could be another struct or array); it is called what the struct calls it
+		return p.parseFieldNamed(name, name != "")
 	}
 
 	token := p.parseTypeToken()
