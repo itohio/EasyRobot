@@ -6,11 +6,14 @@ import (
 	"github.com/chewxy/math32"
 )
 
-// Filter implements a simple moving average filter.
+// Filter implements a simple moving average filter. The running sum is compensated (Neumaier's sum): sum holds the
+// total and comp the low-order part that the float32 additions rounded away, so a large sample that has left the window
+// leaves no rounding behind and the average does not drift, however long it runs.
 type Filter struct {
 	buffer []float32
 	index  int
 	sum    float32
+	comp   float32
 	size   int
 	count  int // number of samples added so far
 }
@@ -31,20 +34,34 @@ func New(size int) *Filter {
 func (ma *Filter) Reset() {
 	ma.index = 0
 	ma.sum = 0
+	ma.comp = 0
 	ma.count = 0
 	for i := range ma.buffer {
 		ma.buffer[i] = 0
 	}
 }
 
-// Process adds a new sample and returns the current moving average.
+// add adds v to the running sum, keeping in comp what the float32 addition rounded away (Neumaier).
+func (ma *Filter) add(v float32) {
+	t := ma.sum + v
+	if math32.Abs(ma.sum) >= math32.Abs(v) {
+		ma.comp += (ma.sum - t) + v
+	} else {
+		ma.comp += (v - t) + ma.sum
+	}
+	ma.sum = t
+}
+
+// Process adds a new sample and returns the current moving average: the mean of the last window-size samples, or of all
+// of them until that many have been added. The sum is kept to better than a float32's precision, so the result is that mean
+// rounded to float32 whatever the samples were before.
 func (ma *Filter) Process(sample float32) float32 {
 	// Remove the oldest sample from sum
-	ma.sum -= ma.buffer[ma.index]
+	ma.add(-ma.buffer[ma.index])
 
 	// Add new sample to buffer and sum
 	ma.buffer[ma.index] = sample
-	ma.sum += sample
+	ma.add(sample)
 
 	// Update index
 	ma.index = (ma.index + 1) % ma.size
@@ -55,7 +72,7 @@ func (ma *Filter) Process(sample float32) float32 {
 	}
 
 	// Return average
-	return ma.sum / float32(ma.count)
+	return (ma.sum + ma.comp) / float32(ma.count)
 }
 
 // Exponential implements an exponential moving average filter.

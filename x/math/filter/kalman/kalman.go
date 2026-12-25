@@ -348,28 +348,14 @@ func (k *Kalman) update(z vec.Vector) *Kalman {
 	return k
 }
 
-// Update implements the Filter interface.
-// This method performs prediction and update with the given measurement.
+// Update implements the Filter interface: Predict, then UpdateMeasurement with measurement. A nil measurement is no
+// measurement (the filter only predicts); any other is taken as read, a vector of zeros included. timestep is not used:
+// the model's F, Q and the matrices it was built with already stand for one step.
 func (k *Kalman) Update(timestep float32, measurement vec.Vector) {
-	// Predict step
 	k.Predict()
-
-	// If measurement is provided and non-zero, perform update
 	if measurement != nil {
-		hasMeasurement := false
-		for i := range measurement {
-			if measurement[i] != 0 {
-				hasMeasurement = true
-				break
-			}
-		}
-
-		if hasMeasurement {
-			k.UpdateMeasurement(measurement)
-		}
+		k.UpdateMeasurement(measurement)
 	}
-
-	// Update output
 	copy(k.outputVec, k.x)
 }
 
