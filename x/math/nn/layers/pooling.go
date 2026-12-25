@@ -418,14 +418,22 @@ func (g *GlobalAvgPool2D) Backward(gradOutput types.Tensor) (types.Tensor, error
 		return nil, fmt.Errorf("GlobalAvgPool2D.Backward: output not stored, must call Forward first")
 	}
 
-	// For now, GlobalAvgPool2D backward is not implemented
-	if g.Base.CanLearn() {
-		return nil, fmt.Errorf("GlobalAvgPool2D.Backward: backward pass not yet implemented")
+	// Every input element of a channel contributes 1/(height*width) to that channel's average:
+	// gradInput[b, c, h, w] = gradOutput[b, c] / (height*width)
+	inShape := input.Shape()
+	batchSize, channels, height, width := inShape[0], inShape[1], inShape[2], inShape[3]
+	if gradOutput.Size() != batchSize*channels {
+		return nil, fmt.Errorf("GlobalAvgPool2D.Backward: gradOutput has %d elements, want batch*channels = %d", gradOutput.Size(), batchSize*channels)
 	}
-
-	// For inference-only, we don't compute gradients
 	// Use gradOutput's data type for input gradient (for correctness in backward pass)
-	gradInput := tensor.New(gradOutput.DataType(), gradOutput.Shape())
+	gradInput := tensor.New(gradOutput.DataType(), inShape)
+	scale := 1 / float64(height*width)
+	for bc := 0; bc < batchSize*channels; bc++ {
+		v := gradOutput.At(bc/channels, bc%channels) * scale
+		for i := 0; i < height*width; i++ {
+			gradInput.SetAt(v, bc/channels, bc%channels, i/width, i%width)
+		}
+	}
 
 	g.Base.StoreGrad(gradInput)
 	return gradInput, nil
