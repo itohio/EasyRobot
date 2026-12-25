@@ -194,22 +194,10 @@ func (entry *writableEntry) openStorage(readOnly bool) (types.MappedStorage, err
 // the archive. It returns nil when nothing was written to and an error when the archive path is empty; on success the
 // written entries are forgotten, so a later request for their paths reads the archive again.
 func (f *TarFactory) Commit() error {
-	f.mu.Lock()
-	if len(f.dirty) == 0 {
-		f.mu.Unlock()
-		return nil
+	dirtyEntries, dirtyMap, err := f.snapshotDirty()
+	if err != nil || len(dirtyEntries) == 0 {
+		return err
 	}
-	if f.archivePath == "" {
-		f.mu.Unlock()
-		return fmt.Errorf("tar storage: archive path is required for commit")
-	}
-	dirtyEntries := make([]*writableEntry, 0, len(f.dirty))
-	dirtyMap := make(map[string]*writableEntry, len(f.dirty))
-	for name, entry := range f.dirty {
-		dirtyEntries = append(dirtyEntries, entry)
-		dirtyMap[name] = entry
-	}
-	f.mu.Unlock()
 
 	tempFile, err := os.CreateTemp(f.tempDir, "tar-archive-*")
 	if err != nil {
@@ -217,63 +205,10 @@ func (f *TarFactory) Commit() error {
 	}
 	tempPath := tempFile.Name()
 
-	isGzip, err := f.currentArchiveIsGzip()
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		tempFile.Close()
+	if err := f.writeArchive(tempFile, dirtyEntries, dirtyMap); err != nil {
 		os.Remove(tempPath)
 		return err
 	}
-
-	var writer io.WriteCloser = tempFile
-	var gzipWriter *gzip.Writer
-	if isGzip {
-		gzipWriter = gzip.NewWriter(tempFile)
-		writer = gzipWriter
-	}
-	tw := tar.NewWriter(writer)
-
-	if err := f.copyExistingEntries(tw, dirtyMap); err != nil {
-		tw.Close()
-		if gzipWriter != nil {
-			gzipWriter.Close()
-		}
-		tempFile.Close()
-		os.Remove(tempPath)
-		return err
-	}
-
-	for _, entry := range dirtyEntries {
-		if err := entry.buffer.writeToTar(tw, entry.entryName); err != nil {
-			tw.Close()
-			if gzipWriter != nil {
-				gzipWriter.Close()
-			}
-			tempFile.Close()
-			os.Remove(tempPath)
-			return err
-		}
-	}
-
-	if err := tw.Close(); err != nil {
-		if gzipWriter != nil {
-			gzipWriter.Close()
-		}
-		tempFile.Close()
-		os.Remove(tempPath)
-		return err
-	}
-	if gzipWriter != nil {
-		if err := gzipWriter.Close(); err != nil {
-			tempFile.Close()
-			os.Remove(tempPath)
-			return err
-		}
-	}
-	if err := tempFile.Close(); err != nil {
-		os.Remove(tempPath)
-		return err
-	}
-
 	if err := os.Rename(tempPath, f.archivePath); err != nil {
 		os.Remove(tempPath)
 		return fmt.Errorf("tar storage: failed to finalize archive: %w", err)
@@ -287,6 +222,73 @@ func (f *TarFactory) Commit() error {
 	f.mu.Unlock()
 
 	return nil
+}
+
+// snapshotDirty returns the dirty entries as a slice and by name; none when nothing is dirty.
+func (f *TarFactory) snapshotDirty() ([]*writableEntry, map[string]*writableEntry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.dirty) == 0 {
+		return nil, nil, nil
+	}
+	if f.archivePath == "" {
+		return nil, nil, fmt.Errorf("tar storage: archive path is required for commit")
+	}
+	entries := make([]*writableEntry, 0, len(f.dirty))
+	byName := make(map[string]*writableEntry, len(f.dirty))
+	for name, entry := range f.dirty {
+		entries = append(entries, entry)
+		byName[name] = entry
+	}
+	return entries, byName, nil
+}
+
+// writeArchive writes the existing archive's other entries, then the dirty ones, to tempFile in the
+// archive's current format (gzip or plain) and closes it; on error tempFile is closed too.
+func (f *TarFactory) writeArchive(tempFile *os.File, entries []*writableEntry, byName map[string]*writableEntry) (err error) {
+	defer func() {
+		if err != nil {
+			tempFile.Close()
+		}
+	}()
+
+	isGzip, err := f.currentArchiveIsGzip()
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+
+	var writer io.Writer = tempFile
+	var gzipWriter *gzip.Writer
+	if isGzip {
+		gzipWriter = gzip.NewWriter(tempFile)
+		writer = gzipWriter
+	}
+	tw := tar.NewWriter(writer)
+
+	err = f.copyExistingEntries(tw, byName)
+	for i := 0; err == nil && i < len(entries); i++ {
+		err = entries[i].buffer.writeToTar(tw, entries[i].entryName)
+	}
+	if err != nil {
+		tw.Close()
+		if gzipWriter != nil {
+			gzipWriter.Close()
+		}
+		return err
+	}
+
+	if err := tw.Close(); err != nil {
+		if gzipWriter != nil {
+			gzipWriter.Close()
+		}
+		return err
+	}
+	if gzipWriter != nil {
+		if err := gzipWriter.Close(); err != nil {
+			return err
+		}
+	}
+	return tempFile.Close()
 }
 
 func (f *TarFactory) currentArchiveIsGzip() (bool, error) {
