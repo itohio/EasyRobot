@@ -10,18 +10,21 @@ import (
 
 func decodeTensor(gt gobTensor, factory func(types.DataType, types.Shape) types.Tensor) (t types.Tensor, panicked any) {
 	defer func() { panicked = recover() }()
-	return gobToTensor(gt, factory), nil
+	t, err := gobToTensor(gt, factory)
+	if err != nil {
+		return nil, err
+	}
+	return t, nil
 }
 
-// TestGobToTensorCharacterisation pins which Data a decoded tensor takes from the gob struct. Pinned oddities, not
-// endorsed: Data of another element type than the DataType names is dropped silently (the tensor stays zero), short
-// Data fills a prefix and long Data is cut, and a DataType that tensor.New does not know (FP16) panics.
+// TestGobToTensorCharacterisation pins which Data a decoded tensor takes from the gob struct; data that does not fit is
+// an error (decode_errors_test.go).
 func TestGobToTensorCharacterisation(t *testing.T) {
 	for _, c := range []struct {
 		name  string
 		dt    types.DataType
 		data  any
-		want  string // fmt of the tensor's data; "panic" when tensor.New panics
+		want  string // fmt of the tensor's data
 		dtype types.DataType
 	}{
 		{"fp32", types.FP32, []float32{1, 2, 3, 4}, "[1 2 3 4]", types.FP32},
@@ -33,19 +36,8 @@ func TestGobToTensorCharacterisation(t *testing.T) {
 		{"int", types.INT, []int{1, 2, 3, 4}, "[1 2 3 4]", types.INT},
 		{"uint8", types.UINT8, []uint8{1, 2, 3, 4}, "[1 2 3 4]", types.UINT8},
 		{"c64", types.C64, []complex64{1, 2i, 3, 4}, "[(1+0i) (0+2i) (3+0i) (4+0i)]", types.C64},
-		{"fp32 data of another type", types.FP32, []float64{1, 2, 3, 4}, "[0 0 0 0]", types.FP32},
-		{"fp32 short data", types.FP32, []float32{1, 2}, "[1 2 0 0]", types.FP32},
-		{"fp32 long data", types.FP32, []float32{1, 2, 3, 4, 5, 6}, "[1 2 3 4]", types.FP32},
-		{"fp32 nil data", types.FP32, nil, "[0 0 0 0]", types.FP32},
-		{"fp16", types.FP16, []float32{1, 2, 3, 4}, "panic", 0},
 	} {
 		got, pan := decodeTensor(gobTensor{DataType: uint8(c.dt), Shape: []int{2, 2}, Data: c.data}, nil)
-		if c.want == "panic" {
-			if pan == nil {
-				t.Errorf("%s: no panic", c.name)
-			}
-			continue
-		}
 		if pan != nil || got == nil {
 			t.Errorf("%s: panic %v tensor %v", c.name, pan, got)
 			continue
@@ -77,8 +69,7 @@ func convertTensor(gt gobTensor, dest types.DataType) (t types.Tensor, err error
 	return t, err, nil
 }
 
-// Pinned defect, not fixed: converting to INT32, INT64, INT, UINT8 or C64 panics in the element-wise copy (eager's SetAt
-// supports FP64, INT8 and INT16 as destinations here), and float to integer truncates toward zero.
+// Float to integer truncates toward zero; every destination type works (decode_errors_test.go covers the rest).
 func TestGobToTensorWithConversionCharacterisation(t *testing.T) {
 	src := gobTensor{DataType: uint8(types.FP32), Shape: []int{2, 2}, Data: []float32{1.9, -2.9, 3, 4}}
 	for _, c := range []struct {
@@ -93,20 +84,13 @@ func TestGobToTensorWithConversionCharacterisation(t *testing.T) {
 		{"to fp64", src, types.FP64, "[1.899999976158142 -2.9000000953674316 3 4]", types.FP64},
 		{"to int8 truncates", src, types.INT8, "[1 -2 3 4]", types.INT8},
 		{"to int16 truncates", src, types.INT16, "[1 -2 3 4]", types.INT16},
-		{"to int32", src, types.INT32, "panic", 0},
-		{"to int64", src, types.INT64, "panic", 0},
-		{"to int", src, types.INT, "panic", 0},
-		{"to uint8", src, types.UINT8, "panic", 0},
-		{"to c64", src, types.C64, "panic", 0},
+		{"to int32 truncates", src, types.INT32, "[1 -2 3 4]", types.INT32},
+		{"to int64 truncates", src, types.INT64, "[1 -2 3 4]", types.INT64},
+		{"to int truncates", src, types.INT, "[1 -2 3 4]", types.INT},
+		{"to c64", src, types.C64, "[(1.9+0i) (-2.9+0i) (3+0i) (4+0i)]", types.C64},
 		{"empty shape", gobTensor{DataType: uint8(types.FP32)}, 0, "empty tensor shape", 0},
 	} {
 		got, err, pan := convertTensor(c.gt, c.dest)
-		if c.want == "panic" {
-			if pan == nil {
-				t.Errorf("%s: no panic", c.name)
-			}
-			continue
-		}
 		if pan != nil {
 			t.Errorf("%s: panic %v", c.name, pan)
 			continue
