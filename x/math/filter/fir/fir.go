@@ -213,7 +213,7 @@ func NewGeneralBand(order int, bands []BandSpec, sampleRate float32) *FIR {
 				sum += band.Gain * (f2 - f1) * 2
 			} else {
 				// Integrate sinc over the band
-				sum += band.Gain * 2 * (sinc(2*f2*float32(n)) - sinc(2*f1*float32(n)))
+				sum += band.Gain * 2 * (f2*sinc(2*f2*float32(n)) - f1*sinc(2*f1*float32(n)))
 			}
 		}
 
