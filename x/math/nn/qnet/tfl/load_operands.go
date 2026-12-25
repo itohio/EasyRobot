@@ -269,34 +269,9 @@ func int32s(b []byte) []int32 {
 // per-tensor (asymmetric allowed) and are returned as int8 (value − 128, a
 // copy) with their zero point moved by −128.
 func (c *converter) weights(o *operator, k int, wantShape []int32, n int, dim int32) ([]int8, []float32, int8, error) {
-	t, d, err := c.constant(o, k)
+	t, d, err := c.weightData(o, k, wantShape, n, dim)
 	if err != nil {
 		return nil, nil, 0, err
-	}
-	if d == nil {
-		return nil, nil, 0, c.fail("missing weights")
-	}
-	if t.typ != typeInt8 && t.typ != typeUInt8 {
-		return nil, nil, 0, c.failT(&t, "weights must be int8 or uint8")
-	}
-	if len(t.shape) != len(wantShape) {
-		return nil, nil, 0, c.failT(&t, "unexpected weight shape")
-	}
-	size := 1
-	for i, s := range t.shape {
-		if s != wantShape[i] {
-			return nil, nil, 0, c.failT(&t, "unexpected weight shape")
-		}
-		size *= int(s)
-	}
-	if len(d) != size {
-		return nil, nil, 0, ErrFormat
-	}
-	if t.scale.n != 1 && (t.scale.n != n || t.qdim != dim) {
-		return nil, nil, 0, c.failT(&t, "weight quantisation must be per-tensor or per output channel")
-	}
-	if t.zp.n != 0 && t.zp.n != t.scale.n {
-		return nil, nil, 0, ErrFormat
 	}
 	scales := make([]float32, n)
 	for ch := range n {
@@ -314,21 +289,63 @@ func (c *converter) weights(o *operator, k int, wantShape []int32, n int, dim in
 		}
 		return int8s(d), scales, 0, nil
 	}
+	w, zp, err := c.uint8Weights(&t, d)
+	return w, scales, zp, err
+}
+
+// weightData returns constant operand k and its data, checked to be int8 or uint8 data of the shape wantShape with
+// scales and zero points that are per-tensor or per output channel (n channels along dimension dim).
+func (c *converter) weightData(o *operator, k int, wantShape []int32, n int, dim int32) (tensor, []byte, error) {
+	t, d, err := c.constant(o, k)
+	if err != nil {
+		return t, nil, err
+	}
+	if d == nil {
+		return t, nil, c.fail("missing weights")
+	}
+	if t.typ != typeInt8 && t.typ != typeUInt8 {
+		return t, nil, c.failT(&t, "weights must be int8 or uint8")
+	}
+	if len(t.shape) != len(wantShape) {
+		return t, nil, c.failT(&t, "unexpected weight shape")
+	}
+	size := 1
+	for i, s := range t.shape {
+		if s != wantShape[i] {
+			return t, nil, c.failT(&t, "unexpected weight shape")
+		}
+		size *= int(s)
+	}
+	if len(d) != size {
+		return t, nil, ErrFormat
+	}
+	if t.scale.n != 1 && (t.scale.n != n || t.qdim != dim) {
+		return t, nil, c.failT(&t, "weight quantisation must be per-tensor or per output channel")
+	}
+	if t.zp.n != 0 && t.zp.n != t.scale.n {
+		return t, nil, ErrFormat
+	}
+	return t, d, nil
+}
+
+// uint8Weights returns uint8 weights d as int8 (value − 128, a copy) and their zero point moved by −128; the zero
+// point must be per-tensor and in 0..255.
+func (c *converter) uint8Weights(t *tensor, d []byte) ([]int8, int8, error) {
 	if t.scale.n != 1 {
-		return nil, nil, 0, c.failT(&t, "per-channel uint8 (asymmetric) weights are not supported")
+		return nil, 0, c.failT(t, "per-channel uint8 (asymmetric) weights are not supported")
 	}
 	var zp int64
 	if t.zp.n == 1 {
-		zp = c.m.zpAt(&t, 0)
+		zp = c.m.zpAt(t, 0)
 	}
 	if zp < 0 || zp > 255 {
-		return nil, nil, 0, c.failT(&t, "invalid weight zero point")
+		return nil, 0, c.failT(t, "invalid weight zero point")
 	}
 	w := make([]int8, len(d))
 	for i, v := range d {
 		w[i] = int8(v ^ 0x80) // v − 128
 	}
-	return w, scales, int8(zp - 128), nil
+	return w, int8(zp - 128), nil
 }
 
 // bias reads optional int32 bias input k with n entries.
