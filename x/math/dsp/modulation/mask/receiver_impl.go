@@ -9,12 +9,14 @@ import (
 //
 // QualityStats.SNR is 10*log10(S/B). S is the mean of the squared amplitudes the detector measures on the preamble's symbols (the lowest and the highest
 // level, alternating: the amplitude of the carrier, not its mean power); B is the mean power per sample of the idle windows before the transmission
-// started. It is 60 dB when no background was seen. It is not a per-sample SNR. Measured on the roundtrip harness (22 kHz, 10 kHz carrier, 220 samples per
+// started. It is 60 dB when the idle windows carried no power (a noise-free stream), and 0 when there was no idle window at all (the receiver was
+// switched on at its first window). It is not a per-sample SNR. Measured on the roundtrip harness (22 kHz, 10 kHz carrier, 220 samples per
 // symbol, raised cosine, noise injected by test_utils.Transmit): the reported SNR is the SNR label test_utils gives plus a constant (1 to 3 bits: the same from a label of 20 dB
 // to 45 dB; 4 and 8 bits: at the 26 and 35 dB the test uses): +6.8 dB at 1 bit per symbol, +9.7 dB at 2, +8.8 dB at 3, +9.6 dB at 4 and +8.7 dB at 8. That label is 4.77 dB under the true per-sample SNR (the noise is uniform in +-sqrt(P),
 // so its power is P/3; see test_utils TestTransmitNoisePowerFollowsTheSNR, which measures it; not re-measured on this stream), so the reported SNR is +2.0,
 // +5.0, +4.1, +4.9 and +3.9 dB above the per-sample SNR. Method: inject at label X, run the stream through the demodulator and read Quality once the preamble has locked.
-// The convention is not what limits low SNRs: at a label of 16 dB and under (12 to 16 measured) the receiver reads 60 (no background seen) or does not lock at all. Owner
+// The convention is not what limits low SNRs: at a label of 16 dB and under (10 to 16 measured) the noise alone is over the energy gate, the receiver is switched on at its first window, has no
+// idle window to measure the noise in and reads 0 (and a SignalStrength far under the transmitter's, from the noise it took for a preamble), or does not lock at all. Owner
 // question q31 decides whether this stays.
 func (d *Demodulator) Quality() modulation.QualityStats {
 	stats := modulation.QualityStats{}
@@ -37,11 +39,6 @@ func (d *Demodulator) Quality() modulation.QualityStats {
 			if backgroundPower > 0 && backgroundPower < 1e-10 {
 				backgroundPower = 0
 			}
-		} else if d.active && signalPower > 0 {
-			// During active transmission but no background snapshot available
-			// This can happen if signal was detected before any silence period
-			// For infinite SNR tests, background should be essentially zero
-			backgroundPower = 0
 		}
 	}
 
@@ -59,12 +56,11 @@ func (d *Demodulator) Quality() modulation.QualityStats {
 					stats.SNR = 0
 				}
 			}
-		} else {
-			// Infinite SNR case: background power is 0 or very small (no noise)
-			// For infinite SNR, set SNR to a very high value
-			// Use 60 dB as a reasonable "infinite" representation (1e6 linear)
+		} else if d.idleSeen {
+			// Infinite SNR case: idle windows were seen and carried no power (the power tracker does not count a window of zero)
 			stats.SNR = 60.0
 		}
+		// else: no idle window was seen, so the noise was never measured: the SNR is 0, as for insufficient samples
 	}
 
 	// Calculate signal strength from signal power

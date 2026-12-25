@@ -68,6 +68,7 @@ type Demodulator struct {
 	powerTracker internal.PowerTracker[float32]
 	// EMA snapshots taken at different events
 	backgroundEMASnapshot float32 // EMA snapshot during silence/background
+	idleSeen              bool    // an idle window (no transmission active) has been seen since New or Reset: there was a background to measure
 	signalEMASnapshot     float32 // EMA snapshot during active transmission
 }
 
@@ -229,6 +230,7 @@ func (d *Demodulator) Reset() {
 	d.rawSignalCount = 0
 	d.powerTracker.Reset()
 	d.backgroundEMASnapshot = 0
+	d.idleSeen = false
 	d.signalEMASnapshot = 0
 }
 
