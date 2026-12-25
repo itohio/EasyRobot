@@ -173,3 +173,59 @@ func TestAFullRotationIsEmittedAtAnySpeed(t *testing.T) {
 		}
 	}
 }
+
+// The manual's example (section 3.3), decoded as the manual interprets it: speed 0x0868 = 2152 deg/s, start 0x7EAB =
+// 324.27 deg, end 0x82BE = 334.70 deg, 12 points, the distance of point i the little-endian word of its first two bytes
+// and its angle start + (end - start)/11 * i. The packet is valid (CRC 0x50) though its 10.43 degree span is more than
+// the 8.6 degrees 2152 deg/s gives for 12 points at 4500 a second: the manual states no such limit, so it is decoded.
+func TestDecodeTheManualsExamplePacket(t *testing.T) {
+	defer deadline(t)()
+	wantDist := []float32{224, 220, 217, 213, 211, 208, 205, 202, 199, 197, 194, 192}
+	consumed, dist, ang := decodeOne(t, manualPacket)
+	if consumed != len(manualPacket) || len(dist) != 12 {
+		t.Fatalf("consumed %d of %d bytes, %d points, want the whole packet and 12 points", consumed, len(manualPacket), len(dist))
+	}
+	for i := range dist {
+		if dist[i] != wantDist[i] {
+			t.Errorf("distance[%d] = %g, want %g", i, dist[i], wantDist[i])
+		}
+		if want := 324.27 + 10.43*float64(i)/11; math.Abs(float64(ang[i])-want) > 1e-3 {
+			t.Errorf("angle[%d] = %g, want %g", i, ang[i], want)
+		}
+	}
+}
+
+// The decoder accepts a packet with a valid header, length and CRC whose angles are in [0, 360) and whose span, taken
+// through the wrap at 360, is at most 60 degrees (a twelfth of a turn at twice the sensor's rate, a bound on what the
+// hardware can produce, not on the speed field), and refuses the others: a span over the bound, an angle of 360
+// degrees or more (36000 in the packet), and a packet whose CRC is wrong.
+func TestDecodeAcceptsAnySpanUpToTheBoundAndRefusesTheRest(t *testing.T) {
+	defer deadline(t)()
+	for _, tc := range []struct {
+		name       string
+		speed      uint16
+		start, end uint16
+		accept     bool
+	}{
+		{"10 degrees at a low speed", 600, 1000, 2000, true},
+		{"50 degrees", 3600, 1000, 6000, true},
+		{"50 degrees across zero", 3600, 35000, 4000, true},
+		{"just under the bound", 3600, 1000, 6999, true},
+		{"just over the bound", 3600, 1000, 7001, false},
+		{"over the bound across zero", 3600, 35000, 5500, false},
+		{"start 360 degrees", 3600, 36000, 500, false},
+		{"end 360 degrees", 3600, 35500, 36000, false},
+		{"start 400 degrees", 3600, 40000, 40500, false},
+	} {
+		packet := specPacket(tc.speed, tc.start, tc.end, 500)
+		consumed, dist, _ := decodeOne(t, packet)
+		if got := len(dist) == 12 && consumed == len(packet); got != tc.accept {
+			t.Errorf("%s: decoded = %v (consumed %d, %d points), want %v", tc.name, got, consumed, len(dist), tc.accept)
+		}
+	}
+	bad := specPacket(3600, 1000, 1880, 500)
+	bad[10] ^= 0x01 // a distance byte: the CRC no longer matches
+	if consumed, dist, _ := decodeOne(t, bad); len(dist) != 0 || consumed != 1 {
+		t.Errorf("a packet with a wrong CRC: consumed %d, %d points, want it skipped (consumed 1, none)", consumed, len(dist))
+	}
+}
