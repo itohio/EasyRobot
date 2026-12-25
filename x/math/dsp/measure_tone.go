@@ -13,10 +13,13 @@ type FrequencyMeasurement struct {
 	Frequency float32
 }
 
-// Goertzel performs Goertzel algorithm for single-frequency detection
+// Goertzel performs Goertzel algorithm for single-frequency detection. An empty signal measures amplitude 0 and phase 0.
 func Goertzel(signal vecTypes.Vector, targetFreq float32, sampleRate float32) FrequencyMeasurement {
 	data, _ := vectorData(signal)
 	n := len(data)
+	if n == 0 {
+		return FrequencyMeasurement{Frequency: targetFreq}
+	}
 
 	// Normalize frequency
 	k := int(0.5 + float32(n)*targetFreq/sampleRate)
@@ -57,7 +60,7 @@ func Goertzel(signal vecTypes.Vector, targetFreq float32, sampleRate float32) Fr
 	}
 }
 
-// GoertzelC performs Goertzel algorithm for single-frequency detection on complex signal
+// GoertzelC performs Goertzel algorithm for single-frequency detection on complex signal. An empty signal measures amplitude 0 and phase 0.
 func GoertzelC(signal types.Tensor, targetFreq float32, sampleRate float32) FrequencyMeasurement {
 	if signal.DataType() != types.C64 {
 		panic("GoertzelC: signal must be C64 type")
@@ -68,6 +71,9 @@ func GoertzelC(signal types.Tensor, targetFreq float32, sampleRate float32) Freq
 
 	data := types.GetTensorData[[]complex64](signal)
 	n := len(data)
+	if n == 0 {
+		return FrequencyMeasurement{Frequency: targetFreq}
+	}
 
 	// Normalize frequency
 	k := int(0.5 + float32(n)*targetFreq/sampleRate)
