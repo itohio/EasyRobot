@@ -78,6 +78,7 @@ func TestChunkCharacterisation(t *testing.T) {
 	}{
 		{"mixed", "notes/charted.md", charDoc, "mixed", []Option{WithMaxTokens(30), WithMinTokens(8)}},
 		{"defaults", "notes/charted.md", charDoc, "defaults", nil},
+		{"min tokens boundary", "notes/charted.md", charDoc, "minboundary", []Option{WithMinTokens(1)}}, // the one-token section is not merged
 		{"no headings no title", "notes/plain.md", "just some text\nand more\n", "plain", nil},
 		{"only frontmatter", "notes/fm.md", "---\ntitle: T\n---\n", "frontmatter", nil},
 		{"empty", "notes/empty.md", "", "empty", nil},
