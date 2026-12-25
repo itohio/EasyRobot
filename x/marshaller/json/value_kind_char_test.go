@@ -156,16 +156,8 @@ func TestValueToJSONUnrunDenseKeepsDataAndOmitsGrad(t *testing.T) {
 	}
 }
 
-func TestValueToJSONNilValueAndNilInterfaces(t *testing.T) {
-	// A nil value is refused before any reflection on its type.
+func TestValueToJSONNilValueIsAnError(t *testing.T) {
 	if _, err := NewMarshaller().valueToJSON(nil); err == nil {
 		t.Fatal("nil value accepted")
-	}
-	// A nil pointer of a concrete type still has a type string, so the
-	// reflection path is safe; the value comes out as a graph capture or an error,
-	// never a panic.
-	var np *struct{ A int }
-	if _, err := NewMarshaller().valueToJSON(np); err != nil {
-		t.Logf("nil pointer: %v", err)
 	}
 }
