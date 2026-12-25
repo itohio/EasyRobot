@@ -51,7 +51,7 @@ func (u *Unmarshaller) Unmarshal(r io.Reader, dst any, opts ...types.Option) err
 	var dstType reflect.Type
 	if dst != nil {
 		dstVal := reflect.ValueOf(dst)
-		if dstVal.Kind() == reflect.Ptr {
+		if dstVal.Kind() == reflect.Ptr && !dstVal.IsNil() {
 			dstType = dstVal.Elem().Type()
 		}
 	}
@@ -125,6 +125,9 @@ func (u *Unmarshaller) assignToDst(dst any, value any) error {
 	dstVal := reflect.ValueOf(dst)
 	if dstVal.Kind() != reflect.Ptr {
 		return fmt.Errorf("dst must be a pointer, got %s", dstVal.Kind())
+	}
+	if dstVal.IsNil() {
+		return fmt.Errorf("dst is a nil %s", dstVal.Type())
 	}
 
 	dstElem := dstVal.Elem()
