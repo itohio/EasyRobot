@@ -411,6 +411,13 @@ func (d *Demodulator) Reset() {
 }
 
 // Quality implements modulation.Receiver.
+//
+// QualityStats.SNR is the post-despread, per-symbol SNR: the squared mean over the variance of the despread amplitudes of the symbols decoded while
+// the window had signal. It is not a per-sample SNR. Measured on the roundtrip harness (spreading factor 8, 12 samples per chip, 96 samples per symbol,
+// raised cosine, noise injected by test_utils.Transmit): 19.7 dB above the true per-sample SNR of the stream at 1 bit per symbol (20.8 at 2, 21.9 at 3),
+// about 10*log10(samples per symbol) = 19.8 dB, and 24.5 dB above the SNR label test_utils gives (that noise is uniform in +-sqrt(P), so its power is P/3
+// and the true per-sample SNR is the label plus 4.77 dB). Method: inject at label X, take the signal power over the non-zero samples of the clean stream and the
+// noise power of (noisy - clean) over the whole buffer, compare with the SNR reported once locked. Owner question q31 decides whether this stays.
 func (d *Demodulator) Quality() modulation.QualityStats {
 	stats := modulation.QualityStats{}
 

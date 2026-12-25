@@ -262,6 +262,14 @@ func (d *Demodulator) unlockPLL() {
 }
 
 // Quality implements modulation.Receiver.
+//
+// QualityStats.SNR is the post-integration, per-symbol SNR: the power of the ideal constellation point over the squared distance of the integrated symbol
+// from it, over the symbols decoded while the window had signal. It is not a per-sample SNR. Measured on the roundtrip harness (16-QAM, 384 samples per
+// symbol, 20 kHz carrier at 96 kHz, noise injected by test_utils.Transmit): 31.6 dB above the SNR label test_utils gives, constant from 10 to 30 dB. That label is
+// 4.77 dB under the true per-sample SNR (the noise is uniform in +-sqrt(P), so its power is P/3), which puts the reported SNR 26.9 dB above the per-sample
+// SNR, about 10*log10(384) = 25.8 dB plus 1 dB. Method: inject at label X and compare with the SNR reported once locked; the 4.77 dB follows from the
+// noise power (test_utils TestTransmitNoisePowerFollowsTheSNR) and was confirmed to 0.06 dB for dsss, not re-measured on this stream. Owner question q31
+// decides whether this stays.
 func (d *Demodulator) Quality() modulation.QualityStats {
 	stats := modulation.QualityStats{}
 
