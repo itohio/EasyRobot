@@ -111,9 +111,17 @@ func (t Tensor) MatMulTransposed(dst types.Tensor, other types.Tensor, transpose
 	batches := matMulBatches(tShape, otherShape)
 	gemm := gemmFor(transposeA, transposeB)
 
-	// Leading dimensions are the stored row lengths: A and B as they are, before any transposition.
+	// Leading dimensions are the stored row lengths: A and B as they are, before any transposition. A strided
+	// operand is used in place when it is a view of rows or columns (its row step is the leading dimension), else
+	// as a contiguous copy.
 	ldA := tShape[len(tShape)-1]
 	ldB := otherShape[len(otherShape)-1]
+	if !t.IsContiguous() {
+		tData, ldA = gemmOperand(t)
+	}
+	if !other.IsContiguous() {
+		otherData, ldB = gemmOperand(other)
+	}
 	ldC := N
 	tStep, otherStep, resultStep := M*K, K*N, M*N
 	for b := 0; b < batches; b++ {
@@ -172,10 +180,10 @@ func matMulBatches(aShape, bShape shape.Shape) int {
 	return batches
 }
 
-// matMulTarget returns the tensor the product is written to: dst itself (inDst) when it is an eager Tensor
+// matMulTarget returns the tensor the product is written to: dst itself (inDst) when it is a contiguous eager Tensor
 // of the result's shape, so nothing is copied; else a new tensor of dtype.
 func matMulTarget(dst types.Tensor, dtype types.DataType, resultShape []int) (result Tensor, inDst bool) {
-	if dstTensor, ok := dst.(Tensor); ok && dstTensor.Shape().Equal(resultShape) {
+	if dstTensor, ok := dst.(Tensor); ok && dstTensor.IsContiguous() && dstTensor.Shape().Equal(resultShape) {
 		return dstTensor, true
 	}
 	return New(dtype, shape.NewShape(resultShape...)), false

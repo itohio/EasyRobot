@@ -40,21 +40,24 @@ func (t Tensor) MatMul(dst types.Tensor, other types.Tensor) types.Tensor {
 	}
 }
 
-// gemmOperand returns the data and the leading dimension (the step between rows) of a rank 2 matrix for the GEMM kernels,
-// which take a leading dimension but assume a unit step inside a row. A contiguous matrix, or a view of rows or of a
-// range of columns of a larger one (a Slice), is used in place; any other layout (a transposed view) is copied into a
-// contiguous scratch matrix first, only then.
+// gemmOperand returns the data and the leading dimension (the step between rows) of a matrix, or a batch of matrices, for
+// the GEMM kernels, which take a leading dimension but assume a unit step inside a row. A contiguous tensor, or a rank 2
+// view of rows or of a range of columns of a larger matrix (a Slice), is used in place; any other layout (a transposed
+// view, a strided batch) is copied into a contiguous scratch tensor first, only then.
 func gemmOperand(m types.Tensor) ([]float32, int) {
-	cols := m.Shape()[1]
+	sh := m.Shape()
+	cols := sh[len(sh)-1]
 	if m.IsContiguous() {
 		return types.GetTensorData[[]float32](m), cols
 	}
-	var strides [shape.MAX_DIMS]int
-	st := m.Strides(strides[:2])
-	if st[1] == 1 && st[0] >= cols {
-		return types.GetTensorData[[]float32](m), st[0]
+	if len(sh) == 2 {
+		var strides [shape.MAX_DIMS]int
+		st := m.Strides(strides[:2])
+		if st[1] == 1 && st[0] >= cols {
+			return types.GetTensorData[[]float32](m), st[0]
+		}
 	}
-	scratch := New(m.DataType(), m.Shape())
+	scratch := New(m.DataType(), sh)
 	scratch.Copy(m)
 	return types.GetTensorData[[]float32](scratch), cols
 }
