@@ -35,6 +35,7 @@ type Demodulator struct {
 	// Statistics tracking
 	totalSamplesProcessed int
 	transmissionStartIdx  int
+	transmissionEndIdx    int
 	packetStartIdx        int
 	lockAcquiredIdx       int
 	lockLostIdx           int
@@ -165,22 +166,24 @@ func (d *Demodulator) processSymbol(dst buffer.BitsWriter, samples []float32) in
 	if !d.active {
 		if energy > d.config.EnergyThreshold {
 			d.active = true
-			// Track transmission start
-			if d.transmissionStartIdx == 0 {
-				d.transmissionStartIdx = d.totalSamplesProcessed
-			}
+			// Each transmission has its own start, and the end of the one before it no longer holds
+			d.transmissionStartIdx = d.totalSamplesProcessed
+			d.transmissionEndIdx = 0
 			// Track lock acquisition (code correlation provides sync)
 			if d.lockAcquiredIdx == 0 {
 				d.lockAcquiredIdx = d.totalSamplesProcessed
 				d.lockCount++
 			}
-			// Track packet start
-			if d.packetStartIdx == 0 {
-				d.packetStartIdx = d.totalSamplesProcessed
-			}
+			// Track packet start (DSSS has no preamble: the packet starts with the transmission)
+			d.packetStartIdx = d.totalSamplesProcessed
 		} else {
 			return 0
 		}
+	}
+
+	if energy >= d.config.EnergyThreshold {
+		// The transmission ends where the last window with signal does: the first quiet window is where the energy fell below the threshold.
+		d.transmissionEndIdx = d.totalSamplesProcessed + d.samplesPerSymbol
 	}
 
 	// Track raw signal strength (before any processing)
@@ -378,6 +381,7 @@ func (d *Demodulator) Reset() {
 	// Reset statistics
 	d.totalSamplesProcessed = 0
 	d.transmissionStartIdx = 0
+	d.transmissionEndIdx = 0
 	d.packetStartIdx = 0
 	d.lockAcquiredIdx = 0
 	d.lockLostIdx = 0
@@ -414,10 +418,14 @@ func (d *Demodulator) Reset() {
 //
 // QualityStats.SNR is the post-despread, per-symbol SNR: the squared mean over the variance of the despread amplitudes of the symbols decoded while
 // the window had signal. It is not a per-sample SNR. Measured on the roundtrip harness (spreading factor 8, 12 samples per chip, 96 samples per symbol,
-// raised cosine, noise injected by test_utils.Transmit): 19.7 dB above the true per-sample SNR of the stream at 1 bit per symbol (20.8 at 2, 21.9 at 3),
-// about 10*log10(samples per symbol) = 19.8 dB, and 24.5 dB above the SNR label test_utils gives (that noise is uniform in +-sqrt(P), so its power is P/3
-// and the true per-sample SNR is the label plus 4.77 dB). Method: inject at label X, take the signal power over the non-zero samples of the clean stream and the
-// noise power of (noisy - clean) over the whole buffer, compare with the SNR reported once locked. Owner question q31 decides whether this stays.
+// raised cosine, noise injected by test_utils.Transmit) it reads 24.2 to 26.7 dB above the SNR label test_utils gives for packets of 7 to 512 bytes at
+// 1, 2 and 3 bits per symbol (24.5 at 1 bit and 7 bytes, 26.7 at 2 bits and 7 bytes, 24.2 at 2 bits and 128 bytes), and 31.6 dB for a 1-byte packet at
+// 1 bit (8 symbols). The same packet reads the same offset at every label from 16 to 30 dB (to 0.02 dB), because the noise is seeded and only scaled; the
+// offset depends on the packet (length and content), not on the SNR, as the estimate averages over the packet's own few symbols. That label is 4.77 dB
+// under the true per-sample SNR (the noise is uniform in +-sqrt(P), so its power is P/3, confirmed to 0.06 dB here), so the reported SNR is 19.4 to
+// 21.9 dB above the per-sample SNR for packets of 7 bytes and more (10*log10(96) = 19.8 dB for the symbol integration). Method: inject at label X, read
+// the SNR reported once locked, subtract X; the per-sample figure compares the signal power of the clean stream with the power of (noisy - clean).
+// Owner question q31 decides whether this stays.
 func (d *Demodulator) Quality() modulation.QualityStats {
 	stats := modulation.QualityStats{}
 
@@ -478,6 +486,7 @@ func (d *Demodulator) Transmission() modulation.TransmissionStats {
 
 	return modulation.TransmissionStats{
 		TransmissionStart: d.transmissionStartIdx,
+		TransmissionEnd:   d.transmissionEndIdx,
 		PacketStart:       d.packetStartIdx,
 		PreambleStart:     0, // DSSS doesn't use preamble
 		IsLocked:          isLocked,
