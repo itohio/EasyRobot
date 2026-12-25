@@ -87,24 +87,47 @@ func (s *Store) MoveDoc(ctx context.Context, from knowledge.DocID, to knowledge.
 		s.gen++
 		return nil
 	}
-	newIDs := make([]knowledge.ChunkID, len(rec.chunks))
-	seen := make(map[knowledge.ChunkID]bool, len(rec.chunks))
-	for i, id := range rec.chunks {
-		c := s.chunks[id].chunk
-		nid := knowledge.NewChunkID(to.ID, c.Ord, c.Text)
-		if seen[nid] {
-			return fmt.Errorf("memory: move %q to %q: chunks at ord %d re-key to the same id %s", from, to.ID, c.Ord, nid)
-		}
-		seen[nid] = true
-		if o, ok := s.chunks[nid]; ok && o.chunk.Doc != from && o.chunk.Doc != to.ID {
-			return fmt.Errorf("memory: move %q to %q: chunk %d re-keys to id %s of %q", from, to.ID, c.Ord, nid, o.chunk.Doc)
-		}
-		newIDs[i] = nid
+	newIDs, err := s.rekeyedChunkIDs(rec, from, to.ID)
+	if err != nil {
+		return err
 	}
 	if _, exists := s.docs[to.ID]; exists {
 		s.removeDoc(to.ID)
 	}
+	s.rekeyChunks(rec, to.ID, newIDs)
+	s.rekeyEdges(from, to.ID)
 
+	delete(s.docs, from)
+	rec.doc = to
+	s.docs[to.ID] = rec
+	s.gen++
+	return nil
+}
+
+// rekeyedChunkIDs returns the new id of each chunk of rec when from becomes
+// to. It fails, changing nothing, if two chunks get the same id or one gets
+// the id of a chunk of a third document.
+func (s *Store) rekeyedChunkIDs(rec *docRec, from, to knowledge.DocID) ([]knowledge.ChunkID, error) {
+	newIDs := make([]knowledge.ChunkID, len(rec.chunks))
+	seen := make(map[knowledge.ChunkID]bool, len(rec.chunks))
+	for i, id := range rec.chunks {
+		c := s.chunks[id].chunk
+		nid := knowledge.NewChunkID(to, c.Ord, c.Text)
+		if seen[nid] {
+			return nil, fmt.Errorf("memory: move %q to %q: chunks at ord %d re-key to the same id %s", from, to, c.Ord, nid)
+		}
+		seen[nid] = true
+		if o, ok := s.chunks[nid]; ok && o.chunk.Doc != from && o.chunk.Doc != to {
+			return nil, fmt.Errorf("memory: move %q to %q: chunk %d re-keys to id %s of %q", from, to, c.Ord, nid, o.chunk.Doc)
+		}
+		newIDs[i] = nid
+	}
+	return newIDs, nil
+}
+
+// rekeyChunks re-indexes the chunks of rec under document to, with the ids
+// from rekeyedChunkIDs.
+func (s *Store) rekeyChunks(rec *docRec, to knowledge.DocID, newIDs []knowledge.ChunkID) {
 	// Unindex all first: a new id may equal another moved chunk's old id.
 	old := make([]knowledge.Chunk, len(rec.chunks))
 	for i, id := range rec.chunks {
@@ -113,11 +136,15 @@ func (s *Store) MoveDoc(ctx context.Context, from knowledge.DocID, to knowledge.
 		s.unindexChunk(r)
 	}
 	for i, c := range old {
-		s.indexChunk(storeutil.RekeyChunk(c, to.ID))
+		s.indexChunk(storeutil.RekeyChunk(c, to))
 		rec.chunks[i] = newIDs[i]
 	}
+}
 
-	oldNode, newNode := knowledge.DocNode(from), knowledge.DocNode(to.ID)
+// rekeyEdges moves the edges asserted by from, and every edge ending at doc
+// from, to document to. Edges that collide after the move merge.
+func (s *Store) rekeyEdges(from, to knowledge.DocID) {
+	oldNode, newNode := knowledge.DocNode(from), knowledge.DocNode(to)
 	moved := map[edgeKey]float32{}
 	for _, set := range []keySet{s.bySource[from], s.out[oldNode], s.in[oldNode]} {
 		for k := range set {
@@ -129,18 +156,12 @@ func (s *Store) MoveDoc(ctx context.Context, from knowledge.DocID, to knowledge.
 	}
 	for k, w := range moved {
 		if k.source == from {
-			k.source = to.ID
+			k.source = to
 		}
 		k.from = storeutil.RekeyNode(k.from, oldNode, newNode)
 		k.to = storeutil.RekeyNode(k.to, oldNode, newNode)
 		s.addEdge(k, w)
 	}
-
-	delete(s.docs, from)
-	rec.doc = to
-	s.docs[to.ID] = rec
-	s.gen++
-	return nil
 }
 
 // TouchDoc records a new mtime for an unchanged document.
