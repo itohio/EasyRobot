@@ -61,13 +61,19 @@ func (w *Wire) Tx(p, _ []byte) error {
 // Pin adapts a function to an output pin.
 type Pin struct{ Set func(bool) }
 
+// High calls Set(true).
 func (p Pin) High() { p.Set(true) }
-func (p Pin) Low()  { p.Set(false) }
+
+// Low calls Set(false).
+func (p Pin) Low() { p.Set(false) }
 
 // BusyPin reads a wire's BUSY: by BusyFn, or active low by LowAfter (high when
 // idle, low for LowLeft reads after a command), or high for BusyFor reads.
 type BusyPin struct{ W *Wire }
 
+// Get reads BUSY from the wire: BusyFn if it is set; else, if LowAfter is set, high when idle and low for LowLeft reads
+// after a command (LowLeft counts down); else high for BusyFor more reads (every read when BusyFor is negative) and
+// then low. It changes the wire's counters.
 func (b BusyPin) Get() bool {
 	if b.W.BusyFn != nil {
 		return b.W.BusyFn()
@@ -92,6 +98,7 @@ func (b BusyPin) Get() bool {
 // Getter adapts a function to an input pin.
 type Getter func() bool
 
+// Get calls g.
 func (g Getter) Get() bool { return g() }
 
 // TxHook runs Before ahead of every SPI write, then passes it on.
@@ -100,6 +107,7 @@ type TxHook struct {
 	Before func()
 }
 
+// Tx calls Before, then passes the write to SPI and returns its error.
 func (h TxHook) Tx(w, r []byte) error {
 	h.Before()
 	return h.SPI.Tx(w, r)
