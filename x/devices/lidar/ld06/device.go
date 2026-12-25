@@ -239,12 +239,12 @@ func (d *Device) consumeOnePacket() int {
 
 	// 4-5: start angle (0.01° units, unsigned: 0 to 35999)
 	startAngleRaw := binary.LittleEndian.Uint16(packet[4:6])
-	startAngleDeg := float64(startAngleRaw) * 0.01
+	startAngleDeg := float64(float64(startAngleRaw) * 0.01) // rounded here: an FMA fused into the span below leaves a residue for equal angles
 
 	// 6..(6+3n-1): data points
 	// (6+3n)..(6+3n+1): end angle
 	endAngleRaw := binary.LittleEndian.Uint16(packet[6+3*dataLen : 6+3*dataLen+2])
-	endAngleDeg := float64(endAngleRaw) * 0.01
+	endAngleDeg := float64(float64(endAngleRaw) * 0.01)
 
 	// A valid angle is below 360 degrees, and the span from the first point to the last, through the wrap at 360, is
 	// at most maxPacketSpanDeg: a packet outside that is skipped without touching the rotation state.
