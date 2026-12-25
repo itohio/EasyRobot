@@ -131,7 +131,7 @@ func Getrf(a, l, u []float32, ipiv []int, ldA, ldL, ldU, M, N int) error {
 }
 
 // Getri is GETRI: it computes the inverse using the LU decomposition.
-// A^(-1) = U^(-1) * L^(-1) * P^T
+// With P*A = L*U (ipiv holds P as the row exchanges Getrf_IP made, in order): A^(-1) = U^(-1) * L^(-1) * P
 // Input: a contains LU decomposition from GETRF_IP, ipiv contains pivots
 // Output: aInv contains the inverse
 func Getri(aInv, a []float32, ldA, ldInv, N int, ipiv []int) error {
@@ -162,8 +162,8 @@ func Getri(aInv, a []float32, ldA, ldInv, N int, ipiv []int) error {
 		}
 	}
 
-	// Apply row permutations from pivoting (P^T)
-	for i = N - 1; i >= 0; i-- {
+	// Apply the row exchanges from pivoting to the identity, in the order Getrf_IP made them: P*I with P*A = L*U
+	for i = 0; i < N; i++ {
 		if ipiv[i] != i {
 			swapRows(aInv, ldInv, i, ipiv[i], N)
 		}
