@@ -1,8 +1,10 @@
 package eager
 
 import (
+	"fmt"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
 	"github.com/itohio/EasyRobot/x/types/shape"
+	"testing"
 )
 
 // moreViewOps are the rows of TestOpsOnSliceViews for the comparisons, Where, BroadcastTo, the dropout passes, the
@@ -23,8 +25,11 @@ func moreViewOps() []viewOp {
 		return Tensor{shape: sh(v.shape[0]), data: v.data, strides: []int{v.Strides(nil)[0]}, offset: v.offset}.withView()
 	}
 	into := func(dst, result types.Tensor) types.Tensor { return dst.Copy(result) }
+	saved := viewDType
+	viewDType = types.FP32 // constants of the rows, made once whatever the type under test is
 	cond := filled(e, 3).GreaterScalar(nil, 1.5)
 	other := filled(e, 5)
+	viewDType = saved
 	ops := []viewOp{
 		cmp("LessEqual", func(a, b, dst types.Tensor) types.Tensor { return a.LessEqual(dst, b) }),
 		cmp("GreaterEqual", func(a, b, dst types.Tensor) types.Tensor { return a.GreaterEqual(dst, b) }),
@@ -85,3 +90,26 @@ func moreViewOps() []viewOp {
 
 // allViewOps is the whole table.
 func allViewOps() []viewOp { return append(append(viewOps(), layerViewOps()...), moreViewOps()...) }
+
+// TestStridedDstOfWrongShapePanicsLikeContiguous: a destination of the wrong shape is refused with the method's own message
+// whether the destination is contiguous or strided; a strided one must not get the message of a helper copy.
+func TestStridedDstOfWrongShapePanicsLikeContiguous(t *testing.T) {
+	defer deadline(t)()
+	for _, op := range allViewOps() {
+		if noDstOps[op.name] || len(op.out) < 2 {
+			continue
+		}
+		a, b := filled(op.a, 1), filled(op.b, 2)
+		wrong := op.out.Clone()
+		wrong[len(wrong)-1]++
+		want := runRecovered(func() { op.run(a, b, New(types.FP32, wrong)) })
+		if want == nil {
+			continue // the operation takes a destination of that shape
+		}
+		_, view := columnView(wrong)
+		got := runRecovered(func() { op.run(a, b, view) })
+		if fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%s: a strided destination of shape %v panics with %q, a contiguous one with %q", op.name, wrong, got, want)
+		}
+	}
+}

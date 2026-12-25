@@ -18,7 +18,13 @@ import (
 //   - the receiver is a row view, or a column view;
 //   - the operand is a row view, or a column view.
 
-const viewSentinel = -77
+// viewSentinel is the value a parent holds outside the view under test: -77, or 250 for an unsigned type.
+func viewSentinel() float64 {
+	if viewDType == types.UINT8 {
+		return 250
+	}
+	return -77
+}
 
 type viewOp struct {
 	name string
@@ -126,7 +132,7 @@ func rowView(s shape.Shape, src types.Tensor) (parent, view Tensor) {
 	ps[0] *= 2
 	parent = New(viewDType, ps)
 	for i := 0; i < parent.Size(); i++ {
-		parent.SetAt(viewSentinel, i)
+		parent.SetAt(viewSentinel(), i)
 	}
 	view = parent.Slice(nil, 0, s[0], s[0]).(Tensor)
 	if src != nil {
@@ -144,7 +150,7 @@ func columnView(s shape.Shape) (parent, view Tensor) {
 	ps[len(ps)-1] *= 2
 	parent = New(viewDType, ps)
 	for i := 0; i < parent.Size(); i++ {
-		parent.SetAt(viewSentinel, i)
+		parent.SetAt(viewSentinel(), i)
 	}
 	last := len(s) - 1
 	view = parent.Slice(nil, last, s[last], s[last]).(Tensor)
@@ -251,8 +257,8 @@ func runViewOps(t *testing.T, ops []viewOp) {
 				op.run(a, b, dst)
 				half := parent.Size() / 2
 				for i := 0; i < half; i++ {
-					if got := parent.At(i); got != viewSentinel {
-						t.Fatalf("parent[%d] = %v: the first half of the parent was written (want it untouched, %v)", i, got, float64(viewSentinel))
+					if got := parent.At(i); got != viewSentinel() {
+						t.Fatalf("parent[%d] = %v: the first half of the parent was written (want it untouched, %v)", i, got, viewSentinel())
 					}
 				}
 				for i := 0; i < want.Size(); i++ {
@@ -273,7 +279,7 @@ func runViewOps(t *testing.T, ops []viewOp) {
 				cols := op.out[last]
 				eachIndex(op.out, func(idx []int) {
 					left := append([]int(nil), idx...)
-					if got := parent.At(left...); got != viewSentinel {
+					if got := parent.At(left...); got != viewSentinel() {
 						t.Fatalf("parent%v = %v: the left columns were written (want them untouched)", left, got)
 					}
 					right := append([]int(nil), idx...)
