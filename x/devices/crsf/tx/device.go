@@ -57,10 +57,21 @@ func (d *Device) Close() {
 	}
 }
 
+// OnBattery registers fn, called from the read loop with each decoded battery frame after Battery has been updated; the
+// *Battery is a new value. Set it before Start; it is not synchronised. A nil fn removes it.
 func (d *Device) OnBattery(fn func(*crsf.Battery))           { d.onBattery = fn }
+// OnGPS registers fn, called from the read loop with each decoded GPS frame after GPS has been updated; the *GPS is a
+// new value. Set it before Start; it is not synchronised. A nil fn removes it.
 func (d *Device) OnGPS(fn func(*crsf.GPS))                   { d.onGPS = fn }
+// OnAttitude registers fn, called from the read loop with each decoded attitude frame after Attitude has been updated;
+// the *Attitude is a new value. Set it before Start; it is not synchronised. A nil fn removes it.
 func (d *Device) OnAttitude(fn func(*crsf.Attitude))         { d.onAttitude = fn }
+// OnFlightMode registers fn, called from the read loop with each decoded flight mode frame after FlightMode has been
+// updated; the *FlightMode is a new value. Set it before Start; it is not synchronised. A nil fn removes it.
 func (d *Device) OnFlightMode(fn func(*crsf.FlightMode))     { d.onFlightMode = fn }
+// OnLinkStats registers fn, called from the read loop with each decoded link statistics frame (type 0x14) after
+// LinkStats has been updated. Frames of type 0x1C and 0x1D are routed to the same handler but fail to decode as 0x14,
+// so they reach neither fn nor OnFrame. Set it before Start; it is not synchronised. A nil fn removes it.
 func (d *Device) OnLinkStats(fn func(*crsf.LinkStatistics))  { d.onLinkStats = fn }
 
 // OnFrame registers a catch-all for frame types not handled internally. The
