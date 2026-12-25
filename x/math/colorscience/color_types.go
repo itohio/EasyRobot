@@ -185,55 +185,21 @@ func DeltaE2000(lab1, lab2 LAB) float32 {
 	a2p := a2 * (1 + G)
 	C1p := float32(hypot(float64(a1p), float64(b1)))
 	C2p := float32(hypot(float64(a2p), float64(b2)))
-	CBarp := (C1p + C2p) / 2
 
 	h1p := atan2Deg(b1, a1p)
 	h2p := atan2Deg(b2, a2p)
+	grey := C1p*C2p == 0 // one of the colours has no hue
 
 	dLp := L2 - L1
 	dCp := C2p - C1p
-
-	var dhp float32
-	if C1p*C2p == 0 {
-		dhp = 0
-	} else {
-		dh := h2p - h1p
-		switch {
-		case dh > 180:
-			dh -= 360
-		case dh < -180:
-			dh += 360
-		}
-		dhp = dh
-	}
+	dhp := ciede2000HueDifference(h1p, h2p, grey)
 	dHp := 2 * float32Sqrt(float32(C1p)*float32(C2p)) * float32SinDeg(dhp/2)
 
 	LBarp := (L1 + L2) / 2
-	CBarp = (C1p + C2p) / 2
+	CBarp := (C1p + C2p) / 2
+	hBarp := ciede2000MeanHue(h1p, h2p, grey)
 
-	var hBarp float32
-	if C1p*C2p == 0 {
-		hBarp = h1p + h2p
-	} else {
-		dh := h1p - h2p
-		sum := h1p + h2p
-		switch {
-		case float32Abs(dh) > 180:
-			if sum < 360 {
-				hBarp = (sum + 360) / 2
-			} else {
-				hBarp = (sum - 360) / 2
-			}
-		default:
-			hBarp = sum / 2
-		}
-	}
-
-	T := 1 - 0.17*float32CosDeg(hBarp-30) +
-		0.24*float32CosDeg(2*hBarp) +
-		0.32*float32CosDeg(3*hBarp+6) -
-		0.20*float32CosDeg(4*hBarp-63)
-
+	T := ciede2000T(hBarp)
 	dTheta := 30.0 * float32Exp(-((hBarp-275)/25)*((hBarp-275)/25))
 	Rc := 2 * float32Sqrt(CBarp*CBarp*CBarp*CBarp*CBarp*CBarp*CBarp) / (CBarp*CBarp + 25*25)
 	Sl := 1 + ((0.015 * (LBarp - 50) * (LBarp - 50)) / float32Sqrt(20+(LBarp-50)*(LBarp-50)))
@@ -248,6 +214,46 @@ func DeltaE2000(lab1, lab2 LAB) float32 {
 			(dHp/Sh)*(dHp/Sh) +
 			Rt*(dCp/Sc)*(dHp/Sh),
 	)
+}
+
+// ciede2000HueDifference is the hue difference h2p-h1p in degrees wrapped into [-180, 180]; it is 0 when one of the
+// colours has no hue (grey).
+func ciede2000HueDifference(h1p, h2p float32, grey bool) float32 {
+	if grey {
+		return 0
+	}
+	dh := h2p - h1p
+	switch {
+	case dh > 180:
+		dh -= 360
+	case dh < -180:
+		dh += 360
+	}
+	return dh
+}
+
+// ciede2000MeanHue is the mean of the hues h1p and h2p in degrees, taken the short way round the circle; for a grey
+// colour it is their sum.
+func ciede2000MeanHue(h1p, h2p float32, grey bool) float32 {
+	sum := h1p + h2p
+	if grey {
+		return sum
+	}
+	if float32Abs(h1p-h2p) > 180 {
+		if sum < 360 {
+			return (sum + 360) / 2
+		}
+		return (sum - 360) / 2
+	}
+	return sum / 2
+}
+
+// ciede2000T is the hue weighting term T of the mean hue hBarp in degrees.
+func ciede2000T(hBarp float32) float32 {
+	return 1 - 0.17*float32CosDeg(hBarp-30) +
+		0.24*float32CosDeg(2*hBarp) +
+		0.32*float32CosDeg(3*hBarp+6) -
+		0.20*float32CosDeg(4*hBarp-63)
 }
 
 // --- Helpers ---

@@ -139,13 +139,9 @@ func LowerConv(l *qnet.Layer, src, dst uint32) (Conv, error) { return Lower(l, F
 // TFLite uint8's rounding (TiesUp), and within 1 LSB of qnet's int8 mean,
 // which rounds negative ties away from zero.
 func Lower(l *qnet.Layer, f Fuse, src, dst uint32) (Conv, error) {
-	dw := l.Kind == qnet.DepthwiseConv2D
-	if l.Kind != qnet.Conv2D && !dw {
-		return Conv{}, fmt.Errorf("%w: kind %v", ErrUnsupported, l.Kind)
-	}
-	k := l.KH
-	if l.KW != k || (k != 1 && k != 3) || (dw && k != 3) {
-		return Conv{}, fmt.Errorf("%w: %d×%d kernel", ErrUnsupported, l.KH, l.KW)
+	dw, k, err := lowerKernel(l)
+	if err != nil {
+		return Conv{}, err
 	}
 	if f.Widen && !f.Full && !f.Subsample {
 		wl, wf, ok, err := widenLayer(l, f)
@@ -160,30 +156,65 @@ func Lower(l *qnet.Layer, f Fuse, src, dst uint32) (Conv, error) {
 	if err != nil {
 		return Conv{}, err
 	}
-	in := g.in
-	if in.H > maxRows {
-		return Conv{}, fmt.Errorf("%w: a %d-row KPU input (at most %d)", ErrUnsupported, in.H, maxRows)
+	if g.in.H > maxRows {
+		return Conv{}, fmt.Errorf("%w: a %d-row KPU input (at most %d)", ErrUnsupported, g.in.H, maxRows)
 	}
-	oc := l.Out.C
-	if dw && oc != in.C {
-		return Conv{}, fmt.Errorf("%w: depthwise multiplier %d", ErrUnsupported, oc/max(in.C, 1))
-	}
-	taps := k * k * in.C
-	if dw {
-		taps = k * k
-	}
-	nw := taps * oc
-	if dw {
-		nw = k * k * in.C
-	}
-	if len(l.Weights) != nw || len(l.Requant) != oc || (l.Bias != nil && len(l.Bias) != oc) {
-		return Conv{}, fmt.Errorf("%w: %d weights, %d requants, %d biases for %d output channels", kmodel.ErrFormat, len(l.Weights), len(l.Requant), len(l.Bias), oc)
+	taps, nw, err := lowerSizes(l, g.in, dw, k)
+	if err != nil {
+		return Conv{}, err
 	}
 	lo, hi, err := clamp(l, f.Act)
 	if err != nil {
 		return Conv{}, err
 	}
+	a, err := lowerArgs(l, g, k, dw, src, dst)
+	if err != nil {
+		return Conv{}, err
+	}
+	weights, bnb, actb, err := lowerTables(l, g.in.C, k, dw, taps, nw, lo, hi)
+	if err != nil {
+		return Conv{}, err
+	}
+	return Conv{Args: a, Weights: weights, BN: bnb, Act: actb}, nil
+}
 
+// lowerKernel checks that l is a 1×1 or 3×3 Conv2D or a 3×3 DepthwiseConv2D and returns whether it is depthwise and
+// its kernel side.
+func lowerKernel(l *qnet.Layer) (dw bool, k int, err error) {
+	dw = l.Kind == qnet.DepthwiseConv2D
+	if l.Kind != qnet.Conv2D && !dw {
+		return false, 0, fmt.Errorf("%w: kind %v", ErrUnsupported, l.Kind)
+	}
+	k = l.KH
+	if l.KW != k || (k != 1 && k != 3) || (dw && k != 3) {
+		return false, 0, fmt.Errorf("%w: %d×%d kernel", ErrUnsupported, l.KH, l.KW)
+	}
+	return dw, k, nil
+}
+
+// lowerSizes returns the taps per output channel and the number of weights of l on the KPU input in, after checking
+// the depthwise multiplier and that the weights, requantisations and biases match the output channels.
+func lowerSizes(l *qnet.Layer, in qi8.Shape, dw bool, k int) (taps, nw int, err error) {
+	oc := l.Out.C
+	if dw && oc != in.C {
+		return 0, 0, fmt.Errorf("%w: depthwise multiplier %d", ErrUnsupported, oc/max(in.C, 1))
+	}
+	taps = k * k * in.C
+	nw = taps * oc
+	if dw {
+		taps = k * k
+		nw = k * k * in.C
+	}
+	if len(l.Weights) != nw || len(l.Requant) != oc || (l.Bias != nil && len(l.Bias) != oc) {
+		return 0, 0, fmt.Errorf("%w: %d weights, %d requants, %d biases for %d output channels", kmodel.ErrFormat, len(l.Weights), len(l.Requant), len(l.Bias), oc)
+	}
+	return taps, nw, nil
+}
+
+// lowerArgs sets the KPU layer arguments of l with geometry g: addresses, shapes, layouts, kernel, pool, the zero-point
+// terms and the weight loads.
+func lowerArgs(l *qnet.Layer, g lowered, k int, dw bool, src, dst uint32) (kmodel.Args, error) {
+	in, oc := g.in, l.Out.C
 	zpIn := int64(l.InQ.ZP) + 128
 	zpW := int64(l.WZP) + 128
 	inLayout := kmodel.UploadLayout(in.W, in.H)
@@ -197,32 +228,34 @@ func Lower(l *qnet.Layer, f Fuse, src, dst uint32) (Conv, error) {
 		setLoad(&a, k, in.C, oc, dw),
 	} {
 		if err != nil {
-			return Conv{}, err
+			return a, err
 		}
 	}
 	a.SetPadValue(uint8(g.pad + 128))
+	return a, nil
+}
 
+// lowerTables encodes the weights (shifted to the KPU's unsigned form), the batch-norm table and the activation table
+// of l, whose clamp is [lo, hi].
+func lowerTables(l *qnet.Layer, ic, k int, dw bool, taps, nw int, lo, hi int64) (weights, bnb, actb []byte, err error) {
 	w := make([]uint16, nw)
 	for i, v := range l.Weights {
 		w[i] = uint16(int16(v) + 128)
 	}
-	weights, err := kmodel.EncodeWeights(w, k, in.C, oc, dw, true)
-	if err != nil {
-		return Conv{}, err
+	if weights, err = kmodel.EncodeWeights(w, k, ic, l.Out.C, dw, true); err != nil {
+		return nil, nil, nil, err
 	}
 	bn, p, err := batchNorm(l, int64(taps))
 	if err != nil {
-		return Conv{}, err
+		return nil, nil, nil, err
 	}
-	bnb, err := kmodel.EncodeBN(bn)
-	if err != nil {
-		return Conv{}, err
+	if bnb, err = kmodel.EncodeBN(bn); err != nil {
+		return nil, nil, nil, err
 	}
-	actb, err := kmodel.EncodeAct(activation(int64(l.OutQ.ZP)+128, lo+128, hi+128, p, l.Round == qi8.RoundTFLite))
-	if err != nil {
-		return Conv{}, err
+	if actb, err = kmodel.EncodeAct(activation(int64(l.OutQ.ZP)+128, lo+128, hi+128, p, l.Round == qi8.RoundTFLite)); err != nil {
+		return nil, nil, nil, err
 	}
-	return Conv{Args: a, Weights: weights, BN: bnb, Act: actb}, nil
+	return weights, bnb, actb, nil
 }
 
 // widenLayer returns copies of l and f for the same layer on a map MinSide

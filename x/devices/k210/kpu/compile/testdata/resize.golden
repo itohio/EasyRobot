@@ -1,0 +1,546 @@
+conv -> 8x8:
+  0 conv2d from [] in {8 8 3} out {8 8 4} k 3x3 axis 0
+  outputs []
+conv -> 16x24:
+  0 conv2d from [] in {16 24 3} out {16 24 4} k 3x3 axis 0
+  outputs []
+conv -> 32x32:
+  0 conv2d from [] in {32 32 3} out {32 32 4} k 3x3 axis 0
+  outputs []
+conv -> 5x7:
+  0 conv2d from [] in {5 7 3} out {5 7 4} k 3x3 axis 0
+  outputs []
+conv relu -> 8x8:
+  0 conv2d from [] in {8 8 3} out {8 8 4} k 3x3 axis 0
+  1 relu from [] in {8 8 4} out {8 8 4} k 0x0 axis 0
+  outputs []
+conv relu -> 16x24:
+  0 conv2d from [] in {16 24 3} out {16 24 4} k 3x3 axis 0
+  1 relu from [] in {16 24 4} out {16 24 4} k 0x0 axis 0
+  outputs []
+conv relu -> 32x32:
+  0 conv2d from [] in {32 32 3} out {32 32 4} k 3x3 axis 0
+  1 relu from [] in {32 32 4} out {32 32 4} k 0x0 axis 0
+  outputs []
+conv relu -> 5x7:
+  0 conv2d from [] in {5 7 3} out {5 7 4} k 3x3 axis 0
+  1 relu from [] in {5 7 4} out {5 7 4} k 0x0 axis 0
+  outputs []
+conv relu6 leaky -> 8x8:
+  0 conv2d from [] in {8 8 3} out {8 8 4} k 3x3 axis 0
+  1 relu6 from [] in {8 8 4} out {8 8 4} k 0x0 axis 0
+  2 leaky_relu from [] in {8 8 4} out {8 8 4} k 0x0 axis 0
+  outputs []
+conv relu6 leaky -> 16x24:
+  0 conv2d from [] in {16 24 3} out {16 24 4} k 3x3 axis 0
+  1 relu6 from [] in {16 24 4} out {16 24 4} k 0x0 axis 0
+  2 leaky_relu from [] in {16 24 4} out {16 24 4} k 0x0 axis 0
+  outputs []
+conv relu6 leaky -> 32x32:
+  0 conv2d from [] in {32 32 3} out {32 32 4} k 3x3 axis 0
+  1 relu6 from [] in {32 32 4} out {32 32 4} k 0x0 axis 0
+  2 leaky_relu from [] in {32 32 4} out {32 32 4} k 0x0 axis 0
+  outputs []
+conv relu6 leaky -> 5x7:
+  0 conv2d from [] in {5 7 3} out {5 7 4} k 3x3 axis 0
+  1 relu6 from [] in {5 7 4} out {5 7 4} k 0x0 axis 0
+  2 leaky_relu from [] in {5 7 4} out {5 7 4} k 0x0 axis 0
+  outputs []
+pad -> 8x8:
+  0 conv2d from [] in {8 8 3} out {8 8 4} k 3x3 axis 0
+  1 pad from [] in {8 8 4} out {11 12 5} k 0x0 axis 0
+  outputs []
+pad -> 16x24:
+  0 conv2d from [] in {16 24 3} out {16 24 4} k 3x3 axis 0
+  1 pad from [] in {16 24 4} out {19 28 5} k 0x0 axis 0
+  outputs []
+pad -> 32x32:
+  0 conv2d from [] in {32 32 3} out {32 32 4} k 3x3 axis 0
+  1 pad from [] in {32 32 4} out {35 36 5} k 0x0 axis 0
+  outputs []
+pad -> 5x7:
+  0 conv2d from [] in {5 7 3} out {5 7 4} k 3x3 axis 0
+  1 pad from [] in {5 7 4} out {8 11 5} k 0x0 axis 0
+  outputs []
+global max pool -> 8x8:
+  0 conv2d from [] in {8 8 3} out {8 8 4} k 3x3 axis 0
+  1 maxpool2d from [] in {8 8 4} out {1 1 4} k 8x8 axis 0
+  outputs []
+global max pool -> 16x24:
+  0 conv2d from [] in {16 24 3} out {16 24 4} k 3x3 axis 0
+  1 maxpool2d from [] in {16 24 4} out {1 1 4} k 16x24 axis 0
+  outputs []
+global max pool -> 32x32:
+  0 conv2d from [] in {32 32 3} out {32 32 4} k 3x3 axis 0
+  1 maxpool2d from [] in {32 32 4} out {1 1 4} k 32x32 axis 0
+  outputs []
+global max pool -> 5x7:
+  0 conv2d from [] in {5 7 3} out {5 7 4} k 3x3 axis 0
+  1 maxpool2d from [] in {5 7 4} out {1 1 4} k 5x7 axis 0
+  outputs []
+global avg pool then conv -> 8x8:
+  0 conv2d from [] in {8 8 3} out {8 8 4} k 3x3 axis 0
+  1 avgpool2d from [] in {8 8 4} out {1 1 4} k 8x8 axis 0
+  2 conv2d from [] in {1 1 4} out {1 1 2} k 1x1 axis 0
+  outputs []
+global avg pool then conv -> 16x24:
+  0 conv2d from [] in {16 24 3} out {16 24 4} k 3x3 axis 0
+  1 avgpool2d from [] in {16 24 4} out {1 1 4} k 16x24 axis 0
+  2 conv2d from [] in {1 1 4} out {1 1 2} k 1x1 axis 0
+  outputs []
+global avg pool then conv -> 32x32:
+  0 conv2d from [] in {32 32 3} out {32 32 4} k 3x3 axis 0
+  1 avgpool2d from [] in {32 32 4} out {1 1 4} k 32x32 axis 0
+  2 conv2d from [] in {1 1 4} out {1 1 2} k 1x1 axis 0
+  outputs []
+global avg pool then conv -> 5x7:
+  0 conv2d from [] in {5 7 3} out {5 7 4} k 3x3 axis 0
+  1 avgpool2d from [] in {5 7 4} out {1 1 4} k 5x7 axis 0
+  2 conv2d from [] in {1 1 4} out {1 1 2} k 1x1 axis 0
+  outputs []
+plain pools -> 8x8:
+  0 conv2d from [] in {8 8 3} out {8 8 4} k 3x3 axis 0
+  1 maxpool2d from [] in {8 8 4} out {4 4 4} k 2x2 axis 0
+  2 avgpool2d from [] in {4 4 4} out {2 2 4} k 2x2 axis 0
+  outputs []
+plain pools -> 16x24:
+  0 conv2d from [] in {16 24 3} out {16 24 4} k 3x3 axis 0
+  1 maxpool2d from [] in {16 24 4} out {8 12 4} k 2x2 axis 0
+  2 avgpool2d from [] in {8 12 4} out {4 6 4} k 2x2 axis 0
+  outputs []
+plain pools -> 32x32:
+  0 conv2d from [] in {32 32 3} out {32 32 4} k 3x3 axis 0
+  1 maxpool2d from [] in {32 32 4} out {16 16 4} k 2x2 axis 0
+  2 avgpool2d from [] in {16 16 4} out {8 8 4} k 2x2 axis 0
+  outputs []
+plain pools -> 5x7:
+  0 conv2d from [] in {5 7 3} out {5 7 4} k 3x3 axis 0
+  1 maxpool2d from [] in {5 7 4} out {2 3 4} k 2x2 axis 0
+  2 avgpool2d from [] in {2 3 4} out {1 2 4} k 2x2 axis 0
+  outputs []
+mean -> 8x8:
+  0 conv2d from [] in {8 8 3} out {8 8 4} k 3x3 axis 0
+  1 mean from [] in {8 8 4} out {1 1 4} k 0x0 axis 0
+  outputs []
+mean -> 16x24:
+  0 conv2d from [] in {16 24 3} out {16 24 4} k 3x3 axis 0
+  1 mean from [] in {16 24 4} out {1 1 4} k 0x0 axis 0
+  outputs []
+mean -> 32x32:
+  0 conv2d from [] in {32 32 3} out {32 32 4} k 3x3 axis 0
+  1 mean from [] in {32 32 4} out {1 1 4} k 0x0 axis 0
+  outputs []
+mean -> 5x7:
+  0 conv2d from [] in {5 7 3} out {5 7 4} k 3x3 axis 0
+  1 mean from [] in {5 7 4} out {1 1 4} k 0x0 axis 0
+  outputs []
+add of two convs -> 8x8:
+  0 conv2d from [] in {8 8 3} out {8 8 4} k 3x3 axis 0
+  1 conv2d from [-1] in {8 8 3} out {8 8 4} k 1x1 axis 0
+  2 add from [1 0] in {8 8 4} out {8 8 4} k 0x0 axis 0
+  outputs []
+add of two convs -> 16x24:
+  0 conv2d from [] in {16 24 3} out {16 24 4} k 3x3 axis 0
+  1 conv2d from [-1] in {16 24 3} out {16 24 4} k 1x1 axis 0
+  2 add from [1 0] in {16 24 4} out {16 24 4} k 0x0 axis 0
+  outputs []
+add of two convs -> 32x32:
+  0 conv2d from [] in {32 32 3} out {32 32 4} k 3x3 axis 0
+  1 conv2d from [-1] in {32 32 3} out {32 32 4} k 1x1 axis 0
+  2 add from [1 0] in {32 32 4} out {32 32 4} k 0x0 axis 0
+  outputs []
+add of two convs -> 5x7:
+  0 conv2d from [] in {5 7 3} out {5 7 4} k 3x3 axis 0
+  1 conv2d from [-1] in {5 7 3} out {5 7 4} k 1x1 axis 0
+  2 add from [1 0] in {5 7 4} out {5 7 4} k 0x0 axis 0
+  outputs []
+concat axis 2 -> 8x8:
+  0 conv2d from [] in {8 8 3} out {8 8 4} k 3x3 axis 0
+  1 conv2d from [-1] in {8 8 3} out {8 8 4} k 1x1 axis 0
+  2 concat from [0 1] in {8 8 4} out {8 8 8} k 0x0 axis 2
+  outputs []
+concat axis 2 -> 16x24:
+  0 conv2d from [] in {16 24 3} out {16 24 4} k 3x3 axis 0
+  1 conv2d from [-1] in {16 24 3} out {16 24 4} k 1x1 axis 0
+  2 concat from [0 1] in {16 24 4} out {16 24 8} k 0x0 axis 2
+  outputs []
+concat axis 2 -> 32x32:
+  0 conv2d from [] in {32 32 3} out {32 32 4} k 3x3 axis 0
+  1 conv2d from [-1] in {32 32 3} out {32 32 4} k 1x1 axis 0
+  2 concat from [0 1] in {32 32 4} out {32 32 8} k 0x0 axis 2
+  outputs []
+concat axis 2 -> 5x7:
+  0 conv2d from [] in {5 7 3} out {5 7 4} k 3x3 axis 0
+  1 conv2d from [-1] in {5 7 3} out {5 7 4} k 1x1 axis 0
+  2 concat from [0 1] in {5 7 4} out {5 7 8} k 0x0 axis 2
+  outputs []
+concat axis 0 -> 8x8:
+  0 conv2d from [] in {8 8 3} out {8 8 4} k 3x3 axis 0
+  1 conv2d from [-1] in {8 8 3} out {8 8 4} k 1x1 axis 0
+  2 concat from [0 1] in {8 8 4} out {16 8 4} k 0x0 axis 0
+  outputs []
+concat axis 0 -> 16x24:
+  0 conv2d from [] in {16 24 3} out {16 24 4} k 3x3 axis 0
+  1 conv2d from [-1] in {16 24 3} out {16 24 4} k 1x1 axis 0
+  2 concat from [0 1] in {16 24 4} out {32 24 4} k 0x0 axis 0
+  outputs []
+concat axis 0 -> 32x32:
+  0 conv2d from [] in {32 32 3} out {32 32 4} k 3x3 axis 0
+  1 conv2d from [-1] in {32 32 3} out {32 32 4} k 1x1 axis 0
+  2 concat from [0 1] in {32 32 4} out {64 32 4} k 0x0 axis 0
+  outputs []
+concat axis 0 -> 5x7:
+  0 conv2d from [] in {5 7 3} out {5 7 4} k 3x3 axis 0
+  1 conv2d from [-1] in {5 7 3} out {5 7 4} k 1x1 axis 0
+  2 concat from [0 1] in {5 7 4} out {10 7 4} k 0x0 axis 0
+  outputs []
+concat axis 1 with the graph input -> 8x8:
+  0 conv2d from [] in {8 8 3} out {8 8 3} k 1x1 axis 0
+  1 concat from [-1 0] in {8 8 3} out {8 16 3} k 0x0 axis 1
+  outputs []
+concat axis 1 with the graph input -> 16x24:
+  0 conv2d from [] in {16 24 3} out {16 24 3} k 1x1 axis 0
+  1 concat from [-1 0] in {16 24 3} out {16 48 3} k 0x0 axis 1
+  outputs []
+concat axis 1 with the graph input -> 32x32:
+  0 conv2d from [] in {32 32 3} out {32 32 3} k 1x1 axis 0
+  1 concat from [-1 0] in {32 32 3} out {32 64 3} k 0x0 axis 1
+  outputs []
+concat axis 1 with the graph input -> 5x7:
+  0 conv2d from [] in {5 7 3} out {5 7 3} k 1x1 axis 0
+  1 concat from [-1 0] in {5 7 3} out {5 14 3} k 0x0 axis 1
+  outputs []
+concat bad axis -> 8x8:
+error: compile: layer 2 (concat): axis 3
+concat bad axis -> 16x24:
+error: compile: layer 2 (concat): axis 3
+concat bad axis -> 32x32:
+error: compile: layer 2 (concat): axis 3
+concat bad axis -> 5x7:
+error: compile: layer 2 (concat): axis 3
+concat reads forward -> 8x8:
+error: compile: layer 2 (concat) reads layer 2
+concat reads forward -> 16x24:
+error: compile: layer 2 (concat) reads layer 2
+concat reads forward -> 32x32:
+error: compile: layer 2 (concat) reads layer 2
+concat reads forward -> 5x7:
+error: compile: layer 2 (concat) reads layer 2
+fully connected -> 8x8:
+error: compile: layer not supported on the KPU: layer 1 (fc) depends on the input size
+fully connected -> 16x24:
+error: compile: layer not supported on the KPU: layer 1 (fc) depends on the input size
+fully connected -> 32x32:
+error: compile: layer not supported on the KPU: layer 1 (fc) depends on the input size
+fully connected -> 5x7:
+error: compile: layer not supported on the KPU: layer 1 (fc) depends on the input size
+reshape to a column -> 8x8:
+  0 conv2d from [] in {8 8 3} out {8 8 4} k 3x3 axis 0
+  1 reshape from [] in {8 8 4} out {64 1 4} k 0x0 axis 0
+  outputs []
+reshape to a column -> 16x24:
+  0 conv2d from [] in {16 24 3} out {16 24 4} k 3x3 axis 0
+  1 reshape from [] in {16 24 4} out {384 1 4} k 0x0 axis 0
+  outputs []
+reshape to a column -> 32x32:
+  0 conv2d from [] in {32 32 3} out {32 32 4} k 3x3 axis 0
+  1 reshape from [] in {32 32 4} out {1024 1 4} k 0x0 axis 0
+  outputs []
+reshape to a column -> 5x7:
+  0 conv2d from [] in {5 7 3} out {5 7 4} k 3x3 axis 0
+  1 reshape from [] in {5 7 4} out {35 1 4} k 0x0 axis 0
+  outputs []
+reshape to a row -> 8x8:
+  0 conv2d from [] in {8 8 3} out {8 8 4} k 3x3 axis 0
+  1 reshape from [] in {8 8 4} out {1 64 4} k 0x0 axis 0
+  outputs []
+reshape to a row -> 16x24:
+  0 conv2d from [] in {16 24 3} out {16 24 4} k 3x3 axis 0
+  1 reshape from [] in {16 24 4} out {1 384 4} k 0x0 axis 0
+  outputs []
+reshape to a row -> 32x32:
+  0 conv2d from [] in {32 32 3} out {32 32 4} k 3x3 axis 0
+  1 reshape from [] in {32 32 4} out {1 1024 4} k 0x0 axis 0
+  outputs []
+reshape to a row -> 5x7:
+  0 conv2d from [] in {5 7 3} out {5 7 4} k 3x3 axis 0
+  1 reshape from [] in {5 7 4} out {1 35 4} k 0x0 axis 0
+  outputs []
+reshape to a square -> 8x8:
+  0 conv2d from [] in {8 8 3} out {8 8 4} k 3x3 axis 0
+  1 reshape from [] in {8 8 4} out {8 8 4} k 0x0 axis 0
+  outputs []
+reshape to a square -> 16x24:
+error: compile: layer not supported on the KPU: layer 1 (reshape {8 8 4} → {8 8 4}) at {16 24 4}: only a reshape keeping its channels with one of H, W at 1 follows the input size
+reshape to a square -> 32x32:
+error: compile: layer not supported on the KPU: layer 1 (reshape {8 8 4} → {8 8 4}) at {32 32 4}: only a reshape keeping its channels with one of H, W at 1 follows the input size
+reshape to a square -> 5x7:
+error: compile: layer not supported on the KPU: layer 1 (reshape {8 8 4} → {8 8 4}) at {5 7 4}: only a reshape keeping its channels with one of H, W at 1 follows the input size
+fork 3 -> 8x8:
+  0 conv2d from [] in {8 8 4} out {8 8 4} k 3x3 axis 0
+  1 conv2d from [0] in {8 8 4} out {8 8 4} k 3x3 axis 0
+  2 conv2d from [] in {8 8 4} out {8 8 4} k 3x3 axis 0
+  3 conv2d from [] in {8 8 4} out {8 8 4} k 3x3 axis 0
+  4 conv2d from [0] in {8 8 4} out {8 8 8} k 1x1 axis 0
+  outputs [3 4]
+fork 3 -> 16x24:
+  0 conv2d from [] in {16 24 4} out {16 24 4} k 3x3 axis 0
+  1 conv2d from [0] in {16 24 4} out {16 24 4} k 3x3 axis 0
+  2 conv2d from [] in {16 24 4} out {16 24 4} k 3x3 axis 0
+  3 conv2d from [] in {16 24 4} out {16 24 4} k 3x3 axis 0
+  4 conv2d from [0] in {16 24 4} out {16 24 8} k 1x1 axis 0
+  outputs [3 4]
+fork 3 -> 32x32:
+  0 conv2d from [] in {32 32 4} out {32 32 4} k 3x3 axis 0
+  1 conv2d from [0] in {32 32 4} out {32 32 4} k 3x3 axis 0
+  2 conv2d from [] in {32 32 4} out {32 32 4} k 3x3 axis 0
+  3 conv2d from [] in {32 32 4} out {32 32 4} k 3x3 axis 0
+  4 conv2d from [0] in {32 32 4} out {32 32 8} k 1x1 axis 0
+  outputs [3 4]
+fork 3 -> 5x7:
+  0 conv2d from [] in {5 7 4} out {5 7 4} k 3x3 axis 0
+  1 conv2d from [0] in {5 7 4} out {5 7 4} k 3x3 axis 0
+  2 conv2d from [] in {5 7 4} out {5 7 4} k 3x3 axis 0
+  3 conv2d from [] in {5 7 4} out {5 7 4} k 3x3 axis 0
+  4 conv2d from [0] in {5 7 4} out {5 7 8} k 1x1 axis 0
+  outputs [3 4]
+stride chain 8 -> 8x8:
+  0 conv2d from [] in {8 8 3} out {4 4 4} k 3x3 axis 0
+  1 dwconv2d from [] in {4 4 4} out {2 2 4} k 3x3 axis 0
+  2 conv2d from [] in {2 2 4} out {2 2 6} k 1x1 axis 0
+  3 conv2d from [] in {2 2 6} out {1 1 6} k 3x3 axis 0
+  4 conv2d from [3] in {1 1 6} out {1 1 5} k 3x3 axis 0
+  outputs [2 4]
+stride chain 8 -> 16x24:
+  0 conv2d from [] in {16 24 3} out {8 12 4} k 3x3 axis 0
+  1 dwconv2d from [] in {8 12 4} out {4 6 4} k 3x3 axis 0
+  2 conv2d from [] in {4 6 4} out {4 6 6} k 1x1 axis 0
+  3 conv2d from [] in {4 6 6} out {2 3 6} k 3x3 axis 0
+  4 conv2d from [3] in {2 3 6} out {2 3 5} k 3x3 axis 0
+  outputs [2 4]
+stride chain 8 -> 32x32:
+  0 conv2d from [] in {32 32 3} out {16 16 4} k 3x3 axis 0
+  1 dwconv2d from [] in {16 16 4} out {8 8 4} k 3x3 axis 0
+  2 conv2d from [] in {8 8 4} out {8 8 6} k 1x1 axis 0
+  3 conv2d from [] in {8 8 6} out {4 4 6} k 3x3 axis 0
+  4 conv2d from [3] in {4 4 6} out {4 4 5} k 3x3 axis 0
+  outputs [2 4]
+stride chain 8 -> 5x7:
+  0 conv2d from [] in {5 7 3} out {3 4 4} k 3x3 axis 0
+  1 dwconv2d from [] in {3 4 4} out {2 2 4} k 3x3 axis 0
+  2 conv2d from [] in {2 2 4} out {2 2 6} k 1x1 axis 0
+  3 conv2d from [] in {2 2 6} out {1 1 6} k 3x3 axis 0
+  4 conv2d from [3] in {1 1 6} out {1 1 5} k 3x3 axis 0
+  outputs [2 4]
+stride chain 16 -> 8x8:
+  0 conv2d from [] in {8 8 3} out {4 4 4} k 3x3 axis 0
+  1 dwconv2d from [] in {4 4 4} out {2 2 4} k 3x3 axis 0
+  2 conv2d from [] in {2 2 4} out {2 2 6} k 1x1 axis 0
+  3 conv2d from [] in {2 2 6} out {1 1 6} k 3x3 axis 0
+  4 conv2d from [3] in {1 1 6} out {1 1 5} k 3x3 axis 0
+  outputs [2 4]
+stride chain 16 -> 16x24:
+  0 conv2d from [] in {16 24 3} out {8 12 4} k 3x3 axis 0
+  1 dwconv2d from [] in {8 12 4} out {4 6 4} k 3x3 axis 0
+  2 conv2d from [] in {4 6 4} out {4 6 6} k 1x1 axis 0
+  3 conv2d from [] in {4 6 6} out {2 3 6} k 3x3 axis 0
+  4 conv2d from [3] in {2 3 6} out {2 3 5} k 3x3 axis 0
+  outputs [2 4]
+stride chain 16 -> 32x32:
+  0 conv2d from [] in {32 32 3} out {16 16 4} k 3x3 axis 0
+  1 dwconv2d from [] in {16 16 4} out {8 8 4} k 3x3 axis 0
+  2 conv2d from [] in {8 8 4} out {8 8 6} k 1x1 axis 0
+  3 conv2d from [] in {8 8 6} out {4 4 6} k 3x3 axis 0
+  4 conv2d from [3] in {4 4 6} out {4 4 5} k 3x3 axis 0
+  outputs [2 4]
+stride chain 16 -> 5x7:
+  0 conv2d from [] in {5 7 3} out {3 4 4} k 3x3 axis 0
+  1 dwconv2d from [] in {3 4 4} out {2 2 4} k 3x3 axis 0
+  2 conv2d from [] in {2 2 4} out {2 2 6} k 1x1 axis 0
+  3 conv2d from [] in {2 2 6} out {1 1 6} k 3x3 axis 0
+  4 conv2d from [3] in {1 1 6} out {1 1 5} k 3x3 axis 0
+  outputs [2 4]
+ssd heads 16x16 -> 8x8:
+  0 conv2d from [] in {8 8 4} out {8 8 4} k 3x3 axis 0
+  1 conv2d from [] in {8 8 4} out {4 4 4} k 3x3 axis 0
+  2 conv2d from [0] in {8 8 4} out {8 8 8} k 1x1 axis 0
+  3 reshape from [] in {8 8 8} out {128 1 4} k 0x0 axis 0
+  4 conv2d from [1] in {4 4 4} out {4 4 8} k 1x1 axis 0
+  5 reshape from [] in {4 4 8} out {32 1 4} k 0x0 axis 0
+  6 conv2d from [0] in {8 8 4} out {8 8 6} k 1x1 axis 0
+  7 reshape from [] in {8 8 6} out {1 128 3} k 0x0 axis 0
+  8 conv2d from [1] in {4 4 4} out {4 4 6} k 1x1 axis 0
+  9 reshape from [] in {4 4 6} out {1 32 3} k 0x0 axis 0
+  10 concat from [3 5] in {128 1 4} out {160 1 4} k 0x0 axis 0
+  11 reshape from [] in {160 1 4} out {1 160 4} k 0x0 axis 0
+  12 concat from [7 9] in {1 128 3} out {1 160 3} k 0x0 axis 1
+  13 logistic from [] in {1 160 3} out {1 160 3} k 0x0 axis 0
+  outputs [11 13]
+ssd heads 16x16 -> 16x24:
+  0 conv2d from [] in {16 24 4} out {16 24 4} k 3x3 axis 0
+  1 conv2d from [] in {16 24 4} out {8 12 4} k 3x3 axis 0
+  2 conv2d from [0] in {16 24 4} out {16 24 8} k 1x1 axis 0
+  3 reshape from [] in {16 24 8} out {768 1 4} k 0x0 axis 0
+  4 conv2d from [1] in {8 12 4} out {8 12 8} k 1x1 axis 0
+  5 reshape from [] in {8 12 8} out {192 1 4} k 0x0 axis 0
+  6 conv2d from [0] in {16 24 4} out {16 24 6} k 1x1 axis 0
+  7 reshape from [] in {16 24 6} out {1 768 3} k 0x0 axis 0
+  8 conv2d from [1] in {8 12 4} out {8 12 6} k 1x1 axis 0
+  9 reshape from [] in {8 12 6} out {1 192 3} k 0x0 axis 0
+  10 concat from [3 5] in {768 1 4} out {960 1 4} k 0x0 axis 0
+  11 reshape from [] in {960 1 4} out {1 960 4} k 0x0 axis 0
+  12 concat from [7 9] in {1 768 3} out {1 960 3} k 0x0 axis 1
+  13 logistic from [] in {1 960 3} out {1 960 3} k 0x0 axis 0
+  outputs [11 13]
+ssd heads 16x16 -> 32x32:
+  0 conv2d from [] in {32 32 4} out {32 32 4} k 3x3 axis 0
+  1 conv2d from [] in {32 32 4} out {16 16 4} k 3x3 axis 0
+  2 conv2d from [0] in {32 32 4} out {32 32 8} k 1x1 axis 0
+  3 reshape from [] in {32 32 8} out {2048 1 4} k 0x0 axis 0
+  4 conv2d from [1] in {16 16 4} out {16 16 8} k 1x1 axis 0
+  5 reshape from [] in {16 16 8} out {512 1 4} k 0x0 axis 0
+  6 conv2d from [0] in {32 32 4} out {32 32 6} k 1x1 axis 0
+  7 reshape from [] in {32 32 6} out {1 2048 3} k 0x0 axis 0
+  8 conv2d from [1] in {16 16 4} out {16 16 6} k 1x1 axis 0
+  9 reshape from [] in {16 16 6} out {1 512 3} k 0x0 axis 0
+  10 concat from [3 5] in {2048 1 4} out {2560 1 4} k 0x0 axis 0
+  11 reshape from [] in {2560 1 4} out {1 2560 4} k 0x0 axis 0
+  12 concat from [7 9] in {1 2048 3} out {1 2560 3} k 0x0 axis 1
+  13 logistic from [] in {1 2560 3} out {1 2560 3} k 0x0 axis 0
+  outputs [11 13]
+ssd heads 16x16 -> 5x7:
+  0 conv2d from [] in {5 7 4} out {5 7 4} k 3x3 axis 0
+  1 conv2d from [] in {5 7 4} out {3 4 4} k 3x3 axis 0
+  2 conv2d from [0] in {5 7 4} out {5 7 8} k 1x1 axis 0
+  3 reshape from [] in {5 7 8} out {70 1 4} k 0x0 axis 0
+  4 conv2d from [1] in {3 4 4} out {3 4 8} k 1x1 axis 0
+  5 reshape from [] in {3 4 8} out {24 1 4} k 0x0 axis 0
+  6 conv2d from [0] in {5 7 4} out {5 7 6} k 1x1 axis 0
+  7 reshape from [] in {5 7 6} out {1 70 3} k 0x0 axis 0
+  8 conv2d from [1] in {3 4 4} out {3 4 6} k 1x1 axis 0
+  9 reshape from [] in {3 4 6} out {1 24 3} k 0x0 axis 0
+  10 concat from [3 5] in {70 1 4} out {94 1 4} k 0x0 axis 0
+  11 reshape from [] in {94 1 4} out {1 94 4} k 0x0 axis 0
+  12 concat from [7 9] in {1 70 3} out {1 94 3} k 0x0 axis 1
+  13 logistic from [] in {1 94 3} out {1 94 3} k 0x0 axis 0
+  outputs [11 13]
+ssd heads 8x8 -> 8x8:
+  0 conv2d from [] in {8 8 4} out {8 8 4} k 3x3 axis 0
+  1 conv2d from [] in {8 8 4} out {4 4 4} k 3x3 axis 0
+  2 conv2d from [0] in {8 8 4} out {8 8 8} k 1x1 axis 0
+  3 reshape from [] in {8 8 8} out {128 1 4} k 0x0 axis 0
+  4 conv2d from [1] in {4 4 4} out {4 4 8} k 1x1 axis 0
+  5 reshape from [] in {4 4 8} out {32 1 4} k 0x0 axis 0
+  6 conv2d from [0] in {8 8 4} out {8 8 6} k 1x1 axis 0
+  7 reshape from [] in {8 8 6} out {1 128 3} k 0x0 axis 0
+  8 conv2d from [1] in {4 4 4} out {4 4 6} k 1x1 axis 0
+  9 reshape from [] in {4 4 6} out {1 32 3} k 0x0 axis 0
+  10 concat from [3 5] in {128 1 4} out {160 1 4} k 0x0 axis 0
+  11 reshape from [] in {160 1 4} out {1 160 4} k 0x0 axis 0
+  12 concat from [7 9] in {1 128 3} out {1 160 3} k 0x0 axis 1
+  13 logistic from [] in {1 160 3} out {1 160 3} k 0x0 axis 0
+  outputs [11 13]
+ssd heads 8x8 -> 16x24:
+  0 conv2d from [] in {16 24 4} out {16 24 4} k 3x3 axis 0
+  1 conv2d from [] in {16 24 4} out {8 12 4} k 3x3 axis 0
+  2 conv2d from [0] in {16 24 4} out {16 24 8} k 1x1 axis 0
+  3 reshape from [] in {16 24 8} out {768 1 4} k 0x0 axis 0
+  4 conv2d from [1] in {8 12 4} out {8 12 8} k 1x1 axis 0
+  5 reshape from [] in {8 12 8} out {192 1 4} k 0x0 axis 0
+  6 conv2d from [0] in {16 24 4} out {16 24 6} k 1x1 axis 0
+  7 reshape from [] in {16 24 6} out {1 768 3} k 0x0 axis 0
+  8 conv2d from [1] in {8 12 4} out {8 12 6} k 1x1 axis 0
+  9 reshape from [] in {8 12 6} out {1 192 3} k 0x0 axis 0
+  10 concat from [3 5] in {768 1 4} out {960 1 4} k 0x0 axis 0
+  11 reshape from [] in {960 1 4} out {1 960 4} k 0x0 axis 0
+  12 concat from [7 9] in {1 768 3} out {1 960 3} k 0x0 axis 1
+  13 logistic from [] in {1 960 3} out {1 960 3} k 0x0 axis 0
+  outputs [11 13]
+ssd heads 8x8 -> 32x32:
+  0 conv2d from [] in {32 32 4} out {32 32 4} k 3x3 axis 0
+  1 conv2d from [] in {32 32 4} out {16 16 4} k 3x3 axis 0
+  2 conv2d from [0] in {32 32 4} out {32 32 8} k 1x1 axis 0
+  3 reshape from [] in {32 32 8} out {2048 1 4} k 0x0 axis 0
+  4 conv2d from [1] in {16 16 4} out {16 16 8} k 1x1 axis 0
+  5 reshape from [] in {16 16 8} out {512 1 4} k 0x0 axis 0
+  6 conv2d from [0] in {32 32 4} out {32 32 6} k 1x1 axis 0
+  7 reshape from [] in {32 32 6} out {1 2048 3} k 0x0 axis 0
+  8 conv2d from [1] in {16 16 4} out {16 16 6} k 1x1 axis 0
+  9 reshape from [] in {16 16 6} out {1 512 3} k 0x0 axis 0
+  10 concat from [3 5] in {2048 1 4} out {2560 1 4} k 0x0 axis 0
+  11 reshape from [] in {2560 1 4} out {1 2560 4} k 0x0 axis 0
+  12 concat from [7 9] in {1 2048 3} out {1 2560 3} k 0x0 axis 1
+  13 logistic from [] in {1 2560 3} out {1 2560 3} k 0x0 axis 0
+  outputs [11 13]
+ssd heads 8x8 -> 5x7:
+  0 conv2d from [] in {5 7 4} out {5 7 4} k 3x3 axis 0
+  1 conv2d from [] in {5 7 4} out {3 4 4} k 3x3 axis 0
+  2 conv2d from [0] in {5 7 4} out {5 7 8} k 1x1 axis 0
+  3 reshape from [] in {5 7 8} out {70 1 4} k 0x0 axis 0
+  4 conv2d from [1] in {3 4 4} out {3 4 8} k 1x1 axis 0
+  5 reshape from [] in {3 4 8} out {24 1 4} k 0x0 axis 0
+  6 conv2d from [0] in {5 7 4} out {5 7 6} k 1x1 axis 0
+  7 reshape from [] in {5 7 6} out {1 70 3} k 0x0 axis 0
+  8 conv2d from [1] in {3 4 4} out {3 4 6} k 1x1 axis 0
+  9 reshape from [] in {3 4 6} out {1 24 3} k 0x0 axis 0
+  10 concat from [3 5] in {70 1 4} out {94 1 4} k 0x0 axis 0
+  11 reshape from [] in {94 1 4} out {1 94 4} k 0x0 axis 0
+  12 concat from [7 9] in {1 70 3} out {1 94 3} k 0x0 axis 1
+  13 logistic from [] in {1 94 3} out {1 94 3} k 0x0 axis 0
+  outputs [11 13]
+tail -> 8x8:
+  0 pad from [] in {8 8 8} out {10 10 8} k 0x0 axis 0
+  1 conv2d from [] in {10 10 8} out {4 4 16} k 3x3 axis 0
+  2 conv2d from [1] in {4 4 16} out {4 4 8} k 1x1 axis 0
+  3 conv2d from [1] in {4 4 16} out {4 4 12} k 1x1 axis 0
+  4 conv2d from [1] in {4 4 16} out {4 4 16} k 1x1 axis 0
+  5 pad from [4] in {4 4 16} out {6 6 16} k 0x0 axis 0
+  6 conv2d from [] in {6 6 16} out {2 2 16} k 3x3 axis 0
+  7 conv2d from [6] in {2 2 16} out {2 2 6} k 1x1 axis 0
+  8 conv2d from [6] in {2 2 16} out {2 2 16} k 1x1 axis 0
+  9 pad from [8] in {2 2 16} out {4 4 16} k 0x0 axis 0
+  10 conv2d from [] in {4 4 16} out {1 1 16} k 3x3 axis 0
+  11 conv2d from [10] in {1 1 16} out {1 1 4} k 1x1 axis 0
+  outputs [2 3 7 11]
+tail -> 16x24:
+  0 pad from [] in {16 24 8} out {18 26 8} k 0x0 axis 0
+  1 conv2d from [] in {18 26 8} out {8 12 16} k 3x3 axis 0
+  2 conv2d from [1] in {8 12 16} out {8 12 8} k 1x1 axis 0
+  3 conv2d from [1] in {8 12 16} out {8 12 12} k 1x1 axis 0
+  4 conv2d from [1] in {8 12 16} out {8 12 16} k 1x1 axis 0
+  5 pad from [4] in {8 12 16} out {10 14 16} k 0x0 axis 0
+  6 conv2d from [] in {10 14 16} out {4 6 16} k 3x3 axis 0
+  7 conv2d from [6] in {4 6 16} out {4 6 6} k 1x1 axis 0
+  8 conv2d from [6] in {4 6 16} out {4 6 16} k 1x1 axis 0
+  9 pad from [8] in {4 6 16} out {6 8 16} k 0x0 axis 0
+  10 conv2d from [] in {6 8 16} out {2 3 16} k 3x3 axis 0
+  11 conv2d from [10] in {2 3 16} out {2 3 4} k 1x1 axis 0
+  outputs [2 3 7 11]
+tail -> 32x32:
+  0 pad from [] in {32 32 8} out {34 34 8} k 0x0 axis 0
+  1 conv2d from [] in {34 34 8} out {16 16 16} k 3x3 axis 0
+  2 conv2d from [1] in {16 16 16} out {16 16 8} k 1x1 axis 0
+  3 conv2d from [1] in {16 16 16} out {16 16 12} k 1x1 axis 0
+  4 conv2d from [1] in {16 16 16} out {16 16 16} k 1x1 axis 0
+  5 pad from [4] in {16 16 16} out {18 18 16} k 0x0 axis 0
+  6 conv2d from [] in {18 18 16} out {8 8 16} k 3x3 axis 0
+  7 conv2d from [6] in {8 8 16} out {8 8 6} k 1x1 axis 0
+  8 conv2d from [6] in {8 8 16} out {8 8 16} k 1x1 axis 0
+  9 pad from [8] in {8 8 16} out {10 10 16} k 0x0 axis 0
+  10 conv2d from [] in {10 10 16} out {4 4 16} k 3x3 axis 0
+  11 conv2d from [10] in {4 4 16} out {4 4 4} k 1x1 axis 0
+  outputs [2 3 7 11]
+tail -> 5x7:
+  0 pad from [] in {5 7 8} out {7 9 8} k 0x0 axis 0
+  1 conv2d from [] in {7 9 8} out {3 4 16} k 3x3 axis 0
+  2 conv2d from [1] in {3 4 16} out {3 4 8} k 1x1 axis 0
+  3 conv2d from [1] in {3 4 16} out {3 4 12} k 1x1 axis 0
+  4 conv2d from [1] in {3 4 16} out {3 4 16} k 1x1 axis 0
+  5 pad from [4] in {3 4 16} out {5 6 16} k 0x0 axis 0
+  6 conv2d from [] in {5 6 16} out {2 2 16} k 3x3 axis 0
+  7 conv2d from [6] in {2 2 16} out {2 2 6} k 1x1 axis 0
+  8 conv2d from [6] in {2 2 16} out {2 2 16} k 1x1 axis 0
+  9 pad from [8] in {2 2 16} out {4 4 16} k 0x0 axis 0
+  10 conv2d from [] in {4 4 16} out {1 1 16} k 3x3 axis 0
+  11 conv2d from [10] in {1 1 16} out {1 1 4} k 1x1 axis 0
+  outputs [2 3 7 11]

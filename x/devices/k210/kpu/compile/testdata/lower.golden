@@ -1,0 +1,32 @@
+1x1: 842c22ab047a03a0 weights 16 bn 32 act 144
+3x3 same: 8b2c832033d0e290 weights 216 bn 48 act 144
+dw 3x3 same: d6af328634008f26 weights 36 bn 32 act 144
+3x3 + max pool 2: 05658aef749049b3 weights 144 bn 32 act 144
+3x3 + avg pool 4: a2273e537fd6a511 weights 144 bn 32 act 144
+3x3 + ReLU: c1440fc1176a5c70 weights 144 bn 32 act 144
+3x3 + ReLU6: 107b3035bcbf05d7 weights 144 bn 32 act 144
+3x3 + logistic refused: error: compile: layer not supported on the KPU: fused activation logistic
+3x3 + act not chaining: error: compile: layer not supported on the KPU: relu does not chain with the conv
+s2 3x3 valid + Pad: 460333b1c5df988b weights 144 bn 32 act 144
+s2 dw full + Pad: edb7eee53a88f322 weights 36 bn 32 act 144
+s2 3x3 same full: e6ab55077ea43015 weights 144 bn 32 act 144
+1x1 subsample: eab7fd56550c2c01 weights 16 bn 32 act 144
+1x1 subsample odd: 0a96108e7e8041a1 weights 16 bn 32 act 144
+widen 3x3 same on 2x2: dc81efa26e285963 weights 144 bn 32 act 144
+widen pool refused: error: compile: layer not supported on the KPU: a pool on a map smaller than 4×4
+widen on a wide map: e6ab55077ea43015 weights 144 bn 32 act 144
+weight zero point: 7013dd9cb339796d weights 144 bn 32 act 144
+RoundTFLite: 8a27f5dbf13552b6 weights 144 bn 32 act 144
+kind: error: compile: layer not supported on the KPU: kind fc
+5x5: error: compile: layer not supported on the KPU: 5×5 kernel
+3x1: error: compile: layer not supported on the KPU: 3×1 kernel
+dw 1x1: error: compile: layer not supported on the KPU: 1×1 kernel
+max rows: 5c40e81aee30df2c weights 1 bn 8 act 144
+one row too many: error: compile: layer not supported on the KPU: a 257-row KPU input (at most 256)
+tall input: error: compile: layer not supported on the KPU: a 258-row KPU input (at most 256)
+dw multiplier 2: error: compile: layer not supported on the KPU: depthwise multiplier 2
+short weights: error: kmodel: malformed file: 143 weights, 4 requants, 4 biases for 4 output channels
+short requant: error: kmodel: malformed file: 144 weights, 3 requants, 4 biases for 4 output channels
+short bias: error: kmodel: malformed file: 144 weights, 4 requants, 3 biases for 4 output channels
+clamp reversed: error: kmodel: malformed file: clamp [5, -5]
+nil bias: 6e24995c0a7f1e77 weights 144 bn 32 act 144
