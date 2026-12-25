@@ -88,3 +88,20 @@ func TestRoundTripRandomFramesSplitAtRandomCuts(t *testing.T) {
 		}
 	}
 }
+
+// TestDecoderSkipsInvalidSymbols pins what the Decoder's type doc says: a pair holding a symbol that is not a data
+// symbol (here each control symbol in turn, in either position) gives no output byte, and the pairs around it decode.
+func TestDecoderSkipsInvalidSymbols(t *testing.T) {
+	var out codectest.Sink
+	for _, c := range standardControl {
+		for pos := 0; pos < 2; pos++ {
+			pair := []byte{standardData[0x3], standardData[0xA]} // decodes to 0xA3
+			pair[pos] = c
+			in := append(append(append([]byte(nil), standardData[0x1], standardData[0x2]), pair...), standardData[0x5], standardData[0x6])
+			dec := NewDecoder()
+			if got := codectest.Run(dec, in, 0, &out); !bytes.Equal(got, []byte{0x21, 0x65}) {
+				t.Errorf("control symbol %05b in position %d: decoded %#x, want 21 65 (the bad pair skipped)", c, pos, got)
+			}
+		}
+	}
+}

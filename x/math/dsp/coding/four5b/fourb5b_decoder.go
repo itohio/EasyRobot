@@ -13,6 +13,10 @@ import (
 // 4b/5b decodes 5-bit symbols back to 4-bit nibbles.
 // Each 2 input bytes (2 symbols, 10 bits) produce 1 output byte (2 nibbles).
 // Input size: output_size * 2 (2 bytes per output byte)
+//
+// Invalid symbols are skipped: a pair of input bytes in which either 5-bit symbol (the low 5 bits of the byte) is not
+// one of the 16 data symbols, such as an Idle, J, K, T, R, S, Q or H control symbol, produces no output byte and
+// Process reports nothing, so the decoded stream is shorter than the data sent.
 type Decoder struct {
 	// Scratch kept between calls so that Process allocates nothing once warm: the bytes read and the bytes
 	// made from them. A Decoder keeps state and is not for concurrent use.
