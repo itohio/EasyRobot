@@ -243,8 +243,11 @@ func (t Tensor) ScatterAdd(dst types.Tensor, index types.Tensor, value types.Ten
 
 	switch t.Data().(type) {
 	case []float32:
-		// Get data
-		dstData := types.GetTensorData[[]float32](dst)
+		// The kernel walks the three buffers linearly: strided operands are read through contiguous copies, and a
+		// strided destination is a scratch tensor that is copied back (clearing only the destination's own elements).
+		index, value = contiguousCopy(index), contiguousCopy(value)
+		target, strided := scratchFor(dst)
+		dstData := types.GetTensorData[[]float32](target)
 		for i := range dstData {
 			dstData[i] = 0
 		}
@@ -260,7 +263,7 @@ func (t Tensor) ScatterAdd(dst types.Tensor, index types.Tensor, value types.Ten
 			outHeight, outWidth,
 		)
 
-		return dst
+		return finishScratch(dst, target, strided)
 	default:
 		panic(fmt.Sprintf("tensor.ScatterAdd: unsupported data type: %T", t.Data()))
 	}
