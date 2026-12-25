@@ -9,6 +9,12 @@ import (
 
 type namedFloat float32
 
+// sumOfTenthsAndFifths is 0.1+0.2 in float64, which is 0.30000000000000004 (the constant expression would be exact).
+func sumOfTenthsAndFifths() float64 {
+	a, b := 0.1, 0.2
+	return a + b
+}
+
 func marshalToString(value any, opts ...types.Option) (out string, err error, panicked any) {
 	defer func() { panicked = recover() }()
 	var buf bytes.Buffer
@@ -36,6 +42,7 @@ func TestMarshalSliceCharacterisation(t *testing.T) {
 		{"f32 col", []float32{1.5, -2, 3}, []types.Option{col}, "# dtype: FP32\n1.5\n-2\n3\n", "", false},
 		{"f32 col header", []float32{1.5, -2, 3}, []types.Option{col, hdr}, "# dtype: FP32\nvalue\n1.5\n-2\n3\n", "", false},
 		{"f64 row", []float64{1e-7, 2.25}, nil, "# dtype: FP64\n1e-07,2.25\n", "", false},
+		{"f64 row keeps float64 precision", []float64{sumOfTenthsAndFifths()}, nil, "# dtype: FP64\n0.30000000000000004\n", "", false},
 		{"f64 col header", []float64{1e-7, 2.25}, []types.Option{col, hdr}, "# dtype: FP64\nvalue\n1e-07\n2.25\n", "", false},
 		{"c64 row", []complex64{1 + 2i, 3 - 4i}, nil, "# dtype: C64\n1+2i,3-4i\n", "", false},
 		{"c64 col", []complex64{1 + 2i, 3 - 4i, -1i}, []types.Option{col}, "# dtype: C64\n1+2i\n3-4i\n0-1i\n", "", false},
