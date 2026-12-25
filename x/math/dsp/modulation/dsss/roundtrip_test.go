@@ -147,16 +147,25 @@ func TestRoundtrip_ModulationOrders(t *testing.T) {
 	}
 }
 
+// noiseFloorThreshold is the energy threshold that sits above the noise floor of a padding that holds nothing but noise: the receiver mixes the signal with
+// the carrier, which halves the energy of white noise, and 3 times that is clear of the spread of a window's energy (a few percent at 96 samples).
+func noiseFloorThreshold(padding []float32) float32 {
+	if len(padding) == 0 {
+		return 0
+	}
+	var sum float32
+	for _, v := range padding {
+		sum += v * v
+	}
+	return 3 * 0.5 * sum / float32(len(padding))
+}
+
 func runRoundtrip(t *testing.T, cfg Config, payload []byte, snrDb float32) {
 	t.Helper()
 
 	mod, err := NewModulator(cfg)
 	require.NoError(t, err)
 
-	demod, err := NewDemodulator(cfg)
-	require.NoError(t, err)
-	// TODO: Set target SNR for SNR-based threshold calculation
-	// demod.SetTargetSNR(snrDb)
 
 	// Create bytesToBits converter for DSSS
 	bytesToBits := func(data []byte) (buffer.Reader[byte], error) {
@@ -212,6 +221,15 @@ func runRoundtrip(t *testing.T, cfg Config, payload []byte, snrDb float32) {
 	)
 	require.NotNil(t, samples, "samples should not be nil")
 	require.Greater(t, len(samples), 0, "samples should not be empty")
+
+	// The receiver detects a transmission by the energy of a symbol window against cfg.EnergyThreshold, and nothing adapts that threshold to the noise
+	// (there is no SNR-based threshold in the receiver). A fixed 1e-3 is under the noise floor from about 16 dB down, so the receiver switched on at sample 0
+	// on the noise of the padding, never switched off, and reported a transmission start of 0, the value that means "none". The test sets the
+	// threshold the way a deployment would: above the noise floor, measured on the padding before the signal.
+	cfg.EnergyThreshold = max(cfg.EnergyThreshold, noiseFloorThreshold(samples[:max(transmitSignalStart, 0)]))
+
+	demod, err := NewDemodulator(cfg)
+	require.NoError(t, err)
 
 	// Receive: process samples through demodulator
 	// Reset demodulator to ensure clean state
