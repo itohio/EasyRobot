@@ -75,31 +75,35 @@ func (t Tensor) Empty() bool {
 	return t.shape == nil && t.data == nil
 }
 
-// ID returns the address of element 0 of the tensor's backing slice, 0 for an empty tensor and for a backing slice of a
-// type other than float32, float64, int8, int16, int32, int64 or int. It panics for a tensor whose backing slice has
-// length 0 and which is not Empty.
+// ID returns the address of element 0 of the tensor's backing slice. It is 0 for a tensor without elements, the zero
+// Tensor included, and for a backing slice of a type other than float32, float64, int8, int16, int32, int64 or int.
 func (t Tensor) ID() uintptr {
-	if t.Empty() {
-		return 0
-	}
-	switch t := t.data.(type) {
+	switch data := t.data.(type) {
 	case []float32:
-		return uintptr(unsafe.Pointer(&t[0]))
+		return addressOfFirst(data)
 	case []float64:
-		return uintptr(unsafe.Pointer(&t[0]))
+		return addressOfFirst(data)
 	case []int16:
-		return uintptr(unsafe.Pointer(&t[0]))
+		return addressOfFirst(data)
 	case []int8:
-		return uintptr(unsafe.Pointer(&t[0]))
+		return addressOfFirst(data)
 	case []int32:
-		return uintptr(unsafe.Pointer(&t[0]))
+		return addressOfFirst(data)
 	case []int:
-		return uintptr(unsafe.Pointer(&t[0]))
+		return addressOfFirst(data)
 	case []int64:
-		return uintptr(unsafe.Pointer(&t[0]))
+		return addressOfFirst(data)
 	default:
 		return 0
 	}
+}
+
+// addressOfFirst is the address of s[0], or 0 if s has no elements.
+func addressOfFirst[T any](s []T) uintptr {
+	if len(s) == 0 {
+		return 0
+	}
+	return uintptr(unsafe.Pointer(&s[0]))
 }
 
 // DataType returns the tensor's data type.
