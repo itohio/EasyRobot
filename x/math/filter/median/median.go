@@ -3,8 +3,6 @@ package median
 // Median filter for noise reduction while preserving edges
 
 import (
-	"sort"
-
 	"github.com/itohio/EasyRobot/x/math/vec"
 	vecTypes "github.com/itohio/EasyRobot/x/math/vec/types"
 )
@@ -15,7 +13,8 @@ type Filter struct {
 	windowSize int
 	buffer     vec.Vector
 	index      int
-	count      int // samples seen, up to windowSize
+	count      int        // samples seen, up to windowSize
+	scratch    vec.Vector // the window sorted, reused by every Process
 }
 
 // New creates a new median filter.
@@ -33,6 +32,7 @@ func New(windowSize int) *Filter {
 	return &Filter{
 		windowSize: windowSize,
 		buffer:     vec.New(windowSize),
+		scratch:    vec.New(windowSize),
 	}
 }
 
@@ -59,10 +59,16 @@ func (mf *Filter) Process(sample float32) float32 {
 		return sample
 	}
 
-	// The samples seen are the first count entries of the buffer until it wraps, all of it after
-	sorted := make([]float32, mf.count)
-	copy(sorted, mf.buffer[:mf.count])
-	sort.Slice(sorted, func(i, j int) bool { return sorted[i] < sorted[j] })
+	// The samples seen are the first count entries of the buffer until it wraps, all of it after. Insertion sort in the
+	// scratch window: the windows are small and it allocates nothing.
+	sorted := mf.scratch[:mf.count]
+	for i, v := range mf.buffer[:mf.count] {
+		j := i
+		for ; j > 0 && sorted[j-1] > v; j-- {
+			sorted[j] = sorted[j-1]
+		}
+		sorted[j] = v
+	}
 	return sorted[mf.count/2]
 }
 

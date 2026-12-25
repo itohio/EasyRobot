@@ -51,3 +51,15 @@ func TestMedianWarmUpIgnoresTheEmptyBuffer(t *testing.T) {
 		}
 	}
 }
+
+// Process allocates nothing once the filter is built.
+func TestMedianProcessAllocatesNothing(t *testing.T) {
+	f := New(9)
+	for i := 0; i < 20; i++ {
+		f.Process(float32(i))
+	}
+	x := float32(0)
+	if n := testing.AllocsPerRun(100, func() { x++; f.Process(x) }); n != 0 {
+		t.Fatalf("Process allocates %v times", n)
+	}
+}
