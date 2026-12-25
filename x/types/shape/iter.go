@@ -101,9 +101,10 @@ func AdvanceOffsets4(shape []int, indices []int, offsets []int, stridesDst, stri
 // IterateOffsets iterates over all multi-dimensional indices in the given shape,
 // computing linear offsets for each set of strides, and calls the callback with offsets.
 // This is a convenience wrapper around AdvanceOffsets.
+// A shape that holds no elements (empty, or with a dimension that is not positive) is not visited at all.
 // Uses stack-allocated arrays for indices and offsets (shapes are constrained to MAX_DIMS).
 func IterateOffsets(shape []int, stridesDst, stridesSrc []int, callback func(offsets []int)) {
-	if len(shape) == 0 {
+	if SizeFromShape(shape) == 0 {
 		return
 	}
 
@@ -125,9 +126,10 @@ func IterateOffsets(shape []int, stridesDst, stridesSrc []int, callback func(off
 // IterateOffsetsWithIndices iterates over all multi-dimensional indices in the given shape,
 // computing linear offsets for each set of strides, and calls the callback with both indices and offsets.
 // This is a convenience wrapper around AdvanceOffsets.
+// A shape that holds no elements (empty, or with a dimension that is not positive) is not visited at all.
 // Uses stack-allocated arrays for indices and offsets (shapes are constrained to MAX_DIMS).
 func IterateOffsetsWithIndices(shape []int, stridesDst, stridesSrc []int, callback func(indices []int, offsets []int)) {
-	if len(shape) == 0 {
+	if SizeFromShape(shape) == 0 {
 		return
 	}
 
