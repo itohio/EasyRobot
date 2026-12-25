@@ -313,6 +313,19 @@ func (m *Marshaller) marshalSliceRow(writer *csv.Writer, rv reflect.Value, kind 
 		}
 	}
 
+	row, err := sliceRowCells(rv, kind)
+	if err != nil {
+		return err
+	}
+	if err := writer.Write(row); err != nil {
+		return types.NewError("marshal", "csv", "failed to write row", err)
+	}
+	return nil
+}
+
+// sliceRowCells formats the elements of rv, whose elements are of kind kind, as the cells of one CSV row.
+func sliceRowCells(rv reflect.Value, kind reflect.Kind) ([]string, error) {
+	length := rv.Len()
 	row := make([]string, length)
 	switch kind {
 	case reflect.Float32:
@@ -342,13 +355,9 @@ func (m *Marshaller) marshalSliceRow(writer *csv.Writer, rv reflect.Value, kind 
 		values := rv.Interface().([]string)
 		copy(row, values)
 	default:
-		return types.NewError("marshal", "csv", fmt.Sprintf("unsupported slice element type: %s", kind), nil)
+		return nil, types.NewError("marshal", "csv", fmt.Sprintf("unsupported slice element type: %s", kind), nil)
 	}
-
-	if err := writer.Write(row); err != nil {
-		return types.NewError("marshal", "csv", "failed to write row", err)
-	}
-	return nil
+	return row, nil
 }
 
 // writeFloat32Column writes a float32 column.
