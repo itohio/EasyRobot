@@ -168,20 +168,25 @@ func TestReadWhileTheDecoderAssemblesTheNextRotation(t *testing.T) {
 	}
 }
 
-// Close stops the read loop: no goroutine of the device is left running.
+// Close stops the read loop: no goroutine of the device is left running. The test waits for each device's decoder to have
+// finished a scan (so its goroutine is certainly running) before closing it, and then for the goroutine count to fall back;
+// the 2 s bound only caps a failure, a device that does stop is seen to stop as soon as its goroutine returns.
 func TestCloseLeavesNoGoroutine(t *testing.T) {
 	defer deadline(t)()
 	before := runtime.NumGoroutine()
 	for i := 0; i < 5; i++ {
 		data, _ := rotationStream(2)
 		dev := New(context.Background(), &stubSerial{data: data}, nil, 0, 3600)
+		scanned := make(chan struct{})
+		var once sync.Once
+		dev.OnRead(func(matTypes.Matrix) { once.Do(func() { close(scanned) }) })
 		_ = dev.Configure(false)
-		time.Sleep(20 * time.Millisecond)
+		<-scanned
 		dev.Close()
 	}
-	deadlineAt := time.Now().Add(2 * time.Second)
-	for runtime.NumGoroutine() > before && time.Now().Before(deadlineAt) {
-		time.Sleep(10 * time.Millisecond)
+	limit := time.Now().Add(2 * time.Second)
+	for runtime.NumGoroutine() > before && time.Now().Before(limit) {
+		runtime.Gosched()
 	}
 	if after := runtime.NumGoroutine(); after > before {
 		t.Fatalf("%d goroutines before, %d after Close", before, after)
