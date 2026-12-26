@@ -456,13 +456,13 @@ Converts CIE LAB to CIE XYZ color space.
 Converts CIE XYZ to sRGB.
 
 **Parameters:**
-- `X, Y, Z float32` – XYZ tristimulus values (D65 white point assumed)
+- `X, Y, Z float32` – XYZ tristimulus values on the package's 0-100 scale (D65 white point assumed; D65 white is 95.047, 100, 108.883)
 - `out255 bool` – If true, return 0-255 range; if false, return 0-1 range
 
 **Returns:** `(r, g, b float32)`
 
 **Transform:**
-1. Linear RGB = M_XYZ_to_RGB * XYZ
+1. Linear RGB = M_XYZ_to_RGB * (XYZ / 100)
 2. Apply sRGB gamma correction
 3. Clip to [0, 1] then scale to [0, 255] if `out255=true`
 
@@ -473,12 +473,12 @@ Converts sRGB to CIE XYZ (D65 white point).
 **Parameters:**
 - `r, g, b float32` – RGB values (0-255 or 0-1, auto-detected)
 
-**Returns:** `(X, Y, Z float32)`
+**Returns:** `(X, Y, Z float32)` on the 0-100 scale (white is Y = 100)
 
 **Transform:**
 1. Normalize to [0, 1] if values > 1
 2. Apply inverse sRGB gamma
-3. XYZ = M_RGB_to_XYZ * linear RGB
+3. XYZ = 100 * M_RGB_to_XYZ * linear RGB
 
 #### `RGBToLAB(r, g, b, illuminant)`
 
