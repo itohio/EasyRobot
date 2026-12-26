@@ -546,52 +546,47 @@ func (g *GenericGraph[N, E]) DeleteNode(node Node[N, E]) error {
 	return nil
 }
 
-// DeleteEdge removes an edge from the graph
+// DeleteEdge removes an edge from the graph.
+// Edges after the removed one shift down by one slot, so every node's edge
+// index list is renumbered, not only the source node's.
 func (g *GenericGraph[N, E]) DeleteEdge(edge Edge[N, E]) error {
-	edgeID := edge.ID()
-	idx, exists := g.edgeMap[edgeID]
+	idx, exists := g.edgeMap[edge.ID()]
 	if !exists {
 		return nil // Edge not in graph
 	}
 
-	// Remove from graph's edges
-	newEdges := make([]GenericEdge[N, E], 0)
-	for i, e := range g.edges {
-		if i == idx {
-			continue
-		}
-		newEdges = append(newEdges, e)
-	}
-	g.edges = newEdges
+	removed := g.edges[idx]
+	g.edges = append(g.edges[:idx], g.edges[idx+1:]...)
 
-	// Rebuild edgeMap
-	g.edgeMap = make(map[int64]int)
-	for i, edge := range g.edges {
-		g.edgeMap[edge.id] = i
+	g.edgeMap = make(map[int64]int, len(g.edges))
+	for i := range g.edges {
+		g.edgeMap[g.edges[i].id] = i
 	}
 
-	// Remove from from node's edges and neighbors
-	ge := &g.edges[idx]
-	fromIdx := ge.fromIdx
-	if fromIdx >= 0 && fromIdx < len(g.nodes) {
-		// Remove edge index from node
-		newEdgeIdxs := make([]int, 0)
-		for _, edgeIdx := range g.nodes[fromIdx].edgeIdxs {
-			if edgeIdx < idx {
-				newEdgeIdxs = append(newEdgeIdxs, edgeIdx)
-			} else if edgeIdx > idx {
-				newEdgeIdxs = append(newEdgeIdxs, edgeIdx-1)
+	for n := range g.nodes {
+		edgeIdxs := g.nodes[n].edgeIdxs[:0]
+		for _, edgeIdx := range g.nodes[n].edgeIdxs {
+			switch {
+			case edgeIdx < idx:
+				edgeIdxs = append(edgeIdxs, edgeIdx)
+			case edgeIdx > idx:
+				edgeIdxs = append(edgeIdxs, edgeIdx-1)
 			}
 		}
-		g.nodes[fromIdx].edgeIdxs = newEdgeIdxs
-		// Remove neighbor
-		toIdx := ge.toIdx
-		if toIdx >= 0 && toIdx < len(g.nodes) {
-			g.nodes[fromIdx].DeleteNeighbor(&g.nodes[toIdx])
-		}
+		g.nodes[n].edgeIdxs = edgeIdxs
 	}
 
-	return nil
+	// Drop the neighbor link unless a parallel edge still joins the pair.
+	from, to := removed.fromIdx, removed.toIdx
+	if from < 0 || from >= len(g.nodes) || to < 0 || to >= len(g.nodes) {
+		return nil
+	}
+	for _, edgeIdx := range g.nodes[from].edgeIdxs {
+		if g.edges[edgeIdx].toIdx == to {
+			return nil
+		}
+	}
+	return g.nodes[from].DeleteNeighbor(&g.nodes[to])
 }
 
 // UpdateNode updates a node's data
