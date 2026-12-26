@@ -40,12 +40,16 @@ func NewDecoderCRC32() *Decoder {
 
 // NewDecoderWith creates a new CRC decoder for the parameters of NewEncoderWith (refin = refout = false).
 func NewDecoderWith(polynomial, initial, xorOut uint32, width int) *Decoder {
-	return &Decoder{algorithm: newAlgorithm(polynomial, initial, xorOut, width, false)}
+	d := &Decoder{}
+	d.init(polynomial, initial, xorOut, width, false)
+	return d
 }
 
 // NewDecoderReflectedWith creates a new CRC decoder for the parameters of NewEncoderReflectedWith (refin = refout = true).
 func NewDecoderReflectedWith(polynomial, initial, xorOut uint32, width int) *Decoder {
-	return &Decoder{algorithm: newAlgorithm(polynomial, initial, xorOut, width, true)}
+	d := &Decoder{}
+	d.init(polynomial, initial, xorOut, width, true)
+	return d
 }
 
 // Process processes CRC-encoded bytes to original data bytes (data only, CRC removed).

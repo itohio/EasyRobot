@@ -13,13 +13,16 @@ type algorithm struct {
 	table     [CRC32TableSize]uint32
 }
 
-// newAlgorithm builds the table. reflected selects the catalogue's refin = refout = true (CRC-32/ISO-HDLC,
+// init builds the table. reflected selects the catalogue's refin = refout = true (CRC-32/ISO-HDLC,
 // CRC-8/MAXIM-DOW, CRC-16/KERMIT) over refin = refout = false (CRC-8/SMBUS, CRC-16/IBM-3740, CRC-16/XMODEM).
-func newAlgorithm(polynomial, initial, xorOut uint32, width int, reflected bool) algorithm {
+//
+// It fills a in place: returning the 1 KiB struct by value made TinyGo copy it word by word, about 5 KB of code per
+// constructor call.
+func (a *algorithm) init(polynomial, initial, xorOut uint32, width int, reflected bool) {
 	if width != 8 && width != 16 && width != 32 {
 		panic("CRC width must be 8, 16, or 32")
 	}
-	a := algorithm{xorOut: xorOut, width: width, reflected: reflected}
+	a.xorOut, a.width, a.reflected = xorOut, width, reflected
 	mask := a.mask()
 	polynomial &= mask
 	a.start = initial & mask
@@ -51,7 +54,6 @@ func newAlgorithm(polynomial, initial, xorOut uint32, width int, reflected bool)
 		}
 		a.table[i] = crc & mask
 	}
-	return a
 }
 
 func (a *algorithm) mask() uint32 { return uint32(uint64(1)<<a.width - 1) }

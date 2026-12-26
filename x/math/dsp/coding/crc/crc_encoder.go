@@ -64,14 +64,18 @@ func NewEncoderCRC32() *Encoder {
 // each byte are processed MSB first and the register is not reversed at the end (refin = refout = false, like
 // CRC-8/SMBUS and CRC-16/IBM-3740). It panics for another width.
 func NewEncoderWith(polynomial, initial, xorOut uint32, width int) *Encoder {
-	return &Encoder{newAlgorithm(polynomial, initial, xorOut, width, false)}
+	e := &Encoder{}
+	e.init(polynomial, initial, xorOut, width, false)
+	return e
 }
 
 // NewEncoderReflectedWith is NewEncoderWith for the catalogue's refin = refout = true: the bits of each byte are
 // processed LSB first and the register is reversed at the end (like CRC-32/ISO-HDLC and CRC-16/KERMIT). The polynomial
 // is still given in normal form.
 func NewEncoderReflectedWith(polynomial, initial, xorOut uint32, width int) *Encoder {
-	return &Encoder{newAlgorithm(polynomial, initial, xorOut, width, true)}
+	e := &Encoder{}
+	e.init(polynomial, initial, xorOut, width, true)
+	return e
 }
 
 // Process processes input bytes to CRC-encoded bytes (data + CRC).
