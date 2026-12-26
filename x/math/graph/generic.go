@@ -546,14 +546,15 @@ func (g *GenericGraph[N, E]) DeleteNode(node Node[N, E]) error {
 	return nil
 }
 
-// DeleteEdge removes an edge from the graph.
-// Edges after the removed one shift down by one slot, so every node's edge
-// index list is renumbered, not only the source node's.
+// DeleteEdge removes an edge from the graph
 func (g *GenericGraph[N, E]) DeleteEdge(edge Edge[N, E]) error {
 	idx, exists := g.edgeMap[edge.ID()]
 	if !exists {
 		return nil // Edge not in graph
 	}
+
+	// Edges after the removed one shift down by one slot, so every node's edge
+	// index list is renumbered, not only the source node's.
 
 	removed := g.edges[idx]
 	g.edges = append(g.edges[:idx], g.edges[idx+1:]...)
