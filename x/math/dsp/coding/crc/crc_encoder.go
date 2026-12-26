@@ -12,14 +12,10 @@ import (
 // CRC provides error detection but not error correction.
 // Encodes data by appending CRC bytes (data + CRC).
 type Encoder struct {
-	polynomial uint32
-	initial    uint32
-	xorOut     uint32
-	width      int // CRC width in bits (8, 16, or 32)
-	table      []uint32
+	algorithm
 }
 
-// CRC polynomial constants
+// CRC polynomial constants, in the normal form of the RevEng catalogue (the check value is the CRC of "123456789")
 const (
 	// CRC-8
 	CRC8Polynomial = 0x07
@@ -43,110 +39,39 @@ const (
 	CRC32TableSize  = 256
 )
 
-// NewEncoder creates a new CRC-32 encoder (default, most common).
+// NewEncoder creates a new CRC-32 encoder (default, most common): CRC-32/ISO-HDLC, check value 0xCBF43926.
 func NewEncoder() *Encoder {
-	return NewEncoderWith(CRC32Polynomial, CRC32Initial, CRC32XOROut, CRC32Width)
+	return NewEncoderReflectedWith(CRC32Polynomial, CRC32Initial, CRC32XOROut, CRC32Width)
 }
 
-// NewEncoderCRC8 creates a new CRC-8 encoder.
+// NewEncoderCRC8 creates a new CRC-8 encoder: CRC-8/SMBUS, check value 0xF4.
 func NewEncoderCRC8() *Encoder {
 	return NewEncoderWith(CRC8Polynomial, CRC8Initial, CRC8XOROut, CRC8Width)
 }
 
-// NewEncoderCRC16 creates a new CRC-16 encoder.
+// NewEncoderCRC16 creates a new CRC-16 encoder: CRC-16/IBM-3740 (CRC-16/CCITT-FALSE), check value 0x29B1.
 func NewEncoderCRC16() *Encoder {
 	return NewEncoderWith(CRC16Polynomial, CRC16Initial, CRC16XOROut, CRC16Width)
 }
 
-// NewEncoderCRC32 creates a new CRC-32 encoder.
+// NewEncoderCRC32 creates a new CRC-32 encoder: CRC-32/ISO-HDLC (IEEE 802.3), check value 0xCBF43926.
 func NewEncoderCRC32() *Encoder {
-	return NewEncoderWith(CRC32Polynomial, CRC32Initial, CRC32XOROut, CRC32Width)
+	return NewEncoderReflectedWith(CRC32Polynomial, CRC32Initial, CRC32XOROut, CRC32Width)
 }
 
-// NewEncoderWith creates a new CRC encoder with custom parameters.
+// NewEncoderWith creates a new CRC encoder with custom parameters in the terms of the RevEng CRC catalogue: polynomial
+// in normal form (the x^width term left out), the initial register, the final XOR, and width 8, 16 or 32. The bits of
+// each byte are processed MSB first and the register is not reversed at the end (refin = refout = false, like
+// CRC-8/SMBUS and CRC-16/IBM-3740). It panics for another width.
 func NewEncoderWith(polynomial, initial, xorOut uint32, width int) *Encoder {
-	if width != 8 && width != 16 && width != 32 {
-		panic("CRC width must be 8, 16, or 32")
-	}
-
-	encoder := &Encoder{
-		polynomial: polynomial,
-		initial:    initial,
-		xorOut:     xorOut,
-		width:      width,
-	}
-
-	// Generate lookup table
-	encoder.table = encoder.generateTable()
-
-	return encoder
+	return &Encoder{newAlgorithm(polynomial, initial, xorOut, width, false)}
 }
 
-// generateTable generates the CRC lookup table for fast computation.
-func (c *Encoder) generateTable() []uint32 {
-	table := make([]uint32, CRC32TableSize)
-	mask := uint32((1 << c.width) - 1)
-	if c.width == 32 {
-		mask = 0xFFFFFFFF
-	}
-
-	// Use BCE-friendly reslice
-	table = table[:CRC32TableSize]
-	for i := range table {
-		crc := uint32(i)
-		// Unroll inner loop for better performance (8 iterations known at compile time)
-		// Bit 0
-		if (crc & 1) != 0 {
-			crc = (crc >> 1) ^ c.polynomial
-		} else {
-			crc >>= 1
-		}
-		// Bit 1
-		if (crc & 1) != 0 {
-			crc = (crc >> 1) ^ c.polynomial
-		} else {
-			crc >>= 1
-		}
-		// Bit 2
-		if (crc & 1) != 0 {
-			crc = (crc >> 1) ^ c.polynomial
-		} else {
-			crc >>= 1
-		}
-		// Bit 3
-		if (crc & 1) != 0 {
-			crc = (crc >> 1) ^ c.polynomial
-		} else {
-			crc >>= 1
-		}
-		// Bit 4
-		if (crc & 1) != 0 {
-			crc = (crc >> 1) ^ c.polynomial
-		} else {
-			crc >>= 1
-		}
-		// Bit 5
-		if (crc & 1) != 0 {
-			crc = (crc >> 1) ^ c.polynomial
-		} else {
-			crc >>= 1
-		}
-		// Bit 6
-		if (crc & 1) != 0 {
-			crc = (crc >> 1) ^ c.polynomial
-		} else {
-			crc >>= 1
-		}
-		// Bit 7
-		if (crc & 1) != 0 {
-			crc = (crc >> 1) ^ c.polynomial
-		} else {
-			crc >>= 1
-		}
-		table[i] = crc & mask
-	}
-
-	return table
+// NewEncoderReflectedWith is NewEncoderWith for the catalogue's refin = refout = true: the bits of each byte are
+// processed LSB first and the register is reversed at the end (like CRC-32/ISO-HDLC and CRC-16/KERMIT). The polynomial
+// is still given in normal form.
+func NewEncoderReflectedWith(polynomial, initial, xorOut uint32, width int) *Encoder {
+	return &Encoder{newAlgorithm(polynomial, initial, xorOut, width, true)}
 }
 
 // Process processes input bytes to CRC-encoded bytes (data + CRC).
@@ -159,7 +84,7 @@ func (c *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 	// share.
 	var scratch [256 + 4]byte
 	srcBuf := scratch[:256]
-	crc := c.initial // running CRC of the data read so far
+	crc := c.start // running CRC of the data read so far
 	totalRead := 0
 	totalWritten := 0
 	var readErr error
@@ -225,24 +150,6 @@ func (c *Encoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 	}
 	written, _ := dst.Write(crcData)
 	return totalWritten + written
-}
-
-// update folds data into a running CRC that started at c.initial.
-func (c *Encoder) update(crc uint32, data []byte) uint32 {
-	for _, b := range data {
-		idx := byte((crc ^ uint32(b)) & 0xFF)
-		crc = (crc >> 8) ^ c.table[idx]
-	}
-	return crc
-}
-
-// finish turns a running CRC into the value that is sent.
-func (c *Encoder) finish(crc uint32) uint32 {
-	mask := uint32((1 << c.width) - 1)
-	if c.width == 32 {
-		mask = 0xFFFFFFFF
-	}
-	return (crc ^ c.xorOut) & mask
 }
 
 // Reset resets the encoder state.
