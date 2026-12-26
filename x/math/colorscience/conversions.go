@@ -5,6 +5,9 @@ import (
 	"github.com/itohio/EasyRobot/x/math"
 )
 
+// xyzScale is the Y of the reference white on the package's XYZ scale.
+const xyzScale = 100
+
 // XYZToLAB converts CIE XYZ to CIE LAB color space.
 func XYZToLAB(X, Y, Z float32, illuminant WhitePoint) (float32, float32, float32) {
 	// Reference white point
@@ -66,9 +69,12 @@ func LABToXYZ(L, a, b float32, illuminant WhitePoint) (float32, float32, float32
 	return x, y, z
 }
 
-// XYZToRGB converts CIE XYZ (D65) to sRGB.
+// XYZToRGB converts CIE XYZ (D65) to sRGB. XYZ is on the package's 0-100 scale, as ComputeXYZ returns it and as the
+// white points are given (D65 white is 95.047, 100, 108.883).
 // out255: if true, return values 0-255; if false, return 0-1.
 func XYZToRGB(X, Y, Z float32, out255 bool) (float32, float32, float32) {
+	X, Y, Z = X/xyzScale, Y/xyzScale, Z/xyzScale
+
 	// sRGB transformation matrix (D65 white point)
 	// Matrix from XYZ to linear RGB
 	r := 3.2406*X + -1.5372*Y + -0.4986*Z
@@ -101,7 +107,7 @@ func XYZToRGB(X, Y, Z float32, out255 bool) (float32, float32, float32) {
 	return r, g, b
 }
 
-// RGBToXYZ converts sRGB (0-255 or 0-1) to CIE XYZ (D65).
+// RGBToXYZ converts sRGB (0-255 or 0-1) to CIE XYZ (D65), on the package's 0-100 XYZ scale.
 func RGBToXYZ(r, g, b float32) (float32, float32, float32) {
 	// Normalize to 0-1 if needed
 	if r > 1.0 || g > 1.0 || b > 1.0 {
@@ -132,7 +138,7 @@ func RGBToXYZ(r, g, b float32) (float32, float32, float32) {
 	Y := 0.2126*r + 0.7152*g + 0.0722*b
 	Z := 0.0193*r + 0.1192*g + 0.9505*b
 
-	return X, Y, Z
+	return X * xyzScale, Y * xyzScale, Z * xyzScale
 }
 
 // RGBToLAB converts sRGB to CIE LAB by chaining RGBToXYZ → XYZToLAB.

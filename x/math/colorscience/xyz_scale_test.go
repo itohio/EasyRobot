@@ -55,7 +55,7 @@ func TestRGB_ToXYZ_IsOn100Scale(t *testing.T) {
 	assert.InDelta(t, 0, lab.A(), 0.05)
 	assert.InDelta(t, 0, lab.B(), 0.05)
 
-	// sRGB 0.5 grey: linear 0.21404 -> Y = 21.404, L* = 53.585
+	// sRGB 0.5 grey: linear 0.21404 -> Y = 21.404, L* = 53.389
 	lab = NewRGB(0.5, 0.5, 0.5).ToLAB(WhitePointD65_2)
-	assert.InDelta(t, 53.585, lab.L(), 0.05)
+	assert.InDelta(t, 53.389, lab.L(), 0.05)
 }
