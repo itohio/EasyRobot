@@ -14,7 +14,8 @@ import (
 // Weights start from a fixed seed, so every run trains the same network and the tests are deterministic (they used to
 // draw the initial weights from an unseeded source and failed in about 1% of the runs). The seeds were picked from 1000
 // seeds measured per test (arm64 and amd64 agree on the outcome of every one of them) as ones that learn with a wide
-// margin over what the tests assert. Pass rate over seeds 0..999, with these tests' own thresholds:
+// margin over what the tests assert. Pass rate over seeds 0..999 with the earlier, looser thresholds (the loss falls, ReLU at
+// the end at most 10% up, accuracy of at least 50%); the bounds the tests have now are further down:
 //
 //	activation at the end:    Sigmoid 1000/1000, ReLU 989/1000, Tanh 994/1000
 //	activation in the middle: Sigmoid 1000/1000, ReLU 1000/1000, Tanh 1000/1000
@@ -151,15 +152,7 @@ func testActivationAtEnd(t *testing.T, activationLayer types.Layer, activationNa
 	finalLoss /= float64(len(inputs))
 	t.Logf("[%s] Final average loss: %.6f", activationName, finalLoss)
 
-	// Verify that loss decreased
-	// Note: ReLU at the end may not decrease loss significantly for classification
-	// because ReLU outputs are unbounded, making it hard to learn bounded targets
-	if activationName == "ReLU" {
-		// For ReLU at end, we just check that it doesn't increase dramatically
-		assert.True(t, finalLoss <= initialLoss*1.1, "[%s] Loss should not increase much: initial=%.6f, final=%.6f", activationName, initialLoss, finalLoss)
-	} else {
-		assert.True(t, finalLoss < initialLoss, "[%s] Loss should decrease: initial=%.6f, final=%.6f", activationName, initialLoss, finalLoss)
-	}
+	assertLossFell(t, activationName, initialLoss, finalLoss)
 
 	// Test predictions
 	correct := 0
@@ -188,9 +181,7 @@ func testActivationAtEnd(t *testing.T, activationLayer types.Layer, activationNa
 	accuracy := float64(correct) / float64(len(inputs))
 	t.Logf("[%s] Accuracy: %d/%d = %.2f%%", activationName, correct, len(inputs), accuracy*100)
 
-	// For this simple problem, we expect at least some learning
-	// The exact accuracy depends on the activation function
-	assert.True(t, accuracy >= 0.5, "[%s] Accuracy should be at least 50%%, got %.2f%%", activationName, accuracy*100)
+	assertBeatsMajorityClass(t, activationName, accuracy)
 }
 
 // TestSequential_Classification_ActivationBetween tests classification with activation between layers
@@ -315,15 +306,7 @@ func testActivationBetween(t *testing.T, activationLayer types.Layer, activation
 	finalLoss /= float64(len(inputs))
 	t.Logf("[%s] Final average loss: %.6f", activationName, finalLoss)
 
-	// Verify that loss decreased
-	// Note: ReLU at the end may not decrease loss significantly for classification
-	// because ReLU outputs are unbounded, making it hard to learn bounded targets
-	if activationName == "ReLU" {
-		// For ReLU at end, we just check that it doesn't increase dramatically
-		assert.True(t, finalLoss <= initialLoss*1.1, "[%s] Loss should not increase much: initial=%.6f, final=%.6f", activationName, initialLoss, finalLoss)
-	} else {
-		assert.True(t, finalLoss < initialLoss, "[%s] Loss should decrease: initial=%.6f, final=%.6f", activationName, initialLoss, finalLoss)
-	}
+	assertLossFell(t, activationName, initialLoss, finalLoss)
 
 	// Test predictions
 	correct := 0
@@ -352,7 +335,37 @@ func testActivationBetween(t *testing.T, activationLayer types.Layer, activation
 	accuracy := float64(correct) / float64(len(inputs))
 	t.Logf("[%s] Accuracy: %d/%d = %.2f%%", activationName, correct, len(inputs), accuracy*100)
 
-	// For this simple problem, we expect at least some learning
-	// The exact accuracy depends on the activation function
-	assert.True(t, accuracy >= 0.5, "[%s] Accuracy should be at least 50%%, got %.2f%%", activationName, accuracy*100)
+	assertBeatsMajorityClass(t, activationName, accuracy)
+}
+
+// The tests train on four points of which three have target 0, so a network that outputs 0 for every input (an output
+// ReLU that has died, or any constant) is right on 3 of 4 and a threshold of 50% accuracy cannot tell it from a network
+// that learned. What the tests require instead is that the network learns:
+//   - the accuracy beats that constant predictor (majorityAccuracy), which with four points means all four right;
+//   - the average loss falls to at most half of its initial value (maxLossRatio). A network that does not train, or is
+//     dead, ends where it started (ratio 1.00).
+//
+// The bounds are from the 1000 seeds measured for the seeds above, counting the seeds that reach an accuracy above 0.75 and a
+// loss ratio of at most 0.5 (the ratio of those seeds, min / median / 90th percentile / max, and the chosen seed's own):
+//
+//	at the end:    Sigmoid 996  0.013 / 0.043 / 0.077 / 0.22  (0.107);  ReLU 352  0.0003 / 0.007 / 0.069 / 0.50  (0.0035);
+//	               Tanh 854  0.053 / 0.129 / 0.31 / 0.50  (0.065)
+//	in the middle: Sigmoid 934  0.003 / 0.052 / 0.23 / 0.50  (0.018);  ReLU 580  0.0002 / 0.005 / 0.035 / 0.40  (0.0017);
+//	               Tanh 997  0.0005 / 0.006 / 0.030 / 0.34  (0.005)
+//
+// The chosen seeds sit between 4.7 and 290 times below the loss bound, and at 4/4 against the accuracy bound. ReLU at the end
+// learns from only 352 of the 1000 initial weights, which is why these tests cannot draw their weights at random.
+const (
+	majorityAccuracy = 0.75
+	maxLossRatio     = 0.5
+)
+
+func assertLossFell(t *testing.T, name string, initial, final float64) {
+	t.Helper()
+	assert.True(t, final <= maxLossRatio*initial, "[%s] Loss should fall to at most %.0f%% of its initial value: initial=%.6f, final=%.6f", name, 100*maxLossRatio, initial, final)
+}
+
+func assertBeatsMajorityClass(t *testing.T, name string, accuracy float64) {
+	t.Helper()
+	assert.True(t, accuracy > majorityAccuracy, "[%s] Accuracy should beat the %.0f%% of always answering 0, got %.2f%%", name, 100*majorityAccuracy, accuracy*100)
 }
