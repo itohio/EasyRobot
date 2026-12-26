@@ -140,6 +140,7 @@ func TestCustomConstructorsMatchTheCatalogue(t *testing.T) {
 		{"CRC-16/XMODEM", 16, 0x1021, 0x0000, 0x0000, false, 0x31C3},
 		{"CRC-16/KERMIT", 16, 0x1021, 0x0000, 0x0000, true, 0x2189},
 		{"CRC-16/MODBUS", 16, 0x8005, 0xFFFF, 0x0000, true, 0x4B37},
+		{"CRC-16/TMS37157", 16, 0x1021, 0x89EC, 0x0000, true, 0x26B1}, // asymmetric init: the register runs LSB first, so init is reversed
 		{"CRC-32/BZIP2", 32, 0x04C11DB7, 0xFFFFFFFF, 0xFFFFFFFF, false, 0xFC891918},
 		{"CRC-32/ISCSI", 32, 0x1EDC6F41, 0xFFFFFFFF, 0xFFFFFFFF, true, 0xE3069283},
 	}
