@@ -128,3 +128,9 @@ func ElemMatApplyTernaryScalarStrided[T Number](dst, condition, a []T, scalar T,
 		applyTernaryScalarContiguous(dRow, cRow, aRow, scalar, cols, op)
 	}
 }
+
+// unitColumn reports whether the matrix routines, which step columns by 1, can walk an operand of a rows x cols matrix
+// whose column stride is stride. With one column the stride is never used.
+func unitColumn(cols, stride int) bool {
+	return cols == 1 || stride == 1
+}
