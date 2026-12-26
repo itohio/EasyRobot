@@ -65,15 +65,44 @@ func checkScan(m [][]float32, n int, firstK []int) string {
 	return ""
 }
 
+// pacedSerial serves the stream one packet (47 bytes) per token sent on tick, so a test decides when the decoder moves on.
+// stop releases a Read that is waiting for a token.
+type pacedSerial struct {
+	data []byte
+	pos  int
+	tick chan struct{}
+	stop chan struct{}
+}
+
+func (s *pacedSerial) Read(p []byte) (int, error) {
+	select {
+	case <-s.tick:
+	case <-s.stop:
+		time.Sleep(5 * time.Millisecond)
+		return 0, nil
+	}
+	n := copy(p, s.data[s.pos:min(s.pos+47, len(s.data))])
+	s.pos += n
+	return n, nil
+}
+
+func (s *pacedSerial) Write(p []byte) (int, error) { return len(p), nil }
+func (s *pacedSerial) Buffered() int               { return 0 }
+
 // A reader taking completed scans with Read while the decoder goroutine assembles the next rotation never sees a scan
 // that is being written: every scan it gets is one whole rotation as fed, and the race detector sees no race.
+//
+// The decoder is paced by the test: it gets the next packet only after the readers have called Read at least once since
+// the previous one, so the readers run all through the 60 rotations however fast or loaded the machine is (with the
+// whole stream available at once the decoder could finish before the readers started, and they would get no scan).
 func TestReadWhileTheDecoderAssemblesTheNextRotation(t *testing.T) {
 	defer deadline(t)()
-	const rotations = 200
+	const rotations = 60
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	data, firstK := rotationStream(rotations)
-	ser := &stubSerial{data: data}
+	ser := &pacedSerial{data: data, tick: make(chan struct{}), stop: make(chan struct{})}
+	defer close(ser.stop)
 	dev := New(ctx, ser, nil, 0, 3600)
 
 	var done atomic.Int32
@@ -90,14 +119,21 @@ func TestReadWhileTheDecoderAssemblesTheNextRotation(t *testing.T) {
 
 	var wg sync.WaitGroup
 	var bad atomic.Value
-	var reads atomic.Int32
+	var reads, calls atomic.Int32
+	stopReaders := make(chan struct{})
 	for g := 0; g < 2; g++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			dst := mat.New(2, 3600)
-			for done.Load() < rotations {
+			for {
+				select {
+				case <-stopReaders:
+					return
+				default:
+				}
 				n := dev.Read(dst)
+				calls.Add(1)
 				if n == 0 {
 					runtime.Gosched()
 					continue
@@ -110,15 +146,25 @@ func TestReadWhileTheDecoderAssemblesTheNextRotation(t *testing.T) {
 			}
 		}()
 	}
+	// one packet at a time; wait for the readers to have called Read since the last one
+	for k := 0; k < len(data)/47 && bad.Load() == nil; k++ {
+		seen := calls.Load()
+		ser.tick <- struct{}{}
+		for calls.Load() == seen && bad.Load() == nil {
+			runtime.Gosched()
+		}
+	}
+	// the last scan is the decoder's to finish; the readers then take it
+	for done.Load() < rotations || reads.Load() == 0 {
+		runtime.Gosched()
+	}
+	close(stopReaders)
 	wg.Wait()
 	if v := bad.Load(); v != nil {
 		t.Fatalf("Read returned %v", v)
 	}
 	if v := cbBad.Load(); v != nil {
 		t.Fatalf("%v", v)
-	}
-	if reads.Load() == 0 {
-		t.Fatal("the readers never got a scan")
 	}
 }
 
