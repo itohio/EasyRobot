@@ -2,6 +2,8 @@
 package dsp
 
 import (
+	"strconv"
+
 	"github.com/itohio/EasyRobot/x/math/primitive/c64"
 	"github.com/itohio/EasyRobot/x/math/primitive/fp32"
 	"github.com/itohio/EasyRobot/x/math/tensor"
@@ -39,10 +41,13 @@ func (f *FFT2DC) correlationSpectra() (a, b types.Tensor) {
 }
 
 // requireFits panics unless an FFT of f's size holds a full result of resultRows x resultCols: a smaller transform wraps
-// the result around (circular convolution) and returns wrong values.
+// the result around (circular convolution) and returns wrong values. It is two comparisons and allocates nothing; the
+// message, which names the size the result needs, is built only when it panics.
 func (f *FFT2DC) requireFits(op string, resultRows, resultCols int) {
 	if f.rows < resultRows || f.cols < resultCols {
-		panic(op + ": FFT dimensions too small for the result, recreate the FFT with proper size")
+		r, c := strconv.Itoa(resultRows), strconv.Itoa(resultCols)
+		panic(op + ": a " + strconv.Itoa(f.rows) + "x" + strconv.Itoa(f.cols) + " FFT is too small for the " + r + "x" + c +
+			" result (it would wrap around); use NewFFT2DC(" + r + ", " + c + ") or larger")
 	}
 }
 
@@ -286,6 +291,12 @@ func (f *FFT2DC) backward(src, dst types.Tensor) {
 
 // Convolve performs 2D convolution of signal matrix with kernel matrix using complex FFT.
 // Uses destination-based API with no allocations.
+//
+// The result has (signal rows + kernel rows - 1) x (signal columns + kernel columns - 1) elements. The transform must be
+// at least that large (NewFFT2DC rounds its size up to powers of two): a smaller one would wrap the result around, so
+// Convolve panics, naming the size it needs. A larger transform is allowed: the operands are zero-padded to it and the
+// result is the same. dst receives the transform's rows x columns block; every element outside its top-left result block
+// is set to zero.
 func (f FFT2DC) Convolve(dst, signal, kernel types.Tensor) {
 	sigShape := signal.Shape()
 	sigRows, sigCols := sigShape[0], sigShape[1]
@@ -340,6 +351,11 @@ func (f FFT2DC) Convolve(dst, signal, kernel types.Tensor) {
 // Correlate performs 2D cross-correlation of signal1 with signal2 using complex FFT.
 // Cross-correlation is similar to convolution but with one signal conjugated.
 // Uses destination-based API with no allocations.
+//
+// The lags k, l >= 0 are R[k,l] = sum a[m+k,n+l] * conj(b[m,n]), stored at dst[k][l]. The size rule is Convolve's: the
+// transform must be at least (signal1 rows + signal2 rows - 1) x (signal1 columns + signal2 columns - 1), else Correlate
+// panics, naming the size it needs; a larger transform is zero-padded and gives the same lags. dst receives the
+// transform's rows x columns block; every element outside the top-left result block is set to zero.
 func (f *FFT2DC) Correlate(dst, signal1, signal2 types.Tensor) {
 	sig1Shape := signal1.Shape()
 	sig1Rows, sig1Cols := sig1Shape[0], sig1Shape[1]
