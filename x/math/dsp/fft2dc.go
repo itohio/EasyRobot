@@ -2,6 +2,8 @@
 package dsp
 
 import (
+	"strconv"
+
 	"github.com/itohio/EasyRobot/x/math/primitive/c64"
 	"github.com/itohio/EasyRobot/x/math/primitive/fp32"
 	"github.com/itohio/EasyRobot/x/math/tensor"
@@ -25,23 +27,43 @@ type FFT2DC struct {
 	tempBuf    []complex64 // temporary buffer for optimizations
 	lut        []complex64 // precomputed LUT for twiddle factors (optional)
 
-	// Correlate's working storage, made on its first call (and again when the operands' shapes change) and kept: an FFT
-	// for each operand's own size and the two spectra.
-	corrShape          [4]int // the operands' rows and columns the storage was made for
-	corrFFT1, corrFFT2 *FFT2DC
-	corrA, corrB       types.Tensor // f.rows x f.cols
+	// Correlate's two spectra (f.rows x f.cols), made on its first call and kept.
+	corrA, corrB types.Tensor
 }
 
-// correlationStorage returns what Correlate works in for operands of the given shapes.
-func (f *FFT2DC) correlationStorage(r1, c1, r2, c2 int) (fft1, fft2 *FFT2DC, a, b types.Tensor) {
-	if key := [4]int{r1, c1, r2, c2}; f.corrFFT1 == nil || f.corrShape != key {
-		x, y := NewFFT2DC(r1, c1), NewFFT2DC(r2, c2)
-		f.corrFFT1, f.corrFFT2 = &x, &y
+// correlationSpectra returns the two spectra Correlate works in.
+func (f *FFT2DC) correlationSpectra() (a, b types.Tensor) {
+	if f.corrA == nil {
 		f.corrA = tensor.New(types.C64, shape.NewShape(f.rows, f.cols))
 		f.corrB = tensor.New(types.C64, shape.NewShape(f.rows, f.cols))
-		f.corrShape = key
 	}
-	return f.corrFFT1, f.corrFFT2, f.corrA, f.corrB
+	return f.corrA, f.corrB
+}
+
+// requireFits panics unless an FFT of f's size holds a full result of resultRows x resultCols: a smaller transform wraps
+// the result around (circular convolution) and returns wrong values. It is two comparisons and allocates nothing; the
+// message, which names the size the result needs, is built only when it panics.
+func (f *FFT2DC) requireFits(op string, resultRows, resultCols int) {
+	if f.rows < resultRows || f.cols < resultCols {
+		r, c := strconv.Itoa(resultRows), strconv.Itoa(resultCols)
+		panic(op + ": a " + strconv.Itoa(f.rows) + "x" + strconv.Itoa(f.cols) + " FFT is too small for the " + r + "x" + c +
+			" result (it would wrap around); use NewFFT2DC(" + r + ", " + c + ") or larger")
+	}
+}
+
+// zeroOutside clears every element of dst (laid out f.rows x f.cols, row stride f.cols) outside its top-left
+// rows x cols block, and whatever follows the transform's f.rows x f.cols elements.
+func (f *FFT2DC) zeroOutside(dst types.Tensor, rows, cols int) {
+	data := types.GetTensorData[[]complex64](dst)
+	for i := 0; i < f.rows; i++ {
+		row := data[i*f.cols : (i+1)*f.cols]
+		if i < rows {
+			clear(row[min(cols, len(row)):])
+		} else {
+			clear(row)
+		}
+	}
+	clear(data[f.rows*f.cols:])
 }
 
 // NewFFT2DC creates a 2D complex FFT processor for tensors of the specified dimensions.
@@ -269,6 +291,12 @@ func (f *FFT2DC) backward(src, dst types.Tensor) {
 
 // Convolve performs 2D convolution of signal matrix with kernel matrix using complex FFT.
 // Uses destination-based API with no allocations.
+//
+// The result has (signal rows + kernel rows - 1) x (signal columns + kernel columns - 1) elements. The transform must be
+// at least that large (NewFFT2DC rounds its size up to powers of two): a smaller one would wrap the result around, so
+// Convolve panics, naming the size it needs. A larger transform is allowed: the operands are zero-padded to it and the
+// result is the same. dst receives the transform's rows x columns block; every element outside its top-left result block
+// is set to zero.
 func (f FFT2DC) Convolve(dst, signal, kernel types.Tensor) {
 	sigShape := signal.Shape()
 	sigRows, sigCols := sigShape[0], sigShape[1]
@@ -283,23 +311,7 @@ func (f FFT2DC) Convolve(dst, signal, kernel types.Tensor) {
 		panic("Convolve: destination buffer too small")
 	}
 
-	// Reuse f if sizes match (benefits from LUT if present), otherwise create new instances
-	sigRowsPow2 := fp32.NextPowerOfTwo(sigRows)
-	sigColsPow2 := fp32.NextPowerOfTwo(sigCols)
-	kernRowsPow2 := fp32.NextPowerOfTwo(kernRows)
-	kernColsPow2 := fp32.NextPowerOfTwo(kernCols)
-
-	var sigFFT, kernFFT FFT2DC
-	if sigRowsPow2 == f.rows && sigColsPow2 == f.cols {
-		sigFFT = f
-	} else {
-		sigFFT = NewFFT2DC(sigRows, sigCols)
-	}
-	if kernRowsPow2 == f.rows && kernColsPow2 == f.cols {
-		kernFFT = f
-	} else {
-		kernFFT = NewFFT2DC(kernRows, kernCols)
-	}
+	f.requireFits("Convolve", resultRows, resultCols)
 
 	// Temporary buffers
 	sigFreq := tensor.New(types.C64, shape.NewShape(f.rows, f.cols))
@@ -307,8 +319,8 @@ func (f FFT2DC) Convolve(dst, signal, kernel types.Tensor) {
 	defer sigFreq.Release()
 
 	// Forward FFTs
-	sigFFT.Forward(sigFreq, signal)
-	kernFFT.Forward(kernFreq, kernel)
+	f.Forward(sigFreq, signal)
+	f.Forward(kernFreq, kernel)
 
 	// Multiply in frequency domain
 	// BCE optimization: reslice to exact size
@@ -333,19 +345,17 @@ func (f FFT2DC) Convolve(dst, signal, kernel types.Tensor) {
 	// Inverse FFT to destination
 	f.Backward(dst, sigFreq)
 
-	dstData := types.GetTensorData[[]complex64](dst)
-	resultSize := resultRows * resultCols
-	if resultSize > len(dstData) {
-		resultSize = len(dstData)
-	}
-	for i := resultSize; i < len(dstData); i++ {
-		dstData[i] = 0
-	}
+	f.zeroOutside(dst, resultRows, resultCols)
 }
 
 // Correlate performs 2D cross-correlation of signal1 with signal2 using complex FFT.
 // Cross-correlation is similar to convolution but with one signal conjugated.
 // Uses destination-based API with no allocations.
+//
+// The lags k, l >= 0 are R[k,l] = sum a[m+k,n+l] * conj(b[m,n]), stored at dst[k][l]. The size rule is Convolve's: the
+// transform must be at least (signal1 rows + signal2 rows - 1) x (signal1 columns + signal2 columns - 1), else Correlate
+// panics, naming the size it needs; a larger transform is zero-padded and gives the same lags. dst receives the
+// transform's rows x columns block; every element outside the top-left result block is set to zero.
 func (f *FFT2DC) Correlate(dst, signal1, signal2 types.Tensor) {
 	sig1Shape := signal1.Shape()
 	sig1Rows, sig1Cols := sig1Shape[0], sig1Shape[1]
@@ -360,12 +370,14 @@ func (f *FFT2DC) Correlate(dst, signal1, signal2 types.Tensor) {
 		panic("Correlate: destination buffer too small")
 	}
 
-	// The FFTs for the signals and the spectra, kept in f
-	sig1FFT, sig2FFT, sig1Freq, sig2Freq := f.correlationStorage(sig1Rows, sig1Cols, sig2Rows, sig2Cols)
+	f.requireFits("Correlate", resultRows, resultCols)
 
-	// Forward FFTs
-	sig1FFT.Forward(sig1Freq, signal1)
-	sig2FFT.Forward(sig2Freq, signal2)
+	// The spectra, kept in f
+	sig1Freq, sig2Freq := f.correlationSpectra()
+
+	// Forward FFTs, both of f's size: the spectra must share one layout to be multiplied
+	f.Forward(sig1Freq, signal1)
+	f.Forward(sig2Freq, signal2)
 
 	// For correlation, multiply sig1 with conjugate of sig2 (for complex signals)
 	// BCE optimization: reslice to exact size
@@ -388,12 +400,5 @@ func (f *FFT2DC) Correlate(dst, signal1, signal2 types.Tensor) {
 	// Inverse FFT to destination
 	f.Backward(dst, sig1Freq)
 
-	dstData := types.GetTensorData[[]complex64](dst)
-	resultSize := resultRows * resultCols
-	if resultSize > len(dstData) {
-		resultSize = len(dstData)
-	}
-	for i := resultSize; i < len(dstData); i++ {
-		dstData[i] = 0
-	}
+	f.zeroOutside(dst, resultRows, resultCols)
 }

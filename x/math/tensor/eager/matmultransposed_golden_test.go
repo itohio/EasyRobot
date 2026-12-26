@@ -261,7 +261,8 @@ func goldenCases() []mmCase {
 	add(mmCase{name: "dst of FP64, other shape", t: fill(1, 3, 4), other: fill(2, 4, 2), dst: New(types.FP64, shape.NewShape(3, 3))})
 	add(mmCase{name: "dst a nil *Tensor", t: fill(1, 3, 4), other: fill(2, 4, 2), dst: (*Tensor)(nil)})
 
-	// Matrices with no elements leave dst as it was.
+	// A product with no rows or no batches has no output elements and leaves dst as it was; one with K = 0 is the zero
+	// matrix and overwrites dst with zeros (fp32 Gemm: C = alpha*A*B + beta*C with beta = 0).
 	add(mmCase{name: "no rows", t: New(types.FP32, shape.NewShape(0, 3)), other: fill(2, 3, 2), dst: garbage(0, 2)})
 	add(mmCase{name: "K is 0", t: New(types.FP32, shape.NewShape(3, 0)), other: New(types.FP32, shape.NewShape(0, 2)), dst: garbage(3, 2)})
 	add(mmCase{name: "K is 0, batched", t: New(types.FP32, shape.NewShape(2, 3, 0)), other: New(types.FP32, shape.NewShape(2, 0, 2)), dst: garbage(2, 3, 2)})
