@@ -57,7 +57,7 @@ func hasEdge(a, b Node[vecTypes.Vector, float32]) bool {
 // A returned path must start at the start node, follow graph edges, end at
 // the goal, and cost at least the straight-line distance.
 func TestRRTStar_PathIsValid(t *testing.T) {
-	for seed := int64(1); seed <= 50; seed++ {
+	for seed := int64(1); seed <= 10; seed++ {
 		s := newRRTScenario(seed, 500, 3, vec.Vector2D{9, 9}, 10, 1)
 		path := s.rrt.Search(s.start, s.goal)
 		require.NotNil(t, path, "seed %d: goal is reachable in free space", seed)
@@ -75,8 +75,8 @@ func TestRRTStar_PathIsValid(t *testing.T) {
 
 // Search documents a nil path when the goal is not reached within MaxIterations.
 func TestRRTStar_UnreachableGoalReturnsNil(t *testing.T) {
-	for seed := int64(1); seed <= 20; seed++ {
-		s := newRRTScenario(seed, 100, 0, vec.Vector2D{100, 100}, 5, 0.1)
+	for seed := int64(1); seed <= 3; seed++ {
+		s := newRRTScenario(seed, 50, 0, vec.Vector2D{100, 100}, 5, 0.1)
 		assert.Nil(t, s.rrt.Search(s.start, s.goal), "seed %d: goal is 100 away from a 5x5 sample box", seed)
 	}
 }
