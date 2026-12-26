@@ -1,6 +1,7 @@
 package learn
 
 import (
+	"math/rand"
 	"testing"
 
 	"github.com/itohio/EasyRobot/x/math/nn"
@@ -10,33 +11,53 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+// Weights start from a fixed seed, so every run trains the same network and the tests are deterministic (they used to
+// draw the initial weights from an unseeded source and failed in about 1% of the runs). The seeds were picked from 1000
+// seeds measured per test (arm64 and amd64 agree on the outcome of every one of them) as ones that learn with a wide
+// margin over what the tests assert. Pass rate over seeds 0..999, with these tests' own thresholds:
+//
+//	activation at the end:    Sigmoid 1000/1000, ReLU 989/1000, Tanh 994/1000
+//	activation in the middle: Sigmoid 1000/1000, ReLU 1000/1000, Tanh 1000/1000
+//
+// The seeds that fail are not a training defect: a Tanh network that starts within noise of the best loss this model can
+// reach (0.087) cannot get lower, and a ReLU output that goes dead has zero gradient from then on (the loss stays 0.25).
+// The backward pass is checked against finite differences in TestSequential_TanhGradientMatchesFiniteDifference.
+//
+// seed chosen / loss: initial -> final / accuracy:
+//
+//	at the end:    Sigmoid 0  0.208 -> 0.022 4/4;  ReLU 4  1.275 -> 0.0045 4/4;  Tanh 1  1.458 -> 0.094 4/4
+//	in the middle: Sigmoid 0  3.029 -> 0.056 4/4;  ReLU 0  3.026 -> 0.0053 4/4;  Tanh 0  1.221 -> 0.0061 4/4
+
 // TestSequential_Classification_ActivationAtEnd tests classification with activation at the end
 // Uses different activation functions: Sigmoid, ReLU, Tanh
 func TestSequential_Classification_ActivationAtEnd_Sigmoid(t *testing.T) {
-	testActivationAtEnd(t, layers.NewSigmoid("sigmoid"), "Sigmoid")
+	testActivationAtEnd(t, layers.NewSigmoid("sigmoid"), "Sigmoid", 0)
 }
 
 func TestSequential_Classification_ActivationAtEnd_ReLU(t *testing.T) {
-	testActivationAtEnd(t, layers.NewReLU("relu"), "ReLU")
+	testActivationAtEnd(t, layers.NewReLU("relu"), "ReLU", 4)
 }
 
 func TestSequential_Classification_ActivationAtEnd_Tanh(t *testing.T) {
-	testActivationAtEnd(t, layers.NewTanh("tanh"), "Tanh")
+	testActivationAtEnd(t, layers.NewTanh("tanh"), "Tanh", 1)
 }
 
 // testActivationAtEnd is a helper function that tests classification with activation at the end
-func testActivationAtEnd(t *testing.T, activationLayer types.Layer, activationName string) {
+func testActivationAtEnd(t *testing.T, activationLayer types.Layer, activationName string, seed int64) {
+	defer deadline(t)()
+	rng := rand.New(rand.NewSource(seed))
+
 	// Create a simple binary classification problem: learn y = x > 0.5
 	// Input: [0.0, 0.5, 1.0, -0.5]
 	// Target: [0.0, 0.0, 1.0, 0.0] (1 if x > 0.5, else 0)
 
 	// Create two dense layers: 1 -> 2 -> 1
-	dense1, err := layers.NewDense(1, 2, layers.WithCanLearn(true))
+	dense1, err := layers.NewDense(1, 2, layers.WithCanLearn(true), layers.WithRNG(rng))
 	if err != nil {
 		t.Fatalf("Failed to create first dense layer: %v", err)
 	}
 
-	dense2, err := layers.NewDense(2, 1, layers.WithCanLearn(true))
+	dense2, err := layers.NewDense(2, 1, layers.WithCanLearn(true), layers.WithRNG(rng))
 	if err != nil {
 		t.Fatalf("Failed to create second dense layer: %v", err)
 	}
@@ -174,30 +195,33 @@ func testActivationAtEnd(t *testing.T, activationLayer types.Layer, activationNa
 
 // TestSequential_Classification_ActivationBetween tests classification with activation between layers
 func TestSequential_Classification_ActivationBetween_Sigmoid(t *testing.T) {
-	testActivationBetween(t, layers.NewSigmoid("sigmoid"), "Sigmoid")
+	testActivationBetween(t, layers.NewSigmoid("sigmoid"), "Sigmoid", 0)
 }
 
 func TestSequential_Classification_ActivationBetween_ReLU(t *testing.T) {
-	testActivationBetween(t, layers.NewReLU("relu"), "ReLU")
+	testActivationBetween(t, layers.NewReLU("relu"), "ReLU", 0)
 }
 
 func TestSequential_Classification_ActivationBetween_Tanh(t *testing.T) {
-	testActivationBetween(t, layers.NewTanh("tanh"), "Tanh")
+	testActivationBetween(t, layers.NewTanh("tanh"), "Tanh", 0)
 }
 
 // testActivationBetween is a helper function that tests classification with activation between layers
-func testActivationBetween(t *testing.T, activationLayer types.Layer, activationName string) {
+func testActivationBetween(t *testing.T, activationLayer types.Layer, activationName string, seed int64) {
+	defer deadline(t)()
+	rng := rand.New(rand.NewSource(seed))
+
 	// Create a simple binary classification problem: learn y = x > 0.5
 	// Input: [0.0, 0.5, 1.0, -0.5]
 	// Target: [0.0, 0.0, 1.0, 0.0] (1 if x > 0.5, else 0)
 
 	// Create two dense layers: 1 -> 2 -> 1
-	dense1, err := layers.NewDense(1, 2, layers.WithCanLearn(true))
+	dense1, err := layers.NewDense(1, 2, layers.WithCanLearn(true), layers.WithRNG(rng))
 	if err != nil {
 		t.Fatalf("Failed to create first dense layer: %v", err)
 	}
 
-	dense2, err := layers.NewDense(2, 1, layers.WithCanLearn(true))
+	dense2, err := layers.NewDense(2, 1, layers.WithCanLearn(true), layers.WithRNG(rng))
 	if err != nil {
 		t.Fatalf("Failed to create second dense layer: %v", err)
 	}
