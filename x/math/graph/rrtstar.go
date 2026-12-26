@@ -102,10 +102,8 @@ func (r *RRTStar[N]) Search(start, goal Node[N, float32]) Path[N, float32] {
 		return nil
 	}
 
-	// Cache goal for goal checking
-	goalID := goal.ID()
-	r.nodeMap[goalID] = goal
-
+	// The goal joins the tree only when a node reaches it; until then it must not
+	// be a nearest/rewire candidate or it parents samples and cuts the path off the start.
 	// Initialize tree with start node
 	startID := start.ID()
 	r.nodeMap[startID] = start
