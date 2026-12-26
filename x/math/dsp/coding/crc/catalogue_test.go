@@ -125,3 +125,42 @@ func TestPresetDecodersAcceptTheCatalogueFrame(t *testing.T) {
 		}
 	}
 }
+
+// The custom constructors against catalogue entries of both kinds; the check value is the CRC of "123456789" as the
+// catalogue lists it (https://reveng.sourceforge.io/crc-catalogue/all.htm, Revision 1.21).
+func TestCustomConstructorsMatchTheCatalogue(t *testing.T) {
+	custom := []struct {
+		name               string
+		width              int
+		poly, init, xorout uint32
+		reflected          bool
+		check              uint64
+	}{
+		{"CRC-8/MAXIM-DOW", 8, 0x31, 0x00, 0x00, true, 0xA1},
+		{"CRC-16/XMODEM", 16, 0x1021, 0x0000, 0x0000, false, 0x31C3},
+		{"CRC-16/KERMIT", 16, 0x1021, 0x0000, 0x0000, true, 0x2189},
+		{"CRC-16/MODBUS", 16, 0x8005, 0xFFFF, 0x0000, true, 0x4B37},
+		{"CRC-32/BZIP2", 32, 0x04C11DB7, 0xFFFFFFFF, 0xFFFFFFFF, false, 0xFC891918},
+		{"CRC-32/ISCSI", 32, 0x1EDC6F41, 0xFFFFFFFF, 0xFFFFFFFF, true, 0xE3069283},
+	}
+	msg := []byte("123456789")
+	for _, c := range custom {
+		var e *Encoder
+		var d *Decoder
+		if c.reflected {
+			e, d = NewEncoderReflectedWith(c.poly, c.init, c.xorout, c.width), NewDecoderReflectedWith(c.poly, c.init, c.xorout, c.width)
+		} else {
+			e, d = NewEncoderWith(c.poly, c.init, c.xorout, c.width), NewDecoderWith(c.poly, c.init, c.xorout, c.width)
+		}
+		if got := encode(t, e, msg); got != c.check {
+			t.Errorf("%s: CRC of \"123456789\" = %#x, catalogue check %#x", c.name, got, c.check)
+		}
+		frame := append([]byte(nil), msg...)
+		for i := 0; i < c.width; i += 8 {
+			frame = append(frame, byte(c.check>>uint(i)))
+		}
+		if n := d.Process(buffer.New(make([]byte, 0, 32)), buffer.New(frame)); n != len(msg) {
+			t.Errorf("%s: decoder returned %d for the catalogue frame, want %d", c.name, n, len(msg))
+		}
+	}
+}
