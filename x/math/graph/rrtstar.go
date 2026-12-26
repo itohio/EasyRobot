@@ -163,18 +163,7 @@ func (r *RRTStar[N]) Search(start, goal Node[N, float32]) Path[N, float32] {
 		}
 	}
 
-	// Check if we can reach goal from any node in tree
-	goalNode := r.ensureNodeInGraph(goal)
-	if goalNode != nil {
-		nearestToGoal := r.findNearest(goalNode)
-		if nearestToGoal != nil {
-			if r.connectNodes(nearestToGoal, goalNode) == nil {
-				return r.reconstructPath(goalNode)
-			}
-		}
-	}
-
-	return nil
+	return nil // goal not reached within MaxIterations
 }
 
 // findNearest finds the nearest node in the tree to the given node
