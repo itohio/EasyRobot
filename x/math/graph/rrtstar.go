@@ -403,6 +403,10 @@ func (r *RRTStar[N]) ensureNodeInGraph(node Node[N, float32]) Node[N, float32] {
 		return nil
 	}
 
+	// GenericGraph stores nodes by value in a slice that AddNode may reallocate,
+	// which leaves every cached pointer on a stale copy (old edge lists).
+	r.refreshTree()
+
 	// Get the node from graph (it may have been merged/created differently)
 	// Use the node's current ID (which may have been assigned by AddNode if it was 0)
 	currentID := node.ID()
@@ -413,6 +417,15 @@ func (r *RRTStar[N]) ensureNodeInGraph(node Node[N, float32]) Node[N, float32] {
 	}
 
 	return nil
+}
+
+// refreshTree re-points the cached tree nodes at the graph's current storage.
+func (r *RRTStar[N]) refreshTree() {
+	for n := range r.graph.Nodes() {
+		if _, ok := r.nodeMap[n.ID()]; ok {
+			r.nodeMap[n.ID()] = n
+		}
+	}
 }
 
 // reconstructPath reconstructs the path from start to goal
