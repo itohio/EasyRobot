@@ -4,13 +4,13 @@ status: partial
 tags: [easyrobot, graph, planning, sampling]
 workstream: [W3, W8]
 module: "[[graph-and-planning]]"
-summary: "No steer/collision/choose-parent; dead Seed"
+summary: "Valid paths; still no steer/collision/choose-parent; Seed unused"
 source: [x/math/graph/rrtstar.go]
-tests: [x/math/graph/rrtstar_test.go]
-test_result: flaky
+tests: [x/math/graph/rrtstar_test.go, x/math/graph/rrtstar_valid_test.go, x/math/graph/generic_delete_edge_test.go]
+test_result: pass
 complete: no
 correct: no
-evidence: "TestRRTStar_Simple2DGrid failed 7/20 and 6/20 (-count=20, 2026-11-09), always 'Path nodes should be connected'"
+evidence: "ER-READ-CODE-67: -count=200 arm64 and -count=50 amd64 of RRTStar|DeleteEdge pass; seeded 100 runs: path valid, cost median 14.30 vs optimal 11.31, longest edge median 6.27 (max 11.83)"
 ---
 # RRT* (sampling-based planner)
 
@@ -23,9 +23,10 @@ evidence: "TestRRTStar_Simple2DGrid failed 7/20 and 6/20 (-count=20, 2026-11-09)
 ## Completeness review
 
 - Complete: **no** — missing core RRT* steps: no *steer* (edge goes straight from nearest to the sample, any length), no collision/obstacle check hook, no choose-best-parent among near nodes (only rewire), radius not shrinking with n (γ(log n/n)^(1/d)). After `MaxIterations` it connects the nearest node directly to the goal regardless of distance (:171), so a "path" is (almost) always returned.
-- Tested: `TestRRTStar_Simple2DGrid` (+ interface tests). Run: go test -count=1 -json ./x/math/graph/... (2026-11-09) → ok except TestRRTStar_Simple2DGrid (flaky); `go test -count=20 -run 'TestRRTStar_Simple2DGrid$' ./x/math/graph/` → 7/20 and 6/20 failures; every failure is the assertion "Path nodes should be connected" (edge length ≤ 2.2, `rrtstar_test.go:111`).
-- Why it flakes: the test's sampler uses global `rand.Float32()` (`rrtstar_test.go:24-25`), so runs differ; the `Seed: 42` option only seeds `r.rng`, which the implementation never uses (rng set at :71-85, no other reference) — dead option. The real cause of the failing assertion is the missing steer/max-edge-length: `connectionThreshold` (test :42) is never passed to the planner.
-- Correct: no (not RRT*; and goal is pre-inserted in the node map (:107) so it can become a "nearest" node before it is reached).
+- Tested: `TestRRTStar_Simple2DGrid` (seeded: starts at start, edge-by-edge connected, ends near goal), `TestRRTStar_PathIsValid` (10 seeds, cost >= straight line), `TestRRTStar_UnreachableGoalReturnsNil`, `TestRRTStar_NoPath`, `TestGenericGraph_DeleteEdge_*`.
+- Fixed (ER-READ-CODE-67): the old 40-50% failure of `Simple2DGrid` came from three defects, not from the 2.2 edge bound alone: `GenericGraph.DeleteEdge` patched the wrong edge and left every other node's edge list stale (panic on the last edge); the goal sat in the tree from the start and parented samples; the cached tree pointers went stale when `AddNode` reallocated node storage. Before the fixes 44 of 50 seeded paths did not start at the start node and an unreachable goal still returned a path (20/20). Search now returns nil when the goal is not reached.
+- Still open: no steer, so edges are unbounded (longest edge on a 10x10 box: median 6.27, max 11.83; the test's old bound of 2.2 failed in 100/100 seeds); the first goal hit ends the search (cost median 14.30 vs optimal 11.31), so extra iterations do not improve the path; `Seed` is stored in an rng that nothing reads, so reproducibility comes only from a seeded sampler.
+- Correct: partly (paths are valid; it lacks steer, choose-parent and a shrinking radius, so it is not asymptotically optimal RRT*).
 - Performance: `findNearest` O(n) per sample; `getPathCostToRoot` scans all nodes' edges per hop (O(n·E) per call) and is called twice per node in `rewire` → O(n²·E) per iteration; many maps/allocations per call.
 
 ## TODOs
@@ -33,7 +34,6 @@ evidence: "TestRRTStar_Simple2DGrid failed 7/20 and 6/20 (-count=20, 2026-11-09)
 - [ ] Add steer (max step) + `CollisionChecker(from,to)` hook; choose-best-parent; shrinking radius — rrtstar.go:91-180,268-293 #p1 #ER-028
 - [ ] Use `r.rng` (give samplers access) or delete `Seed`; make the test sampler deterministic — rrtstar.go:71-85, rrtstar_test.go:24 #p1 #ER-028
 - [ ] Store parent pointer + cost-to-come per node instead of scanning edges — rrtstar.go:296,346,421 #p2
-- [ ] Do not insert goal into the tree before it is reached; no unconditional fallback connection — rrtstar.go:107,171 #p2
 
 ## Links
 
