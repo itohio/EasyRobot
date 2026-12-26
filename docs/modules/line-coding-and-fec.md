@@ -24,13 +24,13 @@ evidence: "go test -count=1 ./x/math/dsp/coding/... → crc FAIL (5), four5b FAI
 | eight10b | 366 / 0 | [[eight-b-ten-b-code]] | drops 0xFF, no RD |
 | lfsr | 311 / 0 | [[lfsr-additive-scrambler]] | RT ok; 7-bit period 21, 23-bit period 1 |
 | gray | 290 / 223 | [[gray-code-mapping]] | widths 4, 8 ok; 1–3, 5–7 lose data |
-| crc | 559 / 629 | [[crc-frame-check]] | non-standard CRCs; CRC-8 ≈ 3-bit |
+| crc | 559 / 629 | [[crc-frame-check]] | catalogue CRCs (CRC-8/SMBUS, CRC-16/IBM-3740, CRC-32/ISO-HDLC) |
 | hamming | 349 / 732 | [[hamming-7-4-code]] | SEC exhaustive ok, no DED |
 | rs | 761 / 1621 | [[reed-solomon-code]] | corrects nothing |
 
 ## Public API
 
-- Uniform shape: `pkg.NewEncoder()`, `pkg.NewDecoder()` plus variants (`manchester.NewEncoderIEEE8023`, `gray.NewEncoderWithBits(n)`, `lfsr.NewEncoderWithPolynomial(poly, width)`, `crc.NewEncoderCRC8/16/32`, `crc.NewEncoderWith(poly, init, xorOut, width)`, `rs.NewEncoder(n,k)`). Constructors panic on invalid parameters.
+- Uniform shape: `pkg.NewEncoder()`, `pkg.NewDecoder()` plus variants (`manchester.NewEncoderIEEE8023`, `gray.NewEncoderWithBits(n)`, `lfsr.NewEncoderWithPolynomial(poly, width)`, `crc.NewEncoderCRC8/16/32`, `crc.NewEncoderWith(poly, init, xorOut, width)` / `crc.NewEncoderReflectedWith(...)` (normal-form polynomial, RevEng catalogue refin = refout = false / true), `rs.NewEncoder(n,k)`). Constructors panic on invalid parameters.
 - Each type implements `chain.Processor[byte,byte]` (`x/chain/interfaces.go:17-25`): `Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int` and `Reset()`. `Process(nil, src)` is a "size query" that **reads (drains) `src`** to count bytes.
 - RS helpers: `rs.CalculateRSParams`, `CalculateCodeRate`, `CalculateOverhead`, `MaxCorrectableErrors`, `CalculateOptimalBlockSize`, `EstimateErrorCorrectionCapability` (heuristic, wrong — see [[reed-solomon-code]]), `CalculateBlockCount/EncodedLength/DecodedLength`.
 - Consumers: `cmd/audio` uses `gray(8)`, `hamming`, `rs` (`cmd/audio/common.go:479-532`, `gen_mask.go`, `recv_mask.go`) and `manchester` (mask tools). No other package imports coding.
@@ -51,7 +51,7 @@ Audio paths (speaker→mic, phone/VoIP) are AC-coupled, band-limited, may invert
 | Neighbour-symbol error mapping (MFSK/PSK/QAM) | Gray width 4 or 8 | width = bits/symbol (2 for 4-FSK/QPSK) is the broken path |
 | Bit-error correction | Hamming(7,4) (single bit per 7) | interleaving, SECDED, soft decisions |
 | Burst/symbol correction | — | real RS (or convolutional/Viterbi, LDPC) + interleaver; current RS is a stub |
-| Frame integrity | — (CRC values non-standard, CRC-8 weak) | fixed CRC-16/CCITT or CRC-32 with framing |
+| Frame integrity | — (CRC values match the RevEng catalogue since ER-READ-CODE-30; no framing) | fixed CRC-16/CCITT or CRC-32 with framing |
 | Not applicable to audio | 4B5B/8B10B (wired SerDes) | — |
 
 [INFERENCE] Part of the "noise figures" disappointment in `cmd/audio` is explained by the coding layer: `--encoding rs` corrects nothing, Hamming without interleaving does not survive bursts, and 8-bit Gray on bytes does not match a 2-bit/symbol modulator. Measured audio BER/SNR curves are owned by [[audio-modem-cli]] / [[W7-filters-codecs-voice]].
@@ -82,7 +82,7 @@ Counts: 2 tested · 2 implemented · 6 partial · 1 stub · 0 unverified (11 alg
 
 - Pure Go, std + `x/buffer`, `x/chain`. No floats (except RS helpers), no reflection, no goroutines → TinyGo/ESP32-compatible in principle [INFERENCE: not built with TinyGo].
 - Allocation: almost every `Process` does `make([]byte, read)` (or `read*2`) per 256-byte chunk (e.g. `fourb5b_encoder.go:98`, `rs_library.go:24,80`); Hamming allocates per output byte (`hamming_encoder.go:123,130`). On ESP32 this is GC churn in the hot path; fixed-size stack buffers (as Manchester already does, `encoder.go:65`) would remove it.
-- Lookup tables: Manchester 64 B, 4B5B 48 B, 8B10B 512 B + 1 KiB, CRC 1 KiB per instance (`[]uint32` of 256, allocated per encoder *and* decoder).
+- Lookup tables: Manchester 64 B, 4B5B 48 B, 8B10B 512 B + 1 KiB, CRC 1 KiB per instance (`[256]uint32` inside the shared `algorithm`, one per encoder *and* decoder).
 
 ## Tests and evidence
 
@@ -99,7 +99,7 @@ Counts: 2 tested · 2 implemented · 6 partial · 1 stub · 0 unverified (11 alg
 - No erasure/soft-information side channel: line decoders cannot tell FEC which symbols were invalid (Manchester `00/11`, 4B5B invalid codes, 8B10B misses are mapped to 0 or dropped). Erasures would double RS capacity and enable soft Viterbi/LDPC.
 - Byte-only interface: codes with 5-, 7- or 10-bit words store one word per byte (Hamming, 4B5B, 8B10B ⇒ 2× expansion instead of 1.75×/1.25×). `buffer.Bits` could carry packed bits but its `Write/Read` return bit counts ([[bit-packing-buffer]]).
 - ~100 lines of identical read/EOF boilerplate in each coder file; a shared `mapBytes(dst, src, fn)` helper would remove most of it and the per-chunk allocations.
-- Duplicates: `biphase_i` ≡ `biphase_m`; CRC table/CRC code duplicated in encoder and decoder; LFSR encoder ≡ decoder.
+- Duplicates: `biphase_i` ≡ `biphase_m`;  LFSR encoder ≡ decoder.
 
 ## TODOs
 

@@ -13,9 +13,9 @@ func TestProcessAllocations(t *testing.T) {
 }
 
 // TestOutputUnchanged pins the bytes the codec writes: the md5 of the encoding and the decoding (whole and in short
-// reads) of 4,000 random frames, as main 1b10c87e produced them.
+// reads) of 4,000 random frames, as the catalogue-correct CRC-16/IBM-3740 produces them (the hash of the earlier, non-standard CRC-16 was 28e19af9dc4dd3bb614dbe4a2ac44dbd).
 func TestOutputUnchanged(t *testing.T) {
 	codectest.CheckHash(t, NewEncoderCRC16(), NewDecoderCRC16(), outputHash)
 }
 
-const outputHash = "28e19af9dc4dd3bb614dbe4a2ac44dbd"
+const outputHash = "2043e40eca765aa31538834231d64fbd"

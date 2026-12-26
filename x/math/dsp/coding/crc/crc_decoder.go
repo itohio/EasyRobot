@@ -12,20 +12,15 @@ import (
 // CRC provides error detection but not error correction.
 // Decodes data by validating CRC and returning data only (CRC removed).
 type Decoder struct {
-	polynomial uint32
-	initial    uint32
-	xorOut     uint32
-	width      int // CRC width in bits (8, 16, or 32)
-	table      []uint32
-	// Buffers for incremental processing
-	crcBuf    []byte // Buffer for CRC bytes (last crcBytes)
-	dataBuf   []byte // Buffer for data bytes (for CRC calculation)
+	algorithm
+	crcBuf      []byte // Buffer for CRC bytes (last crcBytes)
+	dataBuf     []byte // Buffer for data bytes (for CRC calculation)
 	combinedBuf []byte // Reusable buffer for combining crcBuf + new chunk
 }
 
 // NewDecoder creates a new CRC-32 decoder (default, most common).
 func NewDecoder() *Decoder {
-	return NewDecoderWith(CRC32Polynomial, CRC32Initial, CRC32XOROut, CRC32Width)
+	return NewDecoderReflectedWith(CRC32Polynomial, CRC32Initial, CRC32XOROut, CRC32Width)
 }
 
 // NewDecoderCRC8 creates a new CRC-8 decoder.
@@ -40,93 +35,21 @@ func NewDecoderCRC16() *Decoder {
 
 // NewDecoderCRC32 creates a new CRC-32 decoder.
 func NewDecoderCRC32() *Decoder {
-	return NewDecoderWith(CRC32Polynomial, CRC32Initial, CRC32XOROut, CRC32Width)
+	return NewDecoderReflectedWith(CRC32Polynomial, CRC32Initial, CRC32XOROut, CRC32Width)
 }
 
-// NewDecoderWith creates a new CRC decoder with custom parameters.
+// NewDecoderWith creates a new CRC decoder for the parameters of NewEncoderWith (refin = refout = false).
 func NewDecoderWith(polynomial, initial, xorOut uint32, width int) *Decoder {
-	if width != 8 && width != 16 && width != 32 {
-		panic("CRC width must be 8, 16, or 32")
-	}
-
-	decoder := &Decoder{
-		polynomial: polynomial,
-		initial:    initial,
-		xorOut:     xorOut,
-		width:      width,
-	}
-
-	// Generate lookup table
-	decoder.table = decoder.generateTable()
-
-	return decoder
+	d := &Decoder{}
+	d.init(polynomial, initial, xorOut, width, false)
+	return d
 }
 
-// generateTable generates the CRC lookup table for fast computation.
-func (c *Decoder) generateTable() []uint32 {
-	table := make([]uint32, CRC32TableSize)
-	mask := uint32((1 << c.width) - 1)
-	if c.width == 32 {
-		mask = 0xFFFFFFFF
-	}
-
-	// Use BCE-friendly reslice
-	table = table[:CRC32TableSize]
-	for i := range table {
-		crc := uint32(i)
-		// Unroll inner loop for better performance (8 iterations known at compile time)
-		// Bit 0
-		if (crc & 1) != 0 {
-			crc = (crc >> 1) ^ c.polynomial
-		} else {
-			crc >>= 1
-		}
-		// Bit 1
-		if (crc & 1) != 0 {
-			crc = (crc >> 1) ^ c.polynomial
-		} else {
-			crc >>= 1
-		}
-		// Bit 2
-		if (crc & 1) != 0 {
-			crc = (crc >> 1) ^ c.polynomial
-		} else {
-			crc >>= 1
-		}
-		// Bit 3
-		if (crc & 1) != 0 {
-			crc = (crc >> 1) ^ c.polynomial
-		} else {
-			crc >>= 1
-		}
-		// Bit 4
-		if (crc & 1) != 0 {
-			crc = (crc >> 1) ^ c.polynomial
-		} else {
-			crc >>= 1
-		}
-		// Bit 5
-		if (crc & 1) != 0 {
-			crc = (crc >> 1) ^ c.polynomial
-		} else {
-			crc >>= 1
-		}
-		// Bit 6
-		if (crc & 1) != 0 {
-			crc = (crc >> 1) ^ c.polynomial
-		} else {
-			crc >>= 1
-		}
-		// Bit 7
-		if (crc & 1) != 0 {
-			crc = (crc >> 1) ^ c.polynomial
-		} else {
-			crc >>= 1
-		}
-		table[i] = crc & mask
-	}
-
-	return table
+// NewDecoderReflectedWith creates a new CRC decoder for the parameters of NewEncoderReflectedWith (refin = refout = true).
+func NewDecoderReflectedWith(polynomial, initial, xorOut uint32, width int) *Decoder {
+	d := &Decoder{}
+	d.init(polynomial, initial, xorOut, width, true)
+	return d
 }
 
 // Process processes CRC-encoded bytes to original data bytes (data only, CRC removed).
@@ -275,18 +198,7 @@ func (c *Decoder) extractCRC(crcBytes []byte) uint32 {
 
 // calculateCRC calculates the CRC value for the given data.
 func (c *Decoder) calculateCRC(data []byte) uint32 {
-	crc := c.initial
-	mask := uint32((1 << c.width) - 1)
-	if c.width == 32 {
-		mask = 0xFFFFFFFF
-	}
-
-	for _, b := range data {
-		idx := byte((crc ^ uint32(b)) & 0xFF)
-		crc = (crc >> 8) ^ c.table[idx]
-	}
-
-	return (crc ^ c.xorOut) & mask
+	return c.sum(data)
 }
 
 // Reset resets the decoder state.
