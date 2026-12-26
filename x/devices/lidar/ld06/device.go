@@ -88,16 +88,16 @@ func New(ctx context.Context, ser devio.Serial, motor devio.PWM, targetPoints, m
 	cctx, cancel := context.WithCancel(ctx)
 
 	d := &Device{
-		ser:          ser,
-		motor:        motor,
-		ctx:          cctx,
-		cancel:       cancel,
-		bufs:         [2]scanBuffer{newScanBuffer(maxPoints), newScanBuffer(maxPoints)},
-		maxSamples:   maxPoints,
-		targetPoints: targetPoints,
-		buf:          make([]byte, 0, 4096),
-		minDuty:      0.1,
-		maxDuty:      0.8,
+		ser:             ser,
+		motor:           motor,
+		ctx:             cctx,
+		cancel:          cancel,
+		bufs:            [2]scanBuffer{newScanBuffer(maxPoints), newScanBuffer(maxPoints)},
+		maxSamples:      maxPoints,
+		targetPoints:    targetPoints,
+		buf:             make([]byte, 0, 4096),
+		minDuty:         0.1,
+		maxDuty:         0.8,
 		lastEndAngleDeg: -1,
 	}
 	return d
@@ -525,4 +525,3 @@ func (d *Device) controlLoop() {
 		}
 	}
 }
-
