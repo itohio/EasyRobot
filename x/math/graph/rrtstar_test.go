@@ -18,11 +18,12 @@ func TestRRTStar_Simple2DGrid(t *testing.T) {
 	minX, maxX := float32(0), float32(10)
 	minY, maxY := float32(0), float32(10)
 
-	// Sampler: generates random nodes with 2D coordinates
+	// Sampler: generates random nodes with 2D coordinates (seeded: runs are reproducible)
+	rng := rand.New(rand.NewSource(42))
 	sampler := func() Node[vecTypes.Vector, float32] {
 		data := vec.Vector2D{
-			minX + rand.Float32()*(maxX-minX),
-			minY + rand.Float32()*(maxY-minY),
+			minX + rng.Float32()*(maxX-minX),
+			minY + rng.Float32()*(maxY-minY),
 		}
 		// Create a node for sampling (will be added to graph by RRT*)
 		// Use ID 0 so AddNode will assign a unique ID automatically
@@ -36,10 +37,6 @@ func TestRRTStar_Simple2DGrid(t *testing.T) {
 			graph:        nil,
 		}
 	}
-
-	// Connection threshold - edges will only be created within this distance
-	// This is enforced by RRT* logic, not by a separate connector
-	connectionThreshold := float32(2.0)
 
 	// Goal checker: within small distance of goal
 	goalTolerance := float32(1.0)
@@ -101,14 +98,11 @@ func TestRRTStar_Simple2DGrid(t *testing.T) {
 	require.NotNil(t, path, "Path should be found")
 	assert.Greater(t, len(path), 0, "Path should have at least one node")
 
-	// Verify path connectivity - each node should be reachable from the previous
+	// The path starts at start and each step is an edge of the tree. RRT* has no
+	// step size, so edge length is not bounded (see docs/algorithms/rrt-star.md).
+	assert.Equal(t, startNode.ID(), path[0].ID(), "Path should begin at start")
 	for i := 0; i < len(path)-1; i++ {
-		current := path[i]
-		next := path[i+1]
-		currentVec := current.(*GenericNode[vecTypes.Vector, float32]).Data()
-		nextVec := next.(*GenericNode[vecTypes.Vector, float32]).Data()
-		dist := currentVec.Distance(nextVec)
-		assert.LessOrEqual(t, dist, connectionThreshold*1.1, "Path nodes should be connected")
+		assert.True(t, hasEdge(path[i], path[i+1]), "Path nodes should be connected by an edge")
 	}
 
 	// Verify path ends near goal (within tolerance)
@@ -238,9 +232,10 @@ func TestRRTStar_GridGraphNavigation(t *testing.T) {
 func TestRRTStar_NoPath(t *testing.T) {
 	// Test case where goal is unreachable
 	graph := NewGenericGraph[vecTypes.Vector, float32]()
+	rng := rand.New(rand.NewSource(42))
 
 	sampler := func() Node[vecTypes.Vector, float32] {
-		data := vec.Vector2D{rand.Float32() * 5, rand.Float32() * 5}
+		data := vec.Vector2D{rng.Float32() * 5, rng.Float32() * 5}
 		return &GenericNode[vecTypes.Vector, float32]{
 			id:           graph.nextNodeID,
 			data:         data,
@@ -290,9 +285,7 @@ func TestRRTStar_NoPath(t *testing.T) {
 		},
 	)
 
-	_ = rrtstar.Search(startNode, goalNode)
-	// Path may be nil if goal is unreachable within max iterations
-	// This is expected behavior - we just verify it doesn't crash
+	assert.Nil(t, rrtstar.Search(startNode, goalNode), "goal is unreachable within MaxIterations")
 }
 
 func TestRRTStar_ReuseGraphForSecondTarget(t *testing.T) {
@@ -303,11 +296,12 @@ func TestRRTStar_ReuseGraphForSecondTarget(t *testing.T) {
 	minX, maxX := float32(0), float32(10)
 	minY, maxY := float32(0), float32(10)
 
-	// Sampler: generates random nodes with 2D coordinates
+	// Sampler: generates random nodes with 2D coordinates (seeded: runs are reproducible)
+	rng := rand.New(rand.NewSource(42))
 	sampler := func() Node[vecTypes.Vector, float32] {
 		data := vec.Vector2D{
-			minX + rand.Float32()*(maxX-minX),
-			minY + rand.Float32()*(maxY-minY),
+			minX + rng.Float32()*(maxX-minX),
+			minY + rng.Float32()*(maxY-minY),
 		}
 		return &GenericNode[vecTypes.Vector, float32]{
 			id:           0,

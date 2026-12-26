@@ -102,10 +102,8 @@ func (r *RRTStar[N]) Search(start, goal Node[N, float32]) Path[N, float32] {
 		return nil
 	}
 
-	// Cache goal for goal checking
-	goalID := goal.ID()
-	r.nodeMap[goalID] = goal
-
+	// The goal joins the tree only when a node reaches it; until then it must not
+	// be a nearest/rewire candidate or it parents samples and cuts the path off the start.
 	// Initialize tree with start node
 	startID := start.ID()
 	r.nodeMap[startID] = start
@@ -165,18 +163,7 @@ func (r *RRTStar[N]) Search(start, goal Node[N, float32]) Path[N, float32] {
 		}
 	}
 
-	// Check if we can reach goal from any node in tree
-	goalNode := r.ensureNodeInGraph(goal)
-	if goalNode != nil {
-		nearestToGoal := r.findNearest(goalNode)
-		if nearestToGoal != nil {
-			if r.connectNodes(nearestToGoal, goalNode) == nil {
-				return r.reconstructPath(goalNode)
-			}
-		}
-	}
-
-	return nil
+	return nil // goal not reached within MaxIterations
 }
 
 // findNearest finds the nearest node in the tree to the given node
@@ -405,6 +392,10 @@ func (r *RRTStar[N]) ensureNodeInGraph(node Node[N, float32]) Node[N, float32] {
 		return nil
 	}
 
+	// GenericGraph stores nodes by value in a slice that AddNode may reallocate,
+	// which leaves every cached pointer on a stale copy (old edge lists).
+	r.refreshTree()
+
 	// Get the node from graph (it may have been merged/created differently)
 	// Use the node's current ID (which may have been assigned by AddNode if it was 0)
 	currentID := node.ID()
@@ -415,6 +406,15 @@ func (r *RRTStar[N]) ensureNodeInGraph(node Node[N, float32]) Node[N, float32] {
 	}
 
 	return nil
+}
+
+// refreshTree re-points the cached tree nodes at the graph's current storage.
+func (r *RRTStar[N]) refreshTree() {
+	for n := range r.graph.Nodes() {
+		if _, ok := r.nodeMap[n.ID()]; ok {
+			r.nodeMap[n.ID()] = n
+		}
+	}
 }
 
 // reconstructPath reconstructs the path from start to goal
