@@ -154,6 +154,15 @@ func NewFFT(shape shape.Shape, withLUT bool) FFT {
 
 // Forward performs a forward FFT transform on a tensor.
 // Automatically detects tensor type (F32 or C64) and calls appropriate primitive function.
+//
+// Forward panics, as a precondition of the call (an input it cannot transform is refused, not passed on silently), when:
+//   - src and dst have different data types ("FFT.Forward: source and destination must have same data type");
+//   - the data type is neither FP32 nor C64 ("FFT: unsupported tensor data type, must be FP32 or C64"), or is not the type the
+//     FFT was first used with ("FFT: data type mismatch with previously locked type");
+//   - src or dst has a rank other than the FFT's ("FFT.Forward: source rank must match FFT rank", "... destination rank ...");
+//   - the tensors are FP32 and of rank 2 ("FFT.Forward: 2D FFT for F32 tensors requires matrix conversion, use FFT2D directly
+//     with matrices"): a 2D transform takes C64 tensors, or FFT2D on matrices;
+//   - the rank is greater than 2 ("FFT.Forward: rank > 2 not yet implemented").
 func (f *FFT) Forward(dst, src types.Tensor) {
 	srcType := src.DataType()
 	dstType := dst.DataType()
@@ -176,6 +185,11 @@ func (f *FFT) Forward(dst, src types.Tensor) {
 
 // Backward performs an inverse FFT transform on a tensor.
 // Automatically detects tensor type (F32 or C64) and calls appropriate primitive function.
+//
+// Backward panics, as a precondition of the call, in the cases of Forward, with "Backward" in place of "Forward" in the messages
+// ("FFT.Backward: 2D IFFT for F32 tensors requires matrix conversion, use FFT2D directly with matrices" for FP32 tensors of
+// rank 2; the data-type messages of the FFT itself, "FFT: unsupported tensor data type, must be FP32 or C64" and "FFT: data
+// type mismatch with previously locked type", are the same).
 func (f *FFT) Backward(dst, src types.Tensor) {
 	srcType := src.DataType()
 	dstType := dst.DataType()
