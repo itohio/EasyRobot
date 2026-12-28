@@ -183,4 +183,3 @@ func makeTierFactory[T any](maxLen int) func() any {
 		return &buf
 	}
 }
-

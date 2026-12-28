@@ -536,7 +536,7 @@ func TestBitRing_Init(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, 4, br.BitsLength()) // BitsLength returns bits per value
-	assert.Equal(t, 0, br.Bits())      // Bits returns bits written (0 values * 4 bits = 0)
+	assert.Equal(t, 0, br.Bits())       // Bits returns bits written (0 values * 4 bits = 0)
 	assert.Equal(t, 0, br.Len())        // Len returns number of values
 }
 

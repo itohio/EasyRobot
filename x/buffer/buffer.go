@@ -108,7 +108,7 @@ type ViewReader[T any] interface {
 	// The slices are valid only until the next buffer modification.
 	// Returns nil if no data is available.
 	ReadView() [][]T
-	
+
 	// CommitRead advances the read pointer by n elements.
 	// Returns an error if trying to advance beyond available data.
 	CommitRead(n int) error
@@ -123,7 +123,7 @@ type ViewWriter[T any] interface {
 	// The slices are valid only until the next buffer modification.
 	// Returns nil if no space is available.
 	WriteView() [][]T
-	
+
 	// CommitWrite advances the write pointer by n elements.
 	// Returns an error if trying to advance beyond available space.
 	CommitWrite(n int) error
