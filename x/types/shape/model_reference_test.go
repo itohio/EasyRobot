@@ -185,7 +185,7 @@ func TestStridesAreRowMajor(t *testing.T) {
 	}
 }
 
-// ValidateAxes: in range and unique, sorted in place; rank 0 has no axes.
+// ValidateAxes: in range and unique, input left as it is; rank 0 has no axes.
 func TestValidateAxesMatchesTheRule(t *testing.T) {
 	r := rand.New(rand.NewSource(4))
 	for it := 0; it < 500; it++ {
@@ -207,12 +207,10 @@ func TestValidateAxesMatchesTheRule(t *testing.T) {
 		if (err != nil) != wantErr {
 			t.Fatalf("shape %v axes %v: error %v, want error %v", shape, axes, err, wantErr)
 		}
-		if err == nil {
-			cp := slices.Clone(axes)
-			shape.ValidateAxes(cp)
-			if !slices.IsSorted(cp) {
-				t.Fatalf("axes %v not sorted in place: %v", axes, cp)
-			}
+		cp := slices.Clone(axes)
+		shape.ValidateAxes(cp)
+		if !slices.Equal(cp, axes) {
+			t.Fatalf("axes %v changed to %v", axes, cp)
 		}
 	}
 }

@@ -1,10 +1,15 @@
-//go:build amd64 || arm64 || ppc64 || ppc64le || mips64 || mips64le || riscv64 || s390x
+//go:build !(386 || arm || mips || mipsle)
 
 package types
 
 import (
 	"math"
 )
+
+// Every port whose int is not 32 bits builds this file; the 32-bit ports (386, arm, mips, mipsle) are the exception
+// listed in the build tag of clamp_i32.go, value_i32.go and internal/constraints_i32.go. A 32-bit port missing from
+// that list stops the build here: the array below has no element on a 32-bit int.
+var _ [1]struct{} = [^uint(0) >> 63]struct{}{}
 
 // ClampToIntValue clamps a single value to int range (64-bit platform).
 // On 64-bit platforms, only float32/float64 need clamping when converting to int.

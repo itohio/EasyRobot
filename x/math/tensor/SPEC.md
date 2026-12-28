@@ -281,7 +281,7 @@ type Shape []int // Represents tensor dimensions
 - `Equal(other Shape) bool`: Checks if two shapes are equal
 - `Strides() []int`: Computes row-major strides
 - `IsContiguous(strides []int) bool`: Checks if strides represent contiguous layout
-- `ValidateAxes(axes []int) error`: Validates dimension indices (sorts axes in-place)
+- `ValidateAxes(axes []int) error`: Validates dimension indices: in range and unique; reads axes, does not reorder or allocate
 - `ToSlice() []int`: Returns a copy of the shape as `[]int`
 - `Clone() Shape`: Creates a copy of the shape
 - `Iterator(fixedAxisValuePairs ...int) func(func([]int) bool)`: Creates iterator over shape indices (Go 1.22+ range-over-function)

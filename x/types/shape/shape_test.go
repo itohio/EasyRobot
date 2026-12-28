@@ -400,7 +400,7 @@ func TestShapeValidateAxes(t *testing.T) {
 			errorMsg:  "duplicate axis",
 		},
 		{
-			name:      "valid axes get sorted",
+			name:      "valid axes in any order",
 			shape:     NewShape(2, 3, 4),
 			axes:      []int{2, 0},
 			wantError: false,
@@ -419,12 +419,7 @@ func TestShapeValidateAxes(t *testing.T) {
 				}
 			} else {
 				assert.NoError(t, err)
-				// Verify axes are sorted
-				if len(axesCopy) > 0 {
-					for i := 1; i < len(axesCopy); i++ {
-						assert.LessOrEqual(t, axesCopy[i-1], axesCopy[i])
-					}
-				}
+				assert.Equal(t, tt.axes, axesCopy, "axes are not reordered")
 			}
 		})
 	}

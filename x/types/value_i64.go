@@ -1,4 +1,4 @@
-//go:build amd64 || arm64 || ppc64 || ppc64le || mips64 || mips64le || riscv64 || s390x
+//go:build !(386 || arm || mips || mipsle)
 
 package types
 

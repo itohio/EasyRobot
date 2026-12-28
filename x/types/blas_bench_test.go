@@ -56,48 +56,6 @@ func BenchmarkCopyStrided_NonGeneric(b *testing.B) {
 	}
 }
 
-// BenchmarkSwap_Generic benchmarks generic swap (contiguous)
-func BenchmarkSwap_Generic(b *testing.B) {
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		Swap(blasBenchX, blasBenchY, 10000)
-	}
-}
-
-// BenchmarkSwap_NonGeneric benchmarks non-generic swap
-func BenchmarkSwap_NonGeneric(b *testing.B) {
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		blasSwapNonGeneric(blasBenchX, blasBenchY, 10000)
-	}
-}
-
-// BenchmarkSwap_DirectLoop benchmarks direct loop swap
-func BenchmarkSwap_DirectLoop(b *testing.B) {
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		for j := 0; j < 10000; j++ {
-			blasBenchX[j], blasBenchY[j] = blasBenchY[j], blasBenchX[j]
-		}
-	}
-}
-
-// BenchmarkSwapStrided_Generic benchmarks generic swap with strides
-func BenchmarkSwapStrided_Generic(b *testing.B) {
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		SwapStrided(blasBenchX, blasBenchY, 1, 1, 10000)
-	}
-}
-
-// BenchmarkSwapStrided_NonGeneric benchmarks non-generic strided swap
-func BenchmarkSwapStrided_NonGeneric(b *testing.B) {
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		blasSwapStridedNonGeneric(blasBenchX, blasBenchY, 1, 1, 10000)
-	}
-}
-
 // Non-generic helper functions
 func blasCopyNonGeneric(y, x []float32, n int) {
 	if n == 0 {
@@ -120,33 +78,5 @@ func blasCopyStridedNonGeneric(y, x []float32, strideY, strideX, n int) {
 		y[py] = x[px]
 		py += strideY
 		px += strideX
-	}
-}
-
-func blasSwapNonGeneric(x, y []float32, n int) {
-	if n == 0 {
-		return
-	}
-	for i := 0; i < n; i++ {
-		x[i], y[i] = y[i], x[i]
-	}
-}
-
-func blasSwapStridedNonGeneric(x, y []float32, strideX, strideY, n int) {
-	if n == 0 {
-		return
-	}
-	if strideX == 1 && strideY == 1 {
-		for i := 0; i < n; i++ {
-			x[i], y[i] = y[i], x[i]
-		}
-		return
-	}
-	px := 0
-	py := 0
-	for i := 0; i < n; i++ {
-		x[px], y[py] = y[py], x[px]
-		px += strideX
-		py += strideY
 	}
 }

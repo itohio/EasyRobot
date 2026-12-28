@@ -6,6 +6,11 @@ import (
 	"math"
 )
 
+// The ports with a 32-bit int are listed in the build tag above and in value_i32.go and internal/constraints_i32.go;
+// every other port builds the *_i64.go files. A port listed here whose int is wider stops the build: the array below
+// has more than one element on a 64-bit int.
+var _ [1]struct{} = [^uint(0) >> 31]struct{}{}
+
 // ClampToIntValue clamps a single value to int range (32-bit platform).
 // On 32-bit platforms, int64 also needs clamping when converting to int.
 func ClampToIntValue[U ClampableToInt](v U) int {

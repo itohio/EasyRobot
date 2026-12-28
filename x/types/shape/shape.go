@@ -2,7 +2,6 @@ package shape
 
 import (
 	"fmt"
-	"sort"
 )
 
 // MAX_DIMS is the maximum tensor rank (number of dimensions) that code using fixed-size stack arrays
@@ -59,7 +58,8 @@ func (s Shape) IsContiguous(strides []int) bool {
 	return IsContiguous(strides, s)
 }
 
-// ValidateAxes ensures axes are in range and unique. It sorts axes in-place.
+// ValidateAxes ensures axes are in range and unique. It reads axes and neither reorders nor allocates; the first
+// fault in the order of axes is reported (a duplicate at its second occurrence).
 func (s Shape) ValidateAxes(axes []int) error {
 	if len(s) == 0 {
 		return fmt.Errorf("tensor: empty shape")
@@ -68,17 +68,16 @@ func (s Shape) ValidateAxes(axes []int) error {
 		return nil
 	}
 	max := len(s)
-	seen := make(map[int]struct{}, len(axes))
-	for _, axis := range axes {
+	for i, axis := range axes {
 		if axis < 0 || axis >= max {
 			return fmt.Errorf("tensor: axis %d out of range for rank %d", axis, max)
 		}
-		if _, ok := seen[axis]; ok {
-			return fmt.Errorf("tensor: duplicate axis %d", axis)
+		for _, earlier := range axes[:i] {
+			if earlier == axis {
+				return fmt.Errorf("tensor: duplicate axis %d", axis)
+			}
 		}
-		seen[axis] = struct{}{}
 	}
-	sort.Ints(axes)
 	return nil
 }
 

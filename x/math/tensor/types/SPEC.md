@@ -59,7 +59,7 @@ The `Shape` type provides:
 - `Equal(other Shape) bool` - Shape equality check
 - `Strides(dst []int) []int` - Compute row-major strides. If dst is nil, allocates a new slice. If dst is provided, reuses it (must have capacity >= rank). Returns the destination slice.
 - `IsContiguous(strides []int) bool` - Check if strides describe a dense row-major layout
-- `ValidateAxes(axes []int) error` - Validate and normalize axes (sorts axes in-place). Returns error if axes are out of range or duplicated.
+- `ValidateAxes(axes []int) error` - Validate axes without reordering or allocating them. Returns error if axes are out of range or duplicated.
 - `ToSlice() []int` - Convert to slice (returns a copy of the shape as []int). Returns nil for empty shapes.
 - `Clone() Shape` - Create a copy of the shape. Returns nil if the shape is nil.
 
