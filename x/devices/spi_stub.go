@@ -21,3 +21,9 @@ func (b *StubSPI) Tx(w, r []byte) error {
 func (b *StubSPI) Transfer(byteVal byte) (byte, error) {
 	return 0, ErrNotSupported
 }
+
+// NewSPIWithConfig reports ErrNotSupported: this platform has no SPI. It takes the Linux NewSPIWithConfig's
+// parameters, so code that opens a configured bus builds here and learns at run time.
+func NewSPIWithConfig(device string, config SPIConfig) (*StubSPI, error) {
+	return nil, ErrNotSupported
+}
