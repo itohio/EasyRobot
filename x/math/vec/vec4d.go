@@ -18,6 +18,9 @@ func (v Vector4D) Len() int {
 	return 4
 }
 
+// At returns component i (0 is x); it panics if i is out of range. It implements types.Indexer.
+func (v Vector4D) At(i int) float32 { return v[i] }
+
 // Release is a no-op; the array is stored by value.
 func (v Vector4D) Release() {
 }

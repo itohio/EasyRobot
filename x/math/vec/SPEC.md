@@ -41,6 +41,7 @@ Key consequences:
 - Accessor methods (`Sum`, `Magnitude`, `Distance`, `Clone`, etc.) use value receivers.
 - Mutator-like methods (`Add`, `MulC`, `Clamp`, etc.) also use value receivers and return the updated value. Consumers should always capture the returned `Vector`.
 - Specialised interfaces (`Quaternion`, `Orientation`, `Geometry`) build on the base `Vector` interface to surface quaternion and geometric helpers.
+- `types.Indexer` (`At(i int) float32`) is a narrow interface beside `Vector` for a caller that only reads components; every vec type implements it, and `Vector` itself is unchanged. `At` panics if `i` is out of range.
 
 The interface intentionally documents (in comments) that slice types mutate in-place, while array types require reassignment.
 

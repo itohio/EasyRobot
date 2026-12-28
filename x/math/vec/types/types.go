@@ -9,6 +9,14 @@
 //   - `View()` exists to provide a `vec.Vector` view irrespective of the backing store.
 package types
 
+// Indexer reads one element by index. It is a narrow interface beside Vector, for a caller that only
+// reads components: Vector, Vector2D, Vector3D, Vector4D and Quaternion all implement it. At panics if
+// i is out of range.
+type Indexer interface {
+	// At returns element i.
+	At(i int) float32
+}
+
 // Accessors expose read-only helpers and safe copying utilities.
 type Accessors interface {
 	// Sum returns the sum of all components.

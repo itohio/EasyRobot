@@ -32,6 +32,9 @@ func (v Vector) Len() int {
 	return len(v)
 }
 
+// At returns element i of the slice; it panics if i is out of range. It implements types.Indexer.
+func (v Vector) At(i int) float32 { return v[i] }
+
 // Release does nothing; Vector is garbage collected.
 func (v Vector) Release() {
 }

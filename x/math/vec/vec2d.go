@@ -19,6 +19,9 @@ func (v Vector2D) Len() int {
 	return 2
 }
 
+// At returns component i (0 is x); it panics if i is out of range. It implements types.Indexer.
+func (v Vector2D) At(i int) float32 { return v[i] }
+
 // Sum returns v[0]+v[1].
 func (v Vector2D) Sum() float32 {
 	return v[0] + v[1]

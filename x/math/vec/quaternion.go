@@ -19,6 +19,9 @@ func (v Quaternion) Len() int {
 	return 4
 }
 
+// At returns component i (0 is x, 3 is w); it panics if i is out of range. It implements types.Indexer.
+func (v Quaternion) At(i int) float32 { return v[i] }
+
 // View returns a Vector slice over the receiver's own copy of the array; it does not alias the caller's value.
 func (v Quaternion) View() vecTypes.Vector {
 	return Vector(v[:])
