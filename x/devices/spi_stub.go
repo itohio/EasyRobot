@@ -2,8 +2,6 @@
 
 package devices
 
-import "errors"
-
 // StubSPI is a stub implementation that returns errors.
 // This allows code to compile on platforms without SPI support.
 type StubSPI struct{}
@@ -14,12 +12,12 @@ func NewSPI(device string) (*StubSPI, error) {
 	return nil, ErrNotSupported
 }
 
-// Tx always returns an error.
+// Tx reports ErrNotSupported.
 func (b *StubSPI) Tx(w, r []byte) error {
-	return errors.New("SPI not supported on this platform")
+	return ErrNotSupported
 }
 
-// Transfer always returns an error.
+// Transfer reports ErrNotSupported.
 func (b *StubSPI) Transfer(byteVal byte) (byte, error) {
-	return 0, errors.New("SPI not supported on this platform")
+	return 0, ErrNotSupported
 }
