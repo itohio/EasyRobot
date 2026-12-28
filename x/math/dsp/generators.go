@@ -20,6 +20,28 @@ type Generator interface {
 	GenerateWithOp(dst []float32, reverse bool, op GeneratorAssignOp) int
 }
 
+// Source is the part of Generator that overwrites a buffer with generated samples. A caller that only generates takes a
+// Source, not a Generator.
+type Source interface {
+	// Generate overwrites dst with generated samples and returns how many it wrote.
+	Generate(dst []float32) int
+}
+
+// Adder is the part of Generator that mixes generated samples into a buffer. A caller that only layers a signal over
+// existing samples takes an Adder, not a Generator.
+type Adder interface {
+	// Add adds generated samples to dst samples and returns how many it added.
+	Add(dst []float32) int
+}
+
+// OpGenerator is the part of Generator that applies a caller's operation to each destination element. A caller that
+// only does that (a modulator mixing a carrier into a buffer) takes an OpGenerator, not a Generator.
+type OpGenerator interface {
+	// GenerateWithOp applies op to dst samples with the generated ones, in reverse order when reverse is true, and
+	// returns how many it produced.
+	GenerateWithOp(dst []float32, reverse bool, op GeneratorAssignOp) int
+}
+
 // Correlator is the interface for generators that support correlation
 type Correlator interface {
 	Correlate(dst, samples []float32) int
@@ -27,6 +49,11 @@ type Correlator interface {
 
 // A generator that stops implementing what it provides today fails to compile here, not in a caller.
 var (
+	// Generator provides every narrow interface, so every generator below does too.
+	_ Source      = Generator(nil)
+	_ Adder       = Generator(nil)
+	_ OpGenerator = Generator(nil)
+
 	_ Generator = (*SquareGenerator)(nil)
 	_ Generator = (*TriangleGenerator)(nil)
 	_ Generator = (*NoiseWhiteGenerator)(nil)
