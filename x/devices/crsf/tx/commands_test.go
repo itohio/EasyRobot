@@ -26,6 +26,8 @@ func call(f func() error) <-chan error {
 // number of steps taken. Every step is one RC period (a request frame takes the
 // RC slot when there is one to send); drive fails if two steps are not exactly
 // one default period apart, which would mean the pacing stalled or burst.
+// After each step it waits for the simulator to answer, so the number of steps
+// a call takes does not depend on how fast the simulator's goroutines run.
 func (r *rig) drive(errc <-chan error, max int) (error, int) {
 	r.t.Helper()
 	steps := 0
@@ -43,6 +45,7 @@ func (r *rig) drive(errc <-chan error, max int) (error, int) {
 		}
 		prev = now
 		until(r.t, "iteration to finish", func() bool { return r.clock.isArmed() || r.ended.Load() })
+		r.settle()
 		for {
 			select {
 			case <-r.sim.RC():
@@ -68,6 +71,7 @@ func (r *rig) stepUntilRequestSent() {
 	for i := 0; i < 100 && len(r.sim.ParamReads()) == 0; i++ {
 		r.clock.Step(r.t)
 		until(r.t, "iteration to finish", func() bool { return r.clock.isArmed() || r.ended.Load() })
+		r.settle()
 		select {
 		case <-r.sim.RC():
 		default:
@@ -167,6 +171,21 @@ func TestRunCommandWalksTheTreeConfirmsAndCompletes(t *testing.T) {
 	}
 	if st.CtrlSent-before.CtrlSent < 8 {
 		t.Errorf("only %d control frames for a walk of 6 fields, 7 reads, click and confirm", st.CtrlSent-before.CtrlSent)
+	}
+}
+
+// The simulator answers later than the clock is stepped: the call must still
+// complete, because the test waits on the simulator and not on a step count.
+func TestRunCommandWithASlowSimulator(t *testing.T) {
+	r := newRigLagged(t, 5*time.Millisecond, nil, centered())
+	r.waitReady()
+	r.rc()
+	errc := call(func() error { return r.m.RunCommand(context.Background(), elrssim.CommandUpdate) })
+	if err, _ := r.drive(errc, 400); err != nil {
+		t.Fatalf("RunCommand: %v", err)
+	}
+	if r.sim.Clicks(elrssim.CommandUpdate) != 1 || r.sim.Confirms(elrssim.CommandUpdate) != 1 {
+		t.Fatalf("clicks %d confirms %d, want 1 and 1", r.sim.Clicks(elrssim.CommandUpdate), r.sim.Confirms(elrssim.CommandUpdate))
 	}
 }
 
@@ -317,6 +336,7 @@ func TestModuleProbeNeedsAFreshAnswer(t *testing.T) {
 		default:
 			r.clock.Step(t)
 			until(t, "iteration", func() bool { return r.clock.isArmed() })
+			r.settle()
 			select {
 			case <-r.sim.RC():
 			default:

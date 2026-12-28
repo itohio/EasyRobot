@@ -135,7 +135,13 @@ func until(t testing.TB, what string, cond func() bool) {
 // connPort adapts a net.Conn to Port; Read returns (0, nil) on timeout.
 type connPort struct {
 	net.Conn
-	poll time.Duration
+	poll  time.Duration
+	wrote atomic.Int64 // bytes handed to Write, counted before the write blocks
+}
+
+func (p *connPort) Write(b []byte) (int, error) {
+	p.wrote.Add(int64(len(b)))
+	return p.Conn.Write(b)
 }
 
 func (p *connPort) SetReadTimeout(d time.Duration) error { p.poll = d; return nil }
@@ -162,15 +168,99 @@ type rig struct {
 	ended  atomic.Bool
 	tele   chan Telemetry
 	conns  [2]net.Conn
+	port   *connPort
+	simEnd *simPort
+}
+
+// simPort is the simulator's end of the line. It records what the simulator
+// has taken in and written, so a test can wait until the simulator has answered
+// everything the module sent instead of guessing with a step count. With a lag
+// it queues each frame and delivers it lag later, in order, without holding up
+// the simulator: a slow simulator on a loaded machine does that by chance.
+type simPort struct {
+	net.Conn
+	q chan []byte // frames waiting for their lag; nil without a lag
+
+	mu     sync.Mutex
+	inRead bool  // the simulator waits for the module's next bytes
+	read   int64 // bytes the simulator has taken from the module
+	frames int64 // frames the simulator has written to the module
+}
+
+func newSimPort(c net.Conn, lag time.Duration) *simPort {
+	s := &simPort{Conn: c}
+	if lag > 0 {
+		s.q = make(chan []byte, 256)
+		go func() {
+			for b := range s.q {
+				time.Sleep(lag)
+				if _, err := c.Write(b); err != nil {
+					return
+				}
+			}
+		}()
+	}
+	return s
+}
+
+func (s *simPort) Read(b []byte) (int, error) {
+	s.mu.Lock()
+	s.inRead = true
+	s.mu.Unlock()
+	n, err := s.Conn.Read(b)
+	s.mu.Lock()
+	s.read += int64(n)
+	s.inRead = false
+	s.mu.Unlock()
+	return n, err
+}
+
+func (s *simPort) Write(b []byte) (int, error) {
+	s.mu.Lock()
+	s.frames++
+	s.mu.Unlock()
+	if s.q == nil {
+		return s.Conn.Write(b)
+	}
+	s.q <- append([]byte(nil), b...)
+	return len(b), nil
+}
+
+// settled reports whether the simulator has read everything the module wrote,
+// handled it, written its answers, and the module has parsed all of them. The
+// simulator handles a read before it reads again, so waiting in Read with every
+// written byte taken means it has answered.
+func (r *rig) settled() bool {
+	r.simEnd.mu.Lock()
+	idle := r.simEnd.inRead && r.simEnd.read == r.port.wrote.Load()
+	frames := r.simEnd.frames
+	r.simEnd.mu.Unlock()
+	return idle && int64(r.m.Stats().Parsed) >= frames
+}
+
+// settle waits until the simulator has answered everything sent so far.
+func (r *rig) settle() {
+	r.t.Helper()
+	until(r.t, "the simulator to answer and the module to parse it", func() bool { return r.settled() || r.ended.Load() })
 }
 
 func newRig(t *testing.T, simOpts []elrssim.Option, src ChannelSource, opts ...ModuleOption) *rig {
+	t.Helper()
+	return newRigLagged(t, 0, simOpts, src, opts...)
+}
+
+// newRigLagged is newRig with the simulator's answers delayed by lag.
+func newRigLagged(t *testing.T, lag time.Duration, simOpts []elrssim.Option, src ChannelSource, opts ...ModuleOption) *rig {
 	t.Helper()
 	r := &rig{t: t, clock: newFakeClock(), done: make(chan struct{}), tele: make(chan Telemetry, 64)}
 	a, b := net.Pipe()
 	r.conns = [2]net.Conn{a, b}
 	r.sim = elrssim.New("ELRS TX", simOpts...)
-	go r.sim.Serve(b)
+	r.simEnd = newSimPort(b, lag)
+	if r.simEnd.q != nil {
+		t.Cleanup(func() { close(r.simEnd.q) })
+	}
+	go r.sim.Serve(r.simEnd)
 	sink := TelemetrySinkFunc(func(tl *Telemetry) {
 		select {
 		case r.tele <- *tl:
@@ -178,7 +268,8 @@ func newRig(t *testing.T, simOpts []elrssim.Option, src ChannelSource, opts ...M
 		}
 	})
 	all := append([]ModuleOption{WithClock(r.clock), WithReadPoll(time.Millisecond)}, opts...)
-	r.m = NewModule(&connPort{Conn: a}, src, sink, all...)
+	r.port = &connPort{Conn: a}
+	r.m = NewModule(r.port, src, sink, all...)
 	ctx, cancel := context.WithCancel(context.Background())
 	r.cancel = cancel
 	go func() {
