@@ -18,7 +18,7 @@ type I2C interface {
 
 **Implementations:**
 - `TinyGoI2C` - Wraps `machine.I2C` (TinyGo)
-- `LinuxI2C` - Uses Linux `/dev/i2c-*` (Raspberry Pi)
+- `LinuxI2C` - Uses Linux `/dev/i2c-*` (Raspberry Pi); controller mode only, so it is an `I2C` and not an `I2CTarget`
 - `StubI2C` - Stub for unsupported platforms
 
 **Usage:**
@@ -44,7 +44,7 @@ type SPI interface {
 **Implementations:**
 - `TinyGoSPI` - Wraps `machine.SPI` (TinyGo)
 - `LinuxSPI` - Uses Linux `/dev/spidev*` (Raspberry Pi)
-- `StubSPI` - Stub for unsupported platforms
+- `StubSPI` - Stub for unsupported platforms: `NewSPI(device string)` takes the Linux parameter and returns `nil, ErrNotSupported`
 
 **Usage:**
 ```go
@@ -86,16 +86,34 @@ serial, err := devices.NewLinuxSerial("/dev/ttyAMA0")
 ### Pin Interface
 
 ```go
-type Pin interface {
+type PinIn interface {
     Get() bool
+}
+
+type PinOut interface {
     Set(value bool)
+    High()
+    Low()
+}
+
+type PinInterrupt interface {
+    SetInterrupt(change PinChange, callback func(Pin)) error
+}
+
+// Pin is both halves and the interrupt.
+type Pin interface {
+    PinIn
+    PinOut
+    PinInterrupt
 }
 ```
+
+A driver that only reads a line takes a `PinIn`, one that only drives it a `PinOut`; any `Pin` is both.
 
 **Implementations:**
 - `TinyGoPin` - Wraps `machine.Pin` (TinyGo)
 - `LinuxPin` - Uses Linux sysfs GPIO (Raspberry Pi)
-- `StubPin` - Stub for unsupported platforms
+- `StubPin` - Stub for unsupported platforms: `NewPin(pinNum int)` takes the Linux parameter and returns `nil, ErrNotSupported`
 
 **Usage:**
 ```go

@@ -8,9 +8,10 @@ import "errors"
 // This allows code to compile on platforms without SPI support.
 type StubSPI struct{}
 
-// NewSPI creates a stub SPI bus that always returns errors.
-func NewSPI() *StubSPI {
-	return &StubSPI{}
+// NewSPI reports ErrNotSupported: this platform has no SPI. It takes the Linux
+// NewSPI's parameter, so code that opens a bus builds here and learns at run time.
+func NewSPI(device string) (*StubSPI, error) {
+	return nil, ErrNotSupported
 }
 
 // Tx always returns an error.
