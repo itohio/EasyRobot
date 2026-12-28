@@ -4,12 +4,12 @@ import (
 	"github.com/itohio/EasyRobot/x/buffer"
 )
 
-// Streamer is a constraint for types that implement both Writer and Reader interfaces.
-// Used for buffer types in Chain and Adapter processors.
+// Streamer is a constraint for types that implement both Writer and Reader interfaces and can be emptied.
+// Used for buffer types in Chain and Adapter processors, which only ever Reset the buffer between calls.
 type Streamer[T any] interface {
 	buffer.Writer[T]
 	buffer.Reader[T]
-	buffer.Initializer
+	buffer.Resetter
 }
 
 // Processor processes data from source type SRC to destination type DST.

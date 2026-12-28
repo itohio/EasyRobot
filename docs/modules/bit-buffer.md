@@ -16,7 +16,7 @@ evidence: "go test -count=1 ./x/buffer → ok, 89/89 PASS (2026-11-09); go vet .
 
 ## Public API
 
-- Interfaces (`buffer.go:17-84`): `Writer[T]{Write, Len, Cap}`, `Reader[T]{Read, Len, Cap}`, `Initializer{Init(numBits,len,cap), Grow, Cap, Reset}`, `BitsReader/BitsWriter` (+`Bits()`, `BitsLength()`), `Viewer[T]{Items}`, zero-copy `ViewReader/ViewWriter`.
+- Interfaces (`buffer.go:17-84`): `Writer[T]{Write, Len, Cap}`, `Reader[T]{Read, Len, Cap}`, `Initializer{Resizer{Init(numBits,len,cap), Grow}, Resetter{Reset}, Cap}`, `BitsReader/BitsWriter` (+`Bits()`, `BitsLength()`), `Viewer[T]{Items}`, zero-copy `ViewReader/ViewWriter`.
 - `Values[T]` (`New(backing)`): growable `bytes.Buffer` analogue — `Write`, `Read` (EOF on short), `WriteItem/ReadItem`, `Items`, `Next`, `Truncate`, `UnreadByte`, `Grow`, `Reset`. Trivial; covered by 12 tests; kept in this note.
 - `Ring[T]` → [[generic-ring-buffer]]; `Bits` → [[bit-packing-buffer]]; `BitRing` → [[bit-ring-buffer]]; `Pool[T]` → [[tiered-buffer-pool]].
 

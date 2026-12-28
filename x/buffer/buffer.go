@@ -63,14 +63,26 @@ type Reader[T any] interface {
 	Cap() int
 }
 
-// Initializer is a buffer that can be (re)initialised and reset in place. Init takes the bits per value
-// (numBits, ignored by buffers of whole elements), the initial length and the capacity; it returns an error if
-// the arguments are invalid. Grow makes room for n more elements, Cap reports capacity and Reset empties the buffer.
-type Initializer interface {
+// Resetter is a buffer that can be emptied in place. A consumer that only starts a buffer over takes this and nothing else.
+type Resetter interface {
+	// Reset empties the buffer.
+	Reset()
+}
+
+// Resizer is a buffer that can be (re)initialised and grown in place. Init takes the bits per value (numBits, ignored by
+// buffers of whole elements), the initial length and the capacity; it returns an error if the arguments are invalid. Grow
+// makes room for n more elements.
+type Resizer interface {
 	Init(numBits, len, cap int) error
 	Grow(n int)
+}
+
+// Initializer is a buffer that can be (re)initialised, grown and reset in place: a Resizer and a Resetter that also
+// reports its capacity.
+type Initializer interface {
+	Resizer
+	Resetter
 	Cap() int
-	Reset()
 }
 
 // BitsReader is a Reader of packed bytes that also reports how many bits have been written and the
