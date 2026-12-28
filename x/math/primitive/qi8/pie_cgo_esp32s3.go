@@ -13,6 +13,10 @@ import "C"
 
 import "unsafe"
 
+// init switches the PIE coprocessor on when the package is imported, not when a kernel is first used: TinyGo enables only the FPU
+// (CPENABLE bit 0) and any ee.* instruction traps until qi8_pie_enable (pie_esp32s3.c) sets bit 3. So importing qi8 into an ESP32-S3
+// build changes the CPU state at start-up. It stays here on purpose: moving it would change what import does to the hardware, and
+// that needs a board slot to check.
 func init() { C.qi8_pie_enable() }
 
 // pieDotRowsRQ computes dst[r] = requantizeMode(dot_r + l.biasEff[r], rq[r],

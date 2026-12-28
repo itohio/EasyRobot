@@ -13,6 +13,10 @@ const (
 
 // Pool provides typed buffer reuse across several capacity tiers.
 // It embeds sync.RWMutex to guard configuration and ensures tiered slices are not copied concurrently.
+//
+// The tiers are set up at the first Get or Put, from Tiers (or the defaults when it is empty). Tiers that are invalid (a length that is
+// not positive, or lengths that do not increase) make that first Get or Put panic: it is a programmer error, found at first use, and
+// a hot-path call is not changed to avoid it. Reconfigure returns the same error instead of panicking.
 type Pool[T any] struct {
 	sync.RWMutex
 	Tiers     []int
@@ -42,7 +46,8 @@ func (p *Pool[T]) Reconfigure(lengths ...int) error {
 	return nil
 }
 
-// Get returns a buffer of length n with capacity within the configured tiers.
+// Get returns a buffer of length n with capacity within the configured tiers. It panics at the first Get or Put of a Pool whose Tiers
+// are invalid (see Pool).
 // IMPORTANT: Get DOES NOT guarantee initialized buffers! Clear the buffer yourself if you need zeros.
 func (p *Pool[T]) Get(n int) []T {
 	p.RLock()
@@ -72,7 +77,7 @@ func (p *Pool[T]) Get(n int) []T {
 	return buf[:n]
 }
 
-// Put returns buffer to appropriate tier.
+// Put returns buffer to appropriate tier. It panics at the first Get or Put of a Pool whose Tiers are invalid (see Pool).
 func (p *Pool[T]) Put(buf []T) {
 	if buf == nil {
 		return

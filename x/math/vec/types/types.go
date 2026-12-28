@@ -66,7 +66,10 @@ type Modifiers interface {
 	Multiply(v1 Vector) Vector
 }
 
-// Quaternion extends Vector semantics for quaternion-specific behaviour.
+// Quaternion is the Vector of a quaternion: four components in XYZW order (x, y, z, w; XYZW reads them, and w is the scalar part).
+// It adds no method of its own, so any 4-component Vector satisfies it and the compiler does not tell a quaternion from another
+// 4-vector; vec.Quaternion is the concrete type that is one. Making the interface distinct would need a method only a quaternion
+// has, which does not exist, so it stays this alias of Vector on purpose.
 type Quaternion interface {
 	Vector
 }
