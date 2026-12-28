@@ -18,7 +18,7 @@ Architecture-level context (three meanings of "graph", ownership, backend limits
 | Package | Files | LOC | Notes |
 |---|---|---|---|
 | `x/math/tensor` | 2 | 281 | facade: `New`, `FromFloat32`, `FromArray`, `NewShape`, `ZerosLike`, Xavier init, `SharedTensor` (atomic refcount views, `shared_view.go`) |
-| `x/math/tensor/types` | 12 | 1169 | interfaces `Core, Manipulation, ElementWise, Math, Normalizations, Activations, Convolutions, Pooling, Dropout`; `DataType` tags (INT64, C128, C64, FP64, INT32, FP32, INT, INT16, FP16, INT8, INT48, UINT8); `ExpressionGraph`/`GraphTensor`/`BackendCapabilities` |
+| `x/math/tensor/types` | 12 | 1169 | interfaces `Core, Manipulation, ElementWise, Math, Normalizations, Activations, Convolutions, Pooling, Dropout`; `DataType` tags (INT64, C128, C64, FP64, INT32, FP32, INT, INT16, FP16, INT8, INT48, UINT8); `ExpressionGraph`/`GraphTensor` |
 | `x/math/tensor/eager` | 8 | 7926 | `tensor.go` (storage, views), `math.go` (2564), `linalg.go`, `linalg_helpers.go`, `conv.go` (2098), `activations.go`, `normalizations.go`, `initialization.go` |
 | `x/math/tensor/gorgonia` | 6 | 3391 | wraps `gorgonia.org/gorgonia` ExprGraph/TapeMachine + `tensor.Dense` |
 | `x/math/tensor/gocv` | 13 | 1454 | OpenCV Mat handle wrapper; does not build here (OpenCV missing) |
@@ -78,7 +78,7 @@ Counts: 6 tested · 1 implemented · 11 partial · 0 stub · 1 unverified (19 al
 ## API notes (ease of use, composability)
 
 - **Good:** one interface across backends; `dst`-first ops make allocation explicit and let layers pre-allocate; zero-copy views exist; `SharedTensor` refcounting for shared buffers.
-- **Fat interface (119 methods):** every backend must implement everything; GoCV and Gorgonia satisfy it with panicking stubs, so "implements `Tensor`" says nothing about capability. `BackendCapabilities` only describes eager vs graph. Smaller capability interfaces (`MatMuler`, `Conv2Der`, …) plus type assertions would make support explicit.
+- **Fat interface (119 methods):** every backend must implement everything; GoCV and Gorgonia satisfy it with panicking stubs, so "implements `Tensor`" says nothing about capability. Smaller capability interfaces (`MatMuler`, `Conv2Der`, …) plus type assertions would make support explicit.
 - **Views are a trap:** `Data()` returns the whole backing slice; most ops use it and silently ignore `offset` (and some ignore strides), so a view composes correctly only with `At/SetAt`. Either every op honours `DataWithOffset()`+strides or ops must materialise contiguous inputs (`Contiguous()` does not exist).
 - **`dst == nil` semantics differ by op:** some allocate, some (`NewAs` in normalisations) alias and overwrite the input.
 - **Argument order inconsistencies:** `Softmax(dim, dst)` vs `dst`-first elsewhere; `DepthwiseConv2D/GroupConv2D/DilatedConv2D/Conv3D/Conv1DTransposed` have no `dst`.

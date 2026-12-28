@@ -77,38 +77,3 @@ type GraphTensor interface {
 	// IsConstant returns true if this tensor is a constant (data embedded in graph).
 	IsConstant() bool
 }
-
-// BackendCapabilities describes what a backend can do, for determining which execution mode to use.
-type BackendCapabilities struct {
-	// SupportsEagerExecution indicates the backend can execute operations immediately.
-	SupportsEagerExecution bool
-
-	// SupportsGraphExecution indicates the backend can record and compile computation graphs.
-	SupportsGraphExecution bool
-
-	// RecommendedMode indicates which mode is recommended for this backend.
-	// For Gorgonia: GraphExecution (it's designed for graphs)
-	// For eager_tensor: EagerExecution (it's designed for eager)
-	// For TFLite: GraphExecution (must compile to flatbuffer)
-	RecommendedMode ExecutionMode
-}
-
-// ExecutionMode selects how a backend runs operations: immediately (EagerMode) or by recording a graph (GraphMode).
-type ExecutionMode int
-
-const (
-	// EagerMode runs each operation immediately.
-	EagerMode ExecutionMode = iota
-	// GraphMode records operations into a computation graph for later execution.
-	GraphMode
-)
-
-// GraphBackend is an optional interface that tensor implementations can provide
-// to expose graph-based execution capabilities.
-type GraphBackend interface {
-	// NewExpressionGraph creates a new computation graph for this backend.
-	NewExpressionGraph() ExpressionGraph
-
-	// Capabilities returns information about what this backend supports.
-	Capabilities() BackendCapabilities
-}
