@@ -39,7 +39,7 @@ func (p *PID) Reset() *PID {
 	return p
 }
 
-// Update advances the controller by samplePeriod (seconds, must be non-zero): the integral accumulates I*(Target-Input)*samplePeriod, then Output = P*(Target-Input) + integral - D*(Input-previous Input)/samplePeriod, with the integral and Output clamped to min and max. It stores Input as the previous input and returns p.
+// Update advances the controller by samplePeriod (seconds, must be non-zero: a zero panics in the derivative's division): the integral accumulates I*(Target-Input)*samplePeriod, then Output = P*(Target-Input) + integral - D*(Input-previous Input)/samplePeriod, with the integral and Output clamped to min and max. It stores Input as the previous input and returns p.
 func (p *PID) Update(samplePeriod float32) *PID {
 
 	E := p.Target.Clone().Sub(p.Input)

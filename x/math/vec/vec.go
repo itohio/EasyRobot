@@ -227,9 +227,13 @@ func (v Vector) MulCSub(c float32, v1 vecTypes.Vector) vecTypes.Vector {
 	return v
 }
 
-// DivC divides every element of v by c in place and returns v. If c is 0 it leaves v unchanged.
+// DivC divides every element of v by c in place and returns v. It panics if c is 0, as every other vec
+// type does.
 func (v Vector) DivC(c float32) vecTypes.Vector {
-	if len(v) == 0 || c == 0 {
+	if c == 0 {
+		panic("vec.Vector.DivC: divide by zero")
+	}
+	if len(v) == 0 {
 		return v
 	}
 	fp32.Scal(v, 1, len(v), 1.0/c)
@@ -260,6 +264,9 @@ func (v Vector) DivCSub(c float32, v1 vecTypes.Vector) vecTypes.Vector {
 // left unchanged.
 func (v Vector) Normal() vecTypes.Vector {
 	d := v.Magnitude()
+	if d == 0 {
+		return v
+	}
 	return v.DivC(d)
 }
 

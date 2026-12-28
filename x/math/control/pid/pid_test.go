@@ -174,3 +174,17 @@ func TestPID1DIntegralClamping(t *testing.T) {
 	require.InDelta(t, 0.5, float64(controller.iTerm), 1e-6)
 	require.InDelta(t, 0.5, float64(controller.Output), 1e-6)
 }
+
+// A zero sample period is refused, as its doc says: the derivative's division by it panics instead of being skipped.
+func TestUpdateRefusesAZeroSamplePeriod(t *testing.T) {
+	t.Parallel()
+
+	controller := New(
+		vec.NewFrom(1, 2),
+		vec.NewFrom(0.1, 0.2),
+		vec.NewFrom(0.01, 0.02),
+		vec.NewFrom(-1, -1),
+		vec.NewFrom(1, 1),
+	)
+	require.PanicsWithValue(t, "vec.Vector.DivC: divide by zero", func() { controller.Update(0) })
+}
