@@ -414,6 +414,60 @@ Beyond basic element-wise operations, the tensor package provides higher-level o
 
 ### Element-Wise Operations
 
+#### Receiver and result of every element-wise method (eager, as the code does it)
+
+`types.ElementWise` has 32 methods in two families (S-069). The doc comment of each says the same; this table is checked by `x/math/tensor/eager/elementwise_contract_test.go`. Sources are in `x/math/tensor/eager/`.
+
+| Family | nil `dst` | with `dst` | empty receiver or nil operand |
+|--------|-----------|------------|-------------------------------|
+| **In place** (19: Add, Subtract, Multiply, Divide, ScalarMul, AddScalar, SubScalar, MulScalar, DivScalar, Square, Sqrt, Exp, Log, Pow, Abs, Sign, Cos, Sin, Negative) | modifies the receiver, returns it | writes `dst` (same shape), receiver unchanged, returns `dst` (`dst` may be the receiver) | returns the receiver, writes nothing (not even to `dst`) |
+| **New tensor** (13: Equal, Greater, Less, NotEqual, GreaterEqual, LessEqual and their Scalar forms, Where) | returns a new tensor of the receiver's data type and shape (1 true, 0 false); receiver unchanged | writes `dst`, receiver unchanged, returns `dst` | returns a nil `Tensor`, writes nothing |
+
+Details the table cannot hold, each in the method's doc comment:
+
+- Data types: Add, Subtract, Multiply, Divide, the four scalar methods, Square, Sqrt, Exp, Log, Pow, Abs, Cos and Sin take float32 only; Negative, Sign, the comparisons and Where take float32, float64, int, int8, int16, int32 and int64. Anything else panics.
+- Divide skips an element whose divisor is 0 (the destination keeps its value: the receiver's when in place); DivScalar by 0 writes nothing; neither panics. Sqrt of a negative is 0, Log of a value <= 0 is -Inf, Exp saturates (+Inf above 88, 0 below -88), Pow gives NaN for a negative base with a non-integer power and +Inf for 0 to a negative power. None of them panics.
+- Add and Subtract with `dst` the same tensor as `other` give a wrong result on contiguous tensors (the receiver is copied into `dst` first); `dst` may be the receiver, not `other`.
+- Where reads `condition > 0` as true; the receiver of Where is only the template for the result's shape and type.
+- Panics on a shape mismatch between the receiver, the operand and `dst`.
+
+| Method | eager source |
+|--------|--------------|
+| Add | `math.go:15` |
+| Subtract | `math.go:68` |
+| Multiply | `math.go:121` |
+| Divide | `math.go:161` |
+| ScalarMul | `math.go:201` |
+| AddScalar | `math.go:246` |
+| SubScalar | `math.go:279` |
+| MulScalar | `math.go:312 (calls ScalarMul)` |
+| DivScalar | `math.go:319` |
+| Square | `math_unary.go:16` |
+| Sqrt | `math_unary.go:48` |
+| Exp | `math_unary.go:80` |
+| Log | `math_unary.go:112` |
+| Pow | `math_unary.go:144` |
+| Abs | `math_unary.go:177` |
+| Sign | `math_unary.go:209` |
+| Cos | `math_unary.go:259` |
+| Sin | `math_unary.go:291` |
+| Negative | `math_unary.go:323` |
+| Equal | `math_compare.go:96` |
+| Greater | `math_compare.go:14` |
+| Less | `math_compare.go:178` |
+| NotEqual | `math_compare.go:259` |
+| GreaterEqual | `math_compare.go:340` |
+| LessEqual | `math_compare.go:421` |
+| EqualScalar | `math_compare_scalar.go:16` |
+| NotEqualScalar | `math_compare_scalar.go:104` |
+| GreaterScalar | `math_compare_scalar.go:192` |
+| LessScalar | `math_compare_scalar.go:280` |
+| GreaterEqualScalar | `math_compare_scalar.go:368` |
+| LessEqualScalar | `math_compare_scalar.go:456` |
+| Where | `math_where.go:16` |
+
+The older method tables below this one use earlier names (`Sub`, `Mul`, `Scale`) and are kept as history.
+
 #### In-Place Operations
 
 Most element-wise operations accept an optional `dst Tensor` parameter. If `dst` is `nil` or empty, the operation modifies the tensor in-place. Otherwise, results are written to `dst`.
