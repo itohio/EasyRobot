@@ -26,7 +26,7 @@ var (
 
 // Device wraps an I2C connection to an AS734x device.
 type Device struct {
-	bus     devices.I2C
+	bus     devices.I2CTx
 	address uint8
 	variant Variant
 	cfg     Config
@@ -35,7 +35,7 @@ type Device struct {
 
 // New creates a new AS734x device connection. The I2C bus must already be configured.
 // If address is 0, DefaultAddress will be used.
-func New(bus devices.I2C, address uint8) *Device {
+func New(bus devices.I2CTx, address uint8) *Device {
 	if address == 0 {
 		address = DefaultAddress
 	}

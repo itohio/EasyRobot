@@ -222,7 +222,7 @@ func centredServo(channel int, sign int8, lim [2]float32) ServoMap {
 // (SolveLegs writes shared scratch matrices).
 type LegSolver struct {
 	body   Body
-	models []kintypes.Bidirectional
+	models []kintypes.BackwardKinematics
 	dst    []mat.Matrix
 	ctl    []mat.Matrix
 	st     []mat.Matrix
@@ -242,7 +242,7 @@ func (b Body) NewLegSolver(opts ...Option) (*LegSolver, error) {
 	n := len(b.Mounts)
 	s := &LegSolver{
 		body:   b,
-		models: make([]kintypes.Bidirectional, n),
+		models: make([]kintypes.BackwardKinematics, n),
 		dst:    make([]mat.Matrix, n),
 		ctl:    make([]mat.Matrix, n),
 		st:     make([]mat.Matrix, n),

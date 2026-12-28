@@ -155,7 +155,7 @@ func CalibrateSensorSensitivityWithDark(referenceSPD, sensorResponseSPD, darkSPD
 }
 
 // wavelengthsMatch checks if two wavelength vectors match (within tolerance).
-func wavelengthsMatch(wl1, wl2 vecTypes.Vector) bool {
+func wavelengthsMatch(wl1, wl2 vecTypes.Viewer) bool {
 	if wl1 == nil || wl2 == nil {
 		return false
 	}

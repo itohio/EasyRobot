@@ -96,7 +96,7 @@ const (
 
 // Device wraps an I2C connection to a VL53L0X device.
 type Device struct {
-	bus                     devices.I2C
+	bus                     devices.I2CTx
 	address                 uint8
 	stopVariable            uint8
 	measurementTimingBudget uint32
@@ -106,7 +106,7 @@ type Device struct {
 }
 
 // New creates a new VL53L0X connection. The I2C bus must already be configured.
-func New(bus devices.I2C, address uint8) *Device {
+func New(bus devices.I2CTx, address uint8) *Device {
 	if address == 0 {
 		address = DefaultAddress
 	}

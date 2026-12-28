@@ -78,7 +78,7 @@ func (e errBadValue) Is(target error) bool { return target == devices.ErrInvalid
 
 // Device is one MLX90614 on a bus. New records the arguments and touches nothing.
 type Device struct {
-	bus  devices.I2C
+	bus  devices.I2CTx
 	addr uint8
 
 	w [4]byte // command, data LSB, data MSB, PEC
@@ -87,7 +87,7 @@ type Device struct {
 
 // New returns a Device at the 7-bit address addr (DefaultAddress is the factory one) on bus, which must already be
 // configured at 10 to 100 kHz.
-func New(bus devices.I2C, addr uint8) *Device { return &Device{bus: bus, addr: addr} }
+func New(bus devices.I2CTx, addr uint8) *Device { return &Device{bus: bus, addr: addr} }
 
 // Configure sets the object emissivity, 0.1 to 1.0; anything else is an error that matches devices.ErrInvalidValue,
 // before the bus is touched. It follows the datasheet's EEPROM write sequence (p. 16): write 0 to erase the cell,
