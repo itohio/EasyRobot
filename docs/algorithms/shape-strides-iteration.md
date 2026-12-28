@@ -30,10 +30,9 @@ evidence: "go test -count=1 ./x/... (2026-11-09): x/math/shape 18/18 pass (value
 - `x/types/shape/shape.go:24-31` vs `strides.go` `SizeFromShape`: scalar (rank 0) size is **1** via `Shape.Size()` but **0** via `SizeFromShape` — kernels using the latter skip rank-0 tensors.
 - `x/types/shape/shape.go:13-16` `NewShape` doc says "returns a copy" but aliases `dims`; `:81-88` `ToSlice` doc says copy, returns the same backing array.
 - `x/types/shape/shape.go:94-97` `Clone` and `strides.go` `ComputeStrides(nil, …)` slice a local `[MAX_DIMS]int` → heap escape (one alloc) and panic for rank > 16.
-- `x/types/shape/shape.go:59-79` `ValidateAxes` allocates a map and sorts caller's slice in place.
 - `IsContiguous` treats size-1 dims with arbitrary stride as non-contiguous (conservative; causes slow paths only).
 
-**Embedded suitability:** allocation-free except `Clone`/`ComputeStrides(nil)`/`ValidateAxes`; int arithmetic only; no generics, no goroutines. `MAX_DIMS=16` stack arrays (128 B each on 64-bit, 64 B on 32-bit) appear in many kernels — fine for ESP32 stacks but adds up in recursion.
+**Embedded suitability:** allocation-free except `Clone`/`ComputeStrides(nil)`; int arithmetic only; no generics, no goroutines. `MAX_DIMS=16` stack arrays (128 B each on 64-bit, 64 B on 32-bit) appear in many kernels — fine for ESP32 stacks but adds up in recursion.
 
 ## TODOs
 

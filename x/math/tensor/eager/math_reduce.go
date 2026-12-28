@@ -4,6 +4,7 @@ package eager
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/itohio/EasyRobot/x/math/primitive/fp32"
 	"github.com/itohio/EasyRobot/x/math/tensor/types"
@@ -407,6 +408,7 @@ func (t Tensor) normalizeAxes(dims []int) []int {
 	if err := shape.Shape(t.shape).ValidateAxes(axes); err != nil {
 		panic(err)
 	}
+	slices.Sort(axes)
 	return axes
 }
 
