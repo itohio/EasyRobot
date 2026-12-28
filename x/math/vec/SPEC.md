@@ -41,6 +41,7 @@ Key consequences:
 - Accessor methods (`Sum`, `Magnitude`, `Distance`, `Clone`, etc.) use value receivers.
 - Mutator-like methods (`Add`, `MulC`, `Clamp`, etc.) also use value receivers and return the updated value. Consumers should always capture the returned `Vector`.
 - Specialised interfaces (`Quaternion`, `Orientation`, `Geometry`) build on the base `Vector` interface to surface quaternion and geometric helpers.
+- `types.Indexer` (`At(i int) float32`) is a narrow interface beside `Vector` for a caller that only reads components; every vec type implements it, and `Vector` itself is unchanged. `At` panics if `i` is out of range.
 
 The interface intentionally documents (in comments) that slice types mutate in-place, while array types require reassignment.
 
@@ -74,8 +75,8 @@ Operations that are not defined for a particular dimensionality panic with a des
 
 ## Error Handling & Edge Cases
 
-- Division by zero panics in `DivC*` helpers.
-- Normalisation helpers panic on zero-magnitude inputs.
+- `DivC(0)` panics for every vec type, slice `Vector` included (`vec.<Type>.DivC: divide by zero`). The slice `DivCAdd`/`DivCSub` do not check the divisor (`c == 0` gives Inf/NaN elements); the fixed-size types' panic.
+- Normalisation helpers of the fixed-size types panic on zero-magnitude inputs; the slice `Vector.Normal` leaves a zero vector unchanged.
 - Cross-dimensional conversions (e.g., treating `Vector` as `Vector3D`) rely on the caller to supply compatible types; mismatches panic during type assertions.
 
 ## Performance Notes
@@ -122,7 +123,7 @@ These mutate the conceptual vector and return the updated value. Remember to cap
 | `Neg()` | Unary negation. |
 | `Add(v1 Vector)` / `Sub(v1 Vector)` | Component-wise addition/subtraction. |
 | `AddC(c float32)` / `SubC(c float32)` | Add/subtract a scalar constant. |
-| `MulC(c float32)` / `DivC(c float32)` | Scale by a constant (panic on `c == 0` for division). |
+| `MulC(c float32)` / `DivC(c float32)` | Scale by a constant (`DivC` panics on `c == 0`, every type). |
 | `MulCAdd(c, v1)` / `MulCSub(c, v1)` | Fused multiply-add/sub: `v += v1*c` or `v -= v1*c`. |
 | `DivCAdd(c, v1)` / `DivCSub(c, v1)` | Fused divide-add/sub: `v += v1/c`, `v -= v1/c`. |
 | `Multiply(v1 Vector)` | Hadamard (element-wise) product. |
@@ -131,8 +132,8 @@ These mutate the conceptual vector and return the updated value. Remember to cap
 
 | Method | Description |
 |--------|-------------|
-| `Normal()` | Normalise to unit length (panic on zero magnitude). |
-| `NormalFast()` | Fast inverse-sqrt normalisation (panic on zero magnitude). |
+| `Normal()` | Normalise to unit length (fixed-size types panic on zero magnitude; the slice `Vector` leaves a zero vector unchanged). |
+| `NormalFast()` | Fast inverse-sqrt normalisation (fixed-size types panic on zero magnitude). |
 | `Dot(v1 Vector) float32` | Dot product. |
 | `Cross(v1 Vector)` | Cross product (dimension-specific support). |
 | `Refract2D(n, ni, nt)` / `Refract3D(n, ni, nt)` | Snell refraction helpers (panic if unsupported). |

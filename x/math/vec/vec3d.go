@@ -18,6 +18,9 @@ func (v Vector3D) Len() int {
 	return 3
 }
 
+// At returns component i (0 is x); it panics if i is out of range. It implements types.Indexer.
+func (v Vector3D) At(i int) float32 { return v[i] }
+
 // Sum returns x+y+z.
 func (v Vector3D) Sum() float32 {
 	return v[0] + v[1] + v[2]
