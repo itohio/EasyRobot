@@ -311,12 +311,6 @@ func InitTestData(size int) []float32 {
 	return data
 }
 
-// Assembly implementations (amd64 only)
-// These are declared in asm_amd64.s
-// op is a function pointer that will be called from assembly
-func asmOpLoop(dst, src *float32, n int, op func(float32) float32)
-func asmOpLoopUnrolled(dst, src *float32, n int, op func(float32) float32)
-
 // Assembly-based implementation: direct assembly loop (calls op function)
 func BCE_Assembly(dst, src []float32, rows, cols int) {
 	size := rows * cols
@@ -368,11 +362,6 @@ func BCE_Assembly_Unrolled_Inline(dst, src []float32, rows, cols int) {
 	// Call unrolled assembly implementation with inline op
 	asmOpLoopUnrolled(&dst[0], &src[0], size, opInline)
 }
-
-// Platform-specific assembly implementations (amd64 only)
-// These are declared in asm_op_amd64.s
-func asmOpDirect(dst, src *float32, n int)
-func asmOpUnrolled(dst, src *float32, n int)
 
 // Assembly-based implementation: direct assembly loop (no function calls)
 func BCE_Assembly_Direct(dst, src []float32, rows, cols int) {

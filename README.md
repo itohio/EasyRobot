@@ -68,7 +68,7 @@ make docs-check          # the docs' module and algorithm notes against the code
 make help                # the other targets: protobuf generation, mocks, coverage, the docs, flashing
 ```
 
-Most packages are pure Go. With `CGO_ENABLED=0`, `go build ./...` builds everything on linux/amd64 except the packages that need native libraries (below); on linux/arm, arm64 and riscv64 `x/iter/loop_experiments` also fails (it has amd64 assembly), and windows/amd64 and js/wasm have further gaps (see `docs/architecture/build-targets.md`). The native dependencies, through their modules:
+Most packages are pure Go. With `CGO_ENABLED=0`, `go build ./...` builds everything on linux/amd64 except the packages that need native libraries (below); on linux/arm, arm64 and riscv64 only the native-library packages fail (`x/iter/loop_experiments` builds everywhere: its amd64 assembly kernels have Go fallbacks), and windows/amd64 and js/wasm have further gaps (see `docs/architecture/build-targets.md`). The native dependencies, through their modules:
 
 | Needs | Packages |
 |---|---|

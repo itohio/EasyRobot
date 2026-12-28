@@ -16,7 +16,7 @@ evidence: "go test -count=1 ./x/... (2026-11-09): build-fail darwin/arm64 (matmu
 
 **What it does:** Benchmarks 17 float32 GEMM variants `C[m×n] = A[m×k]·B[k×n]` (row-major): naive triple loop, row-slice/BCE "Optimized", B-transpose, flattened, Exp1–Exp12 (row bases, unrolling of j or l by 4, 4×4/8×8 blocking, column-wise B), and an amd64 SSE kernel.
 
-**Where:** `x/iter/loop_experiments/matmul.go:5` (`asmMatMul` decl, no body, untagged), `:9` `MatMulNaive`, `:23` `MatMulOptimized`, `:52-83` `MatMulOptimizedTranspose`, `:86-110` `MatMulFlattened`, Exp1–Exp12 below; `asm_matmul_amd64.s:9-168` (`asmMatMul`: zero C row, for each l broadcast `A[i,l]` (`SHUFPS $0`), `MULPS/ADDPS` 4 columns of B/C per step with `MOVUPS`, scalar remainder). Benchmarks `matmul_test.go:25-144` (100×100).
+**Where:** `x/iter/loop_experiments/asm_amd64.go` (`asmMatMul` decl; Go fallback in `asm_other.go`), `matmul.go:5` `MatMulNaive`, `:23` `MatMulOptimized`, `:52-83` `MatMulOptimizedTranspose`, `:86-110` `MatMulFlattened`, Exp1–Exp12 below; `asm_matmul_amd64.s:9-168` (`asmMatMul`: zero C row, for each l broadcast `A[i,l]` (`SHUFPS $0`), `MULPS/ADDPS` 4 columns of B/C per step with `MOVUPS`, scalar remainder). Benchmarks `matmul_test.go:25-144` (100×100).
 
 **Inputs → outputs:** `(C, A, B []float32, m, k, n int)`; asm takes `*float32` pointers; C overwritten.
 
@@ -40,7 +40,7 @@ evidence: "go test -count=1 ./x/... (2026-11-09): build-fail darwin/arm64 (matmu
 ## TODOs
 
 - [ ] Fix `MatMulOptimizedTranspose` indexing (`BT[j*k+i] = B[i*n+j]`) or delete — x/iter/loop_experiments/matmul.go:57-62 #p1 #ER-020
-- [ ] Tag `asmMatMul` decl amd64-only + Go fallback — x/iter/loop_experiments/matmul.go:5 #p1 #ER-026
+- [x] Tag `asmMatMul` decl amd64-only + Go fallback — x/iter/loop_experiments/asm_amd64.go, asm_other.go #p1 #ER-026
 - [ ] Add value tests with non-square shapes — x/iter/loop_experiments/matmul_test.go #p2
 - [ ] Reconcile contradictory asm timings (BCE_ANALYSIS.md:392 vs MATMUL_ANALYSIS.md:19), port Exp7 to fp32 GEMM if confirmed on arm64 — W2 proposal #p2
 
