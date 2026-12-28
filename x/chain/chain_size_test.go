@@ -32,16 +32,17 @@ func (s *sizer) Reset() {}
 
 func ring(cap int) *buffer.Ring[byte] { return buffer.NewRing(make([]byte, 0, cap)) }
 
-// A size query takes the source size from src.Len() and does not ask the first processor: the first processor
-// is skipped, the second one sees a reader that reports that size.
-func TestChainSizeQueryReadsTheSourceLength(t *testing.T) {
+// A size query asks the first processor for its output size for the source, and the second one, which sees a reader that
+// reports that size, for its own: the answer is the chain's output length (it used to skip the first processor and answer
+// from src.Len() alone, which cut the output of a first stage that grows the length).
+func TestChainSizeQueryAsksTheFirstProcessorWithTheSource(t *testing.T) {
 	first, second := &sizer{mul: 100}, &sizer{mul: 2}
 	c := chain.New(ring, first, second)
-	if got := c.Process(nil, buffer.New([]byte{1, 2, 3})); got != 6 {
-		t.Errorf("Process(nil, 3 samples) = %d, want 6 (2 x the source length)", got)
+	if got := c.Process(nil, buffer.New([]byte{1, 2, 3})); got != 600 {
+		t.Errorf("Process(nil, 3 samples) = %d, want 600 (3 x 100, then x 2)", got)
 	}
-	if first.queries != 0 {
-		t.Errorf("the first processor was asked %d times; the source length answers", first.queries)
+	if first.queries != 1 || first.nils != 0 {
+		t.Errorf("the first processor was asked %d times (%d with a nil source), want once with the source", first.queries, first.nils)
 	}
 }
 

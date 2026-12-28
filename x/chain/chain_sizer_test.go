@@ -67,9 +67,9 @@ func TestChainSizeQueryAndMinimumBufferWithSizers(t *testing.T) {
 	a, b := &sizedUp{mul: 2}, &sizedUp{mul: 5}
 	var z sizes
 	ch := chain.New(z.factory, a, b)
-	// As without a Sizer, the size query starts at the source length and skips the first processor: 3 x 5.
-	if got := ch.Process(nil, buffer.New(make([]byte, 3))); got != 15 {
-		t.Errorf("Process(nil, 3 samples) = %d, want 15", got)
+	// The first stage counts: 3 x 2, then x 5.
+	if got := ch.Process(nil, buffer.New(make([]byte, 3))); got != 30 {
+		t.Errorf("Process(nil, 3 samples) = %d, want 30", got)
 	}
 	ch.Process(buffer.NewRing(make([]byte, 0, 64)), buffer.New(make([]byte, 3)))
 	if len(z.got) != 1 || z.got[0] != 64 {

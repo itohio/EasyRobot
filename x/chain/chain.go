@@ -75,10 +75,9 @@ func New[T any, BUF Streamer[T]](
 // Process processes samples through all chained processors in sequence.
 // Processing flow: src -> processor1 -> processor2 -> ... -> processorN -> dst
 //
-// If dst is nil, calculates the theoretical maximum output size. The estimate
-// starts at src.Len() (or, for a nil src, at the first processor's own estimate)
-// and is propagated through the remaining processors. This is useful for buffer
-// sizing.
+// If dst is nil, calculates the theoretical maximum output size: the first processor is asked for its output size for src (for a nil src,
+// for its own estimate) and the size is propagated through the remaining processors. This is useful for buffer sizing; a destination
+// sized from it holds what the chain writes.
 //
 // If dst is not nil, performs actual processing:
 //   - First processor reads from src and writes to first intermediate buffer
@@ -102,19 +101,10 @@ func (c *Chain[T, BUF]) Process(dst buffer.Writer[T], src buffer.Reader[T]) int 
 		if src != nil {
 			c.buffers = nil
 		}
-		// Start with source size estimation (read available data to estimate)
-		// For size calculation, we need to propagate through all processors
-		var currentSize int
+		// The first processor sizes its output from the source (a nil source has no length: it answers for itself)
+		currentSize := outLenOf(c.processors[0], src)
 
-		// A source has a length (buffer.Reader has Len); a nil source has none
-		if src != nil {
-			currentSize = src.Len()
-		} else {
-			// Ask the first processor for its output size estimate
-			currentSize = outLenOf(c.processors[0], src)
-		}
-
-		// Propagate size through all processors
+		// Propagate size through the remaining processors
 		processors := c.processors[1:]
 		for i := range processors {
 			currentSize = outLenFrom(processors[i], currentSize)
