@@ -122,8 +122,9 @@ func (bb *Bits) Grow(n int) {
 	}
 }
 
-// WriteBit writes a single bit to the buffer.
-func (bb *Bits) WriteBit(bit bool) {
+// WriteBit writes a single bit to the buffer. The buffer grows, so the error is always nil; it is
+// there so that Bits and BitRing share one signature.
+func (bb *Bits) WriteBit(bit bool) error {
 	bitsNeeded := bb.pos + 1
 	bytesNeeded := (bitsNeeded + 7) >> 3
 	if bytesNeeded > len(bb.data) {
@@ -145,6 +146,7 @@ func (bb *Bits) WriteBit(bit bool) {
 	if bb.pos > bb.writtenBits {
 		bb.writtenBits = bb.pos
 	}
+	return nil
 }
 
 // WriteByte writes a byte value using bitLength bits. It implements
@@ -200,11 +202,10 @@ func (bb *Bits) Write(p []byte) (n int, err error) {
 	return n, nil
 }
 
-// ReadBit reads a single bit from the buffer.
-// Returns the bit and true if a bit was read, false otherwise.
-func (bb *Bits) ReadBit() (bool, bool) {
+// ReadBit reads a single bit from the buffer. It returns io.EOF, and no bit, when none is left.
+func (bb *Bits) ReadBit() (bool, error) {
 	if bb.pos >= bb.writtenBits {
-		return false, false
+		return false, io.EOF
 	}
 
 	byteIdx := bb.pos >> 3
@@ -214,7 +215,7 @@ func (bb *Bits) ReadBit() (bool, bool) {
 	bit := (bb.data[byteIdx]>>bitIdx)&1 != 0
 	bb.pos++
 
-	return bit, true
+	return bit, nil
 }
 
 // ReadByte reads a byte value using bitLength bits from the buffer. It

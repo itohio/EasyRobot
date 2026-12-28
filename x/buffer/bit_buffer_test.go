@@ -663,24 +663,14 @@ func TestBits_ReadBit_WriteBit(t *testing.T) {
 	bb.Reset()
 
 	// Read bits back
-	bit, ok := bb.ReadBit()
-	assert.True(t, ok)
-	assert.True(t, bit)
+	for i, want := range []bool{true, false, true, true} {
+		bit, err := bb.ReadBit()
+		assert.NoError(t, err, "bit %d", i)
+		assert.Equal(t, want, bit, "bit %d", i)
+	}
 
-	bit, ok = bb.ReadBit()
-	assert.True(t, ok)
-	assert.False(t, bit)
-
-	bit, ok = bb.ReadBit()
-	assert.True(t, ok)
-	assert.True(t, bit)
-
-	bit, ok = bb.ReadBit()
-	assert.True(t, ok)
-	assert.True(t, bit)
-
-	_, ok = bb.ReadBit()
-	assert.False(t, ok)
+	_, err = bb.ReadBit()
+	assert.Equal(t, io.EOF, err)
 }
 
 func TestBits_Cap(t *testing.T) {
