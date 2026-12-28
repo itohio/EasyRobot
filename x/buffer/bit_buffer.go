@@ -188,13 +188,14 @@ func (bb *Bits) WriteByte(value byte) error {
 
 // Write implements Writer[byte] interface by writing bytes as a bit stream.
 // Each byte is written using bitLength bits (calls WriteByte in a loop).
-// Returns the number of bits written and any error encountered.
+// Returns the number of bytes (values) written, like every other Writer, and any error
+// encountered; n * BitsLength() is the number of bits.
 func (bb *Bits) Write(p []byte) (n int, err error) {
 	for _, b := range p {
 		if err := bb.WriteByte(b); err != nil {
 			return n, err
 		}
-		n += bb.bitLength
+		n++
 	}
 	return n, nil
 }

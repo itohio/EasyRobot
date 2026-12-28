@@ -31,7 +31,7 @@ func (r *sizeReader[T]) Cap() int {
 }
 
 // passThrough copies src to dst in small steps, so an empty Chain needs no buffer. It returns the samples dst gained (its Len
-// counts samples in every buffer type, where Write's n counts bits for a BitRing); with a nil dst it returns what src holds.
+// counts samples in every buffer type); with a nil dst it returns what src holds.
 func passThrough[T any](dst buffer.Writer[T], src buffer.Reader[T]) int {
 	if src == nil {
 		return 0

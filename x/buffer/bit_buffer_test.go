@@ -64,7 +64,7 @@ func TestBits_WriteReadBytes_4Bit(t *testing.T) {
 	input := []byte{0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0xDE, 0xF0}
 	n, err := bb.Write(input)
 	require.NoError(t, err)
-	assert.Equal(t, 32, n) // 8 bytes * 4 bits = 32 bits written
+	assert.Equal(t, 8, n) // bytes written, not bits
 
 	// Reset to read
 	bb.Reset()
@@ -90,7 +90,7 @@ func TestBits_WriteReadBytes_4Bit_ConsecutiveBits(t *testing.T) {
 	// Write() writes 4 bits from this byte (0xAB & 0x0F = 0x0B = 11)
 	n, err := bb.Write([]byte{0xAB})
 	require.NoError(t, err)
-	assert.Equal(t, 4, n) // 1 byte * 4 bits = 4 bits
+	assert.Equal(t, 1, n) // bytes written, not bits
 
 	bb.Reset()
 
@@ -111,7 +111,7 @@ func TestBits_WriteReadBytes_4Bit_MultipleBytes(t *testing.T) {
 	input := []byte{0x12, 0x34}
 	n, err := bb.Write(input)
 	require.NoError(t, err)
-	assert.Equal(t, 8, n) // 2 bytes * 4 bits = 8 bits
+	assert.Equal(t, 2, n) // bytes written, not bits
 
 	bb.Reset()
 
@@ -508,7 +508,7 @@ func TestBits_ReadInterface(t *testing.T) {
 	input := []byte{5, 2, 7}
 	n, err := bb.Write(input)
 	require.NoError(t, err)
-	assert.Equal(t, 9, n) // 3 bytes * 3 bits = 9 bits
+	assert.Equal(t, 3, n) // bytes written, not bits
 	bb.Reset()
 
 	// Read multiple bytes using interface method
@@ -530,7 +530,7 @@ func TestBits_ReadInterface_Partial(t *testing.T) {
 	input := []byte{5, 2}
 	n, err := bb.Write(input)
 	require.NoError(t, err)
-	assert.Equal(t, 6, n) // 2 bytes * 3 bits = 6 bits
+	assert.Equal(t, 2, n) // bytes written, not bits
 	bb.Reset()
 
 	// Try to read 3 bytes
@@ -592,8 +592,7 @@ func TestBits_WriteReadBytes_8Bits(t *testing.T) {
 	bytes := []byte{0x01, 0x02, 0x03, 0xFF}
 	n, err := bb.Write(bytes)
 	require.NoError(t, err)
-	// Should return bits: 4 bytes * 8 bits = 32 bits
-	assert.Equal(t, 32, n)
+	assert.Equal(t, 4, n) // bytes written, not bits
 
 	// Read bytes - reads 8 bits per byte
 	bb.Reset()
@@ -613,7 +612,7 @@ func TestBits_WriteReadBytes_4Bits_8Bytes(t *testing.T) {
 	input := []byte{0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0xDE, 0xF0}
 	n, err := bb.Write(input)
 	require.NoError(t, err)
-	assert.Equal(t, 32, n) // 8 bytes * 4 bits = 32 bits
+	assert.Equal(t, 8, n) // bytes written, not bits
 
 	bb.Reset()
 
@@ -640,8 +639,7 @@ func TestBits_Interface_Compatibility(t *testing.T) {
 	bytes := []byte{0x01, 0x02, 0x03, 0xFF}
 	n, err := bb.Write(bytes)
 	require.NoError(t, err)
-	// Should return bits: 4 bytes * 8 bits = 32 bits
-	assert.Equal(t, 32, n)
+	assert.Equal(t, 4, n) // bytes written, not bits
 
 	// Read bytes - reads 8 bits per byte
 	bb.Reset()

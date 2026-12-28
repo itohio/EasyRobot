@@ -17,17 +17,17 @@ func (e *InitError) Error() string {
 
 // Writer is a buffer that takes elements. What Write does when the buffer is
 // full is the implementation's, and the implementations differ; n counts
-// elements except where noted:
+// elements (for Bits and BitRing: bytes, each holding BitsLength() bits):
 //
 //   - Values grows and never fails: n is len(p), err nil.
 //   - Ring takes what fits. Full (or zero capacity): n 0, err io.ErrShortWrite.
 //     Room for only some of p: n is less than len(p) and err is nil, so a
 //     caller must compare n with len(p); io.Writer asks for a non-nil error
 //     there.
-//   - Bits grows and never fails; n is bits, len(p)*BitsLength(), err nil.
-//   - BitRing writes bytes until it is full, then stops: n is bits written so
-//     far (a multiple of BitsLength()), err io.ErrShortWrite. A write that
-//     fits whole returns err nil.
+//   - Bits grows and never fails: n is len(p), err nil.
+//   - BitRing writes bytes until it is full, then stops: n is the number of
+//     bytes written so far, err io.ErrShortWrite. A write that fits whole
+//     returns err nil.
 type Writer[T any] interface {
 	// Write stores p; see Writer for what a full buffer does.
 	Write(p []T) (n int, err error)

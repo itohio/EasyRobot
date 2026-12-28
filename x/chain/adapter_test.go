@@ -14,8 +14,8 @@ func (incr) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
 	if dst == nil {
 		return src.Len()
 	}
-	// Read and Write return bits for a BitRing and values for a Values buffer, so
-	// the count of samples comes from Len, not from their results.
+	// Read returns bits for a BitRing and values for a Values buffer, so the
+	// count of samples comes from Len, not from its result.
 	in := make([]byte, src.Len())
 	src.Read(in)
 	for i := range in {

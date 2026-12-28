@@ -30,7 +30,7 @@ Counts: 2 tested · 0 implemented · 2 partial · 0 stub · 0 unverified (4 algo
 |---|---|---|---|
 | [[generic-ring-buffer]] | tested | pass | 9 pass (+ probe for untested views/Grow) |
 | [[tiered-buffer-pool]] | tested | pass | 7 pass |
-| [[bit-packing-buffer]] | partial | pass | 37 pass; vet stdmethods; Write/Read return bits |
+| [[bit-packing-buffer]] | partial | pass | 37 pass; vet stdmethods; Write returns bytes (it returned bits before), Read still returns bits |
 | [[bit-ring-buffer]] | partial | pass | 24 pass; WriteBit counts bits as values |
 
 <!-- /vault:algorithms -->
