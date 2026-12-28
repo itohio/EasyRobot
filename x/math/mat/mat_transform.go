@@ -52,9 +52,9 @@ func (m Matrix) RotationZ(a float32) matTypes.Matrix {
 	)
 }
 
-// Orientation writes a 3x3 rotation into the top-left block and returns the receiver; other elements are left unchanged. q must be a vec.Quaternion (else it panics) read as axis-angle: elements 0-2 are the axis and Theta() (element 3) is the angle in radians; the axis is not normalised here.
+// Orientation writes a 3x3 rotation into the top-left block and returns the receiver; other elements are left unchanged. q is read through its XYZW components, so any 4-component quaternion type works (a nil q or another length panics), as axis-angle: elements 0-2 are the axis and element 3 is the angle in radians; the axis is not normalised here.
 func (m Matrix) Orientation(q vecTypes.Quaternion) matTypes.Matrix {
-	qVal := q.(vec.Quaternion)
+	qVal := axisAngleOf(q)
 	theta := qVal.Theta() / 2
 
 	qr := math32.Cos(theta)
@@ -83,6 +83,16 @@ func (m Matrix) Orientation(q vecTypes.Quaternion) matTypes.Matrix {
 		2.0*(qjqk+qiqr),
 		1.0-2.0*(qiqi+qjqj),
 	)
+}
+
+// axisAngleOf returns q's four components as a vec.Quaternion (x, y, z, w): a vec.Quaternion is returned as it is, any
+// other 4-component quaternion is read through its XYZW. It panics, naming Matrix.Orientation, for nil or another length.
+// Orientation keeps its arithmetic on the returned array on purpose: on arm64 the compiler fuses some multiply-adds of
+// the rotation elements, and which of two products is fused in [1][0] depends on how the operands were obtained; reading
+// them as scalars changed the low bit of that element for about a third of the inputs.
+func axisAngleOf(q vecTypes.Quaternion) vec.Quaternion {
+	x, y, z, w := quaternionXYZW(q, "Matrix.Orientation")
+	return vec.Quaternion{x, y, z, w}
 }
 
 // Eye zeroes every element, then sets m[i][i] to 1 for each row i, and returns the receiver. It panics if a row is shorter than its index.
