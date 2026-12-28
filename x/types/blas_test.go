@@ -78,44 +78,6 @@ func TestCopyStrided(t *testing.T) {
 	}
 }
 
-func TestSwap(t *testing.T) {
-	tests := []struct {
-		name  string
-		x     []float32
-		y     []float32
-		n     int
-		wantX []float32
-		wantY []float32
-	}{
-		{
-			name:  "contiguous",
-			x:     []float32{1, 2, 3, 4},
-			y:     []float32{5, 6, 7, 8},
-			n:     4,
-			wantX: []float32{5, 6, 7, 8},
-			wantY: []float32{1, 2, 3, 4},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			x := make([]float32, len(tt.x))
-			y := make([]float32, len(tt.y))
-			copy(x, tt.x)
-			copy(y, tt.y)
-			Swap(x, y, tt.n)
-			for i := 0; i < tt.n; i++ {
-				if x[i] != tt.wantX[i] {
-					t.Errorf("Swap() x[%d] = %v, want %v", i, x[i], tt.wantX[i])
-				}
-				if y[i] != tt.wantY[i] {
-					t.Errorf("Swap() y[%d] = %v, want %v", i, y[i], tt.wantY[i])
-				}
-			}
-		})
-	}
-}
-
 func TestSwapStrided(t *testing.T) {
 	tests := []struct {
 		name    string

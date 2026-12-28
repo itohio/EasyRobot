@@ -102,23 +102,6 @@ func copyStridedNonGeneric(dst, src []float32, shape []int, stridesDst, stridesS
 	}
 }
 
-// BenchmarkElemSwap_Generic benchmarks generic swap (contiguous)
-func BenchmarkElemSwap_Generic(b *testing.B) {
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		Swap(copyBenchDst, copyBenchSrc, 10000)
-	}
-}
-
-// BenchmarkElemSwap_NonGeneric benchmarks non-generic swap
-func BenchmarkElemSwap_NonGeneric(b *testing.B) {
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		swapNonGeneric(copyBenchDst, copyBenchSrc, 10000)
-	}
-}
-
-// BenchmarkElemSwapStrided_Generic benchmarks generic swap with strides
 func BenchmarkElemSwapStrided_Generic(b *testing.B) {
 	shape := []int{100, 100}
 	strides := []int{100, 1}
@@ -165,25 +148,5 @@ func swapStridedNonGeneric(dst, src []float32, shape []int, stridesDst, stridesS
 		if !AdvanceOffsets(shape, indices, offsets, stridesDst, stridesSrc) {
 			break
 		}
-	}
-}
-
-// BenchmarkElemSwap_DirectLoop benchmarks direct swap loop
-func BenchmarkElemSwap_DirectLoop(b *testing.B) {
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		for j := 0; j < 10000; j++ {
-			copyBenchDst[j], copyBenchSrc[j] = copyBenchSrc[j], copyBenchDst[j]
-		}
-	}
-}
-
-// swapNonGeneric is a non-generic float32-specific swap
-func swapNonGeneric(dst, src []float32, n int) {
-	if n == 0 {
-		return
-	}
-	for i := 0; i < n; i++ {
-		dst[i], src[i] = src[i], dst[i]
 	}
 }

@@ -71,17 +71,6 @@ func CopyStridedShaped[T Number](dst, src []T, shape []int, stridesDst, stridesS
 	}
 }
 
-// Swap swaps x and y for contiguous arrays.
-// This is BLAS SWAP operation optimized for the common case of contiguous memory.
-func Swap[T Number](x, y []T, n int) {
-	if n == 0 {
-		return
-	}
-	for i := 0; i < n; i++ {
-		x[i], y[i] = y[i], x[i]
-	}
-}
-
 // SwapStrided swaps x and y with stride support.
 // This is BLAS SWAP operation with stride parameters.
 func SwapStrided[T Number](x, y []T, strideX, strideY, n int) {

@@ -98,54 +98,6 @@ func testCopyType[T Number](t *testing.T, src []T, shape []int) {
 	}
 }
 
-func TestElemSwap(t *testing.T) {
-	tests := []struct {
-		name    string
-		dst     []float32
-		src     []float32
-		n       int
-		wantDst []float32
-		wantSrc []float32
-	}{
-		{
-			name:    "1D contiguous",
-			dst:     []float32{1, 2, 3},
-			src:     []float32{4, 5, 6},
-			n:       3,
-			wantDst: []float32{4, 5, 6},
-			wantSrc: []float32{1, 2, 3},
-		},
-		{
-			name:    "partial swap",
-			dst:     []float32{1, 2, 3, 4, 5},
-			src:     []float32{10, 20, 30, 40, 50},
-			n:       3,
-			wantDst: []float32{10, 20, 30, 4, 5},
-			wantSrc: []float32{1, 2, 3, 40, 50},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			dst := make([]float32, len(tt.dst))
-			src := make([]float32, len(tt.src))
-			copy(dst, tt.dst)
-			copy(src, tt.src)
-
-			Swap(dst, src, tt.n)
-
-			for i := 0; i < tt.n; i++ {
-				if dst[i] != tt.wantDst[i] {
-					t.Errorf("ElemSwap() dst[%d] = %v, want %v", i, dst[i], tt.wantDst[i])
-				}
-				if src[i] != tt.wantSrc[i] {
-					t.Errorf("ElemSwap() src[%d] = %v, want %v", i, src[i], tt.wantSrc[i])
-				}
-			}
-		})
-	}
-}
-
 func TestElemSwapStrided(t *testing.T) {
 	tests := []struct {
 		name     string
