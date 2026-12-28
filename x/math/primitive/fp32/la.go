@@ -102,8 +102,10 @@ func G1(a, b float32) (cs, sn, sig float32) {
 
 // G2 applies Givens rotation to (x, y).
 // Applies the rotation computed by G1 to the pair (x, y).
+// The first product is rounded before the sum (the explicit conversion) so that the result does not depend on which of the
+// two products a compiler fuses into the addition: it is the same on every architecture and wherever G2 is inlined.
 func G2(cs, sn float32, x, y *float32) {
-	xr := cs*(*x) + sn*(*y)
+	xr := float32(cs*(*x)) + sn*(*y)
 	*y = -sn*(*x) + cs*(*y)
 	*x = xr
 }
