@@ -111,15 +111,13 @@ func (c *Chain[T, BUF]) Process(dst buffer.Writer[T], src buffer.Reader[T]) int 
 			currentSize = src.Len()
 		} else {
 			// Ask the first processor for its output size estimate
-			currentSize = c.processors[0].Process(nil, src)
+			currentSize = outLenOf(c.processors[0], src)
 		}
 
 		// Propagate size through all processors
 		processors := c.processors[1:]
 		for i := range processors {
-			// Create a dummy reader that reports the size
-			dummyReader := &sizeReader[T]{size: currentSize}
-			currentSize = processors[i].Process(nil, dummyReader)
+			currentSize = outLenFrom(processors[i], currentSize)
 		}
 		return currentSize
 	}
@@ -167,7 +165,7 @@ func (c *Chain[T, BUF]) initializeBuffers(src buffer.Reader[T]) {
 		currentSize = src.Len()
 	} else {
 		// Use first processor to estimate
-		currentSize = c.processors[0].Process(nil, src)
+		currentSize = outLenOf(c.processors[0], src)
 	}
 
 	c.sizedFor = 0
@@ -182,18 +180,13 @@ func (c *Chain[T, BUF]) initializeBuffers(src buffer.Reader[T]) {
 	for i := 0; i < numBuffers; i++ {
 		// Calculate output size for this processor
 		if i == 0 {
-			currentSize = c.processors[i].Process(nil, src)
+			currentSize = outLenOf(c.processors[i], src)
 		} else {
-			dummyReader := &sizeReader[T]{size: currentSize}
-			currentSize = c.processors[i].Process(nil, dummyReader)
+			currentSize = outLenFrom(c.processors[i], currentSize)
 		}
 
 		// Allocate buffer with extra space using factory
-		bufSize := currentSize + currentSize/5 // 20% overhead
-		if bufSize < 64 {
-			bufSize = 64 // Minimum size
-		}
-		c.buffers[i] = c.bufferFactory(bufSize)
+		c.buffers[i] = c.bufferFactory(bufferSize(currentSize))
 	}
 }
 

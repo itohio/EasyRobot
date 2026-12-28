@@ -105,11 +105,10 @@ func (c *Adapter[DST, MID, SRC, BUF]) Process(dst buffer.Writer[DST], src buffer
 			c.ready = false
 		}
 		// First, get intermediate buffer size from src processor
-		midSize := c.src.Process(nil, src)
+		midSize := outLenOf(c.src, src)
 
 		// Then, get output size from dst processor using estimated intermediate size
-		dummyReader := &sizeReader[MID]{size: midSize}
-		return c.dst.Process(nil, dummyReader)
+		return outLenFrom(c.dst, midSize)
 	}
 
 	// Normal operation: process through both processors
@@ -120,13 +119,8 @@ func (c *Adapter[DST, MID, SRC, BUF]) Process(dst buffer.Writer[DST], src buffer
 			c.sizedFor = src.Len()
 		}
 		// Calculate intermediate buffer size
-		midSize := c.src.Process(nil, src)
-		// Add 20% overhead for safety
-		bufSize := midSize + midSize/5
-		if bufSize < 64 {
-			bufSize = 64 // Minimum size
-		}
-		c.buf = c.bufferFactory(bufSize)
+		midSize := outLenOf(c.src, src)
+		c.buf = c.bufferFactory(bufferSize(midSize))
 		c.ready = true
 	}
 
