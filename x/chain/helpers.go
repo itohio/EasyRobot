@@ -30,6 +30,18 @@ func (r *sizeReader[T]) Cap() int {
 	return r.cap
 }
 
+// An intermediate buffer holds the size its producer is estimated to write plus 1/slackDivisor of it (20 %), and
+// at least minBufSize samples.
+const (
+	slackDivisor = 5
+	minBufSize   = 64
+)
+
+// bufferSize returns the capacity of an intermediate buffer for a producer estimated to write n samples.
+func bufferSize(n int) int {
+	return max(n+n/slackDivisor, minBufSize)
+}
+
 // passThrough copies src to dst in small steps, so an empty Chain needs no buffer. It returns the samples dst gained (its Len
 // counts samples in every buffer type, where Write's n counts bits for a BitRing); with a nil dst it returns what src holds.
 func passThrough[T any](dst buffer.Writer[T], src buffer.Reader[T]) int {

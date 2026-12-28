@@ -121,12 +121,7 @@ func (c *Adapter[DST, MID, SRC, BUF]) Process(dst buffer.Writer[DST], src buffer
 		}
 		// Calculate intermediate buffer size
 		midSize := c.src.Process(nil, src)
-		// Add 20% overhead for safety
-		bufSize := midSize + midSize/5
-		if bufSize < 64 {
-			bufSize = 64 // Minimum size
-		}
-		c.buf = c.bufferFactory(bufSize)
+		c.buf = c.bufferFactory(bufferSize(midSize))
 		c.ready = true
 	}
 

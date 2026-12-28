@@ -189,11 +189,7 @@ func (c *Chain[T, BUF]) initializeBuffers(src buffer.Reader[T]) {
 		}
 
 		// Allocate buffer with extra space using factory
-		bufSize := currentSize + currentSize/5 // 20% overhead
-		if bufSize < 64 {
-			bufSize = 64 // Minimum size
-		}
-		c.buffers[i] = c.bufferFactory(bufSize)
+		c.buffers[i] = c.bufferFactory(bufferSize(currentSize))
 	}
 }
 
