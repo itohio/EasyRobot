@@ -243,9 +243,12 @@ func (v Vector) DivC(c float32) vecTypes.Vector {
 	return v
 }
 
-// DivCAdd computes v += v1/c element-wise in place and returns v. There is no zero check: c == 0
-// yields Inf/NaN elements.
+// DivCAdd computes v += v1/c element-wise in place and returns v. It panics if c is 0, as every other vec
+// type does.
 func (v Vector) DivCAdd(c float32, v1 vecTypes.Vector) vecTypes.Vector {
+	if c == 0 {
+		panic("vec.Vector.DivCAdd: divide by zero")
+	}
 	other := v1.View().(Vector)
 	for i := range v {
 		v[i] += other[i] / c
@@ -253,9 +256,12 @@ func (v Vector) DivCAdd(c float32, v1 vecTypes.Vector) vecTypes.Vector {
 	return v
 }
 
-// DivCSub computes v -= v1/c element-wise in place and returns v. There is no zero check: c == 0
-// yields Inf/NaN elements.
+// DivCSub computes v -= v1/c element-wise in place and returns v. It panics if c is 0, as every other vec
+// type does.
 func (v Vector) DivCSub(c float32, v1 vecTypes.Vector) vecTypes.Vector {
+	if c == 0 {
+		panic("vec.Vector.DivCSub: divide by zero")
+	}
 	other := v1.View().(Vector)
 	for i := range v {
 		v[i] -= other[i] / c
