@@ -18,16 +18,16 @@ const (
 
 // stubPin is the Pin of a platform without GPIO (macOS, Windows). It drives
 // nothing: Get reads false, Set, High and Low do nothing, and SetInterrupt
-// reports ErrNotSupported, so host code can hold it where a Pin is wanted.
-type stubPin struct {
-	num uint8
-}
+// reports ErrNotSupported. NewPin does not return one; the type keeps the
+// platform's NewPin the same shape as the Linux one.
+type stubPin struct{}
 
 var _ Pin = (*stubPin)(nil)
 
-// NewPin creates a stub Pin that conforms to the Pin interface.
-func NewPin(num uint8) *stubPin {
-	return &stubPin{num: num}
+// NewPin reports ErrNotSupported: this platform has no GPIO. It takes the Linux
+// NewPin's parameter, so code that opens a pin builds here and learns at run time.
+func NewPin(pinNum int) (*stubPin, error) {
+	return nil, ErrNotSupported
 }
 
 func (p *stubPin) Get() bool { return false }

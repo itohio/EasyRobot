@@ -9,7 +9,7 @@ import (
 )
 
 // LinuxI2C implements I2C bus using Linux i2c-dev interface.
-// Note: Linux I2C only supports controller mode, not target mode.
+// Linux I2C only supports controller mode: it is an I2C and not an I2CTarget.
 // It supports 7-bit addresses only: Tx refuses a wider address with ErrInvalidValue.
 type LinuxI2C struct {
 	fd   *os.File
@@ -159,19 +159,4 @@ func (b *LinuxI2C) Close() error {
 // Device returns the device path.
 func (b *LinuxI2C) Device() string {
 	return fmt.Sprintf("/dev/i2c-%d", b.bus)
-}
-
-// Listen is not supported on Linux I2C (controller mode only).
-func (b *LinuxI2C) Listen(addr uint16) error {
-	return ErrNotSupported
-}
-
-// WaitForEvent is not supported on Linux I2C (controller mode only).
-func (b *LinuxI2C) WaitForEvent(buf []byte) (I2CTargetEvent, int, error) {
-	return I2CFinish, 0, ErrNotSupported
-}
-
-// Reply is not supported on Linux I2C (controller mode only).
-func (b *LinuxI2C) Reply(buf []byte) error {
-	return ErrNotSupported
 }

@@ -7,12 +7,13 @@ import (
 	"testing"
 )
 
-// The stub is a Pin, so host code on a platform without GPIO can hold one where
-// a Pin is wanted. The assertion is the compile-time part of that promise.
-var _ Pin = NewPin(0)
+// The stub is a Pin: NewPin does not return one (it reports ErrNotSupported, see
+// TestStubConstructorsReportNotSupported), but the type keeps every method of Pin,
+// and the assertion is the compile-time part of that.
+var _ Pin = &stubPin{}
 
 func TestStubPinIsAnInertPin(t *testing.T) {
-	var p Pin = NewPin(7)
+	var p Pin = &stubPin{}
 	p.High()
 	p.Low()
 	p.Set(true)
@@ -22,7 +23,7 @@ func TestStubPinIsAnInertPin(t *testing.T) {
 }
 
 func TestStubPinInterruptIsNotSupported(t *testing.T) {
-	var p Pin = NewPin(7)
+	var p Pin = &stubPin{}
 	called := false
 	err := p.SetInterrupt(PinToggle, func(Pin) { called = true })
 	if !errors.Is(err, ErrNotSupported) {
