@@ -50,7 +50,7 @@ func TestBitRing_WriteReadBytes_4Bit(t *testing.T) {
 	input := []byte{0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0xDE, 0xF0}
 	n, err := br.Write(input)
 	require.NoError(t, err)
-	assert.Equal(t, 32, n) // 8 bytes * 4 bits = 32 bits
+	assert.Equal(t, 8, n) // bytes written, not bits
 
 	// Read 8 values (4 bits each)
 	output := make([]byte, 8)
@@ -180,7 +180,7 @@ func TestBitRing_WriteReadBytes_8Bits(t *testing.T) {
 	// Write using interface
 	n, err := br.Write(values)
 	require.NoError(t, err)
-	assert.Equal(t, 32, n) // 4 bytes * 8 bits = 32 bits
+	assert.Equal(t, 4, n) // bytes written, not bits
 
 	// Read back
 	buf := make([]byte, 4)
@@ -304,7 +304,7 @@ func TestBitRing_Interface_Compatibility(t *testing.T) {
 	bytes := []byte{0x01, 0x02, 0x03, 0xFF}
 	n, err := br.Write(bytes)
 	require.NoError(t, err)
-	assert.Equal(t, 32, n) // 4 bytes * 8 bits = 32 bits
+	assert.Equal(t, 4, n) // bytes written, not bits
 
 	// Read bytes
 	buf := make([]byte, 4)
@@ -386,7 +386,7 @@ func TestBitRing_WriteReadBytes_4Bit_ConsecutiveBits(t *testing.T) {
 	// Write() writes 4 bits from this byte (0xAB & 0x0F = 0x0B = 11)
 	n, err := br.Write([]byte{0xAB})
 	require.NoError(t, err)
-	assert.Equal(t, 4, n) // 1 byte * 4 bits = 4 bits
+	assert.Equal(t, 1, n) // bytes written, not bits
 
 	// Read 1 value (4 bits): 0x0B = 11
 	val1, err := br.ReadByte()
@@ -407,7 +407,7 @@ func TestBitRing_WriteReadBytes_4Bit_MultipleBytes(t *testing.T) {
 	input := []byte{0x12, 0x34}
 	n, err := br.Write(input)
 	require.NoError(t, err)
-	assert.Equal(t, 8, n) // 2 bytes * 4 bits = 8 bits
+	assert.Equal(t, 2, n) // bytes written, not bits
 
 	// Read 2 values (4 bits each)
 	output := make([]byte, 2)
@@ -536,7 +536,7 @@ func TestBitRing_Init(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, 4, br.BitsLength()) // BitsLength returns bits per value
-	assert.Equal(t, 0, br.Bits())      // Bits returns bits written (0 values * 4 bits = 0)
+	assert.Equal(t, 0, br.Bits())       // Bits returns bits written (0 values * 4 bits = 0)
 	assert.Equal(t, 0, br.Len())        // Len returns number of values
 }
 

@@ -198,14 +198,14 @@ func TestBitsMatchABitStream(t *testing.T) {
 					}
 					m.written = max(m.written, m.pos)
 				case 3: // ReadBit
-					bit, ok := b.ReadBit()
+					bit, err := b.ReadBit()
 					if m.pos >= m.written {
-						if ok {
+						if err == nil {
 							t.Fatalf("bitLen %d seed %d step %d: ReadBit past the end returned a bit", bitLen, seed, step)
 						}
 					} else {
-						if !ok || bit != m.bits[m.pos] {
-							t.Fatalf("bitLen %d seed %d step %d: ReadBit = %v %v, want %v", bitLen, seed, step, bit, ok, m.bits[m.pos])
+						if err != nil || bit != m.bits[m.pos] {
+							t.Fatalf("bitLen %d seed %d step %d: ReadBit = %v %v, want %v", bitLen, seed, step, bit, err, m.bits[m.pos])
 						}
 						m.pos++
 					}

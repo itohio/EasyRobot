@@ -17,17 +17,17 @@ func (e *InitError) Error() string {
 
 // Writer is a buffer that takes elements. What Write does when the buffer is
 // full is the implementation's, and the implementations differ; n counts
-// elements except where noted:
+// elements (for Bits and BitRing: bytes, each holding BitsLength() bits):
 //
 //   - Values grows and never fails: n is len(p), err nil.
 //   - Ring takes what fits. Full (or zero capacity): n 0, err io.ErrShortWrite.
 //     Room for only some of p: n is less than len(p) and err is nil, so a
 //     caller must compare n with len(p); io.Writer asks for a non-nil error
 //     there.
-//   - Bits grows and never fails; n is bits, len(p)*BitsLength(), err nil.
-//   - BitRing writes bytes until it is full, then stops: n is bits written so
-//     far (a multiple of BitsLength()), err io.ErrShortWrite. A write that
-//     fits whole returns err nil.
+//   - Bits grows and never fails: n is len(p), err nil.
+//   - BitRing writes bytes until it is full, then stops: n is the number of
+//     bytes written so far, err io.ErrShortWrite. A write that fits whole
+//     returns err nil.
 type Writer[T any] interface {
 	// Write stores p; see Writer for what a full buffer does.
 	Write(p []T) (n int, err error)
@@ -63,14 +63,26 @@ type Reader[T any] interface {
 	Cap() int
 }
 
-// Initializer is a buffer that can be (re)initialised and reset in place. Init takes the bits per value
-// (numBits, ignored by buffers of whole elements), the initial length and the capacity; it returns an error if
-// the arguments are invalid. Grow makes room for n more elements, Cap reports capacity and Reset empties the buffer.
-type Initializer interface {
+// Resetter is a buffer that can be emptied in place. A consumer that only starts a buffer over takes this and nothing else.
+type Resetter interface {
+	// Reset empties the buffer.
+	Reset()
+}
+
+// Resizer is a buffer that can be (re)initialised and grown in place. Init takes the bits per value (numBits, ignored by
+// buffers of whole elements), the initial length and the capacity; it returns an error if the arguments are invalid. Grow
+// makes room for n more elements.
+type Resizer interface {
 	Init(numBits, len, cap int) error
 	Grow(n int)
+}
+
+// Initializer is a buffer that can be (re)initialised, grown and reset in place: a Resizer and a Resetter that also
+// reports its capacity.
+type Initializer interface {
+	Resizer
+	Resetter
 	Cap() int
-	Reset()
 }
 
 // BitsReader is a Reader of packed bytes that also reports how many bits have been written and the
@@ -108,7 +120,7 @@ type ViewReader[T any] interface {
 	// The slices are valid only until the next buffer modification.
 	// Returns nil if no data is available.
 	ReadView() [][]T
-	
+
 	// CommitRead advances the read pointer by n elements.
 	// Returns an error if trying to advance beyond available data.
 	CommitRead(n int) error
@@ -123,7 +135,7 @@ type ViewWriter[T any] interface {
 	// The slices are valid only until the next buffer modification.
 	// Returns nil if no space is available.
 	WriteView() [][]T
-	
+
 	// CommitWrite advances the write pointer by n elements.
 	// Returns an error if trying to advance beyond available space.
 	CommitWrite(n int) error

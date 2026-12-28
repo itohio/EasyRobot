@@ -216,14 +216,11 @@ func (d *Demodulator) processSymbol(dst buffer.BitsWriter, samples []float32) in
 		d.trackSymbolStatistics(samples, symbol)
 	}
 
-	bits, err := dst.Write([]byte{byte(symbol)})
+	written, err := dst.Write([]byte{byte(symbol)})
 	if err != nil {
 		return 0
 	}
-	if d.config.BitsPerSymbol == 0 {
-		return 0
-	}
-	return bits / d.config.BitsPerSymbol
+	return written
 }
 
 func (d *Demodulator) detectSymbol(samples []float32) int {

@@ -168,11 +168,11 @@ func (d *Demodulator) Process(dst buffer.Writer[byte], src buffer.Reader[float32
 		sym := d.decodeSymbol(d.fifo[:symbolSamples])
 		if sym >= 0 {
 			d.tmpSymbol[0] = byte(sym)
-			writtenBits, _ := bitsWriter.Write(d.tmpSymbol[:])
-			if writtenBits == 0 {
+			written, _ := bitsWriter.Write(d.tmpSymbol[:])
+			if written == 0 {
 				break
 			}
-			totalBytes += writtenBits / d.cfg.BitsPerSymbol
+			totalBytes += written
 		}
 
 		// Advance buffer by one symbol period

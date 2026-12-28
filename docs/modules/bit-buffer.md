@@ -16,7 +16,7 @@ evidence: "go test -count=1 ./x/buffer → ok, 89/89 PASS (2026-11-09); go vet .
 
 ## Public API
 
-- Interfaces (`buffer.go:17-84`): `Writer[T]{Write, Len, Cap}`, `Reader[T]{Read, Len, Cap}`, `Initializer{Init(numBits,len,cap), Grow, Cap, Reset}`, `BitsReader/BitsWriter` (+`Bits()`, `BitsLength()`), `Viewer[T]{Items}`, zero-copy `ViewReader/ViewWriter`.
+- Interfaces (`buffer.go:17-84`): `Writer[T]{Write, Len, Cap}`, `Reader[T]{Read, Len, Cap}`, `Initializer{Resizer{Init(numBits,len,cap), Grow}, Resetter{Reset}, Cap}`, `BitsReader/BitsWriter` (+`Bits()`, `BitsLength()`), `Viewer[T]{Items}`, zero-copy `ViewReader/ViewWriter`.
 - `Values[T]` (`New(backing)`): growable `bytes.Buffer` analogue — `Write`, `Read` (EOF on short), `WriteItem/ReadItem`, `Items`, `Next`, `Truncate`, `UnreadByte`, `Grow`, `Reset`. Trivial; covered by 12 tests; kept in this note.
 - `Ring[T]` → [[generic-ring-buffer]]; `Bits` → [[bit-packing-buffer]]; `BitRing` → [[bit-ring-buffer]]; `Pool[T]` → [[tiered-buffer-pool]].
 
@@ -30,7 +30,7 @@ Counts: 2 tested · 0 implemented · 2 partial · 0 stub · 0 unverified (4 algo
 |---|---|---|---|
 | [[generic-ring-buffer]] | tested | pass | 9 pass (+ probe for untested views/Grow) |
 | [[tiered-buffer-pool]] | tested | pass | 7 pass |
-| [[bit-packing-buffer]] | partial | pass | 37 pass; vet stdmethods; Write/Read return bits |
+| [[bit-packing-buffer]] | partial | pass | 37 pass; vet stdmethods; Write returns bytes (it returned bits before), Read still returns bits |
 | [[bit-ring-buffer]] | partial | pass | 24 pass; WriteBit counts bits as values |
 
 <!-- /vault:algorithms -->
