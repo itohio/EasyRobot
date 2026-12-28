@@ -6,18 +6,6 @@ import (
 	mattype "github.com/itohio/EasyRobot/x/math/mat/types"
 )
 
-// Config groups immutable configuration parameters required to instantiate a
-// kinematic model (geometry, mass properties, actuator layout, etc.).
-type Config struct {
-	Name             string
-	DegreesOfFreedom int
-	ActuatorCount    int
-	StateDimension   int
-	ControlDimension int
-	Mass             float32
-	Metadata         map[string]float32
-}
-
 // Dimensions describes the state/control dimensionality exposed by a model.
 type Dimensions struct {
 	StateRows    int
