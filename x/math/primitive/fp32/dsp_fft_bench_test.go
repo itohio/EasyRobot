@@ -118,4 +118,3 @@ func BenchmarkNewFFTLUT(b *testing.B) {
 		})
 	}
 }
-

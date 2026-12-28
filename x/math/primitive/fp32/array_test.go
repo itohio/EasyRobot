@@ -137,13 +137,13 @@ func TestSumArrInPlace(t *testing.T) {
 
 func TestSumArrScalar(t *testing.T) {
 	tests := []struct {
-		name     string
-		src      []float32
-		c        float32
-		num      int
+		name      string
+		src       []float32
+		c         float32
+		num       int
 		strideDst int
 		strideSrc int
-		wantDst  []float32
+		wantDst   []float32
 	}{
 		{
 			name:      "simple addition",
