@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"net"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -22,15 +23,31 @@ func call(f func() error) <-chan error {
 	return ch
 }
 
+// maxIdleSteps and maxIdlePolls are counts, not times: how many steps a call
+// may wait for the module to take its request, and how many polls the finished
+// call may need to hand over its error. They only catch a rig that is stuck.
+const (
+	maxIdleSteps = 20000
+	maxIdlePolls = 1_000_000
+)
+
 // drive steps the clock until the call finished and returns its error and the
 // number of steps taken. Every step is one RC period (a request frame takes the
 // RC slot when there is one to send); drive fails if two steps are not exactly
 // one default period apart, which would mean the pacing stalled or burst.
+// After each step it waits for the simulator to answer, so the number of steps
+// a call takes does not depend on how fast the simulator's goroutines run.
+// The call runs in its own goroutine and the module takes its request whenever
+// that goroutine gets to run: steps before the module sends its first control
+// frame are only waiting for that and do not count towards max, which bounds
+// the steps of the exchange itself.
 func (r *rig) drive(errc <-chan error, max int) (error, int) {
 	r.t.Helper()
-	steps := 0
+	steps, exchange := 0, 0
+	taken := false
+	ctrl := r.m.Stats().CtrlSent
 	prev := r.clock.Peek()
-	for i := 0; i < max; i++ {
+	for taken && exchange < max || !taken && steps < maxIdleSteps {
 		select {
 		case err := <-errc:
 			return err, steps
@@ -43,6 +60,13 @@ func (r *rig) drive(errc <-chan error, max int) (error, int) {
 		}
 		prev = now
 		until(r.t, "iteration to finish", func() bool { return r.clock.isArmed() || r.ended.Load() })
+		r.settle()
+		if !taken && r.m.Stats().CtrlSent != ctrl {
+			taken = true
+		}
+		if taken {
+			exchange++
+		}
 		for {
 			select {
 			case <-r.sim.RC():
@@ -52,28 +76,39 @@ func (r *rig) drive(errc <-chan error, max int) (error, int) {
 			break
 		}
 	}
-	select {
-	case err := <-errc:
-		return err, steps
-	case <-time.After(guard):
-		r.t.Fatalf("call still running after %d steps", max)
-		return nil, steps
+	// The simulator has answered everything, so a call that can finish has
+	// finished; its error only has to cross one goroutine.
+	for i := 0; i < maxIdlePolls; i++ {
+		select {
+		case err := <-errc:
+			return err, steps
+		default:
+			runtime.Gosched()
+		}
 	}
+	if !taken {
+		r.t.Fatalf("the module did not take the request in %d steps", steps)
+	}
+	r.t.Fatalf("call still running after %d steps of the exchange", max)
+	return nil, steps
 }
 
 // stepUntilRequestSent steps the clock until the module has sent its first
 // parameter read, which proves the loop took the pending request.
 func (r *rig) stepUntilRequestSent() {
 	r.t.Helper()
-	for i := 0; i < 100 && len(r.sim.ParamReads()) == 0; i++ {
+	for i := 0; len(r.sim.ParamReads()) == 0; i++ {
+		if i == maxIdleSteps {
+			r.t.Fatalf("no parameter read after %d steps", i)
+		}
 		r.clock.Step(r.t)
 		until(r.t, "iteration to finish", func() bool { return r.clock.isArmed() || r.ended.Load() })
+		r.settle()
 		select {
 		case <-r.sim.RC():
 		default:
 		}
 	}
-	until(r.t, "parameter read at the module", func() bool { return len(r.sim.ParamReads()) > 0 })
 }
 
 func TestBindSendsTheGoldenFrameInTheNextSlot(t *testing.T) {
@@ -167,6 +202,21 @@ func TestRunCommandWalksTheTreeConfirmsAndCompletes(t *testing.T) {
 	}
 	if st.CtrlSent-before.CtrlSent < 8 {
 		t.Errorf("only %d control frames for a walk of 6 fields, 7 reads, click and confirm", st.CtrlSent-before.CtrlSent)
+	}
+}
+
+// The simulator answers later than the clock is stepped: the call must still
+// complete, because the test waits on the simulator and not on a step count.
+func TestRunCommandWithASlowSimulator(t *testing.T) {
+	r := newRigLagged(t, 5*time.Millisecond, nil, centered())
+	r.waitReady()
+	r.rc()
+	errc := call(func() error { return r.m.RunCommand(context.Background(), elrssim.CommandUpdate) })
+	if err, _ := r.drive(errc, 400); err != nil {
+		t.Fatalf("RunCommand: %v", err)
+	}
+	if r.sim.Clicks(elrssim.CommandUpdate) != 1 || r.sim.Confirms(elrssim.CommandUpdate) != 1 {
+		t.Fatalf("clicks %d confirms %d, want 1 and 1", r.sim.Clicks(elrssim.CommandUpdate), r.sim.Confirms(elrssim.CommandUpdate))
 	}
 }
 
@@ -317,6 +367,7 @@ func TestModuleProbeNeedsAFreshAnswer(t *testing.T) {
 		default:
 			r.clock.Step(t)
 			until(t, "iteration", func() bool { return r.clock.isArmed() })
+			r.settle()
 			select {
 			case <-r.sim.RC():
 			default:
