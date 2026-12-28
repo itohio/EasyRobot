@@ -43,7 +43,7 @@ func convertToIntFromFloat32(dst []int, src []float32) {
 		return
 	}
 	dst = dst[:len(src)]
-	
+
 	for i := range len(dst) {
 		val := src[i] * scaleFloat32ToInt32
 		if val > float32(math.MaxInt32) {
@@ -62,7 +62,7 @@ func convertToIntFromComplex64(dst []int, src []complex64) {
 		return
 	}
 	dst = dst[:len(src)]
-	
+
 	for i := range len(dst) {
 		val := real(src[i]) * scaleFloat32ToInt32
 		if val > float32(math.MaxInt32) {
@@ -81,7 +81,7 @@ func convertFromInt8ToInt(dst []int, src []int8) {
 		return
 	}
 	dst = dst[:len(src)]
-	
+
 	for i := range len(dst) {
 		dst[i] = int(src[i]) * 72057594037927936 // Scale up by 2^56
 	}
@@ -93,7 +93,7 @@ func convertFromInt16ToInt(dst []int, src []int16) {
 		return
 	}
 	dst = dst[:len(src)]
-	
+
 	for i := range len(dst) {
 		dst[i] = int(src[i]) * 281474976710656 // Scale up by 2^48
 	}
@@ -105,7 +105,7 @@ func convertFromInt32ToInt(dst []int, src []int32) {
 		return
 	}
 	dst = dst[:len(src)]
-	
+
 	for i := range len(dst) {
 		dst[i] = int(src[i]) * 4294967296 // Scale up by 2^32
 	}
@@ -117,7 +117,7 @@ func convertFromInt64ToInt(dst []int, src []int64) {
 		return
 	}
 	dst = dst[:len(src)]
-	
+
 	for i := range len(dst) {
 		dst[i] = int(src[i])
 	}
@@ -129,7 +129,7 @@ func convertToInt8FromInt(dst []int8, src []int) {
 		return
 	}
 	dst = dst[:len(src)]
-	
+
 	seed := uint64(0x123456789ABCDEF0)
 	if len(src) > 0 {
 		seed = uint64(src[0]) + 0x200000000
@@ -141,7 +141,7 @@ func convertToInt8FromInt(dst []int8, src []int) {
 		scaled := val / 72057594037927936.0 // int64 -> int8 (2^56)
 		dither := tpdfDither(rng)
 		result := scaled + dither
-		
+
 		if result > 127.0 {
 			dst[i] = 127
 		} else if result < -128.0 {
@@ -158,7 +158,7 @@ func convertToInt16FromInt(dst []int16, src []int) {
 		return
 	}
 	dst = dst[:len(src)]
-	
+
 	seed := uint64(0x123456789ABCDEF0)
 	if len(src) > 0 {
 		seed = uint64(src[0]) + 0x400000000
@@ -170,7 +170,7 @@ func convertToInt16FromInt(dst []int16, src []int) {
 		scaled := val / 281474976710656.0 // int64 -> int16 (2^48)
 		dither := tpdfDither(rng)
 		result := scaled + dither
-		
+
 		if result > 32767.0 {
 			dst[i] = 32767
 		} else if result < -32768.0 {
@@ -187,7 +187,7 @@ func convertToInt32FromInt(dst []int32, src []int) {
 		return
 	}
 	dst = dst[:len(src)]
-	
+
 	for i := range len(dst) {
 		val := int64(src[i])
 		if val > int64(math.MaxInt32) {
@@ -206,7 +206,7 @@ func convertFromIntToFloat32(dst []float32, src []int) {
 		return
 	}
 	dst = dst[:len(src)]
-	
+
 	for i := range len(dst) {
 		dst[i] = float32(src[i]) * scaleInt32ToFloat32
 	}
@@ -218,10 +218,9 @@ func convertFromIntToComplex64(dst []complex64, src []int) {
 		return
 	}
 	dst = dst[:len(src)]
-	
+
 	for i := range len(dst) {
 		val := float32(src[i]) * scaleInt32ToFloat32
 		dst[i] = complex(val, 0)
 	}
 }
-
