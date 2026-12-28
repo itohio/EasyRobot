@@ -61,14 +61,3 @@ type Tensor interface {
 //
 // NOTE on DropoutMask: The rng parameter uses the RNG interface defined in this package,
 // which is implemented by types like *rand.Rand from math/rand.
-
-// Must is a helper function that panics if the error is not nil.
-// It is used to simplify error handling in the code.
-// It is similar to the Must function in the standard library, but it is
-// more general and can be used with any type.
-func Must(t any, err error) any {
-	if err != nil {
-		panic(err)
-	}
-	return t
-}

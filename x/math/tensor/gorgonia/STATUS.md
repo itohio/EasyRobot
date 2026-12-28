@@ -12,7 +12,6 @@
 Created the proper abstraction for graph-based execution:
 - `ExecutionGraph` interface - Build, compile, execute graphs
 - `GraphTensor` interface - Tensor nodes in a graph
-- `GraphBackend` interface - Backend capabilities
 - Matches pattern used by TFLite
 
 ### 3. Documentation ✅

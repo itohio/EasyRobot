@@ -65,12 +65,6 @@ The `Shape` type provides:
 
 ### Helper Functions
 
-#### Must
-Helper function that panics if error is not nil:
-```go
-func Must(t any, err error) any
-```
-
 #### Data Type Helpers
 - `TypeFromData(v any) DataType` - Infer data type from value
 - `MakeTensorData(dt DataType, size int) any` - Allocate tensor data
@@ -442,22 +436,7 @@ Tensors in a computation graph behave differently:
 - **Input data via Copy**: `t.Copy(data)` sets input before `eg.Compute()`
 - **Constant tensors**: `eg.NewConstant(weights, ...)` embeds data in graph
 
-### Backend Capabilities
-
-Backends can declare their capabilities via the `GraphBackend` interface:
-
-```go
-type GraphBackend interface {
-    NewExpressionGraph() ExecutionGraph
-    Capabilities() BackendCapabilities
-}
-
-type BackendCapabilities struct {
-    SupportsEagerExecution bool  // Can execute immediately
-    SupportsGraphExecution bool  // Can build/compile graphs
-    RecommendedMode       ExecutionMode
-}
-```
+### Backend Execution Modes
 
 - **eager_tensor**: Eager execution only
 - **gorgonia**: Graph execution (with BLAS optimization)

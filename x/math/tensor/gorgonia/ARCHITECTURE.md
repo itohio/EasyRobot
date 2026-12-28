@@ -59,7 +59,6 @@ for batch := range batches {
 Define the graph execution interface that backends implement:
 - `ExecutionGraph` interface
 - `GraphTensor` interface  
-- `GraphBackend` interface
 
 ### 2. Implement `gorgonia/graph.go`
 
