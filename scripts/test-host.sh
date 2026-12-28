@@ -7,6 +7,7 @@
 # package that passes is reported so it can leave the list.
 #
 # Usage: scripts/test-host.sh [go test flags], e.g. scripts/test-host.sh -race
+# TEST_WRAP is an optional command prefix for the go test run, e.g. a scheduler or nice; empty by default.
 set -u
 cd "$(dirname "$0")/.." || exit 2
 list=scripts/known-failures.txt
@@ -33,8 +34,8 @@ if [ -s "$tmp/skip" ]; then
 	short <"$tmp/skip" | sed 's/^/  /'
 fi
 
-# shellcheck disable=SC2046 # one argument per package
-go test -count=1 "$@" $(cat "$tmp/run") >"$tmp/log" 2>&1
+# shellcheck disable=SC2046,SC2086 # one argument per package; TEST_WRAP is a command with arguments
+${TEST_WRAP:-} go test -count=1 "$@" $(cat "$tmp/run") >"$tmp/log" 2>&1
 cat "$tmp/log"
 
 awk '$1 == "FAIL" && NF >= 2 { print $2 }' "$tmp/log" | short | sort -u >"$tmp/failed"

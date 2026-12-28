@@ -4,8 +4,11 @@ BUILD_PATH=./build
 # Define the build flags for go build
 BUILD_FLAGS=-ldflags="-s -w"
 
+# TEST_WRAP is an optional command prefix for every go test run, e.g. a scheduler or nice; empty by default.
+TEST_WRAP ?=
+
 # Define the command for running tests
-TEST_CMD=go test -race ./...
+TEST_CMD=$(TEST_WRAP) go test -race ./...
 
 # Define CGO setting
 CGO_ENABLED?=0
@@ -46,7 +49,7 @@ test-host:
 
 .PHONY: cover
 cover:
-	go test -coverprofile=.coverage.tmp ./...
+	$(TEST_WRAP) go test -coverprofile=.coverage.tmp ./...
 	cat .coverage.tmp | grep -Ev '/mock_|/.*options.go' > .coverage
 	go tool cover -func=.coverage
 
@@ -126,7 +129,7 @@ unitv:
 # (nnbench, PIE build; -print-allocs=qi8 must print nothing).
 .PHONY: qi8-pie
 qi8-pie:
-	go test -race -tags qi8pieemu ./x/math/primitive/qi8/ ./x/math/nn/qnet/...
+	$(TEST_WRAP) go test -race -tags qi8pieemu ./x/math/primitive/qi8/ ./x/math/nn/qnet/...
 	@mkdir -p build
 	tinygo build -target=cmd/nnbench/target/xiao-esp32s3-noradio.json -print-allocs=qi8 -o build/nnbench-s3-pie.bin ./cmd/nnbench
 
@@ -139,7 +142,7 @@ qi8-ctest:
 	@test "$$(go env CGO_ENABLED)" = 1 || { echo "qi8-ctest: cgo is off; the C requantisation test needs CGO_ENABLED=1 and a C compiler with UBSan"; exit 1; }
 	@mkdir -p build
 	go vet -tags qi8ctest ./x/math/primitive/qi8/
-	go test -count=1 -tags qi8ctest -run TestCRequantizeMatchesGo -v ./x/math/primitive/qi8/ > build/qi8-ctest.out 2>&1 || { cat build/qi8-ctest.out; exit 1; }
+	$(TEST_WRAP) go test -count=1 -tags qi8ctest -run TestCRequantizeMatchesGo -v ./x/math/primitive/qi8/ > build/qi8-ctest.out 2>&1 || { cat build/qi8-ctest.out; exit 1; }
 	@grep -E '^(--- |ok|FAIL)|cases equal' build/qi8-ctest.out
 	@grep -q "cases equal" build/qi8-ctest.out || { echo "qi8-ctest: TestCRequantizeMatchesGo did not run"; exit 1; }
 
