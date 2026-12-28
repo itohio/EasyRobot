@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
 // CameraDevice implements the shared CameraDevice interface
@@ -63,10 +64,10 @@ type Frame struct {
 	Timestamp int64
 
 	// Tensor contains the frame data as uint8 tensor (single camera)
-	Tensor types.Tensor
+	Tensor tensor.Tensor
 
 	// Tensors contains multiple tensors (for synchronized multi-camera frames)
-	Tensors []types.Tensor
+	Tensors []tensor.Tensor
 
 	// Metadata contains frame-specific information
 	Metadata map[string]any

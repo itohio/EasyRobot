@@ -13,7 +13,7 @@ import (
 
 // playbackSingleDevice plays tensor to a single audio device.
 // Handles channel extraction, dtype conversion, and sample rate matching.
-func (m *Marshaller) playbackSingleDevice(deviceID string, t types.Tensor, cfg config) error {
+func (m *Marshaller) playbackSingleDevice(deviceID string, t tensor.Tensor, cfg config) error {
 	if t.Empty() {
 		return types.NewError("marshal", "audio", "empty tensor", nil)
 	}
@@ -49,11 +49,11 @@ func (m *Marshaller) playbackSingleDevice(deviceID string, t types.Tensor, cfg c
 
 	// Process tensor: extract channels, convert dtype, match sample rate
 	processedTensor := t
-	var intermediateTensors []types.Tensor // Track tensors we created for cleanup
+	var intermediateTensors []tensor.Tensor // Track tensors we created for cleanup
 
 	// Step 1: Extract first N channels and zero-pad if needed
 	if shape[1] != deviceChannels {
-		var newTensor types.Tensor
+		var newTensor tensor.Tensor
 		newTensor, err = extractChannelsAndPad(processedTensor, deviceChannels, nil)
 		if err != nil {
 			return types.NewError("marshal", "audio", fmt.Sprintf("failed to extract channels: %v", err), err)
@@ -70,7 +70,7 @@ func (m *Marshaller) playbackSingleDevice(deviceID string, t types.Tensor, cfg c
 		if err != nil {
 			// Cleanup intermediate tensors
 			for _, it := range intermediateTensors {
-				var tensorInterface types.Tensor = it
+				var tensorInterface tensor.Tensor = it
 				if releaser, ok := tensorInterface.(types.Releaser); ok {
 					releaser.Release()
 				}
@@ -89,7 +89,7 @@ func (m *Marshaller) playbackSingleDevice(deviceID string, t types.Tensor, cfg c
 		if err != nil {
 			// Cleanup intermediate tensors
 			for _, it := range intermediateTensors {
-				var tensorInterface types.Tensor = it
+				var tensorInterface tensor.Tensor = it
 				if releaser, ok := tensorInterface.(types.Releaser); ok {
 					releaser.Release()
 				}
@@ -117,7 +117,7 @@ func (m *Marshaller) playbackSingleDevice(deviceID string, t types.Tensor, cfg c
 	chunkTensor := tensor.New(deviceDtype, chunkShape)
 	defer func() {
 		if !chunkTensor.Empty() {
-			var tensorInterface types.Tensor = chunkTensor
+			var tensorInterface tensor.Tensor = chunkTensor
 			if releaser, ok := tensorInterface.(types.Releaser); ok {
 				releaser.Release()
 			}
@@ -139,7 +139,7 @@ func (m *Marshaller) playbackSingleDevice(deviceID string, t types.Tensor, cfg c
 			if chunkFrames < frameSize {
 				chunkShape = tensor.NewShape(chunkFrames, deviceChannels)
 				if !chunkTensor.Empty() {
-					var tensorInterface types.Tensor = chunkTensor
+					var tensorInterface tensor.Tensor = chunkTensor
 					if releaser, ok := tensorInterface.(types.Releaser); ok {
 						releaser.Release()
 					}
@@ -177,7 +177,7 @@ func (m *Marshaller) playbackSingleDevice(deviceID string, t types.Tensor, cfg c
 			// Only release if it's not the final processedTensor
 			// We can't compare directly, so we check if it's empty or use pointer comparison
 			if !it.Empty() {
-				var tensorInterface types.Tensor = it
+				var tensorInterface tensor.Tensor = it
 				if releaser, ok := tensorInterface.(types.Releaser); ok {
 					releaser.Release()
 				}
@@ -189,7 +189,7 @@ func (m *Marshaller) playbackSingleDevice(deviceID string, t types.Tensor, cfg c
 }
 
 // playbackMultipleDevices distributes tensor channels across multiple devices.
-func (m *Marshaller) playbackMultipleDevices(deviceIDs []string, t types.Tensor, cfg config) error {
+func (m *Marshaller) playbackMultipleDevices(deviceIDs []string, t tensor.Tensor, cfg config) error {
 	if t.Empty() {
 		return types.NewError("marshal", "audio", "empty tensor", nil)
 	}

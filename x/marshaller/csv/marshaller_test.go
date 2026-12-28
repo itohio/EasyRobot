@@ -248,7 +248,7 @@ func TestUnmarshaller_UnmarshalTensor1D(t *testing.T) {
 	u := NewUnmarshaller(types.WithHint("tensor"))
 	csvData := "1.0,2.0,3.0\n"
 
-	var result types.Tensor
+	var result tensor.Tensor
 	err := u.Unmarshal(strings.NewReader(csvData), &result)
 	require.NoError(t, err)
 
@@ -262,7 +262,7 @@ func TestUnmarshaller_UnmarshalTensor2D(t *testing.T) {
 	u := NewUnmarshaller()
 	csvData := "1.0,2.0,3.0\n4.0,5.0,6.0\n"
 
-	var result types.Tensor
+	var result tensor.Tensor
 	err := u.Unmarshal(strings.NewReader(csvData), &result)
 	require.NoError(t, err)
 
@@ -357,7 +357,7 @@ func TestRoundTrip_Tensor2D(t *testing.T) {
 	err := m.Marshal(&buf, original)
 	require.NoError(t, err)
 
-	var result types.Tensor
+	var result tensor.Tensor
 	err = u.Unmarshal(&buf, &result)
 	require.NoError(t, err)
 
@@ -428,7 +428,7 @@ func TestUnmarshaller_FromTestData_MatrixWithHeader(t *testing.T) {
 func TestUnmarshaller_FromTestData_Tensor1DFP32(t *testing.T) {
 	u := NewUnmarshaller(types.WithHint("tensor"))
 
-	var result types.Tensor
+	var result tensor.Tensor
 	err := u.Unmarshal(strings.NewReader(tensor1DFP32CSV), &result)
 	require.NoError(t, err)
 
@@ -442,7 +442,7 @@ func TestUnmarshaller_FromTestData_Tensor1DFP32(t *testing.T) {
 func TestUnmarshaller_FromTestData_Tensor2DFP32(t *testing.T) {
 	u := NewUnmarshaller()
 
-	var result types.Tensor
+	var result tensor.Tensor
 	err := u.Unmarshal(strings.NewReader(tensor2DFP32CSV), &result)
 	require.NoError(t, err)
 
@@ -456,7 +456,7 @@ func TestUnmarshaller_FromTestData_Tensor2DFP32(t *testing.T) {
 func TestUnmarshaller_FromTestData_Tensor1DInt32(t *testing.T) {
 	u := NewUnmarshaller(types.WithHint("tensor"))
 
-	var result types.Tensor
+	var result tensor.Tensor
 	err := u.Unmarshal(strings.NewReader(tensor1DInt32CSV), &result)
 	require.NoError(t, err)
 
@@ -470,7 +470,7 @@ func TestUnmarshaller_FromTestData_Tensor1DInt32(t *testing.T) {
 func TestUnmarshaller_FromTestData_Tensor2DInt32(t *testing.T) {
 	u := NewUnmarshaller()
 
-	var result types.Tensor
+	var result tensor.Tensor
 	err := u.Unmarshal(strings.NewReader(tensor2DInt32CSV), &result)
 	require.NoError(t, err)
 
@@ -539,7 +539,7 @@ func TestUnmarshaller_WithDataType(t *testing.T) {
 
 	// Test unmarshalling as INT32
 	u := NewUnmarshaller(WithDataType(types.INT32), types.WithHint("tensor"))
-	var result types.Tensor
+	var result tensor.Tensor
 	err := u.Unmarshal(strings.NewReader(csvData), &result)
 	require.NoError(t, err)
 
@@ -589,7 +589,7 @@ func TestUnmarshaller_DtypeComment(t *testing.T) {
 	csvData := "# dtype: INT32\n1,2,3,4,5\n"
 
 	u := NewUnmarshaller(types.WithHint("tensor"))
-	var result types.Tensor
+	var result tensor.Tensor
 	err := u.Unmarshal(strings.NewReader(csvData), &result)
 	require.NoError(t, err)
 
@@ -640,7 +640,7 @@ func TestRoundTrip_TensorWithDtype(t *testing.T) {
 	output := buf.String()
 	assert.Contains(t, output, "# dtype: FP32")
 
-	var result types.Tensor
+	var result tensor.Tensor
 	err = u.Unmarshal(&buf, &result)
 	require.NoError(t, err)
 

@@ -6,10 +6,11 @@ import (
 	"time"
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
 type frameItem struct {
-	tensors  []types.Tensor
+	tensors  []tensor.Tensor
 	metadata map[string]any
 }
 
@@ -109,7 +110,7 @@ func newFrameStream(baseCtx context.Context, streams []sourceStream, allowBestEf
 func combineFrameItems(items []frameItem, index int) types.Frame {
 	timestamp := time.Now().UnixNano()
 	meta := map[string]any{}
-	var tensors []types.Tensor
+	var tensors []tensor.Tensor
 	sources := make([]map[string]any, 0, len(items))
 	var names []string
 

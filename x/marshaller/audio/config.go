@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
 // wavConfig holds WAV file format settings.
@@ -59,7 +60,7 @@ func defaultStreamConfig() streamConfig {
 
 // tensorConfig holds tensor conversion options.
 type tensorConfig struct {
-	destinationType types.DataType // Target data type for conversion (DT_UNKNOWN = preserve source)
+	destinationType tensor.DataType // Target data type for conversion (DT_UNKNOWN = preserve source)
 }
 
 func defaultTensorConfig() tensorConfig {

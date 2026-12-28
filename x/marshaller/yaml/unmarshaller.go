@@ -78,7 +78,7 @@ func (u *Unmarshaller) yamlToValue(yv *yamlValue, opts types.Options, dstType re
 	// Get tensor factory from options, default to tensor.New wrapped
 	tensorFactory := opts.TensorFactory
 	if tensorFactory == nil {
-		tensorFactory = func(dtype types.DataType, shape types.Shape) types.Tensor {
+		tensorFactory = func(dtype tensor.DataType, shape types.Shape) tensor.Tensor {
 			return tensor.New(dtype, shape)
 		}
 	}

@@ -258,7 +258,7 @@ func mixAudio(
 	offsets []time.Duration,
 	sampleRate int,
 	channels int,
-	dataType types.DataType,
+	dataType tensor.DataType,
 	ctx context.Context,
 ) error {
 	// Convert offsets from time.Duration to samples

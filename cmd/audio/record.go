@@ -143,7 +143,7 @@ func runRecord(output string, inputDevices []string, monitorDevice string, chann
 		outputErr               error
 		actualChannels          int
 		actualSampleRate        = sampleRate
-		outputUnmarshallerDtype types.DataType
+		outputUnmarshallerDtype tensor.DataType
 	)
 
 	var playbackCh chan types.Frame
@@ -197,7 +197,7 @@ func runRecord(output string, inputDevices []string, monitorDevice string, chann
 			}
 
 			// Combine all tensors from the frame into a single tensor with all channels
-			var combinedTensor types.Tensor
+			var combinedTensor tensor.Tensor
 			if len(frame.Tensors) == 1 {
 				combinedTensor = frame.Tensors[0]
 			} else {
@@ -263,7 +263,7 @@ func runRecord(output string, inputDevices []string, monitorDevice string, chann
 			}
 
 			// Send frame to output marshaller
-			outputFrame := types.Frame{Tensors: []types.Tensor{combinedTensor}}
+			outputFrame := types.Frame{Tensors: []tensor.Tensor{combinedTensor}}
 			select {
 			case outputCh <- outputFrame:
 			case <-ctx.Done():
@@ -277,7 +277,7 @@ func runRecord(output string, inputDevices []string, monitorDevice string, chann
 					// If cloning fails, skip playback for this frame
 					continue
 				}
-				playbackFrame := types.Frame{Tensors: []types.Tensor{playbackTensor}}
+				playbackFrame := types.Frame{Tensors: []tensor.Tensor{playbackTensor}}
 				select {
 				case playbackCh <- playbackFrame:
 				case <-ctx.Done():
@@ -448,7 +448,7 @@ func normalizeFormat(format string) string {
 
 // combineTensors combines multiple tensors into a single tensor with all channels appended.
 // All tensors must have the same number of frames, sample rate, and data type.
-func combineTensors(tensors []types.Tensor) (types.Tensor, error) {
+func combineTensors(tensors []tensor.Tensor) (tensor.Tensor, error) {
 	if len(tensors) == 0 {
 		return nil, fmt.Errorf("no tensors to combine")
 	}
@@ -548,7 +548,7 @@ func combineTensors(tensors []types.Tensor) (types.Tensor, error) {
 
 // cloneTensor creates a copy of the tensor with the same data using Clone().
 // Returns nil if cloning fails.
-func cloneTensor(t types.Tensor) types.Tensor {
+func cloneTensor(t tensor.Tensor) tensor.Tensor {
 	if t.Empty() {
 		return nil
 	}

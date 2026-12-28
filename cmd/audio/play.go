@@ -11,6 +11,7 @@ import (
 
 	marshalleraudio "github.com/itohio/EasyRobot/x/marshaller/audio"
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 	tensortypes "github.com/itohio/EasyRobot/x/math/tensor/types"
 	"github.com/spf13/cobra"
 )
@@ -92,7 +93,7 @@ func runPlay(input string, deviceIDs []string, channelsPerDevice int) error {
 
 	// Read WAV file
 	unmarshaller := marshalleraudio.NewUnmarshaller(marshalleraudio.WithWAVPath(input))
-	var tensor types.Tensor
+	var tensor tensor.Tensor
 	if err := unmarshaller.Unmarshal(nil, &tensor); err != nil {
 		return fmt.Errorf("failed to read WAV file: %w", err)
 	}

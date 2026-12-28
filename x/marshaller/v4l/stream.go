@@ -12,6 +12,7 @@ import (
 	"github.com/vladimirvivien/go4vl/v4l2"
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	tensortypes "github.com/itohio/EasyRobot/x/math/tensor/types"
 )
 
 // v4lStream implements the CameraStream interface
@@ -210,7 +211,7 @@ func (s *v4lStream) captureLoop(ctx context.Context) {
 			Index:     index,
 			Timestamp: time.Now().UnixNano(),
 			Tensor:    tensor,
-			Tensors:   []types.Tensor{tensor},
+			Tensors:   []tensortypes.Tensor{tensor},
 			Metadata: map[string]any{
 				"device":     s.device.Path(),
 				"format":     s.format,
@@ -235,7 +236,7 @@ func (s *v4lStream) captureLoop(ctx context.Context) {
 }
 
 // createTensorFromFrame converts frame bytes to tensor
-func (s *v4lStream) createTensorFromFrame(frame []byte) types.Tensor {
+func (s *v4lStream) createTensorFromFrame(frame []byte) tensortypes.Tensor {
 	width, height := s.format.Width, s.format.Height
 	var channels int
 
@@ -488,7 +489,7 @@ func (ms *MultiStream) syncParallel(ctx context.Context) {
 			combinedFrame := Frame{
 				Index:     currentIndex,
 				Timestamp: time.Now().UnixNano(),
-				Tensors:   make([]types.Tensor, len(combinedFrames)),
+				Tensors:   make([]tensortypes.Tensor, len(combinedFrames)),
 				Metadata: map[string]any{
 					"global_index": currentIndex,
 					"stream_count": len(ms.streams),

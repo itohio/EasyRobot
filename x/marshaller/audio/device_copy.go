@@ -3,12 +3,12 @@ package audio
 import (
 	"fmt"
 
-	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 	tensortypes "github.com/itohio/EasyRobot/x/math/tensor/types"
 )
 
 // copyDeviceChannelsToTensor copies device channel data to specific channels in combined tensor.
-func copyDeviceChannelsToTensor(t types.Tensor, tensorData any, dtype tensortypes.DataType, frameOffset, channelOffset, channels, totalChannels int) error {
+func copyDeviceChannelsToTensor(t tensor.Tensor, tensorData any, dtype tensortypes.DataType, frameOffset, channelOffset, channels, totalChannels int) error {
 	tData := t.Data()
 	if tData == nil {
 		return fmt.Errorf("tensor data is nil")

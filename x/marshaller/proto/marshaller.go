@@ -7,6 +7,7 @@ import (
 
 	pb "github.com/itohio/EasyRobot/types/core"
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -92,7 +93,7 @@ func (m *Marshaller) valueToProto(value any) (*pb.Value, error) {
 	}
 
 	// Check for Tensor
-	if tensor, ok := value.(types.Tensor); ok {
+	if tensor, ok := value.(tensor.Tensor); ok {
 		result.Kind = "tensor"
 		tensorProto, err := tensorToProto(tensor)
 		if err != nil {

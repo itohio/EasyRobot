@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
 // Unmarshaller implements the unmarshaller interface for V4L devices
@@ -232,7 +233,7 @@ func (u *Unmarshaller) streamToFrameStream(stream Stream, cfg Options) (types.Fr
 
 				// Add tensor(s)
 				if frame.Tensor != nil {
-					typesFrame.Tensors = []types.Tensor{frame.Tensor}
+					typesFrame.Tensors = []tensor.Tensor{frame.Tensor}
 				} else if len(frame.Tensors) > 0 {
 					typesFrame.Tensors = frame.Tensors
 				}

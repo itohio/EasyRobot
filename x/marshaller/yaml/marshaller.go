@@ -8,6 +8,7 @@ import (
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
 	"github.com/itohio/EasyRobot/x/math/graph"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
 // Marshaller implements YAML-based marshalling.
@@ -112,7 +113,7 @@ func netValue(value any) *yamlValue {
 			Layer: &yl,
 		}
 	}
-	if tensor, ok := value.(types.Tensor); ok {
+	if tensor, ok := value.(tensor.Tensor); ok {
 		return &yamlValue{
 			Kind:   "tensor",
 			Tensor: tensorToYAML(tensor),

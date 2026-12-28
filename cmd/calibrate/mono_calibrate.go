@@ -285,7 +285,7 @@ func testMonoCalibration(ctx context.Context, src source.Source, dests []destina
 
 			// Create frame with shared tensor for first destination
 			sharedFrame := types.Frame{
-				Tensors:  []types.Tensor{sharedTensor},
+				Tensors:  []tensor.Tensor{sharedTensor},
 				Metadata: frame.Metadata,
 			}
 
@@ -294,7 +294,7 @@ func testMonoCalibration(ctx context.Context, src source.Source, dests []destina
 			viewFrames := make([]types.Frame, numViews)
 			for i := range numViews {
 				viewFrames[i] = types.Frame{
-					Tensors:  []types.Tensor{sharedTensor.View()},
+					Tensors:  []tensor.Tensor{sharedTensor.View()},
 					Metadata: frame.Metadata,
 				}
 			}
@@ -313,7 +313,7 @@ func testMonoCalibration(ctx context.Context, src source.Source, dests []destina
 		} else if len(dests) == 1 {
 			// Single destination
 			displayFrame := types.Frame{
-				Tensors:  []types.Tensor{undistortedTensor},
+				Tensors:  []tensor.Tensor{undistortedTensor},
 				Metadata: frame.Metadata,
 			}
 

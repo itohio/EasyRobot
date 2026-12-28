@@ -11,6 +11,7 @@ import (
 	cv "gocv.io/x/gocv"
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 	tensorgocv "github.com/itohio/EasyRobot/x/math/tensor/gocv"
 	tensortypes "github.com/itohio/EasyRobot/x/math/tensor/types"
 )
@@ -75,7 +76,7 @@ func (u *Unmarshaller) Unmarshal(r io.Reader, dst any, opts ...types.Option) err
 		}
 		*out = &img
 		return nil
-	case *types.Tensor:
+	case *tensor.Tensor:
 		tensor, err := u.unmarshalTensor(r, localCfg, localOpts.DestinationType)
 		if err != nil {
 			return err
@@ -164,7 +165,7 @@ func (u *Unmarshaller) unmarshalImage(r io.Reader, dst *image.Image) error {
 	return nil
 }
 
-func (u *Unmarshaller) unmarshalTensor(r io.Reader, cfg config, dstType tensortypes.DataType) (types.Tensor, error) {
+func (u *Unmarshaller) unmarshalTensor(r io.Reader, cfg config, dstType tensortypes.DataType) (tensor.Tensor, error) {
 	mat := cv.Mat{}
 	if err := u.unmarshalMat(r, &mat); err != nil {
 		return nil, err

@@ -16,6 +16,7 @@ import (
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
 	tensorgocv "github.com/itohio/EasyRobot/x/math/tensor/gocv"
+	tensortypes "github.com/itohio/EasyRobot/x/math/tensor/types"
 )
 
 func TestFrameStreamFromGlob(t *testing.T) {
@@ -202,7 +203,7 @@ func TestMarshalGeneratedFrameStream(t *testing.T) {
 	dest := t.TempDir()
 
 	frameCh := make(chan types.Frame)
-	var tensors []types.Tensor
+	var tensors []tensortypes.Tensor
 	var frames []types.Frame
 
 	for i := 0; i < 3; i++ {
@@ -219,7 +220,7 @@ func TestMarshalGeneratedFrameStream(t *testing.T) {
 		frame := types.Frame{
 			Index:     i,
 			Timestamp: time.Now().UnixNano(),
-			Tensors:   []types.Tensor{tensor},
+			Tensors:   []tensortypes.Tensor{tensor},
 			Metadata: map[string]any{
 				"name": []string{fmt.Sprintf("generated_%02d.png", i)},
 			},

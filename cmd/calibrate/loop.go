@@ -126,14 +126,14 @@ func sendVisualization(ctx context.Context, mat cv.Mat, processor FrameProcessor
 
 		// Create frame with shared tensor for first destination
 		sharedFrame := types.Frame{
-			Tensors:  []types.Tensor{sharedTensor},
+			Tensors:  []tensor.Tensor{sharedTensor},
 			Metadata: metadata,
 		}
 
 		// Create view frames for remaining destinations
 		viewFrames := make([]types.Frame, numDests-1)
 		for i := range numDests - 1 {
-			viewTensors := []types.Tensor{sharedTensor.View()}
+			viewTensors := []tensor.Tensor{sharedTensor.View()}
 			viewFrames[i] = types.Frame{
 				Tensors:  viewTensors,
 				Metadata: metadata,
@@ -166,7 +166,7 @@ func sendVisualization(ctx context.Context, mat cv.Mat, processor FrameProcessor
 	} else {
 		// Single destination - send tensor as-is
 		displayFrame := types.Frame{
-			Tensors:  []types.Tensor{visTensor},
+			Tensors:  []tensor.Tensor{visTensor},
 			Metadata: metadata,
 		}
 

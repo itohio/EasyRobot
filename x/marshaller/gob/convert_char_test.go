@@ -8,7 +8,7 @@ import (
 	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
-func decodeTensor(gt gobTensor, factory func(types.DataType, types.Shape) types.Tensor) (t types.Tensor, panicked any) {
+func decodeTensor(gt gobTensor, factory func(tensor.DataType, types.Shape) tensor.Tensor) (t tensor.Tensor, panicked any) {
 	defer func() { panicked = recover() }()
 	t, err := gobToTensor(gt, factory)
 	if err != nil {
@@ -22,10 +22,10 @@ func decodeTensor(gt gobTensor, factory func(types.DataType, types.Shape) types.
 func TestGobToTensorCharacterisation(t *testing.T) {
 	for _, c := range []struct {
 		name  string
-		dt    types.DataType
+		dt    tensor.DataType
 		data  any
 		want  string // fmt of the tensor's data
-		dtype types.DataType
+		dtype tensor.DataType
 	}{
 		{"fp32", types.FP32, []float32{1, 2, 3, 4}, "[1 2 3 4]", types.FP32},
 		{"fp64", types.FP64, []float64{1, 2, 3, 4}, "[1 2 3 4]", types.FP64},
@@ -53,7 +53,7 @@ func TestGobToTensorCharacterisation(t *testing.T) {
 
 func TestGobToTensorUsesTheFactory(t *testing.T) {
 	var calls []string
-	factory := func(dt types.DataType, s types.Shape) types.Tensor {
+	factory := func(dt tensor.DataType, s types.Shape) tensor.Tensor {
 		calls = append(calls, fmt.Sprint(dt, s))
 		return tensor.New(dt, s)
 	}
@@ -63,7 +63,7 @@ func TestGobToTensorUsesTheFactory(t *testing.T) {
 	}
 }
 
-func convertTensor(gt gobTensor, dest types.DataType) (t types.Tensor, err error, panicked any) {
+func convertTensor(gt gobTensor, dest tensor.DataType) (t tensor.Tensor, err error, panicked any) {
 	defer func() { panicked = recover() }()
 	t, err = gobToTensorWithConversion(gt, dest, nil)
 	return t, err, nil
@@ -75,9 +75,9 @@ func TestGobToTensorWithConversionCharacterisation(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		gt   gobTensor
-		dest types.DataType
+		dest tensor.DataType
 		want string // data, or the error text
-		dt   types.DataType
+		dt   tensor.DataType
 	}{
 		{"no conversion", src, 0, "[1.9 -2.9 3 4]", types.FP32},
 		{"same type", src, types.FP32, "[1.9 -2.9 3 4]", types.FP32},

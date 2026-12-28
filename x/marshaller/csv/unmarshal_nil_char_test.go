@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
 // unmarshalSafely returns the error of Unmarshal, or a failure when it panics.
@@ -21,7 +21,7 @@ func unmarshalSafely(t *testing.T, src string, dst any) (err error) {
 // A typed nil pointer as the destination is an error (it used to panic on
 // reflect.Value.Elem().Type() of a nil pointer).
 func TestUnmarshalTypedNilDestinationIsAnError(t *testing.T) {
-	var tn *types.Tensor
+	var tn *tensor.Tensor
 	var ts *[]float32
 	var ti *int
 	for name, dst := range map[string]any{"tensor": tn, "slice": ts, "int": ti} {
@@ -35,7 +35,7 @@ func TestUnmarshalTypedNilDestinationIsAnError(t *testing.T) {
 // Input without data, an unusable destination, or text where numbers are
 // expected are errors, never a panic (pinned).
 func TestUnmarshalAbsentContentIsAnError(t *testing.T) {
-	var tt types.Tensor
+	var tt tensor.Tensor
 	for name, src := range map[string]string{
 		"empty":       "",
 		"only header": "a,b\n",

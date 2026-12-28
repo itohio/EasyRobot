@@ -81,7 +81,7 @@ func (u *Unmarshaller) jsonToValue(jv *jsonValue, opts types.Options, dstType re
 	// Get tensor factory from options, default to tensor.New wrapped
 	tensorFactory := opts.TensorFactory
 	if tensorFactory == nil {
-		tensorFactory = func(dtype types.DataType, shape types.Shape) types.Tensor {
+		tensorFactory = func(dtype tensor.DataType, shape types.Shape) tensor.Tensor {
 			return tensor.New(dtype, shape)
 		}
 	}
@@ -122,7 +122,7 @@ func (u *Unmarshaller) jsonToValue(jv *jsonValue, opts types.Options, dstType re
 	}
 }
 
-func jsonToTensor(jt *jsonTensor, destType types.DataType, tensorFactory func(types.DataType, types.Shape) types.Tensor) (types.Tensor, error) {
+func jsonToTensor(jt *jsonTensor, destType tensor.DataType, tensorFactory func(tensor.DataType, types.Shape) tensor.Tensor) (tensor.Tensor, error) {
 	if jt == nil || len(jt.Shape) == 0 {
 		return nil, fmt.Errorf("invalid tensor data")
 	}
@@ -131,7 +131,7 @@ func jsonToTensor(jt *jsonTensor, destType types.DataType, tensorFactory func(ty
 	shape := types.Shape(jt.Shape)
 
 	// Create tensor
-	var t types.Tensor
+	var t tensor.Tensor
 	if destType != 0 {
 		// Create with destination type for conversion
 		t = tensorFactory(destType, shape)

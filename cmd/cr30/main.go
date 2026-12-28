@@ -23,6 +23,7 @@ import (
 	"github.com/itohio/EasyRobot/x/math/mat"
 	matTypes "github.com/itohio/EasyRobot/x/math/mat/types"
 	tensorgocv "github.com/itohio/EasyRobot/x/math/tensor/gocv"
+	tensortypes "github.com/itohio/EasyRobot/x/math/tensor/types"
 	"github.com/itohio/EasyRobot/x/math/vec"
 	"github.com/spf13/cobra"
 	cv "gocv.io/x/gocv"
@@ -534,7 +535,7 @@ func displaySpectrum(dest destination.Destination, spectrum []float32, stddev []
 	frame := types.Frame{
 		Index:     0,
 		Timestamp: time.Now().UnixNano(),
-		Tensors:   []types.Tensor{tensor},
+		Tensors:   []tensortypes.Tensor{tensor},
 	}
 
 	return dest.AddFrame(frame)

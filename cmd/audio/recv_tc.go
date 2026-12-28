@@ -10,6 +10,7 @@ import (
 	"github.com/itohio/EasyRobot/x/marshaller/audio"
 	"github.com/itohio/EasyRobot/x/marshaller/types"
 	"github.com/itohio/EasyRobot/x/math/dsp/modulation/tc"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 	tensortypes "github.com/itohio/EasyRobot/x/math/tensor/types"
 	"github.com/itohio/EasyRobot/x/math/vec"
 	"github.com/spf13/cobra"
@@ -86,7 +87,7 @@ func recvTCFromWAV(input string, decoder *tc.LTCDemodulator, ctx context.Context
 
 	// Open WAV file
 	unmarshaller := audio.NewUnmarshaller(audio.WithWAVPath(input))
-	var tensor types.Tensor
+	var tensor tensor.Tensor
 	err := unmarshaller.Unmarshal(nil, &tensor)
 	if err != nil {
 		return fmt.Errorf("failed to read WAV file: %w", err)

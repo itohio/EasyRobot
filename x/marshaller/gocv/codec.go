@@ -7,7 +7,7 @@ import (
 
 	cv "gocv.io/x/gocv"
 
-	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 	tensorgocv "github.com/itohio/EasyRobot/x/math/tensor/gocv"
 	tensortypes "github.com/itohio/EasyRobot/x/math/tensor/types"
 )
@@ -89,7 +89,7 @@ func decodeImageBytes(data []byte) (image.Image, error) {
 	return img, nil
 }
 
-func matToTensor(mat cv.Mat, cfg config, dtype tensortypes.DataType) (types.Tensor, error) {
+func matToTensor(mat cv.Mat, cfg config, dtype tensortypes.DataType) (tensor.Tensor, error) {
 	opts := append([]tensorgocv.Option{}, cfg.codec.tensorOpts...)
 	opts = append(opts, tensorgocv.WithAdoptedMat())
 	tensor, err := tensorgocv.FromMat(mat, opts...)

@@ -69,7 +69,7 @@ func (u *Unmarshaller) Unmarshal(src io.Reader, dst any, opts ...types.Option) e
 func (u *Unmarshaller) protoToValue(pv *pb.Value) (any, error) {
 	tensorFactory := u.opts.TensorFactory
 	if tensorFactory == nil {
-		tensorFactory = func(dt types.DataType, sh types.Shape) types.Tensor {
+		tensorFactory = func(dt tensor.DataType, sh types.Shape) tensor.Tensor {
 			return tensor.New(tensortypes.DataType(dt), shape.NewShape(sh...))
 		}
 	}

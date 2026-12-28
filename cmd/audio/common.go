@@ -17,6 +17,7 @@ import (
 	"github.com/itohio/EasyRobot/x/math/dsp/coding/gray"
 	"github.com/itohio/EasyRobot/x/math/dsp/coding/hamming"
 	"github.com/itohio/EasyRobot/x/math/dsp/coding/rs"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 	tensortypes "github.com/itohio/EasyRobot/x/math/tensor/types"
 	"github.com/itohio/EasyRobot/x/math/vec"
 	"github.com/itohio/EasyRobot/x/types/shape"
@@ -28,7 +29,7 @@ func dbToAmplitude(db float64) float32 {
 }
 
 // parseDataType parses data type string to DataType
-func parseDataType(s string) (types.DataType, error) {
+func parseDataType(s string) (tensor.DataType, error) {
 	s = strings.ToUpper(strings.TrimSpace(s))
 	switch s {
 	case "INT16", "I16":
@@ -95,8 +96,8 @@ func parseData(dataStr, hexStr string) ([]byte, error) {
 	return []byte("Hello"), nil // default
 }
 
-// tensorDataType converts types.DataType to tensortypes.DataType
-func tensorDataType(dt types.DataType) tensortypes.DataType {
+// tensorDataType converts tensor.DataType to tensortypes.DataType
+func tensorDataType(dt tensor.DataType) tensortypes.DataType {
 	return tensortypes.DataType(dt)
 }
 
@@ -224,7 +225,7 @@ func demodulateAudio(unmarshaller types.Unmarshaller, demod chain.Processor[byte
 		return processFrameStream(stream, demod, ctx, cfg, outputBits, &consumedBits)
 	}
 
-	var tensor types.Tensor
+	var tensor tensor.Tensor
 	if err := unmarshaller.Unmarshal(nil, &tensor); err != nil {
 		return fmt.Errorf("failed to read from unmarshaller (stream/tensor): %w", err)
 	}
@@ -272,7 +273,7 @@ func processFrameStream(stream types.FrameStream, demod chain.Processor[byte, fl
 	}
 }
 
-func processTensorInput(tensor types.Tensor, demod chain.Processor[byte, float32], ctx context.Context, cfg demodProcessConfig, bits *buffer.Bits, consumedBits *int) error {
+func processTensorInput(tensor tensor.Tensor, demod chain.Processor[byte, float32], ctx context.Context, cfg demodProcessConfig, bits *buffer.Bits, consumedBits *int) error {
 	shape := tensor.Shape()
 	tensorData := tensor.Data()
 	convertedData := tensortypes.CloneTensorDataTo(tensortypes.FP32, tensorData)

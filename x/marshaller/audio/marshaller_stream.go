@@ -16,7 +16,7 @@ import (
 )
 
 // writeMixedOutputs writes to both WAV file(s) and device(s).
-func (m *Marshaller) writeMixedOutputs(t types.Tensor, cfg config) error {
+func (m *Marshaller) writeMixedOutputs(t tensor.Tensor, cfg config) error {
 	shape := t.Shape()
 	if len(shape) != 2 {
 		return types.NewError("marshal", "audio", "tensor must be 2D [frames, channels] for audio", nil)
@@ -188,7 +188,7 @@ func (m *Marshaller) writeFrameStream(w io.Writer, stream types.FrameStream, cfg
 	// If only WAV files, accumulate frames and write to WAV
 	if len(cfg.wav.paths) > 0 {
 		// Accumulate all frames from stream
-		var frameTensors []types.Tensor
+		var frameTensors []tensor.Tensor
 		var totalFrames int
 		var numChannels int
 		var commonDtype tensortypes.DataType

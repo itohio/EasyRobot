@@ -34,7 +34,7 @@ func (u *Unmarshaller) unmarshalDeviceList(r io.Reader) ([]types.AudioDeviceInfo
 }
 
 // captureSingleDevice captures from a single audio device.
-func (u *Unmarshaller) captureSingleDevice(deviceID string, cfg config, dstType tensortypes.DataType, tensorFactory func(tensortypes.DataType, types.Shape) types.Tensor) (types.Tensor, error) {
+func (u *Unmarshaller) captureSingleDevice(deviceID string, cfg config, dstType tensortypes.DataType, tensorFactory func(tensortypes.DataType, types.Shape) tensor.Tensor) (tensor.Tensor, error) {
 	// Create device
 	dev, err := newAudioDevice(deviceID, "capture", cfg.device, cfg.stream, cfg.ctx)
 	if err != nil {
@@ -113,7 +113,7 @@ done:
 	shape := tensor.NewShape(actualFrames, channels)
 
 	if tensorFactory == nil {
-		tensorFactory = func(dtype tensortypes.DataType, shape types.Shape) types.Tensor {
+		tensorFactory = func(dtype tensortypes.DataType, shape types.Shape) tensor.Tensor {
 			return tensor.New(dtype, shape)
 		}
 	}
@@ -147,7 +147,7 @@ done:
 }
 
 // captureMultipleDevices captures from multiple devices and combines channels.
-func (u *Unmarshaller) captureMultipleDevices(deviceIDs []string, cfg config, dstType tensortypes.DataType, tensorFactory func(tensortypes.DataType, types.Shape) types.Tensor) (types.Tensor, error) {
+func (u *Unmarshaller) captureMultipleDevices(deviceIDs []string, cfg config, dstType tensortypes.DataType, tensorFactory func(tensortypes.DataType, types.Shape) tensor.Tensor) (tensor.Tensor, error) {
 	if len(deviceIDs) == 0 {
 		return nil, types.NewError("unmarshal", "audio", "no device IDs provided", nil)
 	}
@@ -293,7 +293,7 @@ captureLoop:
 	combinedShape := tensor.NewShape(actualFrames, totalDeviceChannels)
 
 	if tensorFactory == nil {
-		tensorFactory = func(dtype tensortypes.DataType, shape types.Shape) types.Tensor {
+		tensorFactory = func(dtype tensortypes.DataType, shape types.Shape) tensor.Tensor {
 			return tensor.New(dtype, shape)
 		}
 	}
@@ -343,9 +343,9 @@ captureLoop:
 }
 
 // unmarshalMixedSources handles mixed WAV files + devices.
-func (u *Unmarshaller) unmarshalMixedSources(cfg config, dstType tensortypes.DataType, tensorFactory func(tensortypes.DataType, types.Shape) types.Tensor) (types.Tensor, error) {
+func (u *Unmarshaller) unmarshalMixedSources(cfg config, dstType tensortypes.DataType, tensorFactory func(tensortypes.DataType, types.Shape) tensor.Tensor) (tensor.Tensor, error) {
 	// Read WAV files first
-	var wavTensors []types.Tensor
+	var wavTensors []tensor.Tensor
 	if len(cfg.wav.paths) > 0 {
 		for _, path := range cfg.wav.paths {
 			t, err := u.readSingleWAV(path, cfg, dstType, tensorFactory)
@@ -357,7 +357,7 @@ func (u *Unmarshaller) unmarshalMixedSources(cfg config, dstType tensortypes.Dat
 	}
 
 	// Capture from devices
-	var deviceTensors []types.Tensor
+	var deviceTensors []tensor.Tensor
 	if len(cfg.device.deviceIDs) > 0 {
 		if len(cfg.device.deviceIDs) == 1 {
 			t, err := u.captureSingleDevice(cfg.device.deviceIDs[0], cfg, dstType, tensorFactory)
@@ -408,7 +408,7 @@ func (u *Unmarshaller) unmarshalMixedSources(cfg config, dstType tensortypes.Dat
 	// Create combined tensor
 	combinedShape := tensor.NewShape(maxFrames, totalChannels)
 	if tensorFactory == nil {
-		tensorFactory = func(dtype tensortypes.DataType, shape types.Shape) types.Tensor {
+		tensorFactory = func(dtype tensortypes.DataType, shape types.Shape) tensor.Tensor {
 			return tensor.New(dtype, shape)
 		}
 	}
@@ -442,7 +442,7 @@ func (u *Unmarshaller) unmarshalMixedSources(cfg config, dstType tensortypes.Dat
 }
 
 // copyTensorChannels copies channels from source tensor to combined tensor.
-func copyTensorChannels(dst, src types.Tensor, frameOffset, channelOffset, frames, channels, totalChannels int) error {
+func copyTensorChannels(dst, src tensor.Tensor, frameOffset, channelOffset, frames, channels, totalChannels int) error {
 	dstData := dst.Data()
 	srcData := src.Data()
 	if dstData == nil || srcData == nil {

@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/itohio/EasyRobot/x/marshaller/destination"
-	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 	tensorgocv "github.com/itohio/EasyRobot/x/math/tensor/gocv"
 	cv "gocv.io/x/gocv"
 )
@@ -30,12 +30,12 @@ func parseGrid(gridStr string) (width, height int, err error) {
 }
 
 // tensorToMat converts a tensor to gocv.Mat using the destination package helper
-func tensorToMat(tensor types.Tensor) (cv.Mat, error) {
+func tensorToMat(tensor tensor.Tensor) (cv.Mat, error) {
 	return destination.TensorToMat(tensor)
 }
 
 // matToTensor converts a gocv.Mat to a tensor
-func matToTensor(mat cv.Mat) (types.Tensor, error) {
+func matToTensor(mat cv.Mat) (tensor.Tensor, error) {
 	return tensorgocv.FromMat(mat, tensorgocv.WithAdoptedMat())
 }
 

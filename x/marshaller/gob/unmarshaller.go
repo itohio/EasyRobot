@@ -69,7 +69,7 @@ func (u *Unmarshaller) gobToValue(gv *gobValue, opts types.Options) (any, error)
 	// Get tensor factory from options, default to tensor.New wrapped
 	tensorFactory := opts.TensorFactory
 	if tensorFactory == nil {
-		tensorFactory = func(dtype types.DataType, shape types.Shape) types.Tensor {
+		tensorFactory = func(dtype tensor.DataType, shape types.Shape) tensor.Tensor {
 			return tensor.New(dtype, shape)
 		}
 	}

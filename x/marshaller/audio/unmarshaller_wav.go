@@ -16,7 +16,7 @@ import (
 )
 
 // readSingleWAV reads a single WAV file and creates a tensor.
-func (u *Unmarshaller) readSingleWAV(path string, cfg config, dstType tensortypes.DataType, tensorFactory func(tensortypes.DataType, types.Shape) types.Tensor) (types.Tensor, error) {
+func (u *Unmarshaller) readSingleWAV(path string, cfg config, dstType tensortypes.DataType, tensorFactory func(tensortypes.DataType, types.Shape) tensor.Tensor) (tensor.Tensor, error) {
 	// Open WAV file
 	file, err := os.Open(path)
 	if err != nil {
@@ -77,13 +77,13 @@ func (u *Unmarshaller) readSingleWAV(path string, cfg config, dstType tensortype
 
 // newWAVTensor creates the [frames, channels] tensor through the factory (or
 // the default one) and fills it from the PCM samples.
-func (u *Unmarshaller) newWAVTensor(pcm []int, numFrames, numChannels int, tensorDtype tensortypes.DataType, bitDepth int, isFloat bool, tensorFactory func(tensortypes.DataType, types.Shape) types.Tensor) (types.Tensor, error) {
+func (u *Unmarshaller) newWAVTensor(pcm []int, numFrames, numChannels int, tensorDtype tensortypes.DataType, bitDepth int, isFloat bool, tensorFactory func(tensortypes.DataType, types.Shape) tensor.Tensor) (tensor.Tensor, error) {
 	// Create tensor with shape [frames, channels]
 	shape := tensor.NewShape(numFrames, numChannels)
 
 	// Use provided tensor factory or default
 	if tensorFactory == nil {
-		tensorFactory = func(dtype tensortypes.DataType, shape types.Shape) types.Tensor {
+		tensorFactory = func(dtype tensortypes.DataType, shape types.Shape) tensor.Tensor {
 			return tensor.New(dtype, shape)
 		}
 	}
@@ -219,7 +219,7 @@ func wavFormatToDtype(bitDepth int, isFloat bool) tensortypes.DataType {
 }
 
 // fillTensorFromPCM fills a tensor with PCM data, converting based on target dtype.
-func (u *Unmarshaller) fillTensorFromPCM(t types.Tensor, pcmData []int, numFrames, numChannels int, dtype tensortypes.DataType, bitDepth int, isFloat bool) error {
+func (u *Unmarshaller) fillTensorFromPCM(t tensor.Tensor, pcmData []int, numFrames, numChannels int, dtype tensortypes.DataType, bitDepth int, isFloat bool) error {
 	data := t.Data()
 	if data == nil {
 		return types.NewError("unmarshal", "audio", "tensor data is nil", nil)
@@ -308,7 +308,7 @@ const approxBytesPerSample = 4
 
 // multiWAVFile holds one decoded WAV file taking part in a multi-file combine.
 type multiWAVFile struct {
-	tensor     types.Tensor
+	tensor     tensor.Tensor
 	frames     int
 	channels   int
 	sampleRate int
@@ -327,7 +327,7 @@ type multiWAVSet struct {
 // readMultipleWAV reads multiple WAV files and combines them into a single tensor.
 // All files must have the same sample rate (no resampling).
 // Channels are concatenated: file 0 → ch 0..N, file 1 → ch N+1..M, etc.
-func (u *Unmarshaller) readMultipleWAV(paths []string, cfg config, dstType tensortypes.DataType, tensorFactory func(tensortypes.DataType, types.Shape) types.Tensor) (types.Tensor, error) {
+func (u *Unmarshaller) readMultipleWAV(paths []string, cfg config, dstType tensortypes.DataType, tensorFactory func(tensortypes.DataType, types.Shape) tensor.Tensor) (tensor.Tensor, error) {
 	if len(paths) == 0 {
 		return nil, types.NewError("unmarshal", "audio", "no WAV paths provided", nil)
 	}
@@ -353,7 +353,7 @@ func (u *Unmarshaller) readMultipleWAV(paths []string, cfg config, dstType tenso
 }
 
 // readWAVSet reads every file, checks sample rate consistency and accumulates the combined layout.
-func (u *Unmarshaller) readWAVSet(paths []string, cfg config, dstType tensortypes.DataType, tensorFactory func(tensortypes.DataType, types.Shape) types.Tensor) (multiWAVSet, error) {
+func (u *Unmarshaller) readWAVSet(paths []string, cfg config, dstType tensortypes.DataType, tensorFactory func(tensortypes.DataType, types.Shape) tensor.Tensor) (multiWAVSet, error) {
 	set := multiWAVSet{files: make([]multiWAVFile, 0, len(paths))}
 
 	// Read each file
@@ -399,7 +399,7 @@ func (u *Unmarshaller) readWAVSet(paths []string, cfg config, dstType tensortype
 }
 
 // convertWAVSetDtype copies every file whose dtype differs from dtype into a new tensor of dtype.
-func convertWAVSetDtype(files []multiWAVFile, dtype tensortypes.DataType, tensorFactory func(tensortypes.DataType, types.Shape) types.Tensor) error {
+func convertWAVSetDtype(files []multiWAVFile, dtype tensortypes.DataType, tensorFactory func(tensortypes.DataType, types.Shape) tensor.Tensor) error {
 	for i := range files {
 		if files[i].dtype != dtype {
 			// Create new tensor with target dtype and same shape
@@ -418,11 +418,11 @@ func convertWAVSetDtype(files []multiWAVFile, dtype tensortypes.DataType, tensor
 }
 
 // combineWAVSet allocates the [maxFrames, totalChannels] tensor and fills it with every file's channels.
-func combineWAVSet(set multiWAVSet, tensorFactory func(tensortypes.DataType, types.Shape) types.Tensor) (types.Tensor, error) {
+func combineWAVSet(set multiWAVSet, tensorFactory func(tensortypes.DataType, types.Shape) tensor.Tensor) (tensor.Tensor, error) {
 	// Create combined tensor with shape [maxFrames, totalChannels]
 	combinedShape := tensor.NewShape(set.maxFrames, set.totalChannels)
 	if tensorFactory == nil {
-		tensorFactory = func(dtype tensortypes.DataType, shape types.Shape) types.Tensor {
+		tensorFactory = func(dtype tensortypes.DataType, shape types.Shape) tensor.Tensor {
 			return tensor.New(dtype, shape)
 		}
 	}

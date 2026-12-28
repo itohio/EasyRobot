@@ -8,6 +8,7 @@ import (
 
 	"github.com/itohio/EasyRobot/x/buffer"
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
 // Option configures device opening (legacy - use types.CameraOption).
@@ -66,7 +67,7 @@ type Options struct {
 	BufferPool *buffer.Pool[uint8]
 
 	// TensorFactory creates tensors from buffer data
-	TensorFactory func([]uint8, int, int, int) types.Tensor
+	TensorFactory func([]uint8, int, int, int) tensor.Tensor
 
 	// Context for cancellation
 	Context context.Context
@@ -157,7 +158,7 @@ func WithBufferPool(pool *buffer.Pool[uint8]) Option {
 }
 
 type withTensorFactory struct {
-	factory func([]uint8, int, int, int) types.Tensor
+	factory func([]uint8, int, int, int) tensor.Tensor
 }
 
 func (opt withTensorFactory) Apply(opts *Options) {
@@ -165,7 +166,7 @@ func (opt withTensorFactory) Apply(opts *Options) {
 }
 
 // WithTensorFactory sets the tensor constructor
-func WithTensorFactory(factory func([]uint8, int, int, int) types.Tensor) Option {
+func WithTensorFactory(factory func([]uint8, int, int, int) tensor.Tensor) Option {
 	return withTensorFactory{factory: factory}
 }
 

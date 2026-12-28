@@ -9,7 +9,7 @@ import (
 	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
-func testFactory(d types.DataType, s types.Shape) types.Tensor { return tensor.New(d, s) }
+func testFactory(d tensor.DataType, s types.Shape) tensor.Tensor { return tensor.New(d, s) }
 
 // TestProtoToTensorCharacterisation pins protoToTensor: every source dtype
 // into its own type and into a converted type, the payload-field mismatch
@@ -18,8 +18,8 @@ func TestProtoToTensorCharacterisation(t *testing.T) {
 	cases := []struct {
 		name string
 		pt   *pb.Tensor
-		dest types.DataType
-		dt   types.DataType
+		dest tensor.DataType
+		dt   tensor.DataType
 		want string // "<shape> <data>"
 	}{
 		{"fp32 same", &pb.Tensor{Dtype: "fp32", Shape: []int32{2, 2}, DataF32: []float32{1, 2, 3, 4}}, 0, types.FP32, "[2 2] [1 2 3 4]"},
@@ -76,7 +76,7 @@ func TestProtoToTensorInvalidCharacterisation(t *testing.T) {
 func TestProtoToTensorConvertsToEveryDestination(t *testing.T) {
 	pt := &pb.Tensor{Dtype: "fp32", Shape: []int32{3}, DataF32: []float32{1.9, -2.9, 300}}
 	for _, c := range []struct {
-		dest types.DataType
+		dest tensor.DataType
 		want string
 	}{
 		{types.INT32, "[1 -2 300]"},

@@ -128,9 +128,9 @@ func runRecvChirp(input, deviceID, output string, sampleRate, channels int, refF
 	}
 
 	// Collect audio tensors
-	var collectedTensors []types.Tensor
+	var collectedTensors []mathtensor.Tensor
 	var stream types.FrameStream
-	var tensor types.Tensor
+	var tensor mathtensor.Tensor
 
 	if err := unmarshaller.Unmarshal(nil, &stream); err == nil {
 		defer stream.Close()
@@ -163,7 +163,7 @@ func runRecvChirp(input, deviceID, output string, sampleRate, channels int, refF
 		return fmt.Errorf("failed to read from unmarshaller: %w", err)
 	}
 	defer tensor.Release()
-	collectedTensors = []types.Tensor{tensor}
+	collectedTensors = []mathtensor.Tensor{tensor}
 
 processCollected:
 	if len(collectedTensors) == 0 {
@@ -351,7 +351,7 @@ func detectRefSignal(signal []float32, refFreq, sampleRate float32, refSamples i
 }
 
 // extractChannel extracts a single channel from a multi-channel tensor
-func extractChannel(t types.Tensor, channelIndex int) ([]float32, error) {
+func extractChannel(t mathtensor.Tensor, channelIndex int) ([]float32, error) {
 	shape := t.Shape()
 	if len(shape) != 2 {
 		return nil, fmt.Errorf("expected tensor shape [frames, channels], got %v", shape)
@@ -395,7 +395,7 @@ func extractChannel(t types.Tensor, channelIndex int) ([]float32, error) {
 }
 
 // concatenateTensors concatenates multiple tensors along the frame dimension
-func concatenateTensors(tensors []types.Tensor) (types.Tensor, error) {
+func concatenateTensors(tensors []mathtensor.Tensor) (mathtensor.Tensor, error) {
 	if len(tensors) == 0 {
 		return nil, fmt.Errorf("no tensors to concatenate")
 	}

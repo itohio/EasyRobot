@@ -7,6 +7,7 @@ import (
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
 	"github.com/itohio/EasyRobot/x/math/graph"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
 // Marshaller implements JSON-based marshalling.
@@ -110,7 +111,7 @@ func netValue(value any) *jsonValue {
 			Layer: &jl,
 		}
 	}
-	if tensor, ok := value.(types.Tensor); ok {
+	if tensor, ok := value.(tensor.Tensor); ok {
 		return &jsonValue{
 			Kind:   "tensor",
 			Tensor: tensorToJSON(tensor),

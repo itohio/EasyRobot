@@ -6,9 +6,10 @@ import (
 	"fmt"
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
-func yamlToTensor(yt *yamlTensor, destType types.DataType, tensorFactory func(types.DataType, types.Shape) types.Tensor) (types.Tensor, error) {
+func yamlToTensor(yt *yamlTensor, destType tensor.DataType, tensorFactory func(tensor.DataType, types.Shape) tensor.Tensor) (tensor.Tensor, error) {
 	if yt == nil || len(yt.Shape) == 0 {
 		return nil, fmt.Errorf("invalid tensor data")
 	}
@@ -17,7 +18,7 @@ func yamlToTensor(yt *yamlTensor, destType types.DataType, tensorFactory func(ty
 	shape := types.Shape(yt.Shape)
 
 	// Create tensor
-	var t types.Tensor
+	var t tensor.Tensor
 	if destType != 0 {
 		t = tensorFactory(destType, shape)
 	} else {

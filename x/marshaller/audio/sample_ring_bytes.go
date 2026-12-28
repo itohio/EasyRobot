@@ -9,7 +9,7 @@ import (
 	"sync"
 
 	"github.com/itohio/EasyRobot/x/buffer"
-	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
 // byteRing is a ring buffer for audio bytes (used for output devices).
@@ -121,7 +121,7 @@ func (br *byteRing) Channels() int {
 // Converts from tensor type to bytes automatically.
 // Blocks until all data is written (waits if buffer is full).
 // Returns the number of frames written.
-func (br *byteRing) WriteFrames(t types.Tensor) (int, error) {
+func (br *byteRing) WriteFrames(t tensor.Tensor) (int, error) {
 	if t == nil || t.Empty() {
 		return 0, fmt.Errorf("tensor is nil or empty")
 	}

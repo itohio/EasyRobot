@@ -2,6 +2,7 @@ package gob
 
 import (
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
 // Internal structs for gob encoding/decoding.
@@ -62,7 +63,7 @@ type gobValue struct {
 
 // Helper functions to convert between domain types and gob structs
 
-func tensorToGob(t types.Tensor) gobTensor {
+func tensorToGob(t tensor.Tensor) gobTensor {
 	if t.Empty() {
 		return gobTensor{}
 	}

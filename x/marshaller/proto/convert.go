@@ -5,11 +5,12 @@ import (
 
 	pb "github.com/itohio/EasyRobot/types/core"
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
 // Conversion helpers between domain types and protobuf messages
 
-func dtypeToString(dt types.DataType) string {
+func dtypeToString(dt tensor.DataType) string {
 	switch dt {
 	case types.FP32:
 		return "fp32"
@@ -36,7 +37,7 @@ func dtypeToString(dt types.DataType) string {
 	}
 }
 
-func stringToDtype(s string) types.DataType {
+func stringToDtype(s string) tensor.DataType {
 	switch s {
 	case "fp32":
 		return types.FP32
@@ -63,7 +64,7 @@ func stringToDtype(s string) types.DataType {
 	}
 }
 
-func tensorToProto(t types.Tensor) (*pb.Tensor, error) {
+func tensorToProto(t tensor.Tensor) (*pb.Tensor, error) {
 	if t.Empty() {
 		return nil, nil
 	}
@@ -123,7 +124,7 @@ func tensorToProto(t types.Tensor) (*pb.Tensor, error) {
 	return result, nil
 }
 
-func protoToTensor(pt *pb.Tensor, destType types.DataType, tensorFactory func(types.DataType, types.Shape) types.Tensor) (types.Tensor, error) {
+func protoToTensor(pt *pb.Tensor, destType tensor.DataType, tensorFactory func(tensor.DataType, types.Shape) tensor.Tensor) (tensor.Tensor, error) {
 	if pt == nil || len(pt.Shape) == 0 {
 		return nil, fmt.Errorf("invalid tensor proto")
 	}
@@ -137,7 +138,7 @@ func protoToTensor(pt *pb.Tensor, destType types.DataType, tensorFactory func(ty
 	dtype := stringToDtype(pt.Dtype)
 
 	// Create tensor
-	var t types.Tensor
+	var t tensor.Tensor
 	if destType != 0 {
 		t = tensorFactory(destType, shape)
 	} else {
@@ -152,7 +153,7 @@ func protoToTensor(pt *pb.Tensor, destType types.DataType, tensorFactory func(ty
 // fillFromProto copies the payload field that belongs to the source dtype
 // into t: directly when the destination has the same type, element by
 // element through SetAt otherwise.
-func fillFromProto(t types.Tensor, pt *pb.Tensor, dtype, destType types.DataType) {
+func fillFromProto(t tensor.Tensor, pt *pb.Tensor, dtype, destType tensor.DataType) {
 	same := destType == 0 || destType == dtype
 	switch dtype {
 	case types.FP32:
@@ -170,7 +171,7 @@ func fillFromProto(t types.Tensor, pt *pb.Tensor, dtype, destType types.DataType
 	}
 }
 
-func fillFP32(t types.Tensor, pt *pb.Tensor, same bool) {
+func fillFP32(t tensor.Tensor, pt *pb.Tensor, same bool) {
 	if len(pt.DataF32) > 0 {
 		// If types match, copy directly
 		if same {
@@ -186,7 +187,7 @@ func fillFP32(t types.Tensor, pt *pb.Tensor, same bool) {
 	}
 }
 
-func fillFP64(t types.Tensor, pt *pb.Tensor, same bool) {
+func fillFP64(t tensor.Tensor, pt *pb.Tensor, same bool) {
 	if len(pt.DataF64) > 0 {
 		if same {
 			if destData, ok := t.Data().([]float64); ok {
@@ -200,7 +201,7 @@ func fillFP64(t types.Tensor, pt *pb.Tensor, same bool) {
 	}
 }
 
-func fillINT32(t types.Tensor, pt *pb.Tensor, same bool) {
+func fillINT32(t tensor.Tensor, pt *pb.Tensor, same bool) {
 	if len(pt.DataI32) > 0 {
 		if same {
 			if destData, ok := t.Data().([]int32); ok {
@@ -214,7 +215,7 @@ func fillINT32(t types.Tensor, pt *pb.Tensor, same bool) {
 	}
 }
 
-func fillINT64(t types.Tensor, pt *pb.Tensor, same bool) {
+func fillINT64(t tensor.Tensor, pt *pb.Tensor, same bool) {
 	if len(pt.DataI64) > 0 {
 		if same {
 			if destData, ok := t.Data().([]int64); ok {
@@ -228,7 +229,7 @@ func fillINT64(t types.Tensor, pt *pb.Tensor, same bool) {
 	}
 }
 
-func fillINT(t types.Tensor, pt *pb.Tensor, same bool) {
+func fillINT(t tensor.Tensor, pt *pb.Tensor, same bool) {
 	if len(pt.DataI64) > 0 {
 		if same {
 			if destData, ok := t.Data().([]int); ok {
@@ -244,7 +245,7 @@ func fillINT(t types.Tensor, pt *pb.Tensor, same bool) {
 	}
 }
 
-func fillC64(t types.Tensor, pt *pb.Tensor, same bool) {
+func fillC64(t tensor.Tensor, pt *pb.Tensor, same bool) {
 	// Complex64 is stored as pairs of float32 [real0, imag0, real1, imag1, ...]
 	if len(pt.DataF32) > 0 && len(pt.DataF32)%2 == 0 {
 		if same {

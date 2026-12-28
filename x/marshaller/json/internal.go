@@ -2,6 +2,7 @@ package json
 
 import (
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
 // Internal structs for JSON encoding/decoding.
@@ -94,7 +95,7 @@ type jsonValue struct {
 
 // Helper functions to convert between domain types and JSON structs
 
-func dtypeToString(dt types.DataType) string {
+func dtypeToString(dt tensor.DataType) string {
 	switch dt {
 	case types.FP32:
 		return "fp32"
@@ -121,7 +122,7 @@ func dtypeToString(dt types.DataType) string {
 	}
 }
 
-func stringToDtype(s string) types.DataType {
+func stringToDtype(s string) tensor.DataType {
 	switch s {
 	case "fp32":
 		return types.FP32
@@ -151,9 +152,9 @@ func stringToDtype(s string) types.DataType {
 // noTensor reports whether t has nothing to encode: a layer's Input is nil
 // until its first forward pass and a parameter's Grad is nil until its first
 // backward pass, and a tensor may be empty.
-func noTensor(t types.Tensor) bool { return t == nil || t.Empty() }
+func noTensor(t tensor.Tensor) bool { return t == nil || t.Empty() }
 
-func tensorToJSON(t types.Tensor) *jsonTensor {
+func tensorToJSON(t tensor.Tensor) *jsonTensor {
 	if noTensor(t) {
 		return nil
 	}

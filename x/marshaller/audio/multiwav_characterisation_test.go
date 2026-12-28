@@ -79,14 +79,14 @@ type factoryCall struct {
 	shape [2]int
 }
 
-func recordingFactory(calls *[]factoryCall) func(tensortypes.DataType, types.Shape) types.Tensor {
-	return func(d tensortypes.DataType, s types.Shape) types.Tensor {
+func recordingFactory(calls *[]factoryCall) func(tensortypes.DataType, types.Shape) tensor.Tensor {
+	return func(d tensortypes.DataType, s types.Shape) tensor.Tensor {
 		*calls = append(*calls, factoryCall{d, [2]int{s[0], s[1]}})
 		return tensor.New(d, s)
 	}
 }
 
-func defaultFactory(d tensortypes.DataType, s types.Shape) types.Tensor { return tensor.New(d, s) }
+func defaultFactory(d tensortypes.DataType, s types.Shape) tensor.Tensor { return tensor.New(d, s) }
 
 // uint8Bias is the offset the unmarshaller adds when producing UINT8 samples (observed: sample+128).
 const uint8Bias = 128
@@ -490,10 +490,10 @@ func TestReadMultipleWAV_NilFactory(t *testing.T) {
 // scriptedFactory wraps tensors and lets the test replace the result of the nth call.
 type scriptedFactory struct {
 	n       int
-	replace map[int]func(types.Tensor) types.Tensor
+	replace map[int]func(tensor.Tensor) tensor.Tensor
 }
 
-func (s *scriptedFactory) make(d tensortypes.DataType, sh types.Shape) types.Tensor {
+func (s *scriptedFactory) make(d tensortypes.DataType, sh types.Shape) tensor.Tensor {
 	i := s.n
 	s.n++
 	t := tensor.New(d, sh)
@@ -503,7 +503,7 @@ func (s *scriptedFactory) make(d tensortypes.DataType, sh types.Shape) types.Ten
 	return t
 }
 
-type nilDataTensor struct{ types.Tensor }
+type nilDataTensor struct{ tensor.Tensor }
 
 func (nilDataTensor) Data() any { return nil }
 
@@ -511,17 +511,17 @@ func TestReadMultipleWAV_FactoryFailures(t *testing.T) {
 	dir := t.TempDir()
 	a := writePCMWAV(t, dir, "a.wav", 8000, 1, 3, 16)
 	b := writePCMWAV(t, dir, "b.wav", 8000, 1, 3, 32)
-	nilTensor := func(types.Tensor) types.Tensor { return nil }
+	nilTensor := func(tensor.Tensor) tensor.Tensor { return nil }
 
 	t.Run("read tensor", func(t *testing.T) {
-		sf := &scriptedFactory{replace: map[int]func(types.Tensor) types.Tensor{1: nilTensor}}
+		sf := &scriptedFactory{replace: map[int]func(tensor.Tensor) tensor.Tensor{1: nilTensor}}
 		res, err := NewUnmarshaller().readMultipleWAV([]string{a, b}, config{}, tensortypes.DT_UNKNOWN, sf.make)
 		assert.Nil(t, res)
 		requireErrText(t, err, fmt.Sprintf("failed to read file 1 (%s): %v", b, "marshaller: unmarshal(audio): failed to create tensor: <nil>"))
 		assert.Equal(t, 2, sf.n)
 	})
 	t.Run("converted tensor", func(t *testing.T) {
-		sf := &scriptedFactory{replace: map[int]func(types.Tensor) types.Tensor{2: nilTensor}}
+		sf := &scriptedFactory{replace: map[int]func(tensor.Tensor) tensor.Tensor{2: nilTensor}}
 		res, err := NewUnmarshaller().readMultipleWAV([]string{a, b}, config{}, tensortypes.DT_UNKNOWN, sf.make)
 		assert.Nil(t, res)
 		te := requireErrText(t, err, fmt.Sprintf("failed to create converted tensor from %v to %v", tensortypes.INT32, tensortypes.INT16))
@@ -529,15 +529,15 @@ func TestReadMultipleWAV_FactoryFailures(t *testing.T) {
 		assert.Equal(t, 3, sf.n)
 	})
 	t.Run("combined tensor", func(t *testing.T) {
-		sf := &scriptedFactory{replace: map[int]func(types.Tensor) types.Tensor{3: nilTensor}}
+		sf := &scriptedFactory{replace: map[int]func(tensor.Tensor) tensor.Tensor{3: nilTensor}}
 		res, err := NewUnmarshaller().readMultipleWAV([]string{a, b}, config{}, tensortypes.DT_UNKNOWN, sf.make)
 		assert.Nil(t, res)
 		requireErrText(t, err, "failed to create combined tensor")
 		assert.Equal(t, 4, sf.n)
 	})
 	t.Run("combined data nil", func(t *testing.T) {
-		sf := &scriptedFactory{replace: map[int]func(types.Tensor) types.Tensor{
-			3: func(x types.Tensor) types.Tensor { return nilDataTensor{x} },
+		sf := &scriptedFactory{replace: map[int]func(tensor.Tensor) tensor.Tensor{
+			3: func(x tensor.Tensor) tensor.Tensor { return nilDataTensor{x} },
 		}}
 		u := NewUnmarshaller()
 		res, err := u.readMultipleWAV([]string{a, b}, config{}, tensortypes.DT_UNKNOWN, sf.make)
@@ -547,7 +547,7 @@ func TestReadMultipleWAV_FactoryFailures(t *testing.T) {
 		assert.Equal(t, 1, u.lastChannels)
 	})
 	t.Run("combined tensor with no conversion", func(t *testing.T) {
-		sf := &scriptedFactory{replace: map[int]func(types.Tensor) types.Tensor{2: nilTensor}}
+		sf := &scriptedFactory{replace: map[int]func(tensor.Tensor) tensor.Tensor{2: nilTensor}}
 		res, err := NewUnmarshaller().readMultipleWAV([]string{a, a}, config{}, tensortypes.DT_UNKNOWN, sf.make)
 		assert.Nil(t, res)
 		requireErrText(t, err, "failed to create combined tensor")
@@ -560,8 +560,8 @@ func TestReadMultipleWAV_SourceWithNilDataLeavesItsChannelsZero(t *testing.T) {
 	a := writePCMWAV(t, dir, "a.wav", 8000, 1, 2, 16)
 	b := writePCMWAV(t, dir, "b.wav", 8000, 1, 2, 16)
 	// dstType forces conversion of both files: calls 2 and 3 are the converted tensors.
-	sf := &scriptedFactory{replace: map[int]func(types.Tensor) types.Tensor{
-		2: func(x types.Tensor) types.Tensor { return nilDataTensor{x} },
+	sf := &scriptedFactory{replace: map[int]func(tensor.Tensor) tensor.Tensor{
+		2: func(x tensor.Tensor) tensor.Tensor { return nilDataTensor{x} },
 	}}
 	u := NewUnmarshaller()
 	res, err := u.readMultipleWAV([]string{a, b}, config{}, tensortypes.INT16, sf.make)
@@ -587,9 +587,9 @@ func TestReadMultipleWAV_StatsAccumulateAcrossCalls(t *testing.T) {
 	assert.Equal(t, 8000, u.SampleRate())
 }
 
-type dirtyTensor struct{ types.Tensor }
+type dirtyTensor struct{ tensor.Tensor }
 
-func newDirty(x types.Tensor) types.Tensor {
+func newDirty(x tensor.Tensor) tensor.Tensor {
 	switch d := x.Data().(type) {
 	case []int16:
 		for i := range d {
@@ -618,7 +618,7 @@ func TestReadMultipleWAV_PaddingIsWrittenExplicitly(t *testing.T) {
 	grid, rows, cols := expectedGrid([][2]int{{2, 2}, {1, 4}})
 	for _, dt := range []tensortypes.DataType{tensortypes.INT16, tensortypes.INT32, tensortypes.FP32, tensortypes.UINT8} {
 		// dstType forces conversion: calls 0,1 reads, 2,3 conversions, 4 combined
-		sf := &scriptedFactory{replace: map[int]func(types.Tensor) types.Tensor{4: newDirty}}
+		sf := &scriptedFactory{replace: map[int]func(tensor.Tensor) tensor.Tensor{4: newDirty}}
 		res, err := NewUnmarshaller().readMultipleWAV([]string{a, b}, config{}, dt, sf.make)
 		require.NoError(t, err)
 		assert.Equal(t, types.Shape{rows, cols}, res.Shape())
@@ -630,8 +630,8 @@ func TestReadMultipleWAV_SkippedStereoSourceKeepsBothChannels(t *testing.T) {
 	dir := t.TempDir()
 	a := writePCMWAV(t, dir, "a.wav", 8000, 2, 2, 16)
 	b := writePCMWAV(t, dir, "b.wav", 8000, 1, 2, 16)
-	sf := &scriptedFactory{replace: map[int]func(types.Tensor) types.Tensor{
-		2: func(x types.Tensor) types.Tensor { return nilDataTensor{x} },
+	sf := &scriptedFactory{replace: map[int]func(tensor.Tensor) tensor.Tensor{
+		2: func(x tensor.Tensor) tensor.Tensor { return nilDataTensor{x} },
 	}}
 	res, err := NewUnmarshaller().readMultipleWAV([]string{a, b}, config{}, tensortypes.INT16, sf.make)
 	require.NoError(t, err)

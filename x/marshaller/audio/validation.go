@@ -4,12 +4,13 @@ import (
 	"fmt"
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 	tensortypes "github.com/itohio/EasyRobot/x/math/tensor/types"
 )
 
 // validateTensorDtype checks if tensor dtype matches device format.
 // Returns error if mismatch.
-func validateTensorDtype(t types.Tensor, deviceDtype tensortypes.DataType) error {
+func validateTensorDtype(t tensor.Tensor, deviceDtype tensortypes.DataType) error {
 	tensorDtype := t.DataType()
 	if tensorDtype != deviceDtype {
 		return fmt.Errorf("tensor dtype mismatch: tensor has %v, device expects %v", tensorDtype, deviceDtype)
@@ -19,7 +20,7 @@ func validateTensorDtype(t types.Tensor, deviceDtype tensortypes.DataType) error
 
 // validateTensorChannels checks if total number of output device channels equals tensor channels.
 // Returns error if mismatch.
-func validateTensorChannels(t types.Tensor, totalDeviceChannels int) error {
+func validateTensorChannels(t tensor.Tensor, totalDeviceChannels int) error {
 	shape := t.Shape()
 	if len(shape) != 2 {
 		return fmt.Errorf("tensor must be 2D [frames, channels] for audio")

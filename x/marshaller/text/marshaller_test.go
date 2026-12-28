@@ -15,7 +15,7 @@ func TestTensorDisplay(t *testing.T) {
 	tests := []struct {
 		name        string
 		shape       []int
-		dtype       types.DataType
+		dtype       tensor.DataType
 		wantStrings []string
 	}{
 		{
