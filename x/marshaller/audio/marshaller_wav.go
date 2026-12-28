@@ -10,11 +10,12 @@ import (
 	"github.com/go-audio/audio"
 	"github.com/go-audio/wav"
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 	tensortypes "github.com/itohio/EasyRobot/x/math/tensor/types"
 )
 
 // writeSingleWAV writes a tensor to a single WAV file.
-func (m *Marshaller) writeSingleWAV(path string, t types.Tensor, numFrames, numChannels, sampleRate int, cfg config) error {
+func (m *Marshaller) writeSingleWAV(path string, t tensor.Tensor, numFrames, numChannels, sampleRate int, cfg config) error {
 	// Open/create WAV file
 	file, err := os.Create(path)
 	if err != nil {

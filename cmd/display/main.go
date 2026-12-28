@@ -152,7 +152,7 @@ func runDisplay(cmd *cobra.Command, args []string) error {
 			// Create views for each destination (N-1 views needed)
 			viewFrames := make([]types.Frame, numDests-1)
 			for i := 0; i < numDests-1; i++ {
-				viewTensors := make([]types.Tensor, len(sharedTensors))
+				viewTensors := make([]tensor.Tensor, len(sharedTensors))
 				for j, st := range sharedTensors {
 					viewTensors[j] = st.View()
 				}
@@ -169,7 +169,7 @@ func runDisplay(cmd *cobra.Command, args []string) error {
 				Index:     frame.Index,
 				Timestamp: frame.Timestamp,
 				Metadata:  frame.Metadata,
-				Tensors:   make([]types.Tensor, len(sharedTensors)),
+				Tensors:   make([]tensor.Tensor, len(sharedTensors)),
 			}
 			for i, st := range sharedTensors {
 				sharedFrame.Tensors[i] = st

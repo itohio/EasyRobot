@@ -10,6 +10,7 @@ import (
 	cv "gocv.io/x/gocv"
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	tensortypes "github.com/itohio/EasyRobot/x/math/tensor/types"
 )
 
 type videoDeviceLoader struct {
@@ -267,7 +268,7 @@ func (l *videoDeviceLoader) Next(ctx context.Context) (frameItem, bool, error) {
 		l.index++
 
 		return frameItem{
-			tensors:  []types.Tensor{tensor},
+			tensors:  []tensortypes.Tensor{tensor},
 			metadata: meta,
 		}, true, nil
 	}

@@ -2,6 +2,7 @@ package csv
 
 import (
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
 type withHeader bool
@@ -23,20 +24,20 @@ func WithHeader(enabled bool) types.Option {
 	return withHeader(enabled)
 }
 
-type withDataType types.DataType
+type withDataType tensor.DataType
 
 func (dt withDataType) Apply(opts *types.Options) {
 	if opts.Metadata == nil {
 		opts.Metadata = make(map[string]string)
 	}
 	// Store in metadata so it can be checked after comment parsing
-	opts.Metadata["dtype"] = dataTypeToString(types.DataType(dt))
+	opts.Metadata["dtype"] = dataTypeToString(tensor.DataType(dt))
 	// Also set DestinationType directly
-	opts.DestinationType = types.DataType(dt)
+	opts.DestinationType = tensor.DataType(dt)
 }
 
 // dataTypeToString converts DataType to string (helper for options).
-func dataTypeToString(dtype types.DataType) string {
+func dataTypeToString(dtype tensor.DataType) string {
 	switch dtype {
 	case types.FP32:
 		return "FP32"
@@ -61,7 +62,7 @@ func dataTypeToString(dtype types.DataType) string {
 // This is useful when CSV data is ambiguous (e.g., all integers could be int32 or float32).
 // If not specified, unmarshaller will infer from data or use default (FP32).
 // This option takes precedence over dtype comments in the CSV file.
-func WithDataType(dtype types.DataType) types.Option {
+func WithDataType(dtype tensor.DataType) types.Option {
 	return withDataType(dtype)
 }
 

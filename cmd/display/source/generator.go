@@ -11,6 +11,7 @@ import (
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
 	"github.com/itohio/EasyRobot/x/math/tensor/gocv"
+	tensortypes "github.com/itohio/EasyRobot/x/math/tensor/types"
 	cv "gocv.io/x/gocv"
 )
 
@@ -208,7 +209,7 @@ func (s *generatorSource) createFrame() (types.Frame, error) {
 			"angle":       angle,
 			"frame_index": s.frameIdx,
 		},
-		Tensors: []types.Tensor{tensor},
+		Tensors: []tensortypes.Tensor{tensor},
 	}
 
 	return frame, nil

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 	tensortypes "github.com/itohio/EasyRobot/x/math/tensor/types"
 )
 
@@ -120,13 +121,13 @@ func TestReadSingleWAVErrorsCharacterisation(t *testing.T) {
 	cfgRate.wav.sampleRate = 16000
 	cfgCh := config{}
 	cfgCh.wav.channels = 1
-	nilFactory := func(tensortypes.DataType, types.Shape) types.Tensor { return nil }
+	nilFactory := func(tensortypes.DataType, types.Shape) tensor.Tensor { return nil }
 
 	cases := []struct {
 		name    string
 		path    string
 		cfg     config
-		factory func(tensortypes.DataType, types.Shape) types.Tensor
+		factory func(tensortypes.DataType, types.Shape) tensor.Tensor
 		want    string
 	}{
 		{"missing file", missing, config{}, nil, "failed to open WAV file: " + missing},

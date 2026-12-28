@@ -7,6 +7,7 @@ import (
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
 	"github.com/itohio/EasyRobot/x/math/dsp"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 	tensortypes "github.com/itohio/EasyRobot/x/math/tensor/types"
 	"github.com/itohio/EasyRobot/x/math/vec"
 	"github.com/stretchr/testify/assert"
@@ -26,7 +27,7 @@ func TestUnmarshaller_ReadSingleWAV_Mono_INT16(t *testing.T) {
 	}
 
 	u := NewUnmarshaller(WithWAVPath(path))
-	var result types.Tensor
+	var result tensor.Tensor
 	err := u.Unmarshal(nil, &result)
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -61,7 +62,7 @@ func TestUnmarshaller_ReadSingleWAV_Mono_INT32(t *testing.T) {
 	}
 
 	u := NewUnmarshaller(WithWAVPath(path))
-	var result types.Tensor
+	var result tensor.Tensor
 	err := u.Unmarshal(nil, &result)
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -89,7 +90,7 @@ func TestUnmarshaller_ReadSingleWAV_Mono_FP32(t *testing.T) {
 	}
 
 	u := NewUnmarshaller(WithWAVPath(path))
-	var result types.Tensor
+	var result tensor.Tensor
 	err := u.Unmarshal(nil, &result)
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -114,7 +115,7 @@ func TestUnmarshaller_ReadSingleWAV_Mono_UINT8(t *testing.T) {
 	}
 
 	u := NewUnmarshaller(WithWAVPath(path))
-	var result types.Tensor
+	var result tensor.Tensor
 	err := u.Unmarshal(nil, &result)
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -141,7 +142,7 @@ func TestUnmarshaller_ReadSingleWAV_Stereo_INT16(t *testing.T) {
 	}
 
 	u := NewUnmarshaller(WithWAVPath(path))
-	var result types.Tensor
+	var result tensor.Tensor
 	err := u.Unmarshal(nil, &result)
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -176,7 +177,7 @@ func TestUnmarshaller_ReadSingleWAV_Stereo_INT32(t *testing.T) {
 	}
 
 	u := NewUnmarshaller(WithWAVPath(path))
-	var result types.Tensor
+	var result tensor.Tensor
 	err := u.Unmarshal(nil, &result)
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -207,12 +208,12 @@ func TestUnmarshaller_ReadSingleWAV_PhaseShifted(t *testing.T) {
 
 	// Read both files
 	u0 := NewUnmarshaller(WithWAVPath(path0))
-	var result0 types.Tensor
+	var result0 tensor.Tensor
 	err := u0.Unmarshal(nil, &result0)
 	require.NoError(t, err)
 
 	u10 := NewUnmarshaller(WithWAVPath(path10))
-	var result10 types.Tensor
+	var result10 tensor.Tensor
 	err = u10.Unmarshal(nil, &result10)
 	require.NoError(t, err)
 
@@ -250,7 +251,7 @@ func TestUnmarshaller_ReadSingleWAV_WithSampleRateValidation(t *testing.T) {
 		WithWAVPath(path),
 		WithSampleRate(44100), // Different from file's 22000
 	)
-	var result types.Tensor
+	var result tensor.Tensor
 	err := u.Unmarshal(nil, &result)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "sample rate mismatch")
@@ -267,7 +268,7 @@ func TestUnmarshaller_ReadSingleWAV_WithChannelValidation(t *testing.T) {
 		WithWAVPath(path),
 		WithChannels(1), // File has 2 channels
 	)
-	var result types.Tensor
+	var result tensor.Tensor
 	err := u.Unmarshal(nil, &result)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "channel count mismatch")
@@ -284,7 +285,7 @@ func TestUnmarshaller_ReadSingleWAV_WithDestinationType(t *testing.T) {
 		WithWAVPath(path),
 		types.WithDestinationType(types.FP32),
 	)
-	var result types.Tensor
+	var result tensor.Tensor
 	err := u.Unmarshal(nil, &result)
 	require.NoError(t, err)
 
@@ -299,7 +300,7 @@ func TestUnmarshaller_ReadSingleWAV_WithDestinationType(t *testing.T) {
 
 func TestUnmarshaller_ReadSingleWAV_NonExistentFile(t *testing.T) {
 	u := NewUnmarshaller(WithWAVPath("nonexistent.wav"))
-	var result types.Tensor
+	var result tensor.Tensor
 	err := u.Unmarshal(nil, &result)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to open WAV file")
@@ -314,7 +315,7 @@ func TestUnmarshaller_ReadSingleWAV_InvalidWAV(t *testing.T) {
 	tmpFile.Close()
 
 	u := NewUnmarshaller(WithWAVPath(tmpFile.Name()))
-	var result types.Tensor
+	var result tensor.Tensor
 	err = u.Unmarshal(nil, &result)
 	require.Error(t, err)
 }
@@ -360,7 +361,7 @@ func TestUnmarshaller_ReadSingleWAV_FrequencyVerification(t *testing.T) {
 
 			// Read WAV file
 			u := NewUnmarshaller(WithWAVPath(path))
-			var result types.Tensor
+			var result tensor.Tensor
 			err := u.Unmarshal(nil, &result)
 			require.NoError(t, err)
 			require.NotNil(t, result)
@@ -475,12 +476,12 @@ func TestUnmarshaller_ReadSingleWAV_PhaseShiftVerification(t *testing.T) {
 
 	// Read both files
 	u0 := NewUnmarshaller(WithWAVPath(path0))
-	var result0 types.Tensor
+	var result0 tensor.Tensor
 	err := u0.Unmarshal(nil, &result0)
 	require.NoError(t, err)
 
 	u10 := NewUnmarshaller(WithWAVPath(path10))
-	var result10 types.Tensor
+	var result10 tensor.Tensor
 	err = u10.Unmarshal(nil, &result10)
 	require.NoError(t, err)
 

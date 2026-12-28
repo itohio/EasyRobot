@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -12,17 +13,17 @@ import (
 // dataTensor is a tensor whose only working method is Data, which is all the
 // fill functions read.
 type dataTensor struct {
-	types.Tensor
+	tensor.Tensor
 	data any
 }
 
 func (d dataTensor) Data() any { return d.data }
 
-func fill1D(data any, rows [][]string, dtype types.DataType) error {
+func fill1D(data any, rows [][]string, dtype tensor.DataType) error {
 	return (&Unmarshaller{}).fillTensor1D(dataTensor{data: data}, rows, dtype, 0)
 }
 
-func fill2D(data any, rows [][]string, dtype types.DataType, numCols, startRow int) error {
+func fill2D(data any, rows [][]string, dtype tensor.DataType, numCols, startRow int) error {
 	return (&Unmarshaller{}).fillTensor2D(dataTensor{data: data}, rows, dtype, numCols, startRow)
 }
 
@@ -62,7 +63,7 @@ func TestFillTensor1D_Errors(t *testing.T) {
 		name  string
 		data  any
 		rows  [][]string
-		dtype types.DataType
+		dtype tensor.DataType
 		msg   string
 	}{
 		{"nil data", nil, [][]string{{"1"}}, types.FP32, "tensor data is nil"},
@@ -137,7 +138,7 @@ func TestFillTensor2D_Errors(t *testing.T) {
 		name  string
 		data  any
 		rows  [][]string
-		dtype types.DataType
+		dtype tensor.DataType
 		msg   string
 	}{
 		{"nil data", nil, one, types.FP32, "tensor data is nil"},
@@ -193,7 +194,7 @@ func TestFillTensor2D_NarrowRowIsAllowed(t *testing.T) {
 // Through Unmarshal a ragged file never reaches the fill: encoding/csv
 // refuses it (and the target checks every row against the first row's width).
 func TestUnmarshalRaggedRowsAreRefusedBeforeTheFill(t *testing.T) {
-	var out types.Tensor
+	var out tensor.Tensor
 	err := NewUnmarshaller().Unmarshal(strings.NewReader("1,2\n3,4,5\n"), &out, types.WithHint("tensor"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "wrong number of fields")

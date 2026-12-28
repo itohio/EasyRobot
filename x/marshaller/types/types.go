@@ -6,7 +6,6 @@ import (
 	"io"
 
 	"github.com/itohio/EasyRobot/x/math/nn/types"
-	"github.com/itohio/EasyRobot/x/math/tensor"
 	tensortypes "github.com/itohio/EasyRobot/x/math/tensor/types"
 	"github.com/itohio/EasyRobot/x/types/shape"
 )
@@ -21,8 +20,8 @@ type Options struct {
 	FormatVersion          string
 	Hint                   string            // optional value hint (e.g. "tensor", "matrix", "model", "layer")
 	Metadata               map[string]string // free-form, backend specific
-	TensorFactory          func(DataType, Shape) Tensor
-	DestinationType        DataType // target data type for conversion during unmarshal
+	TensorFactory          func(tensortypes.DataType, Shape) tensortypes.Tensor
+	DestinationType        tensortypes.DataType // target data type for conversion during unmarshal
 	Context                context.Context
 	MappedStorageFactory   MappedStorageFactory // factory for creating mapped storage (for graph marshaller, etc.)
 	ReleaseAfterProcessing bool                 // for sink marshallers: call Release() on tensors after processing
@@ -46,7 +45,7 @@ type Frame struct {
 	Index     int
 	Timestamp int64
 	Metadata  map[string]any
-	Tensors   []Tensor
+	Tensors   []tensortypes.Tensor
 }
 
 // FrameStream is a lazily produced stream of frames that can be cancelled by
@@ -142,25 +141,25 @@ func WithMetadata(metadata map[string]string) Option {
 	return withMetadata(metadata)
 }
 
-type withTensorFactory func(DataType, Shape) Tensor
+type withTensorFactory func(tensortypes.DataType, Shape) tensortypes.Tensor
 
 func (f withTensorFactory) Apply(opts *Options) {
 	opts.TensorFactory = f
 }
 
 // WithTensorFactory sets the tensor constructor.
-func WithTensorFactory(ctor func(DataType, Shape) Tensor) Option {
+func WithTensorFactory(ctor func(tensortypes.DataType, Shape) tensortypes.Tensor) Option {
 	return withTensorFactory(ctor)
 }
 
-type withDestinationType DataType
+type withDestinationType tensortypes.DataType
 
 func (dt withDestinationType) Apply(opts *Options) {
-	opts.DestinationType = DataType(dt)
+	opts.DestinationType = tensortypes.DataType(dt)
 }
 
 // WithDestinationType sets the destination data type for type conversion during unmarshal.
-func WithDestinationType(dtype DataType) Option {
+func WithDestinationType(dtype tensortypes.DataType) Option {
 	return withDestinationType(dtype)
 }
 
@@ -226,9 +225,7 @@ type Releaser interface {
 
 // Domain type aliases for convenience
 type (
-	Tensor    = tensor.Tensor
 	Shape     = shape.Shape
-	DataType  = tensor.DataType
 	Model     = types.Model
 	Layer     = types.Layer
 	Parameter = types.Parameter
@@ -236,18 +233,18 @@ type (
 
 // DataType constants re-exported for convenience
 const (
-	DT_UNKNOWN DataType = tensortypes.DT_UNKNOWN
-	INT64      DataType = tensortypes.INT64
-	FP64       DataType = tensortypes.FP64
-	C64        DataType = tensortypes.C64
-	INT32      DataType = tensortypes.INT32
-	FP32       DataType = tensortypes.FP32
-	INT        DataType = tensortypes.INT
-	INT16      DataType = tensortypes.INT16
-	FP16       DataType = tensortypes.FP16
-	INT8       DataType = tensortypes.INT8
-	INT48      DataType = tensortypes.INT48
-	UINT8      DataType = tensortypes.UINT8
+	DT_UNKNOWN tensortypes.DataType = tensortypes.DT_UNKNOWN
+	INT64      tensortypes.DataType = tensortypes.INT64
+	FP64       tensortypes.DataType = tensortypes.FP64
+	C64        tensortypes.DataType = tensortypes.C64
+	INT32      tensortypes.DataType = tensortypes.INT32
+	FP32       tensortypes.DataType = tensortypes.FP32
+	INT        tensortypes.DataType = tensortypes.INT
+	INT16      tensortypes.DataType = tensortypes.INT16
+	FP16       tensortypes.DataType = tensortypes.FP16
+	INT8       tensortypes.DataType = tensortypes.INT8
+	INT48      tensortypes.DataType = tensortypes.INT48
+	UINT8      tensortypes.DataType = tensortypes.UINT8
 )
 
 // MappedRegion represents a memory-mapped region of storage.

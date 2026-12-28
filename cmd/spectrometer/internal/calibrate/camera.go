@@ -18,6 +18,7 @@ import (
 	"github.com/itohio/EasyRobot/x/marshaller/gocv"
 	"github.com/itohio/EasyRobot/x/marshaller/types"
 	tensorgocv "github.com/itohio/EasyRobot/x/math/tensor/gocv"
+	tensortypes "github.com/itohio/EasyRobot/x/math/tensor/types"
 	"github.com/spf13/cobra"
 	cv "gocv.io/x/gocv"
 )
@@ -824,7 +825,7 @@ func createFrameFromMat(mat *cv.Mat, index int) types.Frame {
 		// If conversion fails, caller should close the mat
 		return types.Frame{
 			Index:   index,
-			Tensors: []types.Tensor{},
+			Tensors: []tensortypes.Tensor{},
 			Metadata: map[string]interface{}{
 				"source": "camera_calibration",
 				"error":  err.Error(),
@@ -835,7 +836,7 @@ func createFrameFromMat(mat *cv.Mat, index int) types.Frame {
 	// Create frame
 	frame := types.Frame{
 		Index:   index,
-		Tensors: []types.Tensor{tensor},
+		Tensors: []tensortypes.Tensor{tensor},
 		Metadata: map[string]interface{}{
 			"source": "camera_calibration",
 		},

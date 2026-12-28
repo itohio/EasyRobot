@@ -416,7 +416,7 @@ func calibrateStereoCamera(ctx context.Context, leftSrc, rightSrc source.Source,
 
 			// Create frame with shared tensor for first destination
 			sharedFrame := types.Frame{
-				Tensors:  []types.Tensor{sharedTensor},
+				Tensors:  []tensor.Tensor{sharedTensor},
 				Metadata: leftFrame.Metadata,
 			}
 
@@ -425,7 +425,7 @@ func calibrateStereoCamera(ctx context.Context, leftSrc, rightSrc source.Source,
 			viewFrames := make([]types.Frame, numViews)
 			for i := range numViews {
 				viewFrames[i] = types.Frame{
-					Tensors:  []types.Tensor{sharedTensor.View()},
+					Tensors:  []tensor.Tensor{sharedTensor.View()},
 					Metadata: leftFrame.Metadata,
 				}
 			}
@@ -444,7 +444,7 @@ func calibrateStereoCamera(ctx context.Context, leftSrc, rightSrc source.Source,
 		} else if len(dests) == 1 {
 			// Single destination
 			displayFrame := types.Frame{
-				Tensors:  []types.Tensor{combinedTensor},
+				Tensors:  []tensor.Tensor{combinedTensor},
 				Metadata: leftFrame.Metadata,
 			}
 
@@ -588,7 +588,7 @@ func testStereoCalibration(ctx context.Context, leftSrc, rightSrc source.Source,
 
 			// Create frame with shared tensor for first destination
 			sharedFrame := types.Frame{
-				Tensors:  []types.Tensor{sharedTensor},
+				Tensors:  []tensor.Tensor{sharedTensor},
 				Metadata: leftFrame.Metadata,
 			}
 
@@ -597,7 +597,7 @@ func testStereoCalibration(ctx context.Context, leftSrc, rightSrc source.Source,
 			viewFrames := make([]types.Frame, numViews)
 			for i := range numViews {
 				viewFrames[i] = types.Frame{
-					Tensors:  []types.Tensor{sharedTensor.View()},
+					Tensors:  []tensor.Tensor{sharedTensor.View()},
 					Metadata: leftFrame.Metadata,
 				}
 			}
@@ -616,7 +616,7 @@ func testStereoCalibration(ctx context.Context, leftSrc, rightSrc source.Source,
 		} else if len(dests) == 1 {
 			// Single destination
 			displayFrame := types.Frame{
-				Tensors:  []types.Tensor{combinedTensor},
+				Tensors:  []tensor.Tensor{combinedTensor},
 				Metadata: leftFrame.Metadata,
 			}
 

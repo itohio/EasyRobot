@@ -4,7 +4,7 @@ package v4l
 
 import (
 	"github.com/itohio/EasyRobot/x/buffer"
-	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 	tensortypes "github.com/itohio/EasyRobot/x/math/tensor/types"
 )
 
@@ -196,8 +196,8 @@ func (e *pooledElement) Set(value float64) {
 }
 
 // defaultTensorFactory creates pooled tensors
-func defaultTensorFactory(pool *buffer.Pool[uint8]) func([]uint8, int, int, int) types.Tensor {
-	return func(data []uint8, width, height, channels int) types.Tensor {
+func defaultTensorFactory(pool *buffer.Pool[uint8]) func([]uint8, int, int, int) tensor.Tensor {
+	return func(data []uint8, width, height, channels int) tensor.Tensor {
 		return NewPooledTensorFromData(pool, data, width, height, channels)
 	}
 }

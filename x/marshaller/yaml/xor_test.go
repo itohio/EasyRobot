@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/itohio/EasyRobot/x/marshaller/types"
 	"github.com/itohio/EasyRobot/x/math/learn"
 	"github.com/itohio/EasyRobot/x/math/nn"
 	"github.com/itohio/EasyRobot/x/math/nn/layers"
@@ -89,7 +88,7 @@ func TestXORModelParametersRoundTrip(t *testing.T) {
 
 		// Unmarshal parameter data
 		u := NewUnmarshaller()
-		var restored types.Tensor
+		var restored tensor.Tensor
 		if err := u.Unmarshal(&buf, &restored); err != nil {
 			t.Fatalf("Unmarshal parameter %d failed: %v", idx, err)
 		}

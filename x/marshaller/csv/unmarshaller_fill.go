@@ -7,10 +7,11 @@ import (
 	"strconv"
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
 // fillTensor1D fills a 1D tensor with data from a single CSV row.
-func (u *Unmarshaller) fillTensor1D(t types.Tensor, dataRows [][]string, dtype types.DataType, startRow int) error {
+func (u *Unmarshaller) fillTensor1D(t tensor.Tensor, dataRows [][]string, dtype tensor.DataType, startRow int) error {
 	data := t.Data()
 	if data == nil {
 		return types.NewError("unmarshal", "csv", "tensor data is nil", nil)
@@ -40,7 +41,7 @@ func (u *Unmarshaller) fillTensor1D(t types.Tensor, dataRows [][]string, dtype t
 }
 
 // fillTensor2D fills a 2D tensor with data from CSV rows.
-func (u *Unmarshaller) fillTensor2D(t types.Tensor, dataRows [][]string, dtype types.DataType, numCols int, startRow int) error {
+func (u *Unmarshaller) fillTensor2D(t tensor.Tensor, dataRows [][]string, dtype tensor.DataType, numCols int, startRow int) error {
 	data := t.Data()
 	if data == nil {
 		return types.NewError("unmarshal", "csv", "tensor data is nil", nil)

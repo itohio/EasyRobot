@@ -8,6 +8,7 @@ import (
 
 	"github.com/itohio/EasyRobot/x/buffer"
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 	tensortypes "github.com/itohio/EasyRobot/x/math/tensor/types"
 	"github.com/itohio/EasyRobot/x/workers"
 )
@@ -78,7 +79,7 @@ func (u *Unmarshaller) Unmarshal(r io.Reader, dst any, opts ...types.Option) err
 	localOpts, localCfg := applyOptions(u.opts, u.cfg, opts)
 
 	switch out := dst.(type) {
-	case *types.Tensor:
+	case *tensor.Tensor:
 		tensor, err := u.unmarshalTensor(r, localCfg, tensortypes.DataType(localOpts.DestinationType), localOpts.TensorFactory)
 		if err != nil {
 			return err
@@ -116,8 +117,8 @@ func (u *Unmarshaller) Channels() int {
 
 // DataType returns the data type of the last unmarshalled tensor.
 // Returns DT_UNKNOWN if no tensor has been unmarshalled yet.
-func (u *Unmarshaller) DataType() types.DataType {
-	return types.DataType(u.lastDataType)
+func (u *Unmarshaller) DataType() tensor.DataType {
+	return tensor.DataType(u.lastDataType)
 }
 
 // Health returns statistics about the unmarshaller state.
@@ -147,7 +148,7 @@ func (u *Unmarshaller) Flush() error {
 }
 
 // unmarshalTensor creates a tensor from WAV file(s) or device(s).
-func (u *Unmarshaller) unmarshalTensor(r io.Reader, cfg config, dstType tensortypes.DataType, tensorFactory func(tensortypes.DataType, types.Shape) types.Tensor) (types.Tensor, error) {
+func (u *Unmarshaller) unmarshalTensor(r io.Reader, cfg config, dstType tensortypes.DataType, tensorFactory func(tensortypes.DataType, types.Shape) tensor.Tensor) (tensor.Tensor, error) {
 	// Check if we have devices configured
 	if len(cfg.device.deviceIDs) > 0 {
 		if len(cfg.wav.paths) > 0 {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/itohio/EasyRobot/x/marshaller/gocv"
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 	tensorgocv "github.com/itohio/EasyRobot/x/math/tensor/gocv"
 	cv "gocv.io/x/gocv"
 )
@@ -16,7 +17,7 @@ import (
 type DisplaySetup struct {
 	Stream      types.FrameStream
 	FrameChan   chan types.Frame
-	Tensor      types.Tensor
+	Tensor      tensor.Tensor
 	Mat         *cv.Mat
 	ImageWidth  int
 	ImageHeight int

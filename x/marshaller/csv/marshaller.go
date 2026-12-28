@@ -10,6 +10,7 @@ import (
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
 	matTypes "github.com/itohio/EasyRobot/x/math/mat/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 	"github.com/itohio/EasyRobot/x/math/vec"
 	vecTypes "github.com/itohio/EasyRobot/x/math/vec/types"
 )
@@ -53,7 +54,7 @@ func (m *Marshaller) Marshal(w io.Writer, value any, opts ...types.Option) error
 	// A tensor is checked before anything is written, so a refused one leaves no output.
 	var tensorShape []int
 	var tensorData []float32
-	if t, ok := value.(types.Tensor); ok {
+	if t, ok := value.(tensor.Tensor); ok {
 		var err error
 		if tensorShape, tensorData, err = tensorFloat32s(t); err != nil {
 			return err
@@ -77,7 +78,7 @@ func (m *Marshaller) Marshal(w io.Writer, value any, opts ...types.Option) error
 
 	// Type switch for domain objects
 	switch v := value.(type) {
-	case types.Tensor:
+	case tensor.Tensor:
 		return m.marshalTensor(writer, tensorShape, tensorData, hasHeader)
 	case matTypes.Matrix:
 		return m.marshalMatrix(writer, v, hasHeader)
@@ -141,7 +142,7 @@ func (m *Marshaller) marshalTensor(writer *csv.Writer, shape []int, dataSlice []
 
 // tensorFloat32s returns the shape and float32 data of a non-empty FP32 tensor of at most two dimensions, or the error
 // that refuses it. A scalar (no dimensions) is returned as a shape of one value.
-func tensorFloat32s(t types.Tensor) ([]int, []float32, error) {
+func tensorFloat32s(t tensor.Tensor) ([]int, []float32, error) {
 	if t.Empty() {
 		return nil, nil, types.NewError("marshal", "csv", "empty tensor", nil)
 	}
@@ -390,9 +391,9 @@ func formatComplex64(val complex64) string {
 }
 
 // detectDataType detects the data type from a value.
-func (m *Marshaller) detectDataType(value any) types.DataType {
+func (m *Marshaller) detectDataType(value any) tensor.DataType {
 	switch v := value.(type) {
-	case types.Tensor:
+	case tensor.Tensor:
 		return v.DataType()
 	case matTypes.Matrix:
 		// Matrix is always float32
@@ -431,7 +432,7 @@ func (m *Marshaller) detectDataType(value any) types.DataType {
 }
 
 // dtypeToString converts DataType to string representation.
-func dtypeToString(dtype types.DataType) string {
+func dtypeToString(dtype tensor.DataType) string {
 	switch dtype {
 	case types.FP32:
 		return "FP32"

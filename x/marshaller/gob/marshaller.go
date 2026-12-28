@@ -7,6 +7,7 @@ import (
 	"reflect"
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
 // Marshaller implements gob-based marshalling.
@@ -84,7 +85,7 @@ func (m *Marshaller) valueToGob(value any) (*gobValue, error) {
 	}
 
 	// Check for Tensor
-	if tensor, ok := value.(types.Tensor); ok {
+	if tensor, ok := value.(tensor.Tensor); ok {
 		gt := tensorToGob(tensor)
 		return &gobValue{
 			Kind:   "tensor",

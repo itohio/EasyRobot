@@ -8,6 +8,7 @@ import (
 
 	"github.com/itohio/EasyRobot/x/buffer"
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 	"github.com/itohio/EasyRobot/x/workers"
 )
 
@@ -77,7 +78,7 @@ func (m *Marshaller) Marshal(w io.Writer, value any, opts ...types.Option) error
 	_ = localOpts // reserved for future use
 
 	switch v := value.(type) {
-	case types.Tensor:
+	case tensor.Tensor:
 		return m.writeTensor(w, v, localCfg)
 	case types.FrameStream:
 		return m.writeFrameStream(w, v, localCfg)
@@ -121,7 +122,7 @@ func (m *Marshaller) Health() map[string]int64 {
 }
 
 // writeTensor writes a tensor to WAV file(s) and/or audio device(s).
-func (m *Marshaller) writeTensor(w io.Writer, t types.Tensor, cfg config) error {
+func (m *Marshaller) writeTensor(w io.Writer, t tensor.Tensor, cfg config) error {
 	if t.Empty() {
 		return types.NewError("marshal", "audio", "empty tensor", nil)
 	}

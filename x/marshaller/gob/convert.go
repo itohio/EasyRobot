@@ -11,7 +11,7 @@ import (
 
 // copiers holds, for every data type this package can hold, the function that checks gob data against a tensor of that
 // type and copies it in. A type that is not here is not supported.
-var copiers = map[types.DataType]func(t types.Tensor, data any) error{
+var copiers = map[tensor.DataType]func(t tensor.Tensor, data any) error{
 	types.FP32:  copyAs[float32],
 	types.FP64:  copyAs[float64],
 	types.INT8:  copyAs[int8],
@@ -24,18 +24,18 @@ var copiers = map[types.DataType]func(t types.Tensor, data any) error{
 	types.C64:   copyAs[complex64],
 }
 
-func unsupportedType(dtype types.DataType) error {
+func unsupportedType(dtype tensor.DataType) error {
 	return fmt.Errorf("unsupported tensor data type %d", dtype)
 }
 
 // gobToTensor builds the tensor gt describes. A gobTensor without a shape is the encoding of an empty tensor and gives
 // nil. A data type this package does not hold, or data that does not fit the type and shape, is an error.
-func gobToTensor(gt gobTensor, tensorFactory func(types.DataType, types.Shape) types.Tensor) (types.Tensor, error) {
+func gobToTensor(gt gobTensor, tensorFactory func(tensor.DataType, types.Shape) tensor.Tensor) (tensor.Tensor, error) {
 	if len(gt.Shape) == 0 {
 		return nil, nil
 	}
 
-	dtype := types.DataType(gt.DataType)
+	dtype := tensor.DataType(gt.DataType)
 	shape := types.Shape(gt.Shape)
 	copier, ok := copiers[dtype]
 	if !ok {
@@ -43,7 +43,7 @@ func gobToTensor(gt gobTensor, tensorFactory func(types.DataType, types.Shape) t
 	}
 
 	// Use provided tensor factory or default to tensor.New wrapped
-	var t types.Tensor
+	var t tensor.Tensor
 	if tensorFactory != nil {
 		t = tensorFactory(dtype, shape)
 	} else {
@@ -57,7 +57,7 @@ func gobToTensor(gt gobTensor, tensorFactory func(types.DataType, types.Shape) t
 }
 
 // copyAs copies data into t's data when both are []T of the same length.
-func copyAs[T any](t types.Tensor, data any) error {
+func copyAs[T any](t tensor.Tensor, data any) error {
 	src, ok := data.([]T)
 	if !ok {
 		return fmt.Errorf("tensor data is %T, want %T", data, []T(nil))
@@ -73,7 +73,7 @@ func copyAs[T any](t types.Tensor, data any) error {
 	return nil
 }
 
-func gobToTensorWithConversion(gt gobTensor, destType types.DataType, tensorFactory func(types.DataType, types.Shape) types.Tensor) (types.Tensor, error) {
+func gobToTensorWithConversion(gt gobTensor, destType tensor.DataType, tensorFactory func(tensor.DataType, types.Shape) tensor.Tensor) (tensor.Tensor, error) {
 	if len(gt.Shape) == 0 {
 		return nil, fmt.Errorf("empty tensor shape")
 	}
@@ -88,7 +88,7 @@ func gobToTensorWithConversion(gt gobTensor, destType types.DataType, tensorFact
 	}
 
 	// If no conversion needed, return as-is
-	srcType := types.DataType(gt.DataType)
+	srcType := tensor.DataType(gt.DataType)
 	if destType == 0 || destType == srcType {
 		return srcTensor, nil
 	}
@@ -98,7 +98,7 @@ func gobToTensorWithConversion(gt gobTensor, destType types.DataType, tensorFact
 
 	// Create destination tensor
 	shape := types.Shape(gt.Shape)
-	var destTensor types.Tensor
+	var destTensor tensor.Tensor
 	if tensorFactory != nil {
 		destTensor = tensorFactory(destType, shape)
 	} else {

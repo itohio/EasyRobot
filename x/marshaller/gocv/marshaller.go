@@ -64,7 +64,7 @@ func (m *Marshaller) Marshal(w io.Writer, value any, opts ...types.Option) error
 			return types.NewError("marshal", "gocv", "nil *image.Image", nil)
 		}
 		return m.writeImage(w, *v, localCfg.codec.imageEncoding)
-	case types.Tensor:
+	case tensor.Tensor:
 		return m.writeTensor(w, v)
 	case types.FrameStream:
 		return m.writeFrameStream(w, v, localCfg)
@@ -104,7 +104,7 @@ func (m *Marshaller) writeImage(w io.Writer, img image.Image, format string) err
 	return nil
 }
 
-func (m *Marshaller) writeTensor(w io.Writer, tensor types.Tensor) error {
+func (m *Marshaller) writeTensor(w io.Writer, tensor tensor.Tensor) error {
 	accessor, ok := tensor.(tensorgocv.Accessor)
 	if !ok {
 		return types.NewError("marshal", "gocv", "tensor does not expose GoCV accessor", nil)
@@ -203,7 +203,7 @@ func (m *Marshaller) writeFrameStream(w io.Writer, stream types.FrameStream, cfg
 			// Create views for each writer (N-1 views needed)
 			viewFrames := make([]types.Frame, numWriters-1)
 			for i := 0; i < numWriters-1; i++ {
-				viewTensors := make([]types.Tensor, len(sharedTensors))
+				viewTensors := make([]tensor.Tensor, len(sharedTensors))
 				for j, st := range sharedTensors {
 					viewTensors[j] = st.View()
 				}
@@ -220,7 +220,7 @@ func (m *Marshaller) writeFrameStream(w io.Writer, stream types.FrameStream, cfg
 				Index:     frame.Index,
 				Timestamp: frame.Timestamp,
 				Metadata:  frame.Metadata,
-				Tensors:   make([]types.Tensor, len(sharedTensors)),
+				Tensors:   make([]tensor.Tensor, len(sharedTensors)),
 			}
 			for i, st := range sharedTensors {
 				sharedFrame.Tensors[i] = st
@@ -333,7 +333,7 @@ func (m *Marshaller) writeFrameStream(w io.Writer, stream types.FrameStream, cfg
 	return nil
 }
 
-func tensorToMat(tensor types.Tensor) (cv.Mat, error) {
+func tensorToMat(tensor tensor.Tensor) (cv.Mat, error) {
 	accessor, ok := tensor.(tensorgocv.Accessor)
 	if !ok {
 		return cv.Mat{}, fmt.Errorf("gocv: tensor does not expose GoCV accessor")

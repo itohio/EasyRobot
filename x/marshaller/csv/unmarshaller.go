@@ -9,6 +9,7 @@ import (
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
 	matTypes "github.com/itohio/EasyRobot/x/math/mat/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 	"github.com/itohio/EasyRobot/x/math/vec"
 	vecTypes "github.com/itohio/EasyRobot/x/math/vec/types"
 )
@@ -105,8 +106,8 @@ func (u *Unmarshaller) Unmarshal(r io.Reader, dst any, opts ...types.Option) err
 	}
 
 	// Check for interface types by checking if dst can hold the interface
-	// This handles *types.Tensor, *matTypes.Matrix, *vecTypes.Vector
-	if dstType.Implements(reflect.TypeOf((*types.Tensor)(nil)).Elem()) {
+	// This handles *tensor.Tensor, *matTypes.Matrix, *vecTypes.Vector
+	if dstType.Implements(reflect.TypeOf((*tensor.Tensor)(nil)).Elem()) {
 		return u.unmarshalToTensor(dst, records, startRow, localOpts)
 	}
 	if dstType.Implements(reflect.TypeOf((*matTypes.Matrix)(nil)).Elem()) {
@@ -133,7 +134,7 @@ func (u *Unmarshaller) Unmarshal(r io.Reader, dst any, opts ...types.Option) err
 func (u *Unmarshaller) unmarshalToInterface(dst any, records [][]string, startRow int, hint string, opts types.Options) error {
 	switch hint {
 	case "tensor":
-		var t types.Tensor
+		var t tensor.Tensor
 		if err := u.unmarshalToTensor(&t, records, startRow, opts); err != nil {
 			return err
 		}

@@ -65,7 +65,7 @@ Implementations convert recognised types to canonical intermediate representatio
 ### Tensor Reconstruction
 
 When unmarshalling tensors:
-1. Use `Options.TensorFactory` if provided (signature: `func(DataType, Shape) Tensor`)
+1. Use `Options.TensorFactory` if provided (signature: `func(tensor.DataType, Shape) tensor.Tensor`)
 2. Default to `tensor.New(dtype, shape)` if no factory provided
 3. Do NOT convert arrays to bytes - gob handles type-specific encoding natively
 4. Read gob struct with shape, dtype, and data, then create tensor and copy data
@@ -84,7 +84,7 @@ Marshallers should:
 - Shared helpers (e.g., `types.WithFormatVersion`, `types.WithHint`, `types.WithMetadata`) live in the `types` package and implement `Option`.
 - Options are passed directly to marshaller/unmarshaller constructors.
 - Backend-specific options should also implement `types.Option` so they can be passed through the same APIs.
-- `types.WithTensorFactory` provides `func(DataType, Shape) Tensor` tensor constructor (defaults to `tensor.New`)
+- `types.WithTensorFactory` provides `func(tensor.DataType, Shape) tensor.Tensor` tensor constructor (defaults to `tensor.New`)
 - `types.WithDestinationType` sets target data type for type conversion during unmarshal
 - `types.WithRelease()` enables automatic calling of `Release()` on tensors after processing by sink marshallers
 
@@ -176,7 +176,7 @@ func NewMarshaller(opts ...types.Option) *Marshaller {
 ### Domain Object Handling Strategy
 
 **Tensor Support:**
-- All marshallers handle `types.Tensor` interface
+- All marshallers handle the `tensor.Tensor` interface
 - Convert to backend-specific representation (gobValue, jsonValue, etc.)
 - Preserve shape, dtype, and data
 
@@ -242,7 +242,7 @@ func NewMarshaller(opts ...types.Option) *Marshaller {
 
 **Implementation Notes:**
 - Delegates to OpenCV for image encoding/decoding
-- Handles `gocv.Mat`, `image.Image`, `types.Tensor`, `types.FrameStream`
+- Handles `gocv.Mat`, `image.Image`, `tensor.Tensor`, `types.FrameStream`
 - Complex configuration with display and stream options
 
 #### V4L Marshaller (Video Devices)

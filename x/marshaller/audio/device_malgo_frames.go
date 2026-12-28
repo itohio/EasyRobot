@@ -55,8 +55,8 @@ func (d *malgoDevice) readFrame(timeout time.Duration) ([]byte, error) {
 			}
 
 			// Release tensor (device is done with it)
-			// Convert to types.Tensor interface for Releaser check
-			var tensorInterface types.Tensor = t
+			// Convert to tensor.Tensor interface for Releaser check
+			var tensorInterface tensor.Tensor = t
 			if releaser, ok := tensorInterface.(types.Releaser); ok {
 				releaser.Release()
 			}
@@ -65,7 +65,7 @@ func (d *malgoDevice) readFrame(timeout time.Duration) ([]byte, error) {
 		}
 
 		// Release tensor if read failed
-		var tensorInterface types.Tensor = t
+		var tensorInterface tensor.Tensor = t
 		if releaser, ok := tensorInterface.(types.Releaser); ok {
 			releaser.Release()
 		}
@@ -148,7 +148,7 @@ func (d *malgoDevice) readSamples(timeout time.Duration, maxFrames int) (any, in
 			// Return tensor data (caller is responsible for releasing tensor)
 			tensorData := t.Data()
 			if tensorData == nil {
-				var tensorInterface types.Tensor = t
+				var tensorInterface tensor.Tensor = t
 				if releaser, ok := tensorInterface.(types.Releaser); ok {
 					releaser.Release()
 				}
@@ -160,7 +160,7 @@ func (d *malgoDevice) readSamples(timeout time.Duration, maxFrames int) (any, in
 		}
 
 		// Release tensor if read failed
-		var tensorInterface types.Tensor = t
+		var tensorInterface tensor.Tensor = t
 		if releaser, ok := tensorInterface.(types.Releaser); ok {
 			releaser.Release()
 		}
@@ -188,7 +188,7 @@ func (d *malgoDevice) readSamples(timeout time.Duration, maxFrames int) (any, in
 // writeSamples writes samples from a tensor directly to byteRing (new API).
 // Conversion from tensor to bytes happens in WriteFrames.
 // Malgo callback reads bytes directly from byteRing (non-blocking).
-func (d *malgoDevice) writeSamples(t types.Tensor) error {
+func (d *malgoDevice) writeSamples(t tensor.Tensor) error {
 	if d.byteRing == nil {
 		return fmt.Errorf("byteRing not initialized for output device")
 	}

@@ -61,7 +61,7 @@ func TestMarshaller_WriteReadRoundtrip_INT16(t *testing.T) {
 
 	// Read back from WAV
 	u := NewUnmarshaller(WithWAVPath(wavPath))
-	var result types.Tensor
+	var result tensor.Tensor
 	err = u.Unmarshal(nil, &result)
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -140,7 +140,7 @@ func TestMarshaller_WriteReadRoundtrip_INT32(t *testing.T) {
 
 	// Read back from WAV
 	u := NewUnmarshaller(WithWAVPath(wavPath))
-	var result types.Tensor
+	var result tensor.Tensor
 	err = u.Unmarshal(nil, &result)
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -208,7 +208,7 @@ func TestMarshaller_WriteReadRoundtrip_FP32(t *testing.T) {
 
 	// Read back from WAV
 	u := NewUnmarshaller(WithWAVPath(wavPath))
-	var result types.Tensor
+	var result tensor.Tensor
 	err = u.Unmarshal(nil, &result)
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -303,7 +303,7 @@ func TestMarshaller_WriteReadRoundtrip_UINT8(t *testing.T) {
 
 	// Read back from WAV
 	u := NewUnmarshaller(WithWAVPath(wavPath))
-	var result types.Tensor
+	var result tensor.Tensor
 	err = u.Unmarshal(nil, &result)
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -354,7 +354,7 @@ func TestMarshaller_WriteReadRoundtrip_AllFormats(t *testing.T) {
 	formats := []struct {
 		name     string
 		dtype    tensortypes.DataType
-		fileType types.DataType
+		fileType tensor.DataType
 	}{
 		{"INT16", tensortypes.INT16, types.INT16},
 		{"INT32", tensortypes.INT32, types.INT32},
@@ -429,7 +429,7 @@ func TestMarshaller_WriteReadRoundtrip_AllFormats(t *testing.T) {
 
 			// Read back from WAV
 			u := NewUnmarshaller(WithWAVPath(wavPath))
-			var result types.Tensor
+			var result tensor.Tensor
 			err = u.Unmarshal(nil, &result)
 			require.NoError(t, err)
 			require.NotNil(t, result)

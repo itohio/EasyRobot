@@ -12,7 +12,7 @@ func TestTensorRoundTrip(t *testing.T) {
 	tests := []struct {
 		name  string
 		shape []int
-		dtype types.DataType
+		dtype tensor.DataType
 	}{
 		{"Vector_FP32", []int{5}, types.FP32},
 		{"Matrix_FP32", []int{3, 4}, types.FP32},
@@ -43,7 +43,7 @@ func TestTensorRoundTrip(t *testing.T) {
 
 			// Unmarshal
 			u := NewUnmarshaller()
-			var result types.Tensor
+			var result tensor.Tensor
 			if err := u.Unmarshal(&buf, &result); err != nil {
 				t.Fatalf("Unmarshal failed: %v", err)
 			}
@@ -145,7 +145,7 @@ func TestTensorTypeConversion(t *testing.T) {
 
 	// Unmarshal with type conversion to FP64
 	u := NewUnmarshaller(types.WithDestinationType(types.FP64))
-	var result types.Tensor
+	var result tensor.Tensor
 	if err := u.Unmarshal(&buf, &result); err != nil {
 		t.Fatalf("Unmarshal failed: %v", err)
 	}

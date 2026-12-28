@@ -7,6 +7,7 @@ import (
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
 	nntypes "github.com/itohio/EasyRobot/x/math/nn/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
 // Marshaller implements text-based marshalling that prints object information.
@@ -56,7 +57,7 @@ func (m *Marshaller) Marshal(w io.Writer, value any, opts ...types.Option) error
 	}
 
 	// Check for Tensor
-	if tensor, ok := value.(types.Tensor); ok {
+	if tensor, ok := value.(tensor.Tensor); ok {
 		return m.marshalTensor(w, tensor)
 	}
 
@@ -70,7 +71,7 @@ func (m *Marshaller) Marshal(w io.Writer, value any, opts ...types.Option) error
 	return m.marshalGeneric(w, value)
 }
 
-func (m *Marshaller) marshalTensor(w io.Writer, t types.Tensor) error {
+func (m *Marshaller) marshalTensor(w io.Writer, t tensor.Tensor) error {
 	shape := t.Shape()
 	dtype := t.DataType()
 	size := t.Size()
@@ -251,7 +252,7 @@ func writeLayerRow(w io.Writer, layer types.Layer) error {
 
 // noTensor reports whether t has no shape to print: a layer's Input and Output are nil until its first forward pass,
 // and empty for a layer that was reset.
-func noTensor(t types.Tensor) bool { return t == nil || t.Empty() }
+func noTensor(t tensor.Tensor) bool { return t == nil || t.Empty() }
 
 func (m *Marshaller) marshalSlice(w io.Writer, rv reflect.Value) error {
 	elemType := rv.Type().Elem()
@@ -267,7 +268,7 @@ func (m *Marshaller) marshalGeneric(w io.Writer, value any) error {
 	return err
 }
 
-func dtypeString(dt types.DataType) string {
+func dtypeString(dt tensor.DataType) string {
 	switch dt {
 	case types.FP32:
 		return "FP32"

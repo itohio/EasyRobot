@@ -10,6 +10,7 @@ import (
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
 	tensorgocv "github.com/itohio/EasyRobot/x/math/tensor/gocv"
+	tensortypes "github.com/itohio/EasyRobot/x/math/tensor/types"
 )
 
 type imageLoader struct {
@@ -92,7 +93,7 @@ func loadImageFile(path string, cfg config) (frameItem, error) {
 	}
 
 	return frameItem{
-		tensors:  []types.Tensor{tensor},
+		tensors:  []tensortypes.Tensor{tensor},
 		metadata: metadata,
 	}, nil
 }
@@ -116,7 +117,7 @@ func loadMatFile(path string, cfg config) (frameItem, error) {
 	}
 
 	return frameItem{
-		tensors:  []types.Tensor{tensor},
+		tensors:  []tensortypes.Tensor{tensor},
 		metadata: metadata,
 	}, nil
 }

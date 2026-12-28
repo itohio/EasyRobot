@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
 const validTensorJSON = `{"kind":"tensor","tensor":{"dtype":"fp32","shape":[2],"data":[1,2]}}`
@@ -23,7 +23,7 @@ func unmarshalSafely(t *testing.T, src string, dst any) (err error) {
 // A typed nil pointer as the destination is an error (it used to panic on
 // reflect.Value.Elem().Type() of a nil pointer).
 func TestUnmarshalTypedNilDestinationIsAnError(t *testing.T) {
-	var tn *types.Tensor
+	var tn *tensor.Tensor
 	var ts *[]float32
 	var ti *int
 	for name, dst := range map[string]any{"tensor": tn, "slice": ts, "int": ti} {
@@ -37,7 +37,7 @@ func TestUnmarshalTypedNilDestinationIsAnError(t *testing.T) {
 // Input without the content its kind needs, an unusable destination, or no
 // input at all are errors, never a panic or a zero value (pinned).
 func TestUnmarshalAbsentContentIsAnError(t *testing.T) {
-	var tt types.Tensor
+	var tt tensor.Tensor
 	for name, src := range map[string]string{
 		"empty":           ``,
 		"null":            `null`,
@@ -66,7 +66,7 @@ func TestUnmarshalAbsentContentIsAnError(t *testing.T) {
 // (it used to load zeros for a short list, drop the excess of a long one, and
 // accept missing or non-list data as an all-zero tensor).
 func TestUnmarshalTensorDataMustMatchTheShape(t *testing.T) {
-	var tt types.Tensor
+	var tt tensor.Tensor
 	for name, data := range map[string]string{
 		"short":    `[1]`,
 		"long":     `[1,2,3]`,

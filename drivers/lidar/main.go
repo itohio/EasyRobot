@@ -27,6 +27,7 @@ import (
 	"math"
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 	cv "gocv.io/x/gocv"
 )
 
@@ -258,7 +259,7 @@ func main() {
 		// Draw visualization and send to display stream
 		drawLIDARReading(displaySetup.Mat, reading, displaySetup.ImageWidth, displaySetup.ImageHeight, displaySetup.ScaleFactor)
 		frame := types.Frame{
-			Tensors:   []types.Tensor{displaySetup.Tensor},
+			Tensors:   []tensor.Tensor{displaySetup.Tensor},
 			Index:     readingCount,
 			Timestamp: time.Now().UnixNano(),
 		}

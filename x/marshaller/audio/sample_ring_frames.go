@@ -7,7 +7,7 @@ import (
 	"io"
 
 	"github.com/itohio/EasyRobot/x/buffer"
-	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 	convtypes "github.com/itohio/EasyRobot/x/types"
 )
 
@@ -15,7 +15,7 @@ import (
 // Validates that tensor dtype matches sample type.
 // Blocks until all requested frames are read (waits if buffer is empty).
 // Returns the number of frames read.
-func (sr *sampleRing) ReadFrames(t types.Tensor, numFrames int) (int, error) {
+func (sr *sampleRing) ReadFrames(t tensor.Tensor, numFrames int) (int, error) {
 	if t == nil || t.Empty() {
 		return 0, fmt.Errorf("tensor is nil or empty")
 	}
@@ -121,7 +121,7 @@ func (sr *sampleRing) ReadFrames(t types.Tensor, numFrames int) (int, error) {
 }
 
 // readFramesWithConversion handles reading when types don't match
-func (sr *sampleRing) readFramesWithConversion(t types.Tensor, offset, samplesNeeded, numFrames int) (int, error) {
+func (sr *sampleRing) readFramesWithConversion(t tensor.Tensor, offset, samplesNeeded, numFrames int) (int, error) {
 	// Read in chunks with blocking
 	tensorData := t.Data()
 	readOffset := 0
@@ -204,7 +204,7 @@ func (sr *sampleRing) readFramesWithConversion(t types.Tensor, offset, samplesNe
 // Converts from tensor type to sampleRing type automatically.
 // Blocks until all data is written (waits if buffer is full).
 // Returns the number of frames written.
-func (sr *sampleRing) WriteFrames(t types.Tensor) (int, error) {
+func (sr *sampleRing) WriteFrames(t tensor.Tensor) (int, error) {
 	if t == nil || t.Empty() {
 		return 0, fmt.Errorf("tensor is nil or empty")
 	}
@@ -314,7 +314,7 @@ func (sr *sampleRing) WriteFrames(t types.Tensor) (int, error) {
 }
 
 // writeFramesWithConversion handles writing when types don't match
-func (sr *sampleRing) writeFramesWithConversion(t types.Tensor, offset, samplesNeeded int) (int, error) {
+func (sr *sampleRing) writeFramesWithConversion(t tensor.Tensor, offset, samplesNeeded int) (int, error) {
 	tensorData := t.Data()
 	writeOffset := 0
 	for writeOffset < samplesNeeded {

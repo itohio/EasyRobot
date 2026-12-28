@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
 // stream encodes v the way Marshal does.
@@ -21,7 +22,7 @@ func stream(t *testing.T, v *gobValue) *bytes.Buffer {
 }
 
 // unmarshalTensor decodes a stream holding gt; a panic is reported as an error that says so.
-func unmarshalTensor(t *testing.T, gt gobTensor, opts ...types.Option) (got types.Tensor, err error) {
+func unmarshalTensor(t *testing.T, gt gobTensor, opts ...types.Option) (got tensor.Tensor, err error) {
 	t.Helper()
 	defer func() {
 		if r := recover(); r != nil {
@@ -59,7 +60,7 @@ func TestUnmarshalRefusesTensorDataThatDoesNotMatch(t *testing.T) {
 func TestUnmarshalConvertsBetweenAllSupportedTypes(t *testing.T) {
 	real := gobTensor{DataType: uint8(types.FP32), Shape: []int{4}, Data: []float32{1.5, 2.9, 3, 100.5}}
 	for _, c := range []struct {
-		dest types.DataType
+		dest tensor.DataType
 		want string
 	}{
 		{types.FP32, "[1.5 2.9 3 100.5]"},
@@ -94,7 +95,7 @@ func TestUnmarshalConvertsBetweenAllSupportedTypes(t *testing.T) {
 	if _, err = unmarshalTensor(t, cx, types.WithDestinationType(types.FP32)); err == nil || !strings.Contains(err.Error(), "cannot convert complex to real") {
 		t.Errorf("C64 to FP32: %v, want the complex to real error", err)
 	}
-	for _, dest := range []types.DataType{types.FP16, 99} {
+	for _, dest := range []tensor.DataType{types.FP16, 99} {
 		if _, err := unmarshalTensor(t, real, types.WithDestinationType(dest)); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("unsupported tensor data type %d", dest)) {
 			t.Errorf("FP32 to %v: %v, want the unsupported type error", dest, err)
 		}

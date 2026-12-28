@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
 // parseValue parses a string value to the target type.
@@ -78,7 +79,7 @@ func (u *Unmarshaller) assignToDst(dst any, value any) error {
 
 // readDataTypeComment reads and parses the data type comment from the beginning of the file.
 // Returns DT_UNKNOWN if no comment is found.
-func (u *Unmarshaller) readDataTypeComment(r *bufio.Reader) (types.DataType, error) {
+func (u *Unmarshaller) readDataTypeComment(r *bufio.Reader) (tensor.DataType, error) {
 	// Peek at first line
 	line, err := r.Peek(256) // Peek at first 256 bytes
 	if err != nil && err != io.EOF {
@@ -111,7 +112,7 @@ func (u *Unmarshaller) readDataTypeComment(r *bufio.Reader) (types.DataType, err
 }
 
 // stringToDataType converts string representation to DataType.
-func stringToDataType(s string) types.DataType {
+func stringToDataType(s string) tensor.DataType {
 	s = strings.ToUpper(strings.TrimSpace(s))
 	switch s {
 	case "FP32":

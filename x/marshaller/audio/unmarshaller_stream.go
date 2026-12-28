@@ -134,7 +134,7 @@ func (u *Unmarshaller) createDeviceStream(deviceID string, cfg config) (types.Fr
 
 				// Send frame
 				select {
-				case ch <- types.Frame{Tensors: []types.Tensor{t}}:
+				case ch <- types.Frame{Tensors: []tensor.Tensor{t}}:
 				case <-cfg.ctx.Done():
 					return
 				}
@@ -337,7 +337,7 @@ func (u *Unmarshaller) createMultiDeviceStream(deviceIDs []string, cfg config) (
 				if err := u.workerPool.Do(copyCtx, copyCallbacks...); err != nil {
 					copyCancel()
 					// Release tensor on error
-					var tensorInterface types.Tensor = t
+					var tensorInterface tensor.Tensor = t
 					if releaser, ok := tensorInterface.(types.Releaser); ok {
 						releaser.Release()
 					}
@@ -347,10 +347,10 @@ func (u *Unmarshaller) createMultiDeviceStream(deviceIDs []string, cfg config) (
 
 				// Send frame (caller is responsible for releasing tensor)
 				select {
-				case ch <- types.Frame{Tensors: []types.Tensor{t}}:
+				case ch <- types.Frame{Tensors: []tensor.Tensor{t}}:
 				case <-cfg.ctx.Done():
 					// Release tensor on context cancel
-					var tensorInterface types.Tensor = t
+					var tensorInterface tensor.Tensor = t
 					if releaser, ok := tensorInterface.(types.Releaser); ok {
 						releaser.Release()
 					}

@@ -12,7 +12,7 @@ import (
 // convertTensorDtype converts a tensor to target dtype with proper scaling.
 // Handles: 24bit, float32 -> 16bit, 24bit with proper scaling.
 // Returns a new tensor with converted dtype.
-func convertTensorDtype(t types.Tensor, targetDtype tensortypes.DataType) (types.Tensor, error) {
+func convertTensorDtype(t tensor.Tensor, targetDtype tensortypes.DataType) (tensor.Tensor, error) {
 	if t.Empty() {
 		return nil, fmt.Errorf("empty tensor")
 	}
@@ -56,7 +56,7 @@ func convertTensorDtype(t types.Tensor, targetDtype tensortypes.DataType) (types
 	}
 	
 	if err != nil {
-		var tensorInterface types.Tensor = outputTensor
+		var tensorInterface tensor.Tensor = outputTensor
 		if releaser, ok := tensorInterface.(types.Releaser); ok {
 			releaser.Release()
 		}
@@ -67,7 +67,7 @@ func convertTensorDtype(t types.Tensor, targetDtype tensortypes.DataType) (types
 }
 
 // convertFromFloat32 converts float32 samples to target dtype with proper scaling.
-func convertFromFloat32(src []float32, dst any, targetDtype tensortypes.DataType, samples int) (types.Tensor, error) {
+func convertFromFloat32(src []float32, dst any, targetDtype tensortypes.DataType, samples int) (tensor.Tensor, error) {
 	switch targetDtype {
 	case tensortypes.INT16:
 		dstData := dst.([]int16)
@@ -93,7 +93,7 @@ func convertFromFloat32(src []float32, dst any, targetDtype tensortypes.DataType
 }
 
 // convertFromInt32 converts int32 samples to target dtype with proper scaling.
-func convertFromInt32(src []int32, dst any, targetDtype tensortypes.DataType, samples int) (types.Tensor, error) {
+func convertFromInt32(src []int32, dst any, targetDtype tensortypes.DataType, samples int) (tensor.Tensor, error) {
 	switch targetDtype {
 	case tensortypes.INT16:
 		dstData := dst.([]int16)
@@ -117,7 +117,7 @@ func convertFromInt32(src []int32, dst any, targetDtype tensortypes.DataType, sa
 }
 
 // convertFromInt16 converts int16 samples to target dtype with proper scaling.
-func convertFromInt16(src []int16, dst any, targetDtype tensortypes.DataType, samples int) (types.Tensor, error) {
+func convertFromInt16(src []int16, dst any, targetDtype tensortypes.DataType, samples int) (tensor.Tensor, error) {
 	switch targetDtype {
 	case tensortypes.INT16:
 		dstData := dst.([]int16)
@@ -141,7 +141,7 @@ func convertFromInt16(src []int16, dst any, targetDtype tensortypes.DataType, sa
 }
 
 // convertFromUint8 converts uint8 samples to target dtype with proper scaling.
-func convertFromUint8(src []uint8, dst any, targetDtype tensortypes.DataType, samples int) (types.Tensor, error) {
+func convertFromUint8(src []uint8, dst any, targetDtype tensortypes.DataType, samples int) (tensor.Tensor, error) {
 	switch targetDtype {
 	case tensortypes.UINT8:
 		dstData := dst.([]uint8)
@@ -173,7 +173,7 @@ func convertFromUint8(src []uint8, dst any, targetDtype tensortypes.DataType, sa
 // extractChannelsAndPad extracts first N channels from tensor and zero-pads if needed.
 // Returns a new tensor with exactly outputChannels channels.
 // Reuses output tensor if provided (for efficiency).
-func extractChannelsAndPad(t types.Tensor, outputChannels int, outputTensor types.Tensor) (types.Tensor, error) {
+func extractChannelsAndPad(t tensor.Tensor, outputChannels int, outputTensor tensor.Tensor) (tensor.Tensor, error) {
 	if t.Empty() {
 		return nil, fmt.Errorf("empty tensor")
 	}
@@ -191,7 +191,7 @@ func extractChannelsAndPad(t types.Tensor, outputChannels int, outputTensor type
 	}
 	
 	// Reuse output tensor if provided and compatible
-	var output types.Tensor
+	var output tensor.Tensor
 	if outputTensor != nil && !outputTensor.Empty() {
 		outputShape := outputTensor.Shape()
 		if len(outputShape) == 2 && outputShape[0] == frames && outputShape[1] == outputChannels {
@@ -275,7 +275,7 @@ func extractChannelsAndPad(t types.Tensor, outputChannels int, outputTensor type
 // matchSampleRate performs simple sample rate conversion (linear interpolation).
 // For now, only handles exact matches and simple integer ratios.
 // Returns a new tensor with converted sample rate.
-func matchSampleRate(t types.Tensor, sourceRate, targetRate int) (types.Tensor, error) {
+func matchSampleRate(t tensor.Tensor, sourceRate, targetRate int) (tensor.Tensor, error) {
 	if sourceRate == targetRate {
 		return t, nil // No conversion needed
 	}
@@ -297,7 +297,7 @@ func matchSampleRate(t types.Tensor, sourceRate, targetRate int) (types.Tensor, 
 }
 
 // downsampleTensor downsamples by integer factor (simple decimation).
-func downsampleTensor(t types.Tensor, factor int) (types.Tensor, error) {
+func downsampleTensor(t tensor.Tensor, factor int) (tensor.Tensor, error) {
 	shape := t.Shape()
 	frames := shape[0]
 	channels := shape[1]
@@ -366,7 +366,7 @@ func downsampleTensor(t types.Tensor, factor int) (types.Tensor, error) {
 }
 
 // upsampleTensor upsamples by integer factor (zero-order hold).
-func upsampleTensor(t types.Tensor, factor int) (types.Tensor, error) {
+func upsampleTensor(t tensor.Tensor, factor int) (tensor.Tensor, error) {
 	shape := t.Shape()
 	frames := shape[0]
 	channels := shape[1]
@@ -431,7 +431,7 @@ func upsampleTensor(t types.Tensor, factor int) (types.Tensor, error) {
 }
 
 // resampleTensorLinear performs linear interpolation resampling.
-func resampleTensorLinear(t types.Tensor, sourceRate, targetRate int) (types.Tensor, error) {
+func resampleTensorLinear(t tensor.Tensor, sourceRate, targetRate int) (tensor.Tensor, error) {
 	shape := t.Shape()
 	sourceFrames := shape[0]
 	channels := shape[1]

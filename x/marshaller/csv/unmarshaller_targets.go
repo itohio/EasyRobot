@@ -56,7 +56,7 @@ func (u *Unmarshaller) unmarshalToTensor(dst any, records [][]string, startRow i
 	// Get tensor factory
 	tensorFactory := opts.TensorFactory
 	if tensorFactory == nil {
-		tensorFactory = func(dtype types.DataType, shape types.Shape) types.Tensor {
+		tensorFactory = func(dtype tensor.DataType, shape types.Shape) tensor.Tensor {
 			return tensor.New(dtype, shape)
 		}
 	}

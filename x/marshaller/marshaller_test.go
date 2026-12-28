@@ -6,7 +6,6 @@ import (
 
 	"github.com/itohio/EasyRobot/x/marshaller/gob"
 	"github.com/itohio/EasyRobot/x/marshaller/text"
-	"github.com/itohio/EasyRobot/x/marshaller/types"
 	"github.com/itohio/EasyRobot/x/math/tensor"
 )
 
@@ -75,7 +74,7 @@ func TestGobMarshallerTensor(t *testing.T) {
 	}
 
 	// Unmarshal
-	var result types.Tensor
+	var result tensor.Tensor
 	err = u.Unmarshal(&buf, &result)
 	if err != nil {
 		t.Fatalf("Failed to unmarshal tensor: %v", err)

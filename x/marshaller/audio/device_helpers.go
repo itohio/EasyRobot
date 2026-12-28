@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/itohio/EasyRobot/x/marshaller/types"
+	"github.com/itohio/EasyRobot/x/math/tensor"
 	tensortypes "github.com/itohio/EasyRobot/x/math/tensor/types"
 )
 
 // copyToTensor copies data into tensor.
-func copyToTensor(t types.Tensor, data any) error {
+func copyToTensor(t tensor.Tensor, data any) error {
 	tData := t.Data()
 	if tData == nil {
 		return fmt.Errorf("tensor data is nil")
