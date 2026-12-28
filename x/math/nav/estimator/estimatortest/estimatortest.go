@@ -70,6 +70,7 @@ var upright = axisAngle([3]float64{1, 0, 0}, math.Pi/2)
 // estimators from ctor.
 func Attitude(t *testing.T, ctor func(t *testing.T) estimator.Attitude) {
 	t.Run("ReadyOnTheFirstSample", func(t *testing.T) { readyOnFirst(t, ctor) })
+	t.Run("ZeroForceIsNotAnAttitude", func(t *testing.T) { zeroForce(t, ctor) })
 	t.Run("RefusesBadSamples", func(t *testing.T) { refuses(t, ctor, nil) })
 	t.Run("UnitQuaternion", func(t *testing.T) { unitQuaternion(t, ctor) })
 	t.Run("StillStaysStill", func(t *testing.T) { stillStays(t, ctor, nil) })
@@ -121,12 +122,47 @@ func readyOnFirst(t *testing.T, ctor func(t *testing.T) estimator.Attitude) {
 		if !e.Ready() {
 			t.Fatal("not Ready after the first sample")
 		}
-		q := e.Attitude()
-		up := quat{float64(q[0]), float64(q[1]), float64(q[2]), float64(q[3])}.conj().rot([3]float64{0, 0, 1})
-		tu := pose.conj().rot([3]float64{0, 0, 1})
-		c := [3]float64{up[1]*tu[2] - up[2]*tu[1], up[2]*tu[0] - up[0]*tu[2], up[0]*tu[1] - up[1]*tu[0]}
-		if d := math.Atan2(math.Sqrt(c[0]*c[0]+c[1]*c[1]+c[2]*c[2]), up[0]*tu[0]+up[1]*tu[1]+up[2]*tu[2]) * 180 / math.Pi; d > 0.01 {
+		if d := tiltOff(e.Attitude(), pose); d > 0.01 {
 			t.Errorf("pose %v: tilt %.4f° off after the first sample (want ≤ 0.01°)", pose, d)
+		}
+	}
+}
+
+// tiltOff is the angle, degrees, between the estimate's up and the truth's:
+// the tilt error, the heading free.
+func tiltOff(e [4]float32, truth quat) float64 {
+	up := quat{float64(e[0]), float64(e[1]), float64(e[2]), float64(e[3])}.conj().rot([3]float64{0, 0, 1})
+	tu := truth.conj().rot([3]float64{0, 0, 1})
+	c := [3]float64{up[1]*tu[2] - up[2]*tu[1], up[2]*tu[0] - up[0]*tu[2], up[0]*tu[1] - up[1]*tu[0]}
+	return math.Atan2(math.Sqrt(c[0]*c[0]+c[1]*c[1]+c[2]*c[2]), up[0]*tu[0]+up[1]*tu[1]+up[2]*tu[2]) * 180 / math.Pi
+}
+
+// A zero specific force is a finite sample, so it is not refused (a nil
+// error), but it carries no direction for the attitude to start from, so
+// it does not set it: Ready stays false however many arrive, with a still
+// or a turning gyro (Update: "A nil error does not mean Ready"; Ready: "true
+// once a sample has set the attitude"). The first sample with a force then
+// sets the attitude level with it, as when it comes first.
+func zeroForce(t *testing.T, ctor func(t *testing.T) estimator.Attitude) {
+	for _, gyro := range [][3]float32{{}, {0.1, -0.2, 0.3}} {
+		e := ctor(t)
+		for i := range 5 {
+			if err := e.Update(1/rate, [3]float32{}, gyro); err != nil {
+				t.Fatalf("gyro %v, zero-force sample %d: %v (want nil: it is finite, not refused)", gyro, i, err)
+			}
+			if e.Ready() {
+				t.Fatalf("gyro %v: Ready after %d zero-force samples (no sample has set the attitude)", gyro, i+1)
+			}
+		}
+		a, w := sample(upright, [3]float64{})
+		if err := e.Update(1/rate, a, w); err != nil {
+			t.Fatalf("gyro %v: the first sample with a force refused: %v", gyro, err)
+		}
+		if !e.Ready() {
+			t.Fatalf("gyro %v: not Ready after the first sample with a force", gyro)
+		}
+		if d := tiltOff(e.Attitude(), upright); d > 0.01 {
+			t.Errorf("gyro %v: tilt %.4f° off after the first sample with a force (want ≤ 0.01°)", gyro, d)
 		}
 	}
 }
