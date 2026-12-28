@@ -9,6 +9,11 @@ import (
 	"math"
 )
 
+// Built by the ports with a 32-bit int, listed in the build tag above and in convert_i32.go; every other port builds
+// cast_i64.go and convert_i64.go. A port listed here whose int is wider stops the build: the array below has more than
+// one element on a 64-bit int.
+var _ [1]struct{} = [^uint(0) >> 31]struct{}{}
+
 // elemConvertToInt handles conversions to int with clamping.
 // Handles: float32/float64/int64/complex64 -> int (needs clamping)
 func elemConvertToInt[U Number](dst []int, src []U) {
