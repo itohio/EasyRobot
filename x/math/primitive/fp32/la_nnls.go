@@ -16,350 +16,301 @@ import (
 // Algorithm: Lawson-Hanson active set method with Householder QR decomposition
 // Reference: C. L. Lawson and R. J. Hanson, 'Solving Least Squares Problems'
 func Gnnls(x, a, b []float32, ldA, M, N int) (rNorm float32, err error) {
-	if M <= 0 || N <= 0 {
-		return 0, ErrBadDimensions
-	}
-	if len(a) < M*ldA {
-		return 0, ErrBadDimensions
-	}
-	if len(b) < M {
-		return 0, ErrBadDimensions
-	}
-	if len(x) < N {
+	if M <= 0 || N <= 0 || len(a) < M*ldA || len(b) < M || len(x) < N {
 		return 0, ErrBadDimensions
 	}
 	// The Householder helpers take the row count as len(a)/ldA: show them exactly the M rows, not what follows in a larger buffer.
 	a = a[:M*ldA]
 
-	const (
-		zero   = float32(0.0)
-		two    = float32(2.0)
-		factor = float32(0.0001)
-	)
-
-	// Working vectors
 	zz := Pool.Get(M)
 	defer Pool.Put(zz)
 	w := Pool.Get(N)
 	defer Pool.Put(w)
-	index := make([]int, N)
-
-	// Initialize solution vector
+	st := nnlsState{
+		a: a, b: b, x: x, w: w, zz: zz,
+		index: make([]int, N),
+		ldA:   ldA, m: M, n: N,
+		iz2: N - 1, nsetp: -1, itmax: 3 * N,
+	}
 	for i := 0; i < N; i++ {
-		x[i] = zero
-		index[i] = i
+		x[i] = 0
+		st.index[i] = i
 	}
 
-	// Set Z indices
-	iz2 := N - 1
-	iz1 := 0
-	nsetp := -1
-	npp1 := 0
-
-	itmax := 3 * N
-	iter := 0
-
-	// Main Loop
-	for {
-		if iz1 > iz2 || nsetp >= M-1 {
-			goto terminate // Quit if all coefficients are already in solution
+	for st.iz1 <= st.iz2 && st.nsetp < M-1 {
+		st.dual()
+		j, up, izmax, ok, err := st.pickColumn()
+		if err != nil {
+			return 0, err
 		}
-
-		// Compute Components of the Dual (Negative Gradient) Vector W
-		for iz := iz1; iz <= iz2; iz++ {
-			j := index[iz]
-			var sm float32 = zero
-			for l := npp1; l < M; l++ {
-				sm += getElem(a, ldA, l, j) * b[l]
-			}
-			w[j] = sm
+		if !ok {
+			break // Kuhn-Tucker conditions are satisfied
 		}
-
-		// Find Largest Positive W[j]
-		var wmax float32
-		var izmax int
-		var j int
-		var up float32
-		var found bool
-
-		for {
-			wmax = zero
-			izmax = -1
-			for iz := iz1; iz <= iz2; iz++ {
-				jTest := index[iz]
-				if w[jTest] > wmax {
-					wmax = w[jTest]
-					izmax = iz
-				}
-			}
-
-			if wmax <= zero {
-				goto terminate // Quit - Kuhn-Tucker Conditions Are Satisfied
-			}
-
-			iz := izmax
-			j = index[iz]
-
-			// The Sign of W[j] is OK for j to Be Moved to Set P.
-			// Begin the Transformation and Check New Diagonal Element to Avoid
-			// Near Linear Dependence
-
-			asave := getElem(a, ldA, npp1, j)
-
-			up, err = H1(a, j, npp1, npp1+1, ldA, DefaultRange)
-			if err != nil {
-				return 0, err
-			}
-			if npp1+1 >= M {
-				// The pivot is the last row: there is nothing below it to reflect, H1 leaves the column as it is and returns 0, which
-				// would read as a column of zeros. The column is zero only if the pivot element is.
-				up = asave
-			}
-			if up == zero {
-				w[j] = zero
-				found = false
-				continue
-			}
-
-			var unorm float32 = zero
-			for l := 0; l <= nsetp; l++ {
-				val := getElem(a, ldA, l, j)
-				unorm += val * val
-			}
-			unorm = math32.Sqrt(unorm)
-
-			if (unorm + math32.Abs(getElem(a, ldA, npp1, j))*factor) > unorm {
-				// Col j is Sufficiently Independent
-				// Copy B into ZZ, update ZZ
-				// Solve for Ztest ( = Proposed New Value for X[j] )
-
-				for l := 0; l < M; l++ {
-					zz[l] = b[l]
-				}
-				if err := H2(a, zz, j, npp1, npp1+1, up, ldA, DefaultRange); err != nil {
-					return 0, err
-				}
-
-				// See if ztest is Positive
-				// Reject j as a Candidate to be Moved from Set Z to Set P
-				// Restore A(npp1,j), Set W(j)=0., and Loop Back to Test Dual
-
-				if getElem(a, ldA, npp1, j) == zero {
-					setElem(a, ldA, npp1, j, asave)
-					w[j] = zero
-					continue
-				}
-
-				ztest := zz[npp1] / getElem(a, ldA, npp1, j)
-				if ztest > zero {
-					found = true
-					break
-				}
-			}
-
-			if found {
-				break
-			}
-
-			// Coeffs Again
-			setElem(a, ldA, npp1, j, asave)
-			w[j] = zero
+		if err := st.moveToSetP(j, up, izmax); err != nil {
+			return 0, err
 		}
-
-		// The Index j=index(iz) has been Selected to be Moved from
-		// Set Z to Set P. Update B, Update Indices, Apply Householder
-		// Transformation to Cols in New Set Z, Zero Subdiagonal ELTS
-		// in Col j, Set W(j)=0.
-
-		for l := 0; l < M; l++ {
-			b[l] = zz[l]
+		if err := st.solveTriangular(); err != nil {
+			return 0, err
 		}
-
-		index[izmax] = index[iz1]
-		index[iz1] = j
-		jSelected := j
-		upSelected := up
-		iz1++
-		nsetp = npp1
-		npp1++
-
-		if iz1 <= iz2 {
-			for jz := iz1; jz <= iz2; jz++ {
-				jj := index[jz]
-				if err := H3(a, jSelected, nsetp, npp1, upSelected, jj, ldA, DefaultRange); err != nil {
-					return 0, err
-				}
-			}
+		if err := st.secondaryLoop(); err != nil {
+			return 0, err
 		}
-
-		if nsetp != M-1 {
-			for l := npp1; l < M; l++ {
-				setElem(a, ldA, l, jSelected, zero)
-			}
+		for ip := 0; ip <= st.nsetp; ip++ {
+			x[st.index[ip]] = zz[ip]
 		}
-		w[jSelected] = zero
+	}
 
-		// Solve Triangular System
-		// Store Temporal Solution in ZZ
+	return st.residualNorm(), nil
+}
 
-		for l := 0; l <= nsetp; l++ {
-			ip := nsetp - l
-			if l != 0 {
-				jj := index[ip+1]
-				for ii := 0; ii <= ip; ii++ {
-					zz[ii] -= getElem(a, ldA, ii, jj) * zz[ip+1]
-				}
-			}
-			jj := index[ip]
-			ajj := getElem(a, ldA, ip, jj)
-			if ajj == zero {
-				return 0, ErrSingularMatrix
-			}
-			zz[ip] /= ajj
-		}
+// nnlsState is the Lawson-Hanson working set of Gnnls: columns index[0..iz1) are the
+// passive set P (the positive coefficients), index[iz1..iz2] the active set Z.
+type nnlsState struct {
+	a, b, x, w, zz []float32
+	index          []int
+	ldA, m, n      int
+	iz1, iz2       int
+	nsetp, npp1    int // nsetp = |P|-1, npp1 = |P|
+	iter, itmax    int
+}
 
-		// Secondary Loop
-		for {
-			iter++ // Iteration Counter
-			if iter > itmax {
-				return 0, ErrMaxIterations
-			}
-
-			// See if all new Constrained Coeffs are Feasible
-			var alpha float32 = two
-			var jj int
-			for ip := 0; ip <= nsetp; ip++ {
-				l := index[ip]
-				if zz[ip] <= zero {
-					var t float32 = -x[l] / (zz[ip] - x[l])
-					if alpha > t {
-						alpha = t
-						jj = ip
-					}
-				}
-			}
-
-			// If all new constrained Coeffs are Feasible then alpha will
-			// still = 2. If so exit from Secondary Loop
-
-			if alpha == two {
-				break // Exit from Secondary Loop
-			}
-
-			// Otherwise use alpha which will be between 0. and 1. To
-			// Interpolate between the old X and new ZZ.
-
-			for ip := 0; ip <= nsetp; ip++ {
-				l := index[ip]
-				x[l] += alpha * (zz[ip] - x[l])
-			}
-
-			// Modify A and B and the Index Arrays to Move Coefficient i
-			// from Set P to Set Z
-
-			i := index[jj]
-
-			for {
-				x[i] = zero
-
-				if jj != nsetp {
-					jj++
-					for jCol := jj; jCol <= nsetp; jCol++ {
-						ii := index[jCol]
-						index[jCol-1] = ii
-						cc, ss, sig := G1(getElem(a, ldA, jCol-1, ii), getElem(a, ldA, jCol, ii))
-						setElem(a, ldA, jCol-1, ii, sig)
-						setElem(a, ldA, jCol, ii, zero)
-						for l := 0; l < N; l++ {
-							if l != ii {
-								var xVal, yVal float32
-								xVal = getElem(a, ldA, jCol-1, l)
-								yVal = getElem(a, ldA, jCol, l)
-								G2(cc, ss, &xVal, &yVal)
-								setElem(a, ldA, jCol-1, l, xVal)
-								setElem(a, ldA, jCol, l, yVal)
-							}
-						}
-						var xVal, yVal float32
-						xVal = b[jCol-1]
-						yVal = b[jCol]
-						G2(cc, ss, &xVal, &yVal)
-						b[jCol-1] = xVal
-						b[jCol] = yVal
-					}
-				}
-
-				npp1 = nsetp
-				nsetp--
-				iz1--
-				index[iz1] = i
-
-				// See if the Remaining Coeffs in Set P are Feasible. They should
-				// be because of the Way alpha was Determined.
-				// If any are infeasible it is Due to Round-off Error. Any
-				// that are Nonpositive will be set to zero
-				// and Moved from Set P to Set Z.
-
-				found = false
-				for jj := 0; jj <= nsetp; jj++ {
-					i = index[jj]
-					if x[i] <= zero {
-						found = true
-						break
-					}
-				}
-				if !found {
-					break
-				}
-			}
-
-			// Copy B into ZZ. Then Solve again and Loop Back.
-
-			for i := 0; i < M; i++ {
-				zz[i] = b[i]
-			}
-
-			for l := 0; l <= nsetp; l++ {
-				ip := nsetp - l
-				if l != 0 {
-					jj := index[ip+1]
-					for ii := 0; ii <= ip; ii++ {
-						zz[ii] -= getElem(a, ldA, ii, jj) * zz[ip+1]
-					}
-				}
-				jj := index[ip]
-				ajj := getElem(a, ldA, ip, jj)
-				if ajj == zero {
-					return 0, ErrSingularMatrix
-				}
-				zz[ip] /= ajj
-			}
-		}
-
-		// End of Secondary Loop
-
-		for ip := 0; ip <= nsetp; ip++ {
-			i := index[ip]
-			x[i] = zz[ip]
-		}
-	} // All New Coeffs are Positive. Loop Back to Beginning
-
-	// End of Main Loop
-
-terminate:
-	// Compute the norm of the Final Residual Vector
-	var sm float32 = zero
-
-	if npp1 >= M {
-		for j := 0; j < N; j++ {
-			w[j] = zero
+// residualNorm is the norm of the final residual vector: the part of B below the passive set.
+func (st *nnlsState) residualNorm() float32 {
+	var sm float32
+	if st.npp1 >= st.m {
+		for j := 0; j < st.n; j++ {
+			st.w[j] = 0
 		}
 	} else {
-		for i := npp1; i < M; i++ {
-			sm += b[i] * b[i]
+		for i := st.npp1; i < st.m; i++ {
+			sm += st.b[i] * st.b[i]
 		}
 	}
+	return math32.Sqrt(sm)
+}
 
-	rNorm = math32.Sqrt(sm)
-	return rNorm, nil
+// dual computes the dual (negative gradient) vector W for the columns in Z.
+func (st *nnlsState) dual() {
+	for iz := st.iz1; iz <= st.iz2; iz++ {
+		j := st.index[iz]
+		var sm float32
+		for l := st.npp1; l < st.m; l++ {
+			sm += getElem(st.a, st.ldA, l, j) * st.b[l]
+		}
+		st.w[j] = sm
+	}
+}
+
+// pickColumn finds the column of Z with the largest positive W whose Householder
+// transformation keeps it independent of P and gives a positive new coefficient. It returns
+// the column j, its Householder scalar up and its position izmax in index. ok is false when
+// no column qualifies (the Kuhn-Tucker conditions hold). On success ZZ holds the transformed B.
+func (st *nnlsState) pickColumn() (j int, up float32, izmax int, ok bool, err error) {
+	a, ldA, npp1 := st.a, st.ldA, st.npp1
+	for {
+		var wmax float32
+		izmax = -1
+		for iz := st.iz1; iz <= st.iz2; iz++ {
+			if jTest := st.index[iz]; st.w[jTest] > wmax {
+				wmax = st.w[jTest]
+				izmax = iz
+			}
+		}
+		if wmax <= 0 {
+			return 0, 0, 0, false, nil
+		}
+		j = st.index[izmax]
+
+		// The sign of W[j] is OK for j to be moved to set P. Begin the transformation and check
+		// the new diagonal element to avoid near linear dependence.
+		asave := getElem(a, ldA, npp1, j)
+		up, err = H1(a, j, npp1, npp1+1, ldA, DefaultRange)
+		if err != nil {
+			return 0, 0, 0, false, err
+		}
+		if npp1+1 >= st.m {
+			// The pivot is the last row: there is nothing below it to reflect, H1 leaves the column as it is and returns 0, which
+			// would read as a column of zeros. The column is zero only if the pivot element is.
+			up = asave
+		}
+		if up == 0 {
+			st.w[j] = 0
+			continue
+		}
+
+		ok, err = st.accept(j, up)
+		if err != nil {
+			return 0, 0, 0, false, err
+		}
+		if ok {
+			return j, up, izmax, true, nil
+		}
+		// Reject j as a candidate: restore A(npp1,j), set W(j)=0 and test the dual again.
+		setElem(a, ldA, npp1, j, asave)
+		st.w[j] = 0
+	}
+}
+
+// accept reports whether column j, whose Householder scalar is up, is sufficiently independent of
+// P and gives a positive new coefficient. If so ZZ holds B updated by the transformation.
+func (st *nnlsState) accept(j int, up float32) (bool, error) {
+	const factor = float32(0.0001)
+	a, ldA, npp1 := st.a, st.ldA, st.npp1
+	var unorm float32
+	for l := 0; l <= st.nsetp; l++ {
+		val := getElem(a, ldA, l, j)
+		unorm += val * val
+	}
+	unorm = math32.Sqrt(unorm)
+	if unorm+math32.Abs(getElem(a, ldA, npp1, j))*factor <= unorm {
+		return false, nil
+	}
+	// Copy B into ZZ, update ZZ and solve for ztest, the proposed new value of X[j].
+	copy(st.zz[:st.m], st.b[:st.m])
+	if err := H2(a, st.zz, j, npp1, npp1+1, up, ldA, DefaultRange); err != nil {
+		return false, err
+	}
+	if getElem(a, ldA, npp1, j) == 0 {
+		return false, nil
+	}
+	return st.zz[npp1]/getElem(a, ldA, npp1, j) > 0, nil
+}
+
+// moveToSetP moves column j from Z to P: it updates B and the index, applies the Householder
+// transformation to the columns left in Z and zeroes the subdiagonal of column j.
+func (st *nnlsState) moveToSetP(j int, up float32, izmax int) error {
+	copy(st.b[:st.m], st.zz[:st.m])
+	st.index[izmax] = st.index[st.iz1]
+	st.index[st.iz1] = j
+	st.iz1++
+	st.nsetp = st.npp1
+	st.npp1++
+
+	for jz := st.iz1; jz <= st.iz2; jz++ {
+		if err := H3(st.a, j, st.nsetp, st.npp1, up, st.index[jz], st.ldA, DefaultRange); err != nil {
+			return err
+		}
+	}
+	if st.nsetp != st.m-1 {
+		for l := st.npp1; l < st.m; l++ {
+			setElem(st.a, st.ldA, l, j, 0)
+		}
+	}
+	st.w[j] = 0
+	return nil
+}
+
+// solveTriangular solves the triangular system of P by back substitution and leaves the
+// temporary solution in ZZ.
+func (st *nnlsState) solveTriangular() error {
+	for l := 0; l <= st.nsetp; l++ {
+		ip := st.nsetp - l
+		if l != 0 {
+			jj := st.index[ip+1]
+			for ii := 0; ii <= ip; ii++ {
+				st.zz[ii] -= getElem(st.a, st.ldA, ii, jj) * st.zz[ip+1]
+			}
+		}
+		ajj := getElem(st.a, st.ldA, ip, st.index[ip])
+		if ajj == 0 {
+			return ErrSingularMatrix
+		}
+		st.zz[ip] /= ajj
+	}
+	return nil
+}
+
+// secondaryLoop interpolates between the old X and the new ZZ until every constrained
+// coefficient is feasible, moving the ones that hit zero from P back to Z.
+func (st *nnlsState) secondaryLoop() error {
+	const two = float32(2.0)
+	for {
+		st.iter++
+		if st.iter > st.itmax {
+			return ErrMaxIterations
+		}
+
+		// See if all new constrained coefficients are feasible: alpha stays 2 if so.
+		alpha := two
+		var jj int
+		for ip := 0; ip <= st.nsetp; ip++ {
+			l := st.index[ip]
+			if st.zz[ip] <= 0 {
+				if t := -st.x[l] / (st.zz[ip] - st.x[l]); alpha > t {
+					alpha = t
+					jj = ip
+				}
+			}
+		}
+		if alpha == two {
+			return nil
+		}
+
+		// Otherwise alpha is between 0 and 1: interpolate between the old X and the new ZZ.
+		for ip := 0; ip <= st.nsetp; ip++ {
+			l := st.index[ip]
+			st.x[l] += alpha * (st.zz[ip] - st.x[l])
+		}
+		st.dropNonPositive(jj)
+
+		// Copy B into ZZ, then solve again and loop back.
+		copy(st.zz[:st.m], st.b[:st.m])
+		if err := st.solveTriangular(); err != nil {
+			return err
+		}
+	}
+}
+
+// dropNonPositive moves the coefficient at position jj of P to Z, and then every coefficient
+// of P that is not positive (they are infeasible only through round-off).
+func (st *nnlsState) dropNonPositive(jj int) {
+	i := st.index[jj]
+	for {
+		st.x[i] = 0
+		if jj != st.nsetp {
+			jj++
+			st.rotateOut(jj)
+		}
+		st.npp1 = st.nsetp
+		st.nsetp--
+		st.iz1--
+		st.index[st.iz1] = i
+
+		found := false
+		for jj := 0; jj <= st.nsetp; jj++ {
+			i = st.index[jj]
+			if st.x[i] <= 0 {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return
+		}
+	}
+}
+
+// rotateOut shifts the columns jj..nsetp of P down by one place, restoring the triangular
+// form with a Givens rotation per column and applying it to the other columns and to B.
+func (st *nnlsState) rotateOut(jj int) {
+	a, ldA := st.a, st.ldA
+	for jCol := jj; jCol <= st.nsetp; jCol++ {
+		ii := st.index[jCol]
+		st.index[jCol-1] = ii
+		cc, ss, sig := G1(getElem(a, ldA, jCol-1, ii), getElem(a, ldA, jCol, ii))
+		setElem(a, ldA, jCol-1, ii, sig)
+		setElem(a, ldA, jCol, ii, 0)
+		for l := 0; l < st.n; l++ {
+			if l != ii {
+				xVal := getElem(a, ldA, jCol-1, l)
+				yVal := getElem(a, ldA, jCol, l)
+				G2(cc, ss, &xVal, &yVal)
+				setElem(a, ldA, jCol-1, l, xVal)
+				setElem(a, ldA, jCol, l, yVal)
+			}
+		}
+		xVal, yVal := st.b[jCol-1], st.b[jCol]
+		G2(cc, ss, &xVal, &yVal)
+		st.b[jCol-1], st.b[jCol] = xVal, yVal
+	}
 }

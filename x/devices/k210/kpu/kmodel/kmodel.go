@@ -189,125 +189,158 @@ func (m *Model) Check() error {
 	return nil
 }
 
+// checkLayer checks one layer by its type: the body must be long enough and everything it
+// addresses must lie inside the file, main memory or KPU memory.
 func (m *Model) checkLayer(l Layer) error {
-	main := uint64(m.MainMemUsage)
-	in := func(addr uint32, n uint64) error {
-		if uint64(addr)+n > main {
-			return ErrFormat
-		}
-		return nil
-	}
 	switch l.Type {
 	case K210Conv:
-		c, err := l.Conv()
-		if err != nil {
-			return err
-		}
-		if uint64(c.LayerOffset)+argsSize > uint64(len(m.Data)) {
-			return ErrFormat
-		}
-		a := m.Args(c)
-		if a[0]>>3&1 != 0 && a[4]>>4&0xf != 0 {
-			// The silicon computes a wrong output (observed on the K210).
-			return fmt.Errorf("%w: pool_type %d on a depthwise conv (the KPU does not pool in depthwise mode)", ErrUnsupported, a[4]>>4&0xf)
-		}
-		if err := m.checkTables(c, &a); err != nil {
-			return err
-		}
-		w, h, ch := a.InShape()
-		if h > MaxInputRows {
-			// Each Run would time out.
-			return fmt.Errorf("%w: a %d-row input (the KPU runs at most %d)", ErrUnsupported, h, MaxInputRows)
-		}
-		if err := a.InLayout().check(a.SrcAddr(), w, h, ch); err != nil {
-			return err
-		}
-		w, h, ch = a.OutShape()
-		if err := a.OutLayout().check(a.DstAddr(), w, h, ch); err != nil {
-			return err
-		}
-		// dma_parameter's byte counts follow the output shape (as SetOutShape
-		// writes them). Above 65,536 pixels per
-		// channel the KPU ignores channel_byte_num (send_data_out must be
-		// off): SetOutShape saturates it and ncc truncates it to 16 bits, so
-		// both are accepted (K9a-2).
-		chb, total, px := a[11]>>16&0xffff, a[11]>>32, uint64(w*h)
-		chbOK := chb == min(px, maxChannelBytes)-1 || (px > maxChannelBytes && chb == (px-1)&0xffff)
-		if total != px*uint64(ch)-1 || !chbOK || (a[11]&1 != 0 && px > maxChannelBytes) {
-			return fmt.Errorf("%w: dma_parameter byte counts %d/%d do not match the output %d×%d×%d", ErrFormat, chb+1, total+1, w, h, ch)
-		}
-		if c.Flags&FlagMainMemOut != 0 {
-			return in(c.MainMemOut, uint64(w*h*ch))
-		}
+		return m.checkConv(l)
 	case Dequantize, Quantize:
-		q, err := l.Quant()
-		if err != nil {
-			return err
-		}
-		if !finite(q.Scale) || q.Scale == 0 || !finite(q.Bias) {
-			return ErrFormat
-		}
-		if err := in(q.In, uint64(q.Count)*inSize(l.Type)); err != nil {
-			return err
-		}
-		return in(q.Out, uint64(q.Count)*outSize(l.Type))
+		return m.checkQuant(l)
 	case GlobalAveragePool2D:
-		g, err := l.GAP()
-		if err != nil {
-			return err
-		}
-		if g.KernelSize == 0 {
-			return ErrFormat
-		}
-		n, ok := mul(4*uint64(g.Channels), uint64(g.KernelSize))
-		if !ok {
-			return ErrFormat
-		}
-		if err := in(g.In, n); err != nil {
-			return err
-		}
-		return in(g.Out, 4*uint64(g.Channels))
+		return m.checkGAP(l)
 	case K210AddPadding:
-		p, err := l.Padding()
-		if err != nil {
-			return err
-		}
-		if p.Channels > maxChannels {
-			return ErrFormat
-		}
-		if err := in(p.In, uint64(p.Channels)); err != nil {
-			return err
-		}
-		// The bytes go into a 4×4 map per channel, which the next conv reads
-		// whole: check that map, not just the bytes written.
-		return padLayout.check(p.Out, 4, 4, int(p.Channels))
+		return m.checkAddPadding(l)
 	case K210RemovePadding:
-		p, err := l.Padding()
-		if err != nil {
-			return err
-		}
-		if p.Channels > 0 {
-			if err := in(p.In, 16*uint64(p.Channels-1)+1); err != nil {
-				return err
-			}
-		}
-		return in(p.Out, uint64(p.Channels))
+		return m.checkRemovePadding(l)
 	case K210Upload:
-		u, err := l.Upload()
-		if err != nil {
-			return err
-		}
-		// The layout check first: it bounds the shape by the KPU limits, so
-		// the product below cannot wrap. Values above
-		// the int range on 32-bit hosts convert to negative and fail it too.
-		if err := UploadLayout(int(u.Width), int(u.Height)).check(u.Out, int(u.Width), int(u.Height), int(u.Channels)); err != nil {
-			return err
-		}
-		return in(u.In, uint64(u.Width)*uint64(u.Height)*uint64(u.Channels))
+		return m.checkUpload(l)
 	default:
 		return ErrUnsupported
 	}
+}
+
+// inMain reports whether the n bytes at addr lie inside main memory.
+func (m *Model) inMain(addr uint32, n uint64) error {
+	if uint64(addr)+n > uint64(m.MainMemUsage) {
+		return ErrFormat
+	}
 	return nil
+}
+
+func (m *Model) checkConv(l Layer) error {
+	c, err := l.Conv()
+	if err != nil {
+		return err
+	}
+	if uint64(c.LayerOffset)+argsSize > uint64(len(m.Data)) {
+		return ErrFormat
+	}
+	a := m.Args(c)
+	if a[0]>>3&1 != 0 && a[4]>>4&0xf != 0 {
+		// The silicon computes a wrong output (observed on the K210).
+		return fmt.Errorf("%w: pool_type %d on a depthwise conv (the KPU does not pool in depthwise mode)", ErrUnsupported, a[4]>>4&0xf)
+	}
+	if err := m.checkTables(c, &a); err != nil {
+		return err
+	}
+	w, h, ch := a.InShape()
+	if h > MaxInputRows {
+		// Each Run would time out.
+		return fmt.Errorf("%w: a %d-row input (the KPU runs at most %d)", ErrUnsupported, h, MaxInputRows)
+	}
+	if err := a.InLayout().check(a.SrcAddr(), w, h, ch); err != nil {
+		return err
+	}
+	w, h, ch = a.OutShape()
+	if err := a.OutLayout().check(a.DstAddr(), w, h, ch); err != nil {
+		return err
+	}
+	if err := checkDMACounts(&a, w, h, ch); err != nil {
+		return err
+	}
+	if c.Flags&FlagMainMemOut != 0 {
+		return m.inMain(c.MainMemOut, uint64(w*h*ch))
+	}
+	return nil
+}
+
+// checkDMACounts checks that dma_parameter's byte counts follow the output shape w×h×ch (as
+// SetOutShape writes them). Above 65,536 pixels per channel the KPU ignores channel_byte_num
+// (send_data_out must be off): SetOutShape saturates it and ncc truncates it to 16 bits, so
+// both are accepted (K9a-2).
+func checkDMACounts(a *Args, w, h, ch int) error {
+	chb, total, px := a[11]>>16&0xffff, a[11]>>32, uint64(w*h)
+	chbOK := chb == min(px, maxChannelBytes)-1 || (px > maxChannelBytes && chb == (px-1)&0xffff)
+	if total != px*uint64(ch)-1 || !chbOK || (a[11]&1 != 0 && px > maxChannelBytes) {
+		return fmt.Errorf("%w: dma_parameter byte counts %d/%d do not match the output %d×%d×%d", ErrFormat, chb+1, total+1, w, h, ch)
+	}
+	return nil
+}
+
+func (m *Model) checkQuant(l Layer) error {
+	q, err := l.Quant()
+	if err != nil {
+		return err
+	}
+	if !finite(q.Scale) || q.Scale == 0 || !finite(q.Bias) {
+		return ErrFormat
+	}
+	if err := m.inMain(q.In, uint64(q.Count)*inSize(l.Type)); err != nil {
+		return err
+	}
+	return m.inMain(q.Out, uint64(q.Count)*outSize(l.Type))
+}
+
+func (m *Model) checkGAP(l Layer) error {
+	g, err := l.GAP()
+	if err != nil {
+		return err
+	}
+	if g.KernelSize == 0 {
+		return ErrFormat
+	}
+	n, ok := mul(4*uint64(g.Channels), uint64(g.KernelSize))
+	if !ok {
+		return ErrFormat
+	}
+	if err := m.inMain(g.In, n); err != nil {
+		return err
+	}
+	return m.inMain(g.Out, 4*uint64(g.Channels))
+}
+
+func (m *Model) checkAddPadding(l Layer) error {
+	p, err := l.Padding()
+	if err != nil {
+		return err
+	}
+	if p.Channels > maxChannels {
+		return ErrFormat
+	}
+	if err := m.inMain(p.In, uint64(p.Channels)); err != nil {
+		return err
+	}
+	// The bytes go into a 4×4 map per channel, which the next conv reads
+	// whole: check that map, not just the bytes written.
+	return padLayout.check(p.Out, 4, 4, int(p.Channels))
+}
+
+func (m *Model) checkRemovePadding(l Layer) error {
+	p, err := l.Padding()
+	if err != nil {
+		return err
+	}
+	if p.Channels > 0 {
+		if err := m.inMain(p.In, 16*uint64(p.Channels-1)+1); err != nil {
+			return err
+		}
+	}
+	return m.inMain(p.Out, uint64(p.Channels))
+}
+
+func (m *Model) checkUpload(l Layer) error {
+	u, err := l.Upload()
+	if err != nil {
+		return err
+	}
+	// The layout check first: it bounds the shape by the KPU limits, so
+	// the product below cannot wrap. Values above
+	// the int range on 32-bit hosts convert to negative and fail it too.
+	if err := UploadLayout(int(u.Width), int(u.Height)).check(u.Out, int(u.Width), int(u.Height), int(u.Channels)); err != nil {
+		return err
+	}
+	return m.inMain(u.In, uint64(u.Width)*uint64(u.Height)*uint64(u.Channels))
 }
 
 // checkTables checks that conv c's weight, batch-norm and activation

@@ -138,4 +138,3 @@ func TestNormalizeVecVsInPlace(t *testing.T) {
 
 	assert.InDeltaSlice(t, dst1, dst2, 1e-5, "NormalizeVec should match NormalizeVecInPlace when src == dst")
 }
-
