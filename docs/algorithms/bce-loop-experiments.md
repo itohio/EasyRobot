@@ -16,7 +16,7 @@ evidence: "go test -count=1 ./x/... (2026-11-09): build-fail darwin/arm64 (bce_e
 
 **What it does:** Benchmark-only package comparing ~30 loop shapes for a 2D element-wise op `dst = src*src + 1` (1000×1000 float32): nested loops, reslicing hints (`_ = s[n-1]`), row slices, `for range`, flattening, precomputed offsets, 4× unrolling, and amd64 assembly (with Go-callback `op` and with the op inlined in SSE).
 
-**Where:** `x/iter/loop_experiments/bce_experiments.go:7-409` (`BaselineNestedLoops` `:18`, `BCE_*` variants, `Strided_*` variants with `ldDst/ldSrc`, `BCE_Assembly*` wrappers); asm decls without body `:317-318` (`asmOpLoop`, `asmOpLoopUnrolled`), `:374-375` (`asmOpDirect`, `asmOpUnrolled`); asm `asm_amd64.s:8,63`, `asm_op_amd64.s:12,50`. Benchmarks `bce_experiments_test.go:30-360` (36 `Benchmark_*`, no `Test*`).
+**Where:** `x/iter/loop_experiments/bce_experiments.go:7-409` (`BaselineNestedLoops` `:18`, `BCE_*` variants, `Strided_*` variants with `ldDst/ldSrc`, `BCE_Assembly*` wrappers); asm declarations in `asm_amd64.go` (`asmOpLoop`, `asmOpLoopUnrolled`, `asmOpDirect`, `asmOpUnrolled`, `asmMatMul`) and their Go fallbacks for every other architecture in `asm_other.go`; asm `asm_amd64.s:8,63`, `asm_op_amd64.s:12,50`. Benchmarks `bce_experiments_test.go:30-360` (36 `Benchmark_*`, no `Test*`).
 
 **Inputs → outputs:** `(dst, src []float32, rows, cols int[, ldDst, ldSrc int])` → dst written in place.
 
@@ -38,7 +38,7 @@ evidence: "go test -count=1 ./x/... (2026-11-09): build-fail darwin/arm64 (bce_e
 
 ## TODOs
 
-- [ ] Move asm declarations to `*_amd64.go` and add pure-Go fallbacks (`*_other.go`) so the package builds on arm64/riscv64/xtensa — x/iter/loop_experiments/bce_experiments.go:317 #p1 #ER-026
+- [x] Move asm declarations to `*_amd64.go` and add pure-Go fallbacks (`*_other.go`) so the package builds on arm64/riscv64/xtensa — x/iter/loop_experiments/asm_amd64.go, asm_other.go (`asm_test.go` checks each kernel against its definition) #p1 #ER-026
 - [ ] Add correctness tests (variant == baseline) so benchmarks can't silently measure wrong code — x/iter/loop_experiments/bce_experiments_test.go #p2
 - [ ] Re-run on darwin/arm64, K230 and TinyGo/ESP32 and record host — BCE_ANALYSIS.md:10 #p2
 - [ ] Drop/replace callback-calling asm (ABI0→ABIInternal call) — x/iter/loop_experiments/asm_amd64.s:8 #p3

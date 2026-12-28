@@ -38,8 +38,8 @@ Counts: 0 tested · 1 implemented · 3 partial · 0 stub · 0 unverified (4 algo
 
 | Algorithm | Status | Tests | Summary |
 |---|---|---|---|
-| [[bce-loop-experiments]] | implemented | build-fail | benchmarks only; 27 variants match baseline under Rosetta amd64; asm declared in untagged files |
-| [[matmul-asm-experiment]] | partial | build-fail | asm matmul exact; `MatMulOptimizedTranspose` wrong when k ≠ n (`matmul.go:57-62`); Exp7 loop order… |
+| [[bce-loop-experiments]] | implemented | builds on every GOARCH | benchmarks; the asm kernels are checked against their definition (`asm_test.go`); asm declared in `asm_amd64.go`, Go fallbacks in `asm_other.go` |
+| [[matmul-asm-experiment]] | partial | builds on every GOARCH | asm matmul exact; `MatMulOptimizedTranspose` wrong when k ≠ n (`matmul.go:57-62`); Exp7 loop order… |
 | [[tensor-iterators]] | partial | pass | rank ≥ 2 strided apply ignores the inner stride (`x/iter/st/apply_tensor.go:53-57`… |
 | [[worker-pool]] | partial | pass | nested `Execute` from a callback deadlocks (`worker_pool.go:411`); default-build… |
 
@@ -49,7 +49,7 @@ Counts: 0 tested · 1 implemented · 3 partial · 0 stub · 0 unverified (4 algo
 
 - Default build: no goroutines, no `sync` in the hot path, generics + closures per element (indirect call per element; `BCE_ANALYSIS.md` measures 1.92 vs 0.51 ns/element for closure vs inlined).
 - **`-tags use_mt` still does not build in `x/workers`** (`x/workers/execute_mt.go:6` bad import; details in [[worker-pool]]). The `x/types` and `x/iter` variants were deleted (ER-SOLID-A3A4). Nothing multi-threaded is usable today.
-- `x/iter/loop_experiments` fails to build on every non-amd64 GOARCH (arm64, riscv64, arm, 386, wasm: `bce_experiments.go:317,318,374,375`, `matmul.go:5` missing function bodies).
+- `x/iter/loop_experiments` built on amd64 only until its asm kernels got Go fallbacks (`asm_other.go`); it now builds on arm64, riscv64, arm, 386 and wasm too.
 - TinyGo: the st path is suitable in principle (generics are supported by TinyGo); closure-per-element is slow on a 240 MHz core; workers/mt are irrelevant on ESP32.
 
 ## Tests and evidence

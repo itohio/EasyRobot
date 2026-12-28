@@ -1,9 +1,5 @@
 package loop_experiments
 
-// Assembly matrix multiplication (amd64 only)
-// Declared in asm_matmul_amd64.s
-func asmMatMul(C, A, B *float32, m, k, n int)
-
 // Naive matrix multiplication: C = A * B
 // A is m×k, B is k×n, C is m×n
 func MatMulNaive(C, A, B []float32, m, k, n int) {

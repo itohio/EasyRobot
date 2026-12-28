@@ -108,7 +108,7 @@ Every Go directory in `github.com/itohio/EasyRobot` at `abb5c9c`, mapped to a fa
 | Package | src/test files | LOC (non-test) | build tags (first `//go:build` per file) | Module note | darwin/arm64 status (baseline §5) |
 |---|---|---|---|---|---|
 | `x/iter` | 10/11 | 1592 | | [[iter-workers]] | build ok; test: ok (57 pass) |
-| `x/iter/loop_experiments` | 2/2 | 894 |  | [[iter-workers]] | FAIL arm64 asm gap; test: FAIL build |
+| `x/iter/loop_experiments` | 2/2 | 894 |  | [[iter-workers]] | builds on every GOARCH (Go fallbacks for the asm kernels) |
 | `x/iter/mt` | 5/0 | 1635 |  | [[iter-workers]] | build ok; no tests |
 | `x/iter/st` | 5/0 | 2075 |  | [[iter-workers]] | build ok; no tests |
 | `x/workers` | 3/1 | 559 | `!use_mt`; `use_mt` | [[iter-workers]] | build ok; test: ok (19 pass) |

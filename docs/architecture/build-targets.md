@@ -31,11 +31,11 @@ The repo has no `import "C"` (baseline). cgo enters only through modules:
 | darwin/arm64 (cgo on) | per-package `go build -o /dev/null` | 155 ok; 33 OpenCV missing; 6 darwin gaps (F1 `x/devices/{encoder,motor}` stub signature, F2 no darwin serial file → `cmd/monitor`, `cmd/spectrometer/*`, F3 `cmd/elrs-rx` desktop file is `linux \|\| windows`); 1 arm64 asm gap (F4) | baseline §3–4 |
 | darwin/amd64 `CGO_ENABLED=0` | `go build ./...` | as darwin/arm64 minus the asm gap; plus malgo/tarm need cgo | baseline §3 |
 | linux/amd64 `CGO_ENABLED=0` | `go build ./...` | fails only in gocv, go-tflite, go4vl, malgo (cgo) — **no project-code failure** | baseline §3 |
-| linux/arm64 `CGO_ENABLED=0` | `go build ./...` | as linux/amd64 + `x/iter/loop_experiments` (asm) | baseline §3 |
+| linux/arm64 `CGO_ENABLED=0` | `go build ./...` | as linux/amd64 (`x/iter/loop_experiments` builds: Go fallbacks for its asm) | baseline §3 |
 | windows/amd64 `CGO_ENABLED=0` | `go build ./...` | fails in `x/devices/encoder` (`encoder.go:77`: `configurePins(...) (no value) used as value` — F1 also hits Windows, because `stub.go` is `!tinygo && !linux`), `x/marshaller/audio` (malgo, cgo), gocv | run 2026-11-09 |
-| linux/arm (32-bit) `CGO_ENABLED=0` | `go build ./...` | fails in `x/iter/loop_experiments` (`bce_experiments.go:317–318: missing function body`), malgo, go-tflite, go4vl, gocv | run 2026-11-09 |
-| **linux/riscv64** `CGO_ENABLED=0` (K230 Linux core class) | `go build ./...` | fails only in `x/iter/loop_experiments`, malgo, go-tflite, go4vl, gocv: **all pure-Go packages compile for riscv64** | run 2026-11-09 |
-| js/wasm `CGO_ENABLED=0` | `go build ./...` | fails in `cmd/elrs-rx` (no platform file), `cmd/spectrometer/ports`, `x/devices/encoder`, `x/iter/loop_experiments`, **`x/types/st`** (`cast.go:82,293: undefined: elemConvertToInt` — defined only in `cast_i32.go`/`cast_i64.go`, whose GOARCH lists omit `wasm`), `tarm/serial`, gocv | run 2026-11-09 |
+| linux/arm (32-bit) `CGO_ENABLED=0` | `go build ./...` | fails in malgo, go-tflite, go4vl, gocv | run 2026-11-09 |
+| **linux/riscv64** `CGO_ENABLED=0` (K230 Linux core class) | `go build ./...` | fails only in malgo, go-tflite, go4vl, gocv: **all pure-Go packages compile for riscv64** | run 2026-11-09 |
+| js/wasm `CGO_ENABLED=0` | `go build ./...` | fails in `cmd/elrs-rx` (no platform file), `cmd/spectrometer/ports`, `x/devices/encoder`, **`x/types/st`** (`cast.go:82,293: undefined: elemConvertToInt` — defined only in `cast_i32.go`/`cast_i64.go`, whose GOARCH lists omit `wasm`), `tarm/serial`, gocv | run 2026-11-09 |
 
 Nothing above was executed except darwin/arm64 tests (baseline). Linux runtime (`x/devices/*_linux.go` spidev/i2c-dev/gpio, V4L2, TFLite) is **untested**.
 
@@ -76,7 +76,7 @@ No code: `grep -rli -E "k230|kendryte|canmv|nncase|k210|k510"` over the repo (ex
 
 ## Assembly (arm64 gap and beyond)
 
-Only amd64 assembly exists: `x/iter/loop_experiments/{asm,asm_op,asm_matmul}_amd64.s`, `x/types/st/convert_asm_amd64.s` (`find . -name '*.s'`). The Go declarations have no generic fallback: `x/iter/loop_experiments/matmul.go:5` (`asmMatMul`), `bce_experiments.go:317–318`, and `x/types/st/convert_bench_test.go:583` (`convertInt16ToFloat32Assembly`, test-only) → build failures on arm64, arm, riscv64 and wasm. No arm64 NEON, Xtensa or RISC-V vector code exists anywhere. [INFERENCE] TinyGo does not assemble Go `.s` files, so any embedded speed-up needs pure-Go kernels or C/LLVM intrinsics. Optimisation planning: [[W2-code-optimisation]], [[primitive-kernels]].
+Only amd64 assembly exists: `x/iter/loop_experiments/{asm,asm_op,asm_matmul}_amd64.s`, `x/types/st/convert_asm_amd64.s` (`find . -name '*.s'`). `x/iter/loop_experiments` declares its kernels in `asm_amd64.go` and has Go fallbacks in `asm_other.go`; `x/types/st/convert_bench_test.go:583` (`convertInt16ToFloat32Assembly`, test-only) has no generic fallback → a test build failure on arm64, arm, riscv64 and wasm. No arm64 NEON, Xtensa or RISC-V vector code exists anywhere. [INFERENCE] TinyGo does not assemble Go `.s` files, so any embedded speed-up needs pure-Go kernels or C/LLVM intrinsics. Optimisation planning: [[W2-code-optimisation]], [[primitive-kernels]].
 
 ## Feature tags and heavy tests
 
