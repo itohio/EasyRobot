@@ -42,6 +42,27 @@ func bufferSize(n int) int {
 	return max(n+n/slackDivisor, minBufSize)
 }
 
+// outLenOf returns how many samples p writes for src: through OutLen when p is a Sizer, else through Process with a
+// nil dst. A nil src has no length: a Sizer is told 0 and another processor sees the nil.
+func outLenOf[DST, SRC any](p Processor[DST, SRC], src buffer.Reader[SRC]) int {
+	if s, ok := p.(Sizer); ok {
+		if src == nil {
+			return s.OutLen(0)
+		}
+		return s.OutLen(src.Len())
+	}
+	return p.Process(nil, src)
+}
+
+// outLenFrom returns how many samples p writes for n input samples: through OutLen when p is a Sizer, else through
+// Process with a nil dst and a reader that reports n.
+func outLenFrom[DST, SRC any](p Processor[DST, SRC], n int) int {
+	if s, ok := p.(Sizer); ok {
+		return s.OutLen(n)
+	}
+	return p.Process(nil, &sizeReader[SRC]{size: n})
+}
+
 // passThrough copies src to dst in small steps, so an empty Chain needs no buffer. It returns the samples dst gained (its Len
 // counts samples in every buffer type, where Write's n counts bits for a BitRing); with a nil dst it returns what src holds.
 func passThrough[T any](dst buffer.Writer[T], src buffer.Reader[T]) int {

@@ -23,3 +23,12 @@ type Processor[DST, SRC any] interface {
 	// Reset resets the processor state.
 	Reset()
 }
+
+// Sizer is an optional interface of a Processor: it says how many samples the processor writes for a given number
+// of input samples, without a Process(nil, ...) call. Chain and Adapter ask it, when the processor has it, wherever
+// they size a buffer or a result; a processor without it is asked through Process with a nil dst, as before.
+type Sizer interface {
+	// OutLen returns the theoretical maximum number of samples Process writes after reading in samples (in is 0
+	// when there is no source to measure).
+	OutLen(in int) int
+}
