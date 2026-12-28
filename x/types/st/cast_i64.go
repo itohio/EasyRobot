@@ -1,4 +1,4 @@
-//go:build amd64 || arm64 || ppc64 || ppc64le || mips64 || mips64le || riscv64 || s390x
+//go:build !(386 || arm || mips || mipsle)
 
 package st
 
@@ -8,6 +8,11 @@ import (
 
 	"math"
 )
+
+// Built by every port whose int is not 32 bits; the ports with a 32-bit int (386, arm, mips, mipsle) are listed in the
+// build tags of cast_i32.go and convert_i32.go. The array has no element on a 32-bit int, so a 32-bit port missing
+// from that list stops the build here.
+var _ [1]struct{} = [^uint(0) >> 63]struct{}{}
 
 // clampableToInt is now in helpers package as ClampableToInt
 

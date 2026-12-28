@@ -1,4 +1,4 @@
-//go:build amd64 || arm64 || ppc64 || ppc64le || mips64 || mips64le || riscv64 || s390x
+//go:build !(386 || arm || mips || mipsle)
 
 package st
 
@@ -7,6 +7,9 @@ import (
 
 	"math"
 )
+
+// Built by every port whose int is not 32 bits; see cast_i64.go. The array has no element on a 32-bit int.
+var _ [1]struct{} = [^uint(0) >> 63]struct{}{}
 
 // convertToInt dispatches to specific int conversion functions (int = int64 on 64-bit)
 func convertToInt[U Number](dst []int, src []U, n int) {

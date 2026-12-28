@@ -8,6 +8,9 @@ import (
 	"math"
 )
 
+// Built by the ports with a 32-bit int; see cast_i32.go. A wider int stops the build.
+var _ [1]struct{} = [^uint(0) >> 31]struct{}{}
+
 // convertToInt dispatches to specific int conversion functions (int = int32 on 32-bit)
 func convertToInt[U Number](dst []int, src []U, n int) {
 	if n == 0 {
