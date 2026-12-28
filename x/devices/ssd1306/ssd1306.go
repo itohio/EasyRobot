@@ -54,9 +54,16 @@ const (
 	pageLen = winLen + 1 + Width // 141
 )
 
+// txer is the one thing of an I2C bus the display uses: a devices.I2C and a machine.I2C (txer_tinygo.go) both have it.
+type txer interface {
+	Tx(addr uint16, w, r []byte) error
+}
+
+var _ txer = devices.I2C(nil)
+
 // Device is one display. The zero value is not usable: use New or NewWithBuffer.
 type Device struct {
-	bus     devices.I2C
+	bus     txer
 	addr    uint16
 	spec    *chipSpec     // the chip's start-up commands and the way it addresses a page
 	cmd     [10]byte      // a command transaction: control byte, then up to nine command bytes
@@ -79,7 +86,7 @@ var (
 // New returns a display on bus at addr (Address, normally) that holds no frame: Paint draws it a page at a time through one 141-byte
 // buffer (one transaction a page). It allocates the display and its one-page band; it does not talk to the display. The options (WithSH1106)
 // say what chip is on the panel; with none it is an SSD1306.
-func New(bus devices.I2C, addr uint16, opts ...Option) *Device {
+func New(bus txer, addr uint16, opts ...Option) *Device {
 	return newDevice(bus, addr, nil, opts)
 }
 
@@ -87,7 +94,7 @@ func New(bus devices.I2C, addr uint16, opts ...Option) *Device {
 // (or fb.WrapMono over a static array); the frame is not copied and stays the caller's. It is an error (devices.ErrInvalidValue) if frame is
 // nil, is not 128x64, is banded, or is not in the Pages layout with a lit pixel a set bit: the picture would be wrong on the panel.
 // It does not talk to the display. The options are New's.
-func NewWithBuffer(bus devices.I2C, addr uint16, frame *fb.Mono, opts ...Option) (*Device, error) {
+func NewWithBuffer(bus txer, addr uint16, frame *fb.Mono, opts ...Option) (*Device, error) {
 	if err := checkFrame(frame); err != nil {
 		return nil, fmt.Errorf("ssd1306: frame: %w", err)
 	}
@@ -95,7 +102,7 @@ func NewWithBuffer(bus devices.I2C, addr uint16, frame *fb.Mono, opts ...Option)
 }
 
 // newDevice is what both constructors call: frame is nil for the unbuffered display.
-func newDevice(bus devices.I2C, addr uint16, frame *fb.Mono, opts []Option) *Device {
+func newDevice(bus txer, addr uint16, frame *fb.Mono, opts []Option) *Device {
 	var c config
 	for _, o := range opts {
 		o(&c)
@@ -168,14 +175,14 @@ func (d *Device) Errors() uint32 { return d.errs }
 func (d *Device) Probe() bool { return d.bus.Tx(d.addr, nil, d.rx[:]) == nil }
 
 // Probe asks the device at addr on bus for one byte and reports whether it answered. (It allocates the byte; a Device's Probe does not.)
-func Probe(bus devices.I2C, addr uint16) bool {
+func Probe(bus txer, addr uint16) bool {
 	var b [1]byte
 	return bus.Tx(addr, nil, b[:]) == nil
 }
 
 // Detect probes the two addresses a display can have, 0x3C (Address) then 0x3D, and returns the first that answers. found is false when
 // neither does, and the address is then Address.
-func Detect(bus devices.I2C) (addr uint16, found bool) {
+func Detect(bus txer) (addr uint16, found bool) {
 	for _, a := range [...]uint16{Address, Address + 1} {
 		if Probe(bus, a) {
 			return a, true
