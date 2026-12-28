@@ -23,7 +23,6 @@ package ssd1306
 
 import (
 	"fmt"
-	"unsafe"
 
 	"github.com/itohio/EasyRobot/x/devices"
 	"github.com/itohio/tinygui/fb"
@@ -245,7 +244,7 @@ func (d *Device) run(cmds [][]byte, first *error, stop bool) bool {
 // returns the first bus error, wrapped.
 func (d *Device) Paint(draw func(fb.Canvas)) error {
 	if d.frame == nil {
-		return fb.PaintPages(d, d.scratch, Width, Height, draw)
+		return fb.PaintPages((*inPlace)(d), d.scratch, Width, Height, draw)
 	}
 	d.frame.Clear(fb.Dark)
 	draw(d.frame)
@@ -260,14 +259,26 @@ func (d *Device) Paint(draw func(fb.Canvas)) error {
 
 // WritePage puts data, the 128 columns of one page in the Pages layout, on page 0..7 of the display (fb.PageWriter), in one transaction:
 // the window set to that page, then the page (each command behind a Co=1 control byte, then the data control byte: datasheet 8.1.5.1).
-// It is devices.ErrInvalidValue for a page or length that is not the panel's. data is copied into the display's page buffer unless it is that
-// buffer already, as an unbuffered Paint has it.
-func (d *Device) WritePage(page int, data []byte) error {
+// It is devices.ErrInvalidValue for a page or length that is not the panel's. data is copied into the display's page buffer.
+func (d *Device) WritePage(page int, data []byte) error { return d.writePage(page, data, true) }
+
+// inPlace is the display as an unbuffered Paint hands it to fb.PaintPages: its WritePage takes the page's columns to be already in the
+// display's page buffer (the band the scratch canvas draws into) and sends them without copying. It is the same memory as the Device, so
+// the conversion costs nothing, and only Paint makes one: a caller of the display's own WritePage always gets the copy.
+type inPlace Device
+
+// WritePage sends page, whose data are the columns already in the page buffer.
+func (p *inPlace) WritePage(page int, data []byte) error {
+	return (*Device)(p).writePage(page, data, false)
+}
+
+// writePage sends one page as a transaction; copyIn says data is the caller's and has to be copied into the page buffer first.
+func (d *Device) writePage(page int, data []byte, copyIn bool) error {
 	if uint(page) >= pages || len(data) != Width {
 		return fmt.Errorf("ssd1306: page %d with %d bytes: %w", page, len(data), devices.ErrInvalidValue)
 	}
 	d.page[d.spec.pageAt[0]], d.page[d.spec.pageAt[1]] = d.spec.pageBase|byte(page), d.spec.pageBase|byte(page) // the window's first and last page, or the page command
-	if unsafe.SliceData(data) != &d.page[d.dataAt] {
+	if copyIn {
 		copy(d.page[d.dataAt:], data)
 	}
 	if err := d.tx(d.page[:d.dataAt+Width]); err != nil {
