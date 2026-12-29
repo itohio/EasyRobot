@@ -300,6 +300,9 @@ func (f *FFT2D) ifftRow(row vec.Vector) {
 
 // Convolve performs 2D convolution of signal matrix with kernel matrix using FFT.
 // Uses destination-based API with no allocations.
+//
+// The result is the full convolution, like FFT1D.Convolve on both axes: the (r1+r2-1) x (c1+c2-1) block of dst at the
+// top left; every element of dst outside it is set to zero.
 func (f *FFT2D) Convolve(dst, signal, kernel matTypes.Matrix) {
 	sigRows, sigCols := signal.Rows(), signal.Cols()
 	kernRows, kernCols := kernel.Rows(), kernel.Cols()
@@ -338,6 +341,11 @@ func (f *FFT2D) Convolve(dst, signal, kernel matTypes.Matrix) {
 // Correlate performs 2D cross-correlation of signal1 with signal2 using FFT.
 // Cross-correlation is similar to convolution but with one signal time-reversed.
 // Uses destination-based API with no allocations.
+//
+// The result is the full layout of FFT1D.Correlate on both axes: for signals of r1 x c1 and r2 x c2 elements, the
+// (r1+r2-1) x (c1+c2-1) block of dst at the top left holds R[k,l] = sum_{m,n} signal1[m+k,n+l] * signal2[m,n] at
+// dst[k+r2-1][l+c2-1], k from -(r2-1) to r1-1 and l from -(c2-1) to c1-1, so zero lag is at dst[r2-1][c2-1]. Every
+// element of dst outside the block is set to zero; dst may be smaller than the transform.
 func (f *FFT2D) Correlate(dst, signal1, signal2 matTypes.Matrix) {
 	sig1Rows, sig1Cols := signal1.Rows(), signal1.Cols()
 	sig2Rows, sig2Cols := signal2.Rows(), signal2.Cols()
@@ -367,8 +375,14 @@ func (f *FFT2D) Correlate(dst, signal1, signal2 matTypes.Matrix) {
 	// For correlation, multiply sig1 with the conjugate of sig2 (as FFT1D.Correlate does)
 	mulPacked(sig1Freq.Flat(), sig2Freq.Flat(), f.cols, true)
 
-	// Inverse FFT to destination
-	f.Backward(dst, sig1Freq)
+	// Inverse FFT into the second spectrum: the circular correlation has the lags before zero at the far end of each axis
+	// of the transform, past a dst that is only the result's size.
+	f.Backward(sig2Freq, sig1Freq)
 
+	circ := sig2Freq.(mat.Matrix)
+	out := dst.(mat.Matrix)
+	for i := 0; i < resultRows; i++ {
+		placeLags(out[i], circ[(i-(sig2Rows-1)+f.rows)%f.rows][:f.cols], sig1Cols, sig2Cols)
+	}
 	zeroOutside(dst, resultRows, resultCols)
 }

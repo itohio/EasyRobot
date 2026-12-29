@@ -206,6 +206,8 @@ func (f *FFT1DC) backward(src, dst types.Tensor) {
 
 // Convolve performs 1D convolution of signal with kernel using complex FFT.
 // Uses destination-based API with no allocations.
+//
+// The result is the full convolution, like numpy.convolve: n1+n2-1 values, dst[i] = sum_j signal[j] * kernel[i-j].
 func (f *FFT1DC) Convolve(dst, signal, kernel types.Tensor) {
 	sigLen := signal.Size()
 	kernLen := kernel.Size()
@@ -279,6 +281,10 @@ func (f *FFT1DC) Convolve(dst, signal, kernel types.Tensor) {
 // Correlate performs 1D cross-correlation of signal1 with signal2 using complex FFT.
 // Cross-correlation is similar to convolution but with one signal conjugated.
 // Uses destination-based API with no allocations.
+//
+// The result is the full layout, like numpy.correlate(signal1, signal2, "full"): n1+n2-1 values for signals of n1 and
+// n2 samples, dst[j] = sum_n signal1[n+k] * conj(signal2[n]) for the lag k = j-(n2-1), so the lags run from -(n2-1) at
+// dst[0], through zero lag at dst[n2-1], to n1-1 at dst[n1+n2-2]. What follows the result in dst is set to zero.
 func (f *FFT1DC) Correlate(dst, signal1, signal2 types.Tensor) {
 	sig1Len := signal1.Size()
 	sig2Len := signal2.Size()
@@ -321,13 +327,12 @@ func (f *FFT1DC) Correlate(dst, signal1, signal2 types.Tensor) {
 		sig1FreqData[i] *= complex64(complex(real(sig2FreqData[i]), -imag(sig2FreqData[i])))
 	}
 
-	// Inverse FFT to destination (need to use fftSize FFT)
-	corrFFT.Backward(dst, sig1Freq)
+	// Inverse FFT into the second spectrum: the circular correlation has the lags before zero at the end of the transform,
+	// past a dst that is only resultLen long.
+	corrFFT.Backward(sig2Freq, sig1Freq)
 
 	dstData := types.GetTensorData[[]complex64](dst)
-	if resultLen > len(dstData) {
-		resultLen = len(dstData)
-	}
+	placeLags(dstData, types.GetTensorData[[]complex64](sig2Freq)[:fftSize], sig1Len, sig2Len)
 	for i := resultLen; i < len(dstData); i++ {
 		dstData[i] = 0
 	}

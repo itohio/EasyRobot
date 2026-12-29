@@ -19,8 +19,9 @@ import (
 
 // standaloneGoldenMD5 hashes, bit for bit, what the standalone transforms write: FFT1D, FFT1DC, FFT2D and FFT2DC, Forward,
 // Backward, Convolve and Correlate (the 2D complex one has Forward and Correlate), at 8..4096 points (2D: 4x4 to 64x64),
-// plus sizes that do not fill the transform (odd lengths, a non-square shape). Each call runs twice on the same object, so
-// the second runs on whatever the first left in it. Recorded per architecture (arm64 fuses the float32 multiply-add).
+// plus sizes that do not fill the transform (odd lengths, a non-square shape). Correlate writes the full lag layout
+// (zero lag at index n2-1; see fft_lags.go).
+// Each call runs twice on the same object, so the second runs on whatever the first left in it. Recorded per architecture (arm64 fuses the float32 multiply-add).
 func standaloneGoldenMD5() string {
 	h := md5.New()
 	var b [4]byte
@@ -176,8 +177,8 @@ func standaloneGoldenMD5() string {
 }
 
 var standaloneGoldenWant = map[string]string{
-	"arm64": "a1454a9ad6d3982216fa70ff3d86c8a6",
-	"amd64": "22a5099f6efc603f1f44ed1bf3345b14",
+	"arm64": "24e29656d865a3e07a88921d0159bfb6",
+	"amd64": "bd03c66b36c9cc3a5e6c4579a6f86d63",
 }
 
 func TestStandaloneFFTGolden(t *testing.T) {

@@ -65,7 +65,8 @@ func TestFFT2D_ConvolveMatchesDirect(t *testing.T) {
 }
 
 // TestFFT2D_CorrelateLags checks FFT2D.Correlate against the sum its 1D counterpart FFT1D.Correlate uses,
-// R[k,l] = sum_{m,n} a[m+k, n+l] * b[m,n], for the lags k, l >= 0 (stored at dst[k][l]).
+// R[k,l] = sum_{m,n} a[m+k, n+l] * b[m,n], for every lag k from -(r2-1) to r1-1 and l from -(c2-1) to c1-1, stored at
+// dst[k+r2-1][l+c2-1] (zero lag at dst[r2-1][c2-1]).
 func TestFFT2D_CorrelateLags(t *testing.T) {
 	defer deadline(t)()
 	for _, s := range fft2dShapes {
@@ -78,18 +79,18 @@ func TestFFT2D_CorrelateLags(t *testing.T) {
 			f := NewFFT2D(rows, cols)
 			dst := mat.New(rows, cols)
 			f.Correlate(dst, mat.New(r1, c1, a...), mat.New(r2, c2, b...))
-			for k := 0; k < r1; k++ {
-				for l := 0; l < c1; l++ {
+			for k := -(r2 - 1); k < r1; k++ {
+				for l := -(c2 - 1); l < c1; l++ {
 					want := 0.0
 					for m := 0; m < r2; m++ {
 						for n := 0; n < c2; n++ {
-							if m+k < r1 && n+l < c1 {
+							if m+k >= 0 && m+k < r1 && n+l >= 0 && n+l < c1 {
 								want += float64(a[(m+k)*c1+n+l]) * float64(b[m*c2+n])
 							}
 						}
 					}
-					if d := math.Abs(float64(dst[k][l]) - want); d > 1e-4 {
-						t.Fatalf("R[%d,%d] = %v, want %v (diff %g)", k, l, dst[k][l], want, d)
+					if d := math.Abs(float64(dst[k+r2-1][l+c2-1]) - want); d > 1e-4 {
+						t.Fatalf("R[%d,%d] = %v, want %v (diff %g)", k, l, dst[k+r2-1][l+c2-1], want, d)
 					}
 				}
 			}

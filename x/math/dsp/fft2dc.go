@@ -352,7 +352,9 @@ func (f FFT2DC) Convolve(dst, signal, kernel types.Tensor) {
 // Cross-correlation is similar to convolution but with one signal conjugated.
 // Uses destination-based API with no allocations.
 //
-// The lags k, l >= 0 are R[k,l] = sum a[m+k,n+l] * conj(b[m,n]), stored at dst[k][l]. The size rule is Convolve's: the
+// The result is the full layout of FFT1DC.Correlate on both axes: for signals of r1 x c1 and r2 x c2 elements, the
+// (r1+r2-1) x (c1+c2-1) block at the top left of dst holds R[k,l] = sum a[m+k,n+l] * conj(b[m,n]) at
+// dst[k+r2-1][l+c2-1], k from -(r2-1) to r1-1 and l from -(c2-1) to c1-1, so zero lag is at dst[r2-1][c2-1]. The size rule is Convolve's: the
 // transform must be at least (signal1 rows + signal2 rows - 1) x (signal1 columns + signal2 columns - 1), else Correlate
 // panics, naming the size it needs; a larger transform is zero-padded and gives the same lags. dst receives the
 // transform's rows x columns block; every element outside the top-left result block is set to zero.
@@ -397,8 +399,15 @@ func (f *FFT2DC) Correlate(dst, signal1, signal2 types.Tensor) {
 		sig1FreqData[i] *= complex64(complex(real(sig2FreqData[i]), -imag(sig2FreqData[i])))
 	}
 
-	// Inverse FFT to destination
-	f.Backward(dst, sig1Freq)
+	// Inverse FFT into the second spectrum: the circular correlation has the lags before zero at the far end of each axis
+	// of the transform.
+	f.Backward(sig2Freq, sig1Freq)
 
+	circ := types.GetTensorData[[]complex64](sig2Freq)
+	out := types.GetTensorData[[]complex64](dst)
+	for i := 0; i < resultRows; i++ {
+		src := (i - (sig2Rows - 1) + f.rows) % f.rows
+		placeLags(out[i*f.cols:(i+1)*f.cols], circ[src*f.cols:(src+1)*f.cols], sig1Cols, sig2Cols)
+	}
 	f.zeroOutside(dst, resultRows, resultCols)
 }

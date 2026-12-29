@@ -47,7 +47,7 @@ evidence: "go test -count=1 -v ./x/math/dsp/ → ok, 71 PASS (2026-11-09); probe
 - [ ] FFT2D Convolve/Correlate: complex multiply on packed rows (Re/Im halves), conjugate for correlation — x/math/dsp/fft2d.go:308-310,373-375 #p1 #ER-022
 - [ ] FFT2DC Convolve/Correlate: transform both inputs at [f.rows,f.cols] = NextPow2(result) — x/math/dsp/fft2dc.go:275-284,346-355 #p1 #ER-022
 - [ ] FFT1DC.Convolve: size FFT from resultLen, never reuse a smaller receiver — x/math/dsp/fft1dc.go:200-211 #p1 #ER-022
-- [ ] Define one correlation output convention (full lags −(M−1)..N−1, lag-0 index documented) for all four Correlate methods — x/math/dsp/fft1d.go:288-294; x/math/dsp/fft1dc.go:303-310 #p1 #ER-022
+- [x] Define one correlation output convention (full lags −(M−1)..N−1, lag-0 index documented) for all four Correlate methods — done: every Correlate returns the full layout, zero lag at index M−1 (2D: [M_r−1][M_c−1]), like numpy.correlate "full"; see the Correlate doc comments in x/math/dsp #p1 #ER-022
 - [ ] Complex variants: no per-call allocation (use receiver scratch / pool) or drop the "no allocations" doc claim — x/math/dsp/fft1dc.go:214-215,271-275 #p2
 - [ ] 2D tail zeroing per row — x/math/dsp/fft2d.go:315-322; x/math/dsp/fft2dc.go:318-325 #p2
 - [ ] Tests: 2D conv/corr vs naive; correlation negative lags; mis-sized receivers — x/math/dsp/fft2d_test.go #p2
