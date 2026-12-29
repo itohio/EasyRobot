@@ -176,7 +176,7 @@ func newVarintOp(spec FieldSpec) ExpressionOp {
 			consumed = n
 		}
 		if consumed <= 0 {
-			return varintDecodeFailed(state, packet, offset, maxLen)
+			return varintDecodeFailed(state, maxLen)
 		}
 		state.AddField(DecodedField{Name: spec.Name, Offset: offset, Value: value, Type: spec.Type})
 		state.SetOffset(offset + consumed)
@@ -186,14 +186,18 @@ func newVarintOp(spec FieldSpec) ExpressionOp {
 }
 
 // varintDecodeFailed classifies an undecodable varint as need-more or drop.
-func varintDecodeFailed(state State, packet []byte, offset, maxLen int) (Decision, bool) {
-	if maxLen > 0 && len(packet) > offset && (packet[offset+maxLen-1]&0x80) != 0 {
-		return fieldNeedMore(state)
+func varintDecodeFailed(state State, maxLen int) (Decision, bool) {
+	if varintMalformed(maxLen) {
+		return fieldDrop(state)
 	}
-	if maxLen < maxVarintLen {
-		return fieldNeedMore(state)
-	}
-	return fieldDrop(state)
+	return fieldNeedMore(state)
+}
+
+// varintMalformed reports whether a varint that failed to decode in a window of maxLen bytes is malformed for good.
+// decodeVarintU fails only when every byte it looked at continues; with fewer than maxVarintLen bytes available the
+// terminating byte may still arrive, with maxVarintLen of them it can never fit a 64-bit value.
+func varintMalformed(maxLen int) bool {
+	return maxLen >= maxVarintLen
 }
 
 // newFixedWidthOp decodes numeric fields with a statically known size.
