@@ -24,6 +24,7 @@ type Obs struct {
 	Reward    float64 // valence of the last step
 	ToySolved bool
 	Probe     float64 // the latest skill probe success in [0,1], -1 before the first
+	ProbeN    int     // how many probes have been taken
 }
 
 // Observe draws the current view. It uses the dynamics stream (evil marks), so it is called once a step.

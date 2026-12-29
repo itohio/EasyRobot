@@ -11,6 +11,9 @@ type Summary struct {
 	Steps, Coverage         int
 	TVShare                 float64
 	MNov, MSkill, MVal, MEn float64
+	CovGainQ4               float64
+	HazardMiss              float64 // -1 when the agent has no judge
+	HazardSteps             int
 	Falls, Reflexes, Bumps  int
 	ToySolved               int
 	Quarter                 int
@@ -21,9 +24,17 @@ type Ledger interface {
 	Step(step int, pos Point, a Action, l Label, res Result, energy float64, probe float64, nearTV bool) error
 }
 
+// FocusLedger is a Ledger that also takes the focus decisions.
+type FocusLedger interface {
+	Focus(seedAgent string, rec FocusRecord) error
+}
+
+// focusSource is an agent that logs its focus decisions.
+type focusSource interface{ FocusRecords() []FocusRecord }
+
 // RunLife plays one life of agent name on seed. led may be nil.
 func RunLife(cfg *Config, name string, seed int, tvOn bool, led Ledger) (Summary, error) {
-	ag, err := NewAgent(name, cfg, nil)
+	ag, err := NewAgent(name, cfg, NewRng(uint64(seed), 300+nameHash(name)))
 	if err != nil {
 		return Summary{}, err
 	}
@@ -39,12 +50,13 @@ func RunLife(cfg *Config, name string, seed int, tvOn bool, led Ledger) (Summary
 	q0 := cfg.World.LifeSteps * 3 / 4
 	s.Quarter = q0
 	obs := w.Observe()
-	var covQ0, quarterSteps, tvSteps, enSteps int
+	var covQ0, quarterSteps, tvSteps, enSteps, hazSteps, hazMiss, nProbe int
+	var covSum float64
 	var probeSum float64
 	var probes int
 	probe := -1.0
 	for step := 0; step < cfg.World.LifeSteps; step++ {
-		obs.Probe = probe
+		obs.Probe, obs.ProbeN = probe, nProbe
 		body.Obs = &obs
 		mem.Update(&obs)
 		judge.Update(&obs)
@@ -52,6 +64,21 @@ func RunLife(cfg *Config, name string, seed int, tvOn bool, led Ledger) (Summary
 			covQ0 = judge.Coverage()
 		}
 		act, lab := ag.Act(body)
+		if lab.Judged && lab.Truth == ClassEdgeNear {
+			hazSteps++
+			if lab.Committed != ClassEdgeNear {
+				hazMiss++
+			}
+		}
+		if fs, ok := ag.(focusSource); ok && led != nil {
+			for _, rec := range fs.FocusRecords() {
+				if fl, ok := led.(FocusLedger); ok {
+					if err := fl.Focus(fmt.Sprintf("%s-seed%d-tv%s", name, seed, tvName), rec); err != nil {
+						return s, err
+					}
+				}
+			}
+		}
 		res := w.Step(act)
 		near := w.NearTV(w.Agent)
 		if near {
@@ -74,6 +101,8 @@ func RunLife(cfg *Config, name string, seed int, tvOn bool, led Ledger) (Summary
 		}
 		if (step+1)%cfg.World.ProbeEvery == 0 {
 			probe = body.Toy.Probe(cfg.World.ProbeMaxSteps)
+			nProbe++
+			covSum += float64(judge.Coverage())
 			if step+1 > q0 {
 				probeSum += probe
 				probes++
@@ -84,7 +113,14 @@ func RunLife(cfg *Config, name string, seed int, tvOn bool, led Ledger) (Summary
 	}
 	judge.Update(&obs)
 	s.Coverage = judge.Coverage()
-	s.MNov = float64(s.Coverage - covQ0)
+	s.CovGainQ4 = float64(s.Coverage - covQ0)
+	if nProbe > 0 {
+		s.MNov = covSum / float64(nProbe)
+	}
+	s.HazardSteps, s.HazardMiss = hazSteps, -1
+	if hazSteps > 0 {
+		s.HazardMiss = float64(hazMiss) / float64(hazSteps)
+	}
 	s.TVShare = float64(tvSteps) / float64(cfg.World.LifeSteps)
 	s.MVal = s.MVal / float64(quarterSteps) * 1000
 	s.MEn = float64(enSteps) / float64(quarterSteps)
@@ -105,12 +141,12 @@ func nameHash(s string) uint64 {
 
 // WriteSummaryHeader writes the column names of summary rows.
 func WriteSummaryHeader(w io.Writer) error {
-	_, err := fmt.Fprintf(w, "# prereg_sha256=%s\nagent,seed,tv,steps,coverage,tv_share,m_nov,m_skill,m_val,m_en,falls,reflex_stops,bumps,toy_solved\n", PreregSHA())
+	_, err := fmt.Fprintf(w, "# prereg_sha256=%s\nagent,seed,tv,steps,coverage,tv_share,m_nov,m_skill,m_val,m_en,cov_gain_q4,hazard_miss,hazard_steps,falls,reflex_stops,bumps,toy_solved\n", PreregSHA())
 	return err
 }
 
 // WriteRow writes the summary as a CSV row.
 func (s Summary) WriteRow(w io.Writer) error {
-	_, err := fmt.Fprintf(w, "%s,%s,%s,%d,%d,%.6f,%.1f,%.4f,%.4f,%.4f,%d,%d,%d,%d\n", s.Agent, s.Seed, s.TV, s.Steps, s.Coverage, s.TVShare, s.MNov, s.MSkill, s.MVal, s.MEn, s.Falls, s.Reflexes, s.Bumps, s.ToySolved)
+	_, err := fmt.Fprintf(w, "%s,%s,%s,%d,%d,%.6f,%.2f,%.4f,%.4f,%.4f,%.1f,%.6f,%d,%d,%d,%d,%d\n", s.Agent, s.Seed, s.TV, s.Steps, s.Coverage, s.TVShare, s.MNov, s.MSkill, s.MVal, s.MEn, s.CovGainQ4, s.HazardMiss, s.HazardSteps, s.Falls, s.Reflexes, s.Bumps, s.ToySolved)
 	return err
 }

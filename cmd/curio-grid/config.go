@@ -81,6 +81,15 @@ type Config struct {
 	} `json:"seeds"`
 	World  WorldCfg            `json:"world"`
 	Agents map[string]AgentCfg `json:"agents"`
+	Judge  JudgeCfg            `json:"judge"`
+}
+
+// JudgeCfg is the "judge" block of configs.json.
+type JudgeCfg struct {
+	Accuracies []float64 `json:"accuracies"`
+	Kappas     []float64 `json:"kappas"`
+	Commit     []string  `json:"commit"`
+	BeliefStay float64   `json:"beliefStay"`
 }
 
 // LoadConfig parses the embedded configs.json.

@@ -3,10 +3,15 @@ package main
 import (
 	"fmt"
 	"math"
+	"strings"
 )
 
 // Label says what an agent was doing in a step, for the ledger.
-type Label struct{ State, Focus string }
+type Label struct {
+	State, Focus, Reason string
+	Truth, Committed     Class
+	Judged               bool // a judge agent: Truth and Committed are set
+}
 
 // Agent is a decision layer. Everything below it (the world, the fall reflex, the options) is shared.
 type Agent interface {
@@ -15,10 +20,16 @@ type Agent interface {
 }
 
 // AgentNames lists the baseline agents of this step in a fixed order.
-var AgentNames = []string{"B0", "B1", "B2", "B3", "B5", "B6"}
+var AgentNames = []string{"B0", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "T-PE", "T-multi", "T-single", "Spec-novelty", "Spec-skill", "Spec-valence", "Spec-energy"}
 
 // NewAgent builds the named baseline with its configured parameters.
 func NewAgent(name string, cfg *Config, rng *Rng) (Agent, error) {
+	if strings.HasPrefix(name, "H4-") {
+		return newH4(name, cfg, rng)
+	}
+	if ag, ok := newFocusAgent(name, cfg, rng); ok {
+		return ag, nil
+	}
 	ac := cfg.Agents[name]
 	switch name {
 	case "B0":

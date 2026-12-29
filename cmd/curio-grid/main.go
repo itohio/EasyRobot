@@ -23,7 +23,7 @@ func main() {
 func run(args []string, out *os.File) error {
 	fs := flag.NewFlagSet("curio-grid", flag.ContinueOnError)
 	seedsF := fs.String("seeds", "dev", `"dev" for development seeds 0-9, or a comma list of development seeds`)
-	agentsF := fs.String("agents", strings.Join(AgentNames, ","), "comma list of agents")
+	agentsF := fs.String("agents", strings.Join(AgentNames, ","), `comma list of agents, or "h4" for the H4 judge sweep (TV off)`)
 	outDir := fs.String("out", "", "directory for summary.csv and the per-step ledgers (required)")
 	noLedger := fs.Bool("no-ledger", false, "write only the summary")
 	if err := fs.Parse(args); err != nil {
@@ -51,10 +51,15 @@ func run(args []string, out *os.File) error {
 	if err := WriteSummaryHeader(sf); err != nil {
 		return err
 	}
+	names := strings.Split(*agentsF, ",")
+	tvs := []bool{true, false}
+	if *agentsF == "h4" {
+		names, tvs = H4Names(cfg), []bool{false}
+	}
 	start := time.Now()
 	for _, seed := range seeds {
-		for _, name := range strings.Split(*agentsF, ",") {
-			for _, tv := range []bool{true, false} {
+		for _, name := range names {
+			for _, tv := range tvs {
 				tvName := map[bool]string{true: "on", false: "off"}[tv]
 				var led Ledger
 				var cl *CSVLedger
@@ -79,7 +84,7 @@ func run(args []string, out *os.File) error {
 			}
 		}
 	}
-	fmt.Fprintf(out, "%d seeds, %d agents, both TV conditions in %s; output in %s\n", len(seeds), len(strings.Split(*agentsF, ",")), time.Since(start).Round(time.Millisecond), *outDir)
+	fmt.Fprintf(out, "%d seeds, %d agents, %d TV condition(s) in %s; output in %s\n", len(seeds), len(names), len(tvs), time.Since(start).Round(time.Millisecond), *outDir)
 	return nil
 }
 

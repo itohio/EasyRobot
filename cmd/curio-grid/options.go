@@ -22,15 +22,17 @@ const (
 	OptBackOff
 	OptCharge
 	OptObserve
+	OptGoToState
 )
 
-var optNames = [...]string{"go-to", "explore-frontier", "wander", "push-toy", "orbit", "back-off", "charge", "observe"}
+var optNames = [...]string{"go-to", "explore-frontier", "wander", "push-toy", "orbit", "back-off", "charge", "observe", "go-to-state"}
 
 // Option runs until it ends or its step cap. Target is the cell type of go-to, Away the thing back-off moves away from (Edge or EvilFace).
 type Option struct {
 	Kind   OptKind
 	Target Cell
 	Away   Cell
+	State  int  // go-to-state: the machine state to walk to
 	Hold   bool // observe: stay until the cap instead of for one step
 	Max    int
 	n      int
@@ -109,6 +111,11 @@ func (o *Option) act(b *Body) (Action, bool) {
 		return b.Toy.Act(b.Rng, pos, m.Toy, m.Target, b.Obs.ToySolved, free, true), false
 	case OptOrbit:
 		return orbit(b), false
+	case OptGoToState:
+		if a, _, ok := m.stepToward(pos, func(p Point) bool { return p != pos && m.Passable(p) && cellState(m, p) == o.State }); ok {
+			return a, false
+		}
+		return exploreStep(b)
 	case OptBackOff:
 		return backOff(b, o.Away)
 	}
