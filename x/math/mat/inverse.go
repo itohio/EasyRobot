@@ -10,7 +10,17 @@ import (
 )
 
 const (
-	// SingularityTolerance is the tolerance for detecting singular matrices
+	// SingularityTolerance is the threshold under which Inverse reports ErrSingular. It is absolute: it is not scaled by
+	// the entries of the matrix. What is compared with it depends on the
+	// type. Matrix2x2 and Matrix3x3 compare |det| (so a scaled identity s*I fails below s = 1e-3 for 2x2 and 1e-2 for
+	// 3x3, since det = s^n); Matrix4x4 and Matrix (LU by fp32.Getrf_IP) compare each pivot, the largest element of its
+	// column left in the elimination, strictly under the threshold (s*I fails below s = 1e-6).
+	//
+	// So at a small scale a well conditioned matrix is rejected (a sensor covariance in units where it is 1e-7 cannot be
+	// inverted), and at a large scale a nearly singular one is accepted, its inverse then limited by float32 rounding: the
+	// pivot left by [[1,1],[1,1+e]] with e one float32 step is 1.2e-7 and fails, the same matrix times 1000 leaves 6.1e-5
+	// and passes. Scale a matrix to entries near 1 before inverting it, and scale the inverse back, when either matters.
+	// Matrix.Rank uses the same 1e-6 for its pivots; the pseudo-inverse is another rule.
 	SingularityTolerance = 1e-6
 )
 
@@ -50,7 +60,8 @@ func (e *kindError) Unwrap() error { return e.kind }
 func errKind(kind error, msg string) error { return &kindError{msg: msg, kind: kind} }
 
 // Inverse calculates the inverse of a square matrix using LU decomposition.
-// Returns an error if the matrix is not square or singular.
+// Returns an error if the matrix is not square or singular: a pivot of the elimination with an absolute value under
+// SingularityTolerance (1e-6) is singular, whatever the scale of the matrix (see SingularityTolerance).
 // dst receives the result: a Matrix of the same size, or a pointer to a Matrix2x2, Matrix3x3 or Matrix4x4 of the
 // same size. A dst of another size is ErrSizeMismatch, one of another kind ErrUnsupportedDst.
 func (m Matrix) Inverse(dst matTypes.Matrix) error {
@@ -181,7 +192,8 @@ func unsupportedDst(dst matTypes.Matrix) error {
 	return errKind(ErrUnsupportedDst, fmt.Sprintf("inverse: unsupported destination type %s", typeName(dst)))
 }
 
-// Inverse calculates the inverse of a Matrix2x2 using direct formula.
+// Inverse calculates the inverse of a Matrix2x2 using direct formula. A determinant with an absolute value under
+// SingularityTolerance (1e-6) is singular, whatever the scale of the matrix: s*I is rejected below s = 1e-3.
 func (m Matrix2x2) Inverse(dst matTypes.Matrix) error {
 	det := m.Det()
 	if math32.Abs(det) < SingularityTolerance {
@@ -206,7 +218,8 @@ func putMatrix2x2(dst matTypes.Matrix, inv Matrix2x2) error {
 	return putSquare(dst, 2, func(i, j int) float32 { return inv[i][j] })
 }
 
-// Inverse calculates the inverse of a Matrix3x3 using direct formula.
+// Inverse calculates the inverse of a Matrix3x3 using direct formula. A determinant with an absolute value under
+// SingularityTolerance (1e-6) is singular, whatever the scale of the matrix: s*I is rejected below s = 1e-2.
 func (m Matrix3x3) Inverse(dst matTypes.Matrix) error {
 	det := m.Det()
 	if math32.Abs(det) < SingularityTolerance {
@@ -236,7 +249,8 @@ func putMatrix3x3(dst matTypes.Matrix, inv Matrix3x3) error {
 
 // Inverse calculates the inverse of a Matrix4x4 by Gauss-Jordan elimination
 // with partial (row) pivoting, so matrices with a zero leading element such
-// as 90° poses invert correctly.
+// as 90° poses invert correctly. A pivot with an absolute value under SingularityTolerance (1e-6) is singular, whatever
+// the scale of the matrix: s*I is rejected below s = 1e-6.
 func (m Matrix4x4) Inverse(dst matTypes.Matrix) error {
 	a := m
 	inv := Matrix4x4{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}

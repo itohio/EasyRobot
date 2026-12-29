@@ -57,8 +57,8 @@ func TestFFT2DC_ConvolveMatchesDirect(t *testing.T) {
 	}
 }
 
-// TestFFT2DC_CorrelateLags checks the lags k, l >= 0 of FFT2DC.Correlate, R[k,l] = sum a[m+k,n+l]*conj(b[m,n]), the
-// convention of FFT1DC.Correlate, stored at dst[k][l].
+// TestFFT2DC_CorrelateLags checks every lag of FFT2DC.Correlate, R[k,l] = sum a[m+k,n+l]*conj(b[m,n]) for k from -(r2-1) to
+// r1-1 and l from -(c2-1) to c1-1, the convention of FFT1DC.Correlate, stored at dst[k+r2-1][l+c2-1].
 func TestFFT2DC_CorrelateLags(t *testing.T) {
 	defer deadline(t)()
 	for _, s := range fft2dShapes {
@@ -72,18 +72,19 @@ func TestFFT2DC_CorrelateLags(t *testing.T) {
 			dst := tensor.New(types.C64, shape.NewShape(f.rows, f.cols))
 			f.Correlate(dst, a, b)
 			got := types.GetTensorData[[]complex64](dst)
-			for k := 0; k < r1; k++ {
-				for l := 0; l < c1; l++ {
+			for k := -(r2 - 1); k < r1; k++ {
+				for l := -(c2 - 1); l < c1; l++ {
 					var want complex128
 					for m := 0; m < r2; m++ {
 						for n := 0; n < c2; n++ {
-							if m+k < r1 && n+l < c1 {
+							if m+k >= 0 && m+k < r1 && n+l >= 0 && n+l < c1 {
 								want += complex128(ad[(m+k)*c1+n+l]) * cmplx.Conj(complex128(bd[m*c2+n]))
 							}
 						}
 					}
-					if d := cmplx.Abs(complex128(got[k*f.cols+l]) - want); d > 1e-4 || math.IsNaN(d) {
-						t.Fatalf("R[%d,%d] = %v, want %v (diff %g)", k, l, got[k*f.cols+l], want, d)
+					at := (k+r2-1)*f.cols + l + c2 - 1
+					if d := cmplx.Abs(complex128(got[at]) - want); d > 1e-4 || math.IsNaN(d) {
+						t.Fatalf("R[%d,%d] = %v, want %v (diff %g)", k, l, got[at], want, d)
 					}
 				}
 			}

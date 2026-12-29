@@ -104,13 +104,12 @@ func TestFFT1DC_CorrelateMatchesNaive(t *testing.T) {
 	fft := NewFFT1DC(resultLen)
 	fft.Correlate(dst, sig1, sig2)
 
-	// Reference generated via:
-	// python3 -c "import numpy as np; a=np.array([1+0j,-0.5+0.5j,2-1j],dtype=np.complex64); b=np.array([0.5+0j,-1+2j],dtype=np.complex64); L=len(a)+len(b)-1; N=1; while N<L: N*=2; pa=np.zeros(N,dtype=np.complex64); pb=np.zeros(N,dtype=np.complex64); pa[:len(a)]=a; pb[:len(b)]=b; res=np.fft.ifft(np.fft.fft(pa)*np.conjugate(np.fft.fft(pb))); print(res[:L])"
+	// Reference: numpy.correlate(a, b, "full") for a=[1, -0.5+0.5j, 2-1j], b=[0.5, -1+2j]: the lags -1 to 2.
 	expected := []complex64{
+		-1 - 2i,
 		2 + 0.5i,
 		-4.25 - 2.75i,
 		1 - 0.5i,
-		-1 - 2i,
 	}
 	assertComplexSliceClose(t, types.GetTensorData[[]complex64](dst), expected, 1e-3)
 }

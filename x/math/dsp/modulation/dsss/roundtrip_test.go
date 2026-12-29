@@ -282,9 +282,19 @@ func runRoundtrip(t *testing.T, cfg Config, payload []byte, snrDb float32) {
 	// Verify receiver stats
 	require.Greater(t, finalTransmission.LockCount, 0, "Demodulator should have locked at least once during transmission")
 
-	// The SNR this receiver reports is not the per-sample SNR the stream was simulated at (see Demodulator.Quality), so the comparison is not
-	// asserted: a run whose only deviation is this one is skipped at the end, after every other check has passed.
-	snrOffConvention := wasLocked && snrDb < math32.Inf(1) && math32.Abs(snrDb-lockedQuality.SNR) > 8.0
+	// The SNR this receiver reports is per symbol after integration (Demodulator.Quality), so it is compared with the
+	// per-symbol SNR of the simulated stream, not with its per-sample SNR.
+	// The reading scatters around it by about 1 dB for a packet of 7 bytes and more (-0.1 to +2.2 dB over every case
+	// of this file); a packet of 1 byte is 8 symbols, too few for the noise estimate, and read +7 dB.
+	if wasLocked && snrDb < math32.Inf(1) {
+		tolerance := float64(3)
+		if len(payload) < 7 {
+			tolerance = 8
+		}
+		expectedSNR := test_utils.PerSymbolSNR(snrDb, cfg.SamplesPerChip*cfg.SpreadingFactor)
+		require.InDeltaf(t, expectedSNR, lockedQuality.SNR, tolerance,
+			"Receiver SNR is per symbol after integration: simulated %.2f dB per sample label, expected %.2f dB, measured %.2f dB", snrDb, expectedSNR, lockedQuality.SNR)
+	}
 
 	if wasLocked {
 		require.InDeltaf(t, expectedTxSignalStrength, lockedQuality.SignalStrength, 10.0,
@@ -352,10 +362,6 @@ func runRoundtrip(t *testing.T, cfg Config, payload []byte, snrDb float32) {
 		expectedBytes = expectedBytes[:len(decodedBytes)]
 	}
 	require.Equalf(t, expectedBytes, decodedBytes, "byte mismatch snr=%.1f", snrDb)
-
-	if snrOffConvention {
-		t.Skipf("q31: SNR convention undecided; see Demodulator.Quality doc (simulated %.2f dB, measured %.2f dB)", snrDb, lockedQuality.SNR)
-	}
 }
 
 func buildBits(t *testing.T, bitsPerSymbol int, symbols []byte) *buffer.Bits {

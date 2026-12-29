@@ -93,6 +93,21 @@ result2D := mat.New(109, 109) // signal + kernel - 1
 fft2D.Convolve(signal2D, kernel2D, result2D)
 ```
 
+## Cross-correlation
+
+`FFT1D`, `FFT1DC`, `FFT2D` and `FFT2DC` `Correlate(dst, a, b)` return the full layout, like
+`numpy.correlate(a, b, "full")`: for `a` of n1 and `b` of n2 samples, n1+n2-1 values, lag k = j-(n2-1) at
+`dst[j]`, where lag k is the sum over n of `a[n+k] * conj(b[n])` (no conjugate for real signals). The lags run from
+-(n2-1) at `dst[0]` to n1-1 at `dst[n1+n2-2]`, and **zero lag is at `dst[n2-1]`**; a signal that is `b` delayed
+by d samples peaks at `dst[n2-1+d]`. In 2D the same holds per axis: zero lag at `dst[r2-1][c2-1]`. `Convolve` is the
+full convolution, `dst[i] = sum_j a[j] * b[i-j]`, as `numpy.convolve`.
+
+```go
+fft := dsp.NewFFT1D(len(a) + len(b) - 1)
+fft.Correlate(dst, a, b) // dst has len(a)+len(b)-1 values
+delay := argmax(dst) - (len(b) - 1)
+```
+
 ## Window Functions
 
 ### Available Window Types

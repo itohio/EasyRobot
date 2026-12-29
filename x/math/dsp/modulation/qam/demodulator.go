@@ -263,8 +263,9 @@ func (d *Demodulator) unlockPLL() {
 
 // Quality implements modulation.Receiver.
 //
-// QualityStats.SNR is the post-integration, per-symbol SNR: the power of the ideal constellation point over the squared distance of the integrated symbol
-// from it, over the symbols decoded while the window had signal. It is not a per-sample SNR. Measured on the roundtrip harness (16-QAM, 384 samples per
+// QualityStats.SNR is the SNR per symbol after integration, in dB; this is the convention for dsss and qam. It is 10*log10 of the power
+// of the ideal constellation point over the mean squared distance of the integrated symbol from it, over the symbols decoded while the window had signal.
+// It is not a per-sample SNR: a stream at per-sample SNR S reads S + 10*log10(samples per symbol) (384 samples per symbol: S + 25.8 dB). Measured on the roundtrip harness (16-QAM, 384 samples per
 // symbol, 20 kHz carrier at 96 kHz, noise injected by test_utils.Transmit): it reads 29.9 to 31.6 dB above the SNR label test_utils gives, and the same
 // offset at every label from 10 to 30 dB. The offset follows the length of the packet, not the SNR: 31.6 dB at 7 bytes, 31.2 at 33, 30.7 at 16 and 64,
 // 30.1 at 128, 29.9 at 256, 30.1 at 512 and 30.0 to 30.1 at 1024 to 4096. The noise is seeded and only scaled between labels, so one packet length sees the
@@ -273,7 +274,7 @@ func (d *Demodulator) unlockPLL() {
 // 7 bytes), which narrows to about 30.0 dB over thousands. The label is 4.77 dB under the true per-sample SNR (the noise is uniform in +-sqrt(P), so its power is
 // P/3), so the reported SNR is about 25.2 dB (long packets) to 26.9 dB (7 bytes) above the per-sample SNR; 10*log10(384) = 25.8 dB. Method: inject at label X,
 // read the SNR reported once locked, subtract X; the 4.77 dB follows from the noise power (test_utils TestTransmitNoisePowerFollowsTheSNR) and was confirmed
-// to 0.06 dB for dsss, not re-measured on this stream. Owner question q31 decides whether this stays.
+// to 0.06 dB for dsss, not re-measured on this stream. The round-trip test asserts it against that expectation (test_utils.PerSymbolSNR).
 func (d *Demodulator) Quality() modulation.QualityStats {
 	stats := modulation.QualityStats{}
 

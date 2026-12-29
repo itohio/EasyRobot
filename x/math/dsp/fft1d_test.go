@@ -138,10 +138,12 @@ func naiveConvolve(a, b vec.Vector) []float32 {
 	return result
 }
 
+// naiveCorrelate is the full correlation: result[j] holds the lag j-(len(reference)-1), sum_n signal[n+lag]*reference[n].
 func naiveCorrelate(signal, reference vec.Vector) []float32 {
 	resultLen := len(signal) + len(reference) - 1
 	result := make([]float32, resultLen)
-	for lag := 0; lag < resultLen; lag++ {
+	for j := 0; j < resultLen; j++ {
+		lag := j - (len(reference) - 1)
 		sum := float32(0)
 		for n := 0; n < len(reference); n++ {
 			m := n + lag
@@ -149,7 +151,7 @@ func naiveCorrelate(signal, reference vec.Vector) []float32 {
 				sum += signal[m] * reference[n]
 			}
 		}
-		result[lag] = sum
+		result[j] = sum
 	}
 	return result
 }

@@ -174,6 +174,9 @@ func (f *FFT1D) backward(src, dst vec.Vector) {
 
 // Convolve performs 1D convolution of signal with kernel using FFT.
 // Uses destination-based API with no allocations.
+//
+// The result is the full convolution, like numpy.convolve: n1+n2-1 values, dst[i] = sum_j signal[j] * kernel[i-j];
+// what follows the result in dst is set to zero.
 func (f *FFT1D) Convolve(dst, signal, kernel vec.Vector) {
 	sigLen := len(signal)
 	kernLen := len(kernel)
@@ -235,6 +238,11 @@ func (f *FFT1D) Convolve(dst, signal, kernel vec.Vector) {
 // Correlate performs 1D cross-correlation of signal1 with signal2 using FFT.
 // Cross-correlation is similar to convolution but with one signal time-reversed.
 // Uses destination-based API with no allocations.
+//
+// The result is the full layout, like numpy.correlate(signal1, signal2, "full"): n1+n2-1 values for signals of n1 and
+// n2 samples, dst[j] = sum_n signal1[n+k] * signal2[n] for the lag k = j-(n2-1), so the lags run from -(n2-1) at dst[0],
+// through zero lag at dst[n2-1], to n1-1 at dst[n1+n2-2]. The peak of a signal1 that is signal2 delayed by d samples is
+// at dst[n2-1+d]. dst may be shorter than the FFT length; what follows the result in dst is set to zero.
 func (f *FFT1D) Correlate(dst, signal1, signal2 vec.Vector) {
 	sig1Len := len(signal1)
 	sig2Len := len(signal2)
@@ -283,13 +291,11 @@ func (f *FFT1D) Correlate(dst, signal1, signal2 vec.Vector) {
 		sig1FreqData[i+size] = imag1*real2 - real1*imag2
 	}
 
-	// Inverse FFT to destination
-	f.Backward(dst, sig1Freq)
-
-	if resultLen > len(dst) {
-		resultLen = len(dst)
-	}
+	// Inverse FFT into the second spectrum's storage: the circular correlation has the lags before zero at the end of the
+	// transform, past a dst that is only resultLen long.
+	f.Backward(sig2Freq, sig1Freq)
 	dstData := []float32(dst)
+	placeLags(dstData, []float32(sig2Freq)[:f.length], sig1Len, sig2Len)
 	for i := resultLen; i < len(dstData); i++ {
 		dstData[i] = 0
 	}

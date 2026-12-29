@@ -703,6 +703,12 @@ In dB:
   SNR_out[dB] = SNR_in[dB] + 10 log₁₀(L)
 ```
 
+`Demodulator.Quality().SNR` reports this convention: the SNR per symbol after
+despreading (the same for qam), not per sample. With `N_sc` samples per chip a
+stream at per-sample SNR S reads S + 10 log₁₀(L · N_sc) dB; the estimate is
+`mean(m²) / mean((a − m)²)` over the decoded symbols, `a` the despread
+amplitude of a symbol and `m` its running mean.
+
 ### Bit Error Rate
 
 **Theoretical BER** (BPSK, AWGN):

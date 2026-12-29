@@ -17,7 +17,9 @@ type Stats struct {
 // QualityStats provides decoding quality metrics with error statistics.
 type QualityStats struct {
 	// SNR is the estimated Signal-to-Noise Ratio in dB.
-	// Returns 0 if insufficient samples have been processed.
+	// Returns 0 if insufficient samples have been processed. The convention is the receiver's, stated in its Quality:
+	// dsss and qam report it per symbol after despreading or integration, not per sample, so it is higher than the
+	// per-sample SNR by about 10*log10(samples per symbol).
 	SNR float32
 	// SignalStrength is the current signal strength/power level.
 	// This is measured from the raw received signal BEFORE any normalization
