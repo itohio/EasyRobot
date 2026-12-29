@@ -1,12 +1,12 @@
 # E1 pre-registration: curio-grid
 
-Design: `docs/research/ideation/2026-12-25-llm-fsm-openjev-design.md` (commit 52bd2948), sections 2, 4, 5 and 7. This file and `configs.json` are committed before any confirmatory run of the program. Development runs came earlier than the final text of declared choices 10 and 11 and of the `toyPolicy` block in `configs.json`: the push-toy skill and the toy-pushing rule were changed after the first development runs, because the first learner learned nothing. Their SHA-256 is written into the header of every ledger and every summary (design 5.1). Any change after this commit is an amendment that appears as a later commit and is reported as a deviation.
+Design: `docs/research/ideation/2026-12-25-llm-fsm-openjev-design.md` (commit 52bd2948), sections 2, 4, 5 and 7. This file and `configs.json` are committed before any confirmatory run of the program. Development runs came earlier than the final text of declared choices 10 and 11 and of the `toyPolicy` block in `configs.json`: the push-toy skill and the toy-pushing rule were changed after the first development runs, because the first learner learned nothing. Their SHA-256 is written into the header of every ledger and every summary (design 5.1). Any change after this commit is an amendment that appears as a later commit and is reported as a deviation. The commits of this file were rewritten (amended and rebased) while unreviewed; the history of Amendment 1 is in its own section at the end.
 
 ## Status of this commit
 
 - Covers: the world, the baseline agents B0, B1, B2, B3, B5, B6, the metrics, the seeds, the hypotheses H1 to H4 with refuting results, the tests and the decision rules.
 - Not yet in `configs.json`: the treatment agents (T-multi, T-single, T-PE), B4, B7, Spec-d and the noise-controlled judge. Their configs and the tuned values of every agent are added by amendment commits **before any confirmatory seed is run**, and the amended configs go to an independent reviewer first (design 7).
-- Only development seeds 0 to 9 may be run until then. The program refuses any other seed.
+- Only development seeds 0 to 9 may be run until then. The program refuses any other seed. (Step 1 commit history was also rewritten before review: amended at 00:30:52, 00:31:53 and 02:13:56, rebased at 02:29:34 on 2026-12-29.)
 
 ## Seeds
 
@@ -68,7 +68,7 @@ Committed before any confirmatory run. Drafts of the agents it names had already
 Step 1's development runs show the last-quarter coverage gain `m_nov` is about 0 for every agent: coverage saturates at about 500 to 600 (cell, type) pairs before step 15,000, and the random agent B0 ends within a few pairs of the best agent. The score S divides by the gap between the specialist and B0, which would be about 0 or unstable for novelty. So the amendment replaces the novelty drive metric by one that depends on how fast an agent explores:
 
 - `m_nov` is the mean coverage over the 40 probe times (steps 500, 1,000, ... 20,000), the area under the coverage curve. The old quantity is still reported, as `cov_gain_q4`, and is not used in S.
-- In S each drive's gap `m_d(Spec-d) - m_d(B0)` is floored at a fixed minimum before the division (novelty 20 pairs, skill 0.1, valence 5 per 1,000 steps, energy 0.05), so a gap near 0 cannot blow up a seed's score. These floors are in `configs.json`, fixed here, and chosen without looking at the specialists' results.
+- In S each drive's gap `m_d(Spec-d) - m_d(B0)` is floored at a fixed minimum before the division (novelty 20 pairs, skill 0.1, valence 5 per 1,000 steps, energy 0.05), so a gap near 0 cannot blow up a seed's score. These floors are in `configs.json`, fixed here, unchanged since the first version of this amendment (`b750a777`), which was written before any specialist ran, and chosen without looking at the specialists' results.
 
 ### Agents (config blocks in `configs.json`)
 
@@ -85,3 +85,20 @@ Step 1's development runs show the last-quarter coverage gain `m_nov` is about 0
 - The belief's stay probability is 0.6, the measured self-transition rate of the true class (0.606, perfect judge, development seeds 0 to 4, T-multi, TV-off, 3,000 steps), so the filter matches how fast the situation changes. In this world a hazard is brief (the agent backs off at once), so belief tracking may well gain nothing; H4 is registered to find out.
 - Sweep: `a` in {0.6, 0.75, 0.9, 1.0}, `kappa` in {0.5, 1, 2}, commit rule `belief` or `hard`, TV-off, T-multi only. `hard` commits to the top class. `belief` keeps `b'(s) ~ (beliefStay * b(s) + (1 - beliefStay)/K) * p_judge(s)` and commits to its argmax. The committed class drives the agent's states, its back-off on a committed edge-near, and the hazard-miss rate.
 - The judge's accuracy is tested over 10,000 draws for `a` = 0.6, 0.75 and 0.9 to within 1 percentage point.
+
+## Amendment 1 history (text only, added after the review; no config value changed)
+
+All times are 2026-12-29, local (+0200), from the reflog of the worktree.
+
+| time | commit | what |
+|---|---|---|
+| 03:10:06 | `b750a777` | Amendment 1 first committed: agents, judge (stated top mass 0.8), novelty metric, gap floors. No treatment agent had run yet. |
+| 03:15:42 | `0949364d` | Amended after draft-agent test runs: the judge's stated confidence became its accuracy (the fixed top mass 0.8 was removed). |
+| 03:18:49 | `e3af8558` | Amended after a 5-seed persistence measurement (development seeds 0 to 4, T-multi, 3,000 steps): belief stay 0.8 became 0.6. |
+| 03:24 to 03:39 | (code uncommitted) | First full development run of all 15 agents (seeds 0 to 9, 03:24:14 to 03:29:33) and the H4 grid (03:29:33 to 03:39:19). Their summaries carry the hash `b1850e4f`. |
+| 03:39 to 03:45 | (code uncommitted) | Spec-novelty was changed to explore by the arbiter's interest, after its first development result (novelty AUC 512, below B0 592). |
+| 03:45 to 04:04 | (code uncommitted) | Second full development run and H4 grid on the final code. |
+| 04:04:34 | `3da9bdac` | The code commit. |
+| 04:14:54 | `48c730e1`, `0317db8d` | The Amendment 1 text and the code commit rebased and the text of one sentence corrected. The code is byte-identical to `3da9bdac`. |
+
+Consequences: the sentence "Committed before any confirmatory run" is true; the version of Amendment 1 that exists now was written after development runs of the agents; the first version (`b750a777`) was written before any ran. No confirmatory seed has been run at any time. The choices made after seeing development runs are listed in `REVIEW-ITEMS.md`.
