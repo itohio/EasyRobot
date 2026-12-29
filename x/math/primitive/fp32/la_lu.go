@@ -11,6 +11,9 @@ import (
 // On output: a contains L (below diagonal) and U (on/above diagonal)
 //
 //	ipiv contains pivot indices (length min(M,N))
+//
+// A pivot, the largest element on or below the diagonal in its column, with absolute value under 1e-6 returns
+// ErrSingularMatrix. The threshold is absolute, not relative to the size of the entries: see mat.SingularityTolerance.
 func Getrf_IP(a []float32, ipiv []int, ldA, M, N int) error {
 	if M <= 0 || N <= 0 {
 		return ErrBadDimensions
@@ -134,6 +137,9 @@ func Getrf(a, l, u []float32, ipiv []int, ldA, ldL, ldU, M, N int) error {
 // With P*A = L*U (ipiv holds P as the row exchanges Getrf_IP made, in order): A^(-1) = U^(-1) * L^(-1) * P
 // Input: a contains LU decomposition from GETRF_IP, ipiv contains pivots
 // Output: aInv contains the inverse
+//
+// A diagonal element of U with absolute value under 1e-6 returns ErrSingularMatrix, the threshold of Getrf_IP: absolute,
+// not relative to the size of the entries.
 func Getri(aInv, a []float32, ldA, ldInv, N int, ipiv []int) error {
 	if N <= 0 {
 		return ErrBadDimensions
