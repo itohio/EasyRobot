@@ -122,7 +122,7 @@ type Patch struct {
 renderer := render.NewRenderer()
 
 // Render spectrum graph
-spd := colorscience.NewSPD(wavelengths, intensities)
+spd, err := colorscience.NewSPD(wavelengths, intensities)
 err := renderer.RenderSpectrum(ctx, img, spd, displaySettings)
 
 // Calculate colorimetry

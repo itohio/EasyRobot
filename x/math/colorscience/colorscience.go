@@ -244,7 +244,7 @@ func (cs *ColorScience) valuesOnCMFGrid(spdMatrix matTypes.Matrix) (vec.Vector, 
 	}
 
 	// Create input SPD and interpolate to CMF wavelengths
-	return NewSPD(spdWl, spdValues).Interpolate(vecTypes.Vector(cmfWl)).Values(), nil
+	return newSPD(spdWl, spdValues).Interpolate(vecTypes.Vector(cmfWl)).Values(), nil
 }
 
 // integrate is ∫f(λ)g(λ)·dλ, the integration kernel dotted with the product of f and g.

@@ -29,7 +29,7 @@ func flatSPD(lo, step float32, n int, v float32) SPD {
 	for i := range wl {
 		wl[i], vals[i] = lo+float32(i)*step, v
 	}
-	return NewSPD(wl, vals)
+	return mustSPD(wl, vals)
 }
 
 // A perfect reflector under an illuminant has the illuminant's white point as XYZ, whatever the input grid.
@@ -77,7 +77,7 @@ func TestComputeXYZ_CoarseSamplingMatchesFine(t *testing.T) {
 			wl[i] = lo + float32(i)*step
 			v[i] = refl(float64(wl[i]))
 		}
-		return NewSPD(wl, v)
+		return mustSPD(wl, v)
 	}
 	cs, err := New(WithObserver(Observer2Deg))
 	require.NoError(t, err)
@@ -151,7 +151,7 @@ func TestSPDPeaks_GaussianLines(t *testing.T) {
 			}
 			v[i] = float32(s)
 		}
-		peaks := NewSPD(wl, v).Peaks(0, 0)
+		peaks := mustSPD(wl, v).Peaks(0, 0)
 		require.Len(t, peaks, 3, "step %v", step)
 		for k, p := range peaks {
 			assert.Equal(t, float32(centers[k]), p.Wavelength, "step %v peak %d", step, k)
@@ -159,6 +159,6 @@ func TestSPDPeaks_GaussianLines(t *testing.T) {
 			assert.Equal(t, v[p.Index], p.Value)
 		}
 		// threshold drops the 0.5 line only
-		assert.Len(t, NewSPD(wl, v).Peaks(0.6, 0), 2, "step %v", step)
+		assert.Len(t, mustSPD(wl, v).Peaks(0.6, 0), 2, "step %v", step)
 	}
 }

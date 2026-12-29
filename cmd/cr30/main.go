@@ -296,7 +296,11 @@ func performMeasurements(ctx context.Context, dev *cr30.Device, cs *colorscience
 		avgSpectrum := avgMatrix.Row(0).(vec.Vector)
 
 		// Create SPD matrix (2 rows: wavelengths, values)
-		spd := colorscience.NewSPD(wavelengths, avgSpectrum)
+		spd, err := colorscience.NewSPD(wavelengths, avgSpectrum)
+		if err != nil {
+			slog.Error("Cannot build the spectrum", "measurement", i+1, "error", err)
+			continue
+		}
 		xyz, err := cs.ComputeXYZ(spd.Matrix)
 		if err == nil {
 			// Convert to LAB

@@ -145,7 +145,7 @@ func (dl *DataLoader) loadIlluminants() error {
 			return fmt.Errorf("%s must have at least 1 value column", filename)
 		}
 
-		dl.illuminants[illuminantNames[i]] = NewSPD(wavelengths, values[0])
+		dl.illuminants[illuminantNames[i]] = newSPD(wavelengths, values[0]) // parseCSV makes every column as long as the wavelengths
 	}
 
 	return nil

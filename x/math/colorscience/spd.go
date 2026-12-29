@@ -2,6 +2,7 @@ package colorscience
 
 import (
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -32,14 +33,21 @@ type ObserverCMF struct {
 	matTypes.Matrix
 }
 
-// NewSPD creates a new SPD from wavelength and value vectors. It panics if their lengths differ.
-func NewSPD(wavelengths, values vecTypes.Vector) SPD {
+// ErrSPDLengthMismatch is returned by NewSPD when the wavelength and value vectors differ in length.
+var ErrSPDLengthMismatch = errors.New("colorscience: SPD wavelengths and values differ in length")
+
+// NewSPD creates a new SPD from wavelength and value vectors. It returns an error wrapping ErrSPDLengthMismatch if their lengths differ.
+func NewSPD(wavelengths, values vecTypes.Vector) (SPD, error) {
+	if wl, vals := wavelengths.View().(vec.Vector).Len(), values.View().(vec.Vector).Len(); wl != vals {
+		return SPD{}, fmt.Errorf("%w: %d wavelengths, %d values", ErrSPDLengthMismatch, wl, vals)
+	}
+	return newSPD(wavelengths, values), nil
+}
+
+// newSPD builds the SPD of two vectors of one length; the callers inside the package make both from one length, so it does not check.
+func newSPD(wavelengths, values vecTypes.Vector) SPD {
 	wl := wavelengths.View().(vec.Vector)
 	vals := values.View().(vec.Vector)
-
-	if wl.Len() != vals.Len() {
-		panic("wavelengths and values must have the same length")
-	}
 
 	// Create 2-row matrix: row0 = wavelengths, row1 = values
 	m := mat.New(2, wl.Len())
@@ -97,7 +105,7 @@ func (spd SPD) Interpolate(targetWavelengths vecTypes.Vector) SPD {
 		for i := 0; i < targetWl.Len(); i++ {
 			newVals[i] = sourceVals[0]
 		}
-		return NewSPD(targetWl, newVals)
+		return newSPD(targetWl, newVals)
 	}
 
 	// Linear interpolation
@@ -130,7 +138,7 @@ func (spd SPD) Interpolate(targetWavelengths vecTypes.Vector) SPD {
 		}
 	}
 
-	return NewSPD(targetWl, newValues)
+	return newSPD(targetWl, newValues)
 }
 
 // Wavelengths returns the wavelengths as an SPD (row 0 + row 0).
@@ -139,7 +147,7 @@ func (cmf ObserverCMF) Wavelengths() SPD {
 		return SPD{}
 	}
 	wl := cmf.Matrix.Row(0).(vec.Vector)
-	return NewSPD(wl, wl)
+	return newSPD(wl, wl)
 }
 
 // WavelengthsValues returns the wavelength vector (row 0) from a CMF.
@@ -157,7 +165,7 @@ func (cmf ObserverCMF) XBar() SPD {
 	}
 	wl := cmf.Matrix.Row(0).(vec.Vector)
 	xBar := cmf.Matrix.Row(1).(vec.Vector)
-	return NewSPD(wl, xBar)
+	return newSPD(wl, xBar)
 }
 
 // XBarValues returns the XBar vector (row 1) from a CMF.
@@ -175,7 +183,7 @@ func (cmf ObserverCMF) YBar() SPD {
 	}
 	wl := cmf.Matrix.Row(0).(vec.Vector)
 	yBar := cmf.Matrix.Row(2).(vec.Vector)
-	return NewSPD(wl, yBar)
+	return newSPD(wl, yBar)
 }
 
 // YBarValues returns the YBar vector (row 2) from a CMF.
@@ -193,7 +201,7 @@ func (cmf ObserverCMF) ZBar() SPD {
 	}
 	wl := cmf.Matrix.Row(0).(vec.Vector)
 	zBar := cmf.Matrix.Row(3).(vec.Vector)
-	return NewSPD(wl, zBar)
+	return newSPD(wl, zBar)
 }
 
 // ZBarValues returns the ZBar vector (row 3) from a CMF.
@@ -249,7 +257,7 @@ func (spd SPD) Calibrate(pairs ...float32) (SPD, error) {
 	extrapolateAfter(calibratedWavelengths, calPoints)
 
 	// Create new SPD with calibrated wavelengths and original values
-	return NewSPD(calibratedWavelengths, values), nil
+	return newSPD(calibratedWavelengths, values), nil
 }
 
 // calibrationPoints validates the SPD and the (index, wavelength) pairs and

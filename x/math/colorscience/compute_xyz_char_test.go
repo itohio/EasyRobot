@@ -30,7 +30,7 @@ func computeXYZReport() string {
 				continue
 			}
 			for _, name := range []string{"smooth", "flat", "red"} {
-				xyz, err := cs.ComputeXYZ(NewSPD(wl, spectra[name]).Matrix)
+				xyz, err := cs.ComputeXYZ(mustSPD(wl, spectra[name]).Matrix)
 				fmt.Fprintf(&b, "observer %s illuminant %s %s (2 rows): %.5g err=%v\n", obs, ill, name, [3]float32(xyz), err)
 			}
 			cmf := cs.cmf.WavelengthsValues()

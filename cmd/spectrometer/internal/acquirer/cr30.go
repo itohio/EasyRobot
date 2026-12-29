@@ -197,7 +197,7 @@ func (a *CR30Acquirer) Start(ctx context.Context, callback MeasurementCallback) 
 				values := dst.Row(1).(vec.Vector)
 
 				// Create SPD from wavelengths and values (allocation only happens here for callback)
-				spd = colorscience.NewSPD(wavelengths, values)
+				spd, err = colorscience.NewSPD(wavelengths, values)
 			}
 
 			// Call callback with measurement or error

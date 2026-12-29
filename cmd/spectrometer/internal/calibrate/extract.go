@@ -90,7 +90,5 @@ func extractSpectrumFromBoundingBox(img *cv.Mat, bbox *image.Rectangle, angle fl
 	}
 
 	// Create SPD from wavelengths and intensities
-	spd := colorscience.NewSPD(wavelengths, intensity)
-
-	return spd, nil
+	return colorscience.NewSPD(wavelengths, intensity)
 }

@@ -94,7 +94,7 @@ func CalibrateSensorSensitivity(referenceSPD, sensorResponseSPD SPD) (SPD, error
 		}
 	}
 
-	return NewSPD(refWl, sensitivity), nil
+	return newSPD(refWl, sensitivity), nil
 }
 
 // CalibrateSensorSensitivityWithDark calibrates sensor spectral sensitivity accounting for dark current.
@@ -151,7 +151,7 @@ func CalibrateSensorSensitivityWithDark(referenceSPD, sensorResponseSPD, darkSPD
 		}
 	}
 
-	return NewSPD(refWl, sensitivity), nil
+	return newSPD(refWl, sensitivity), nil
 }
 
 // wavelengthsMatch checks if two wavelength vectors match (within tolerance).

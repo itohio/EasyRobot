@@ -135,8 +135,7 @@ func measureSingle(ctx context.Context, acq acquirer.Acquirer) (colorscience.SPD
 	values := dst.Row(1).(vec.Vector)
 
 	// Create SPD
-	spd := colorscience.NewSPD(wavelengths, values)
-	return spd, nil
+	return colorscience.NewSPD(wavelengths, values)
 }
 
 // measureWithButton performs button-initiated measurements using Start() callback pattern
@@ -224,7 +223,7 @@ func measureWithButton(ctx context.Context, acq acquirer.Acquirer, numReadings i
 		averagedValues[j] /= float32(len(readings))
 	}
 
-	return colorscience.NewSPD(wavelengths, averagedValues), nil
+	return colorscience.NewSPD(wavelengths, averagedValues)
 }
 
 // measureAveraged performs multiple measurements and averages them
@@ -264,8 +263,7 @@ func measureAveraged(ctx context.Context, acq acquirer.Acquirer, numReadings int
 	}
 
 	// Create averaged SPD
-	spd := colorscience.NewSPD(wavelengths, averagedValues)
-	return spd, nil
+	return colorscience.NewSPD(wavelengths, averagedValues)
 }
 
 // exportMeasurement exports the measurement to a file

@@ -114,10 +114,10 @@ func ConvertProtoPatchToRenderPatch(protoPatch *spectrometer.ColorPatch) (render
 		}
 
 		// Create SPD from spectrum
-		spd := colorscience.NewSPD(wavelengths, values)
-		// Note: We don't store the reference spectrum in render.Patch currently
-		// If needed, we could add a ReferenceSPD field to render.Patch
-		_ = spd
+		// The reference spectrum is not stored in render.Patch currently; a ReferenceSPD field could hold it.
+		if _, err := colorscience.NewSPD(wavelengths, values); err != nil {
+			return patch, fmt.Errorf("reference spectrum: %w", err)
+		}
 	}
 
 	return patch, nil
