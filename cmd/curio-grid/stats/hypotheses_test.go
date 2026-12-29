@@ -384,9 +384,20 @@ func TestStandInReportsAreMarkedAsNotAResult(t *testing.T) {
 	if !strings.HasPrefix(md, "> **NOT A PRE-REGISTERED RESULT: STAND-IN RUN.**") || !strings.Contains(md, "T-multi read from agent B1") || !strings.Contains(md, "prereg_sha256: abc") {
 		t.Errorf("report lacks the stand-in banner as its first line, or the hash:\n%s", md)
 	}
+	if first := strings.SplitN(md, "\n", 2)[0]; !strings.Contains(first, "Development data (seeds 0-9), not a confirmatory result.") {
+		t.Errorf("first line %q does not say it is development data", first)
+	}
 	r.Alias = nil
-	if strings.Contains(r.Markdown(h), "STAND-IN") {
+	md = r.Markdown(h)
+	if strings.Contains(md, "STAND-IN") {
 		t.Error("a report without aliases carries the stand-in banner")
+	}
+	if first := strings.SplitN(md, "\n", 2)[0]; first != "> **Development data (seeds 0-9), not a confirmatory result.**" {
+		t.Errorf("first line of a development report is %q", first)
+	}
+	r.Confirmatory = true
+	if first := strings.SplitN(r.Markdown(h), "\n", 2)[0]; first != "> **Confirmatory seeds.**" {
+		t.Errorf("first line of a confirmatory report is %q", first)
 	}
 }
 

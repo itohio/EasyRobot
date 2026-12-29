@@ -45,6 +45,10 @@ func (r *Run) header(id string, seeds []int) []string {
 	if r.Confirmatory {
 		kind = "CONFIRMATORY seeds"
 	}
+	scope := "Development data (seeds 0-9), not a confirmatory result."
+	if r.Confirmatory {
+		scope = "Confirmatory seeds."
+	}
 	var out []string
 	if len(r.Alias) > 0 {
 		var al []string
@@ -52,7 +56,9 @@ func (r *Run) header(id string, seeds []int) []string {
 			al = append(al, k+" read from agent "+v)
 		}
 		sort.Strings(al)
-		out = append(out, "> **NOT A PRE-REGISTERED RESULT: STAND-IN RUN.** Arms were read from other agents so that the pipeline can run before the treatment agents exist: "+strings.Join(al, "; ")+". The numbers below show that the tests run; they say nothing about the hypothesis.", "")
+		out = append(out, "> **NOT A PRE-REGISTERED RESULT: STAND-IN RUN.** "+scope+" Arms were read from other agents so that the pipeline can run before the treatment agents exist: "+strings.Join(al, "; ")+". The numbers below show that the tests run; they say nothing about the hypothesis.", "")
+	} else {
+		out = append(out, "> **"+scope+"**", "")
 	}
 	out = append(out,
 		fmt.Sprintf("# %s", id),

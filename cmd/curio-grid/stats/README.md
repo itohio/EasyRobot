@@ -49,4 +49,4 @@ The H4 cells are the agents named `H4-<belief|hard>-a<a>-k<kappa>` (for example 
 
 The ledgers (`*.csv.gz`, not the `*.focus.csv.gz` decision files) are read only for the arbiter guards: the number of changes of the `focus` column per 1,000 steps, and whether each switch of T-multi, T-single and T-PE carries a `reason` that is neither empty nor 0.
 
-`-alias "T-multi=B2,..."` reads an arm from another agent's rows so that the pipeline can run before the treatment agents exist. Every report made that way says in its first line that it is not a pre-registered result.
+`-alias "T-multi=B2,..."` reads an arm from another agent's rows so that the pipeline can run before the treatment agents exist. Every report made that way says in its first line that it is not a pre-registered result; every report says in its first line whether the data is development data or confirmatory.
