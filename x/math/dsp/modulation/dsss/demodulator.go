@@ -413,8 +413,10 @@ func (d *Demodulator) Reset() {
 
 // Quality implements modulation.Receiver.
 //
-// QualityStats.SNR is the post-despread, per-symbol SNR: the squared mean over the variance of the despread amplitudes of the symbols decoded while
-// the window had signal. It is not a per-sample SNR. Measured on the roundtrip harness (spreading factor 8, 12 samples per chip, 96 samples per symbol,
+// QualityStats.SNR is the SNR per symbol after despreading, in dB; this is the convention for dsss and qam. With a_i the despread
+// amplitude of symbol i (the magnitude of its correlation with the spreading code, over samples per chip times spreading factor) and m_i the running mean of
+// a over the symbols decoded so far, this one included, SNR = 10*log10(mean(m_i^2) / mean((a_i - m_i)^2)) over the symbols decoded while the window had
+// signal. It is not a per-sample SNR: a stream at per-sample SNR S reads S + 10*log10(samples per chip * spreading factor) (96 samples per symbol: S + 19.8 dB). Measured on the roundtrip harness (spreading factor 8, 12 samples per chip, 96 samples per symbol,
 // raised cosine, noise injected by test_utils.Transmit) it reads 24.2 to 26.7 dB above the SNR label test_utils gives for packets of 7 to 512 bytes at
 // 1, 2 and 3 bits per symbol (24.5 at 1 bit and 7 bytes, 26.7 at 2 bits and 7 bytes, 24.2 at 2 bits and 128 bytes), and 31.6 dB for a 1-byte packet at
 // 1 bit (8 symbols). The same packet reads the same offset at every label from 16 to 30 dB (to 0.02 dB), because the noise is seeded and only scaled; the
@@ -422,7 +424,7 @@ func (d *Demodulator) Reset() {
 // under the true per-sample SNR (the noise is uniform in +-sqrt(P), so its power is P/3, confirmed to 0.06 dB here), so the reported SNR is 19.4 to
 // 21.9 dB above the per-sample SNR for packets of 7 bytes and more (10*log10(96) = 19.8 dB for the symbol integration). Method: inject at label X, read
 // the SNR reported once locked, subtract X; the per-sample figure compares the signal power of the clean stream with the power of (noisy - clean).
-// Owner question q31 decides whether this stays.
+// The round-trip test asserts it against that expectation (test_utils.PerSymbolSNR).
 func (d *Demodulator) Quality() modulation.QualityStats {
 	stats := modulation.QualityStats{}
 
