@@ -273,7 +273,7 @@ This document tracks implementation status and test coverage for each component 
 - ✅ Wildcard * (no number) followed by fields - **FIXED: TestWildcardSkipWhenFollowedByFields covers this**
 - ❌ Wildcard at packet boundary
 - ❌ Wildcard with MaxLength constraint
-- ❌ Multiple consecutive wildcards
+- ✅ Multiple consecutive unbounded wildcards: refused at compile time (`TestMultipleUnboundedWildcards`)
 
 ### 4.2 Advanced Patterns (`pattern_advanced_test.go`)
 
@@ -384,7 +384,7 @@ This document tracks implementation status and test coverage for each component 
 - ✅ Named field extraction
 
 **Missing Test Cases:**
-- ❌ Pattern with multiple wildcards
+- ✅ Pattern with two unbounded `*` on one path is refused by `Compile` with `ErrMultipleWildcards` (`TestMultipleUnboundedWildcards`)
 - ❌ Pattern with wildcard at start
 - ❌ Pattern with wildcard at end
 
@@ -573,6 +573,7 @@ This document tracks implementation status and test coverage for each component 
 - ✅ Incremental varint reading (byte-by-byte)
 - ✅ Incomplete varint with continuation bit
 - ✅ Varint with many continuation bits (9+ bytes)
+- ✅ Nine continuing bytes wait for more, ten drop the packet; a stream resumes on the next packet (`TestVarintMalformedDrops`)
 
 **Missing Test Cases:**
 - ❌ Varint overflow (shift >= 64)
