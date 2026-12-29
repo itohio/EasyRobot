@@ -175,9 +175,9 @@ func (d *Device) gap(next cmdKind) {
 }
 
 // New creates a new ADNS3080 connection.
-// The bus can be either a TinyGo machine.SPI (wrapped with devices.NewSPI)
-// or a Linux SPI bus (created with devices.NewSPI).
-// The pins can be either TinyGo machine.Pin (wrapped with devices.NewPin)
+// The bus is a devices.SPI: a TinyGo machine.SPI as it is, or a Linux SPI bus
+// (created with devices.NewSPI).
+// The pins are devices.Pin: a TinyGo machine.Pin wrapped with devices.NewTinyGoPin,
 // or Linux GPIO pins (created with devices.NewPin).
 func New(bus devices.SPI, csPin, resetPin devices.Pin) *Device {
 	return &Device{

@@ -17,4 +17,8 @@ func TestStubConstructorsReportNotSupported(t *testing.T) {
 	if !errors.Is(err, ErrNotSupported) || s != nil {
 		t.Errorf("NewSPI = %v, %v; want nil, ErrNotSupported", s, err)
 	}
+	s, err = NewSPIWithConfig("/dev/spidev0.0", DefaultSPIConfig())
+	if !errors.Is(err, ErrNotSupported) || s != nil {
+		t.Errorf("NewSPIWithConfig = %v, %v; want nil, ErrNotSupported", s, err)
+	}
 }
