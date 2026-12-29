@@ -13,7 +13,9 @@ var _ Initializer = (*Ring[byte])(nil)
 // Ring is a generic ring buffer that uses a provided backing slice.
 // When instantiated with byte type, it implements io.Reader and io.Writer.
 // The buffer uses a circular array pattern with head (write) and tail (read) positions.
-// Ring is thread-safe for concurrent read/write operations using mutex synchronization.
+// Ring is thread-safe for concurrent read/write operations using mutex synchronization: one goroutine (on a multi-core chip, one
+// core) may write while another reads, as a producer/consumer pipeline needs. The lock is deliberate and costs time on every call;
+// an unlocked variant is worth adding only after that cost has been measured on the target (RP2040).
 type Ring[T any] struct {
 	mu   sync.RWMutex // Protects head, tail, and len
 	buf  []T
