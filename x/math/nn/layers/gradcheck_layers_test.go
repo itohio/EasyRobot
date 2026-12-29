@@ -182,27 +182,6 @@ func TestGradCheckUtilityLayers(t *testing.T) {
 	}
 }
 
-// TestGradCheckLSTMBackwardIsUnimplemented pins that LSTM has no backward pass (it says so), so its gradients cannot be
-// checked: the layer refuses instead of returning wrong numbers. When Backward is implemented this test fails, which is
-// the signal to add LSTM to TestGradCheckRecurrentAndAttention.
-func TestGradCheckLSTMBackwardIsUnimplemented(t *testing.T) {
-	defer deadline(t)()
-	l, err := NewLSTM(4, 3, WithCanLearn(true))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := l.Init(sh(3, 4)); err != nil {
-		t.Fatal(err)
-	}
-	x := tensor.New(tensor.DTFP32, sh(3, 4))
-	if _, err := l.Forward(x); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := l.Backward(tensor.New(tensor.DTFP32, sh(3, 3))); err == nil || !strings.Contains(err.Error(), "not yet implemented") {
-		t.Fatalf("LSTM.Backward = %v, want the error \"not yet implemented\"", err)
-	}
-}
-
 // TestGradCheckGPTEmbedding: the input is token ids (no input gradient), the embedding table is the parameter.
 func TestGradCheckGPTEmbedding(t *testing.T) {
 	defer deadline(t)()

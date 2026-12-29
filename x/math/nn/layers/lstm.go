@@ -14,6 +14,7 @@ import (
 // Input: [input_size] or [batch_size, input_size]
 // Output: [hidden_size] or [batch_size, hidden_size]
 // Also maintains hidden state and cell state internally.
+// Forward is one time step; Backward walks the recorded steps back (see lstm_backward.go).
 type LSTM struct {
 	Base
 	inputSize  int
@@ -45,6 +46,11 @@ type LSTM struct {
 	gatesResult1D          tensorTypes.Tensor // For gates + hiddenContribution result [4*hidden_size]
 	gatesResult1DBias      tensorTypes.Tensor // For gates + bias result [4*hidden_size]
 	biasReshaped           tensorTypes.Tensor // For bias reshape [1, 4*hidden_size]
+	// Backpropagation through time (lstm_backward.go)
+	batch     int      // rows of the state: the batch size, or 1 for an unbatched layer
+	bpttSet   bool     // SetBPTTSteps was called
+	bpttSteps int      // the steps it set
+	tape      lstmTape // recorded steps and the scratch tensors of Backward
 }
 
 // NewLSTM creates a new LSTM layer with the given input and hidden sizes.
@@ -184,6 +190,15 @@ func (l *LSTM) Init(inputShape shape.Shape) error {
 	l.cellNewTanhTmp = tensor.New(dtype, outputShape)
 	l.outputNew = tensor.New(dtype, outputShape)
 
+	// Backward needs the batch size, a gradient tensor of the input's shape and the ring of recorded steps.
+	l.batch = 1
+	if len(inputShape) == 2 {
+		l.batch = inputShape[0]
+	}
+	l.Base.AllocGrad(inputShape, inputShape.Size())
+	l.allocTape(dtype)
+	l.resizeTape()
+
 	return nil
 }
 
@@ -229,10 +244,16 @@ func (l *LSTM) Forward(input tensorTypes.Tensor) (tensorTypes.Tensor, error) {
 		return nil, fmt.Errorf("LSTM.Forward: hidden state shape mismatch, expected %v, got %v", output.Shape(), l.hiddenState.Shape())
 	}
 
+	// Keep the input and the state this step starts from for Backward.
+	recording := l.recordInputs(input)
+
 	// Compute forward pass
 	if err := l.computeForward(input, weightIHParam.Data, weightHHParam.Data, biasParam.Data,
 		l.hiddenState, l.cellState, output); err != nil {
 		return nil, fmt.Errorf("LSTM.Forward: computation failed: %w", err)
+	}
+	if recording {
+		l.recordGates()
 	}
 
 	// Update internal state using Copy (hiddenState is pre-allocated in Init)
@@ -370,11 +391,12 @@ func (l *LSTM) computeForward(input, weightIH, weightHH, bias,
 	return nil
 }
 
-// ResetState resets the hidden state and cell state to zeros.
+// ResetState resets the hidden state and cell state to zeros. It also forgets the steps recorded for Backward.
 func (l *LSTM) ResetState() {
 	if l == nil {
 		return
 	}
+	l.clearTape()
 	if !tensor.IsNil(l.hiddenState) {
 		l.hiddenState.ScalarMul(l.hiddenState, 0)
 	}
@@ -383,7 +405,8 @@ func (l *LSTM) ResetState() {
 	}
 }
 
-// SetState sets the hidden state and cell state.
+// SetState sets the hidden state and cell state. It also forgets the steps recorded for Backward: the gradient cannot
+// flow back through a state that was replaced.
 func (l *LSTM) SetState(hiddenState, cellState tensorTypes.Tensor) error {
 	if l == nil {
 		return fmt.Errorf("LSTM.SetState: nil layer")
@@ -399,6 +422,7 @@ func (l *LSTM) SetState(hiddenState, cellState tensorTypes.Tensor) error {
 	}
 	l.hiddenState = hiddenState.Clone()
 	l.cellState = cellState.Clone()
+	l.clearTape()
 	return nil
 }
 
@@ -431,22 +455,4 @@ func (l *LSTM) OutputShape(inputShape shape.Shape) (shape.Shape, error) {
 		return tensor.NewShape(inputShape[0], l.hiddenSize), nil
 	}
 	return nil, fmt.Errorf("LSTM.OutputShape: input must be 1D or 2D, got %dD", len(inputShape))
-}
-
-// Backward computes gradients w.r.t. input and parameters.
-// Note: Full LSTM backward pass is complex and requires storing intermediate values.
-// This is a simplified version that computes basic gradients.
-func (l *LSTM) Backward(gradOutput tensorTypes.Tensor) (tensorTypes.Tensor, error) {
-	if l == nil {
-		return nil, fmt.Errorf("LSTM.Backward: nil layer")
-	}
-
-	if tensor.IsNil(gradOutput) {
-		return nil, fmt.Errorf("LSTM.Backward: empty gradOutput")
-	}
-
-	// TODO: Implement full backward pass
-	// This requires storing intermediate values from forward pass
-	// For now, return error indicating not yet implemented
-	return nil, fmt.Errorf("LSTM.Backward: not yet implemented")
 }
