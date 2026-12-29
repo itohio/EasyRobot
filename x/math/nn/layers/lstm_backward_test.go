@@ -621,3 +621,113 @@ func TestLSTMLearnsADelay(t *testing.T) {
 		t.Errorf("loss went from %.4f to %.4f, want it below 30%% of the start", first, last)
 	}
 }
+
+// TestLSTMSecondSequenceWithoutReset is the ordinary training loop: Forward and Backward over one sequence, ZeroGrad,
+// then the next sequence on the same layer without ResetState or SetState. The second sequence must give the same input
+// and parameter gradients as on a layer that never walked the first one back (so no gradient is carried over from the
+// first sequence's backward pass into the second one).
+func TestLSTMSecondSequenceWithoutReset(t *testing.T) {
+	defer deadline(t)()
+	const steps, in, hid = 3, 2, 3
+	mk := func() *LSTM {
+		l, err := NewLSTM(in, hid, learnable(tensor.DTFP32)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := l.Init(sh(in)); err != nil {
+			t.Fatal(err)
+		}
+		if err := l.SetBPTTSteps(steps); err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	r := rand.New(rand.NewSource(3))
+	var x1, x2, g1, g2 [steps]tensorTypes.Tensor
+	for s := 0; s < steps; s++ {
+		x1[s] = randomTensor(r, tensor.DTFP32, sh(in), 1)
+		x2[s] = randomTensor(r, tensor.DTFP32, sh(in), 1)
+		g1[s] = randomTensor(r, tensor.DTFP32, sh(hid), 1)
+		g2[s] = randomTensor(r, tensor.DTFP32, sh(hid), 1)
+	}
+	walked, skipped := mk(), mk()
+	for s := 0; s < steps; s++ {
+		for _, l := range []*LSTM{walked, skipped} {
+			if _, err := l.Forward(x1[s]); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for s := steps - 1; s >= 0; s-- { // only one of the two layers walks the first sequence back
+		if _, err := walked.Backward(g1[s]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	walked.ZeroGrad()
+	skipped.ZeroGrad()
+	for s := 0; s < steps; s++ {
+		for _, l := range []*LSTM{walked, skipped} {
+			if _, err := l.Forward(x2[s]); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for s := steps - 1; s >= 0; s-- {
+		a, err := walked.Backward(g2[s])
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := skipped.Backward(g2[s])
+		if err != nil {
+			t.Fatal(err)
+		}
+		va, vb := tensorValues(a), tensorValues(b)
+		for i := range va {
+			if d := math.Abs(va[i] - vb[i]); d > 1e-6 {
+				t.Errorf("input gradient of step %d [%d]: %g after a walked first sequence, %g without (diff %g)", s, i, va[i], vb[i], d)
+			}
+		}
+	}
+	for _, idx := range []types.ParamIndex{types.ParamLSTMWeightIH, types.ParamLSTMWeightHH, types.ParamLSTMBias} {
+		pa, _ := walked.Parameter(idx)
+		pb, _ := skipped.Parameter(idx)
+		va, vb := tensorValues(pa.Grad), tensorValues(pb.Grad)
+		for i := range va {
+			if d := math.Abs(va[i] - vb[i]); d > 1e-6 {
+				t.Errorf("parameter %v gradient [%d]: %g after a walked first sequence, %g without (diff %g)", idx, i, va[i], vb[i], d)
+			}
+		}
+	}
+}
+
+// TestLSTMStateChangeForgetsTheSteps: SetState and ResetState change the state the recorded steps started from, so the
+// gradient through them would be wrong; they forget the steps and Backward then fails instead of returning it.
+func TestLSTMStateChangeForgetsTheSteps(t *testing.T) {
+	defer deadline(t)()
+	for _, c := range []struct {
+		name   string
+		change func(l *LSTM) error
+	}{
+		{"SetState", func(l *LSTM) error {
+			h, cell := l.GetState()
+			return l.SetState(h, cell)
+		}},
+		{"ResetState", func(l *LSTM) error { l.ResetState(); return nil }},
+	} {
+		l, x, g := backwardFixture(t, sh(3))
+		if err := l.SetBPTTSteps(2); err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < 2; i++ {
+			if _, err := l.Forward(x); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := c.change(l); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if _, err := l.Backward(g); err == nil || !strings.Contains(err.Error(), "no recorded step") {
+			t.Errorf("%s: Backward after it = %v, want an error containing \"no recorded step\"", c.name, err)
+		}
+	}
+}
