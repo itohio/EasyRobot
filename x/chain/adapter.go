@@ -17,7 +17,7 @@ import "github.com/itohio/EasyRobot/x/buffer"
 //   - DST: Destination sample type (output type of second processor)
 //   - MID: Intermediate sample type (output of first processor, input to second processor)
 //   - SRC: Source sample type (input type of first processor)
-//   - BUF: Buffer type for intermediate storage (must implement Streamer[MID])
+//   - BUF: Buffer type for intermediate storage (must implement StreamResetter[MID])
 //
 // Example usage with Ring buffer:
 //   factory := func(cap int) *buffer.Ring[[]byte] {
@@ -33,7 +33,7 @@ import "github.com/itohio/EasyRobot/x/buffer"
 //       return br
 //   }
 //   adapter := NewAdapter[float32, byte, byte, *buffer.BitRing](factory, dstProcessor, srcProcessor)
-type Adapter[DST, MID, SRC any, BUF Streamer[MID]] struct {
+type Adapter[DST, MID, SRC any, BUF StreamResetter[MID]] struct {
 	src           Processor[MID, SRC] // First processor: SRC -> MID
 	dst           Processor[DST, MID] // Second processor: MID -> DST
 	buf           BUF                 // Intermediate buffer (user-specified type), valid once ready
@@ -66,7 +66,7 @@ type Adapter[DST, MID, SRC any, BUF Streamer[MID]] struct {
 //
 // Returns:
 //   - Adapter ready for use
-func NewAdapter[DST, MID, SRC any, BUF Streamer[MID]](
+func NewAdapter[DST, MID, SRC any, BUF StreamResetter[MID]](
 	bufferFactory func(int) BUF,
 	dst Processor[DST, MID],
 	src Processor[MID, SRC],

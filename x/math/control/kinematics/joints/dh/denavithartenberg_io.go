@@ -50,7 +50,7 @@ func column(m mattype.Matrix) mat.Matrix {
 	return m.View().(mat.Matrix)
 }
 
-func ensureColumn(m mattype.Matrix, rows int) error {
+func ensureColumn(m mattype.Shaped, rows int) error {
 	if m == nil {
 		return kintypes.ErrInvalidDimensions
 	}

@@ -1,5 +1,5 @@
 // Package mlx90614 drives the Melexis MLX90614 infrared thermometer over its SMBus interface, through a
-// devices.I2C the caller hands in.
+// devices.I2CTx the caller hands in.
 //
 // It reads the sensor die (ambient) temperature and the object temperature of one or both IR zones, the
 // object emissivity and the 64-bit ID, and sets the emissivity. Temperatures are degrees Celsius, one

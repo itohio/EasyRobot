@@ -177,7 +177,7 @@ func (c Config) Scale(r Raw) Sample {
 // buffer, so use a Device from one goroutine at a time (or guard it with
 // your own lock); a lock inside would cost every read.
 type Device struct {
-	bus  devices.I2C
+	bus  devices.I2CTx
 	addr uint16
 	cfg  Config
 	buf  [1 + burstLen]byte // register address + burst; reused by every transfer
@@ -186,7 +186,7 @@ type Device struct {
 // New returns a device at address (0 means [DefaultAddress]) on a configured
 // bus: a TinyGo machine.I2C or a Linux bus from devices.NewI2C. It does not
 // touch the bus; call [Device.Probe] and [Device.Configure].
-func New(bus devices.I2C, address uint8) *Device {
+func New(bus devices.I2CTx, address uint8) *Device {
 	if address == 0 {
 		address = DefaultAddress
 	}

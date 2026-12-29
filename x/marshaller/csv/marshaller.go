@@ -189,7 +189,7 @@ func writeColumnHeader(writer *csv.Writer, n int) error {
 }
 
 // marshalMatrix marshals a matrix to CSV.
-func (m *Marshaller) marshalMatrix(writer *csv.Writer, mat matTypes.Matrix, hasHeader bool) error {
+func (m *Marshaller) marshalMatrix(writer *csv.Writer, mat matTypes.RowReader, hasHeader bool) error {
 	rows := mat.Rows()
 	cols := mat.Cols()
 

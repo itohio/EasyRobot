@@ -29,14 +29,14 @@ var (
 
 // Device wraps an I2C connection to a TCA9548A device.
 type Device struct {
-	bus     devices.I2C
+	bus     devices.I2CTx
 	address uint8
 }
 
 // New creates a new TCA9548A connection. The I2C bus must already be configured.
 // The bus can be either a TinyGo machine.I2C (wrapped with devices.NewTinyGoI2C)
 // or a Linux I2C bus (created with devices.NewLinuxI2C).
-func New(bus devices.I2C, address uint8) *Device {
+func New(bus devices.I2CTx, address uint8) *Device {
 	if address == 0 {
 		address = DefaultAddress
 	}

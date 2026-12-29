@@ -9,7 +9,7 @@ import (
 // FindWavelengthIndex finds the index in a calibrated SPD vector that corresponds to
 // the given wavelength (or nearest wavelength).
 // Returns the index and true if exact match, false if nearest match.
-func FindWavelengthIndex(wavelengths vecTypes.Vector, targetWavelength float32) (int, bool) {
+func FindWavelengthIndex(wavelengths vecTypes.Viewer, targetWavelength float32) (int, bool) {
 	wl := wavelengths.View().(vec.Vector)
 	if wl.Len() == 0 {
 		return -1, false

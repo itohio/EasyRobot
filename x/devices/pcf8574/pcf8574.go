@@ -12,13 +12,13 @@ const DefaultAddress = 0x20
 
 // Device wraps an I2C connection to a PCF8574 device.
 type Device struct {
-	bus     devices.I2C
+	bus     devices.I2CTx
 	address uint8
 	ioData  uint8
 }
 
 // New creates a new PCF8574 connection. The I2C bus must already be configured.
-func New(bus devices.I2C, address uint8) *Device {
+func New(bus devices.I2CTx, address uint8) *Device {
 	if address == 0 {
 		address = DefaultAddress
 	}

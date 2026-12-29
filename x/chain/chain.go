@@ -8,11 +8,11 @@ import "github.com/itohio/EasyRobot/x/buffer"
 //
 // Type parameters:
 //   - T: Sample type (input and output type for all processors)
-//   - BUF: Buffer type for intermediate storage (must implement Streamer[T])
+//   - BUF: Buffer type for intermediate storage (must implement StreamResetter[T])
 //
 // Type constraints:
 //   - All processors must be Processor[T, T] (same input and output type)
-//   - BUF must implement Streamer[T] (both Writer and Reader interfaces)
+//   - BUF must implement StreamResetter[T] (both Writer and Reader interfaces)
 //   - This ensures type compatibility: all intermediate buffers are T type,
 //     and all processors can read T and write T
 //
@@ -28,7 +28,7 @@ import "github.com/itohio/EasyRobot/x/buffer"
 //       return br
 //   }
 //   chain := New[byte, *buffer.BitRing](factory, processor1, processor2, processor3)
-type Chain[T any, BUF Streamer[T]] struct {
+type Chain[T any, BUF StreamResetter[T]] struct {
 	processors    []Processor[T, T]
 	buffers       []BUF         // Intermediate buffers for chaining (user-specified type)
 	bufferFactory func(int) BUF // Factory function to create new buffers with given capacity
@@ -43,7 +43,7 @@ type Chain[T any, BUF Streamer[T]] struct {
 //
 // Type constraints:
 //   - All processors must be Processor[T, T] (same input and output type)
-//   - BUF must implement Streamer[T] (both Writer and Reader interfaces)
+//   - BUF must implement StreamResetter[T] (both Writer and Reader interfaces)
 //   - This ensures type compatibility: intermediate buffers are T type,
 //     and all processors can read T and write T
 //
@@ -59,7 +59,7 @@ type Chain[T any, BUF Streamer[T]] struct {
 //
 // Returns:
 //   - Chain ready for use
-func New[T any, BUF Streamer[T]](
+func New[T any, BUF StreamResetter[T]](
 	bufferFactory func(int) BUF,
 	processors ...Processor[T, T],
 ) Chain[T, BUF] {

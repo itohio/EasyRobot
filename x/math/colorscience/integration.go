@@ -8,7 +8,7 @@ import (
 // IntegrationKernel computes the trapezoidal integration kernel for a given wavelength vector.
 // The kernel can be used to compute ∫f(λ)·dλ ≈ kernel · f(λ) using dot product.
 // Returns a vector where kernel[i] represents the weight for f(wavelengths[i]) in the integration.
-func IntegrationKernel(wavelengths vecTypes.Vector) vec.Vector {
+func IntegrationKernel(wavelengths vecTypes.Viewer) vec.Vector {
 	wl := wavelengths.View().(vec.Vector)
 	if wl.Len() == 0 {
 		return vec.New(0)
@@ -42,7 +42,7 @@ func IntegrationKernel(wavelengths vecTypes.Vector) vec.Vector {
 
 // Integrate computes the integral of f(λ) over the wavelength range using trapezoidal rule.
 // This is equivalent to kernel · f(λ) where kernel = IntegrationKernel(wavelengths).
-func Integrate(wavelengths vecTypes.Vector, values vecTypes.Vector) float32 {
+func Integrate(wavelengths vecTypes.Viewer, values vecTypes.Viewer) float32 {
 	kernel := IntegrationKernel(wavelengths)
 	vals := values.View().(vec.Vector)
 	
