@@ -45,22 +45,23 @@ func (r *Run) header(id string, seeds []int) []string {
 	if r.Confirmatory {
 		kind = "CONFIRMATORY seeds"
 	}
-	out := []string{
-		fmt.Sprintf("# %s", id),
-		"",
-		fmt.Sprintf("- prereg_sha256: %s", r.PreregSHA),
-		fmt.Sprintf("- data: %s (%s)", r.Summary, kind),
-		fmt.Sprintf("- seeds used: %v", seeds),
-		fmt.Sprintf("- bootstrap: %d resamples, fixed seed %d, 95%% percentile intervals", Resamples, BootstrapSeed),
-	}
+	var out []string
 	if len(r.Alias) > 0 {
 		var al []string
 		for k, v := range r.Alias {
 			al = append(al, k+" read from agent "+v)
 		}
 		sort.Strings(al)
-		out = append(out, "", "> **STAND-IN, NOT A PRE-REGISTERED RESULT.** Arms read from other agents so that the pipeline can be run before the treatment agents exist: "+strings.Join(al, "; ")+". The numbers below show that the tests run; they say nothing about the hypothesis.")
+		out = append(out, "> **NOT A PRE-REGISTERED RESULT: STAND-IN RUN.** Arms were read from other agents so that the pipeline can run before the treatment agents exist: "+strings.Join(al, "; ")+". The numbers below show that the tests run; they say nothing about the hypothesis.", "")
 	}
+	out = append(out,
+		fmt.Sprintf("# %s", id),
+		"",
+		fmt.Sprintf("- prereg_sha256: %s", r.PreregSHA),
+		fmt.Sprintf("- data: %s (%s)", r.Summary, kind),
+		fmt.Sprintf("- seeds used: %v", seeds),
+		fmt.Sprintf("- bootstrap: %d resamples, fixed seed %d, 95%% percentile intervals", Resamples, BootstrapSeed),
+	)
 	return out
 }
 

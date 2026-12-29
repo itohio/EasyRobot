@@ -394,8 +394,8 @@ func TestStandInReportsAreMarkedAsNotAResult(t *testing.T) {
 	r := &Run{PreregSHA: "abc", Summary: "s.csv", Alias: map[string]string{"T-multi": "B1"}}
 	h, _ := H1(e)
 	md := r.Markdown(h)
-	if !strings.Contains(md, "STAND-IN, NOT A PRE-REGISTERED RESULT") || !strings.Contains(md, "T-multi read from agent B1") || !strings.Contains(md, "prereg_sha256: abc") {
-		t.Errorf("report lacks the stand-in banner or the hash:\n%s", md)
+	if !strings.HasPrefix(md, "> **NOT A PRE-REGISTERED RESULT: STAND-IN RUN.**") || !strings.Contains(md, "T-multi read from agent B1") || !strings.Contains(md, "prereg_sha256: abc") {
+		t.Errorf("report lacks the stand-in banner as its first line, or the hash:\n%s", md)
 	}
 	r.Alias = nil
 	if strings.Contains(r.Markdown(h), "STAND-IN") {

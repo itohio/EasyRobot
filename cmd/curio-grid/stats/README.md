@@ -46,4 +46,4 @@ A test passes when its Holm-corrected p-value is under 0.05 and the median paire
 
 `summary.csv` is the output of `cmd/curio-grid` (one row per life: `agent,seed,tv,steps,coverage,tv_share,m_nov,m_skill,m_val,m_en,falls,reflex_stops,bumps,toy_solved`). The H4 input is not produced by that program yet: `h4.csv`, under the same `# prereg_sha256=` line, with the columns `seed,a,kappa,mode,hazard_miss`, one row per seed and cell, `mode` either `belief` or `hard`. The ledgers (`*.csv.gz`) are read only for the arbiter switch guard: the number of changes of the `focus` column per 1,000 steps. The ledger has no column that carries a reason for a switch, so "every focus switch has a reason" cannot be checked from it.
 
-`-alias "T-multi=B2,..."` reads an arm from another agent's rows so that the pipeline can run before the treatment agents exist. Every report made that way carries a banner saying it is not a result.
+`-alias "T-multi=B2,..."` reads an arm from another agent's rows so that the pipeline can run before the treatment agents exist. Every report made that way says in its first line that it is not a pre-registered result.
