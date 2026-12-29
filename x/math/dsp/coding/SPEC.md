@@ -27,9 +27,8 @@ The ECC module provides error correction capabilities for digital communication 
    - Error detection (no correction)
 
 3. **Hamming Code**
-   - Hamming(7,4) encoding
-   - Single-bit error correction
-   - Double-bit error detection
+   - Hamming(7,4) encoding (`NewEncoder`, `NewDecoder`): single-bit error correction; two flipped bits decode to wrong data silently
+   - Hamming(8,4) SECDED (`NewSECDEDEncoder`, `NewSECDEDDecoder`, `EncodeSECDED`, `DecodeSECDED`): the same code with an even-parity bit 7; corrects every single-bit error and detects every double-bit error (counted by `Corrected` and `Uncorrectable`)
 
 4. **Gray Code**
    - Noise-resilient binary encoding
@@ -184,9 +183,12 @@ type ByteDecoder interface {
 
 ### Decoding
 
-- Input: Data bytes + CRC bytes
-- Output: Data bytes (if CRC valid)
-- Error detection: Validates CRC, returns error if invalid
+- Input: Data bytes + CRC bytes (one frame per `Process` call)
+- Output: Data bytes, written only after the CRC matched; a frame that fails the check, or is shorter than the CRC, writes nothing, returns 0 and is counted by `Decoder.Errors()`
+
+### Framing
+
+A frame is `length` (2 bytes, little-endian, 1 to 65535: the payload bytes), `payload`, `CRC` (1, 2 or 4 bytes, little-endian, over the length bytes and the payload). `Encoder.AppendFrame` builds one; `Decoder.FrameDecoder(maxPayload)` returns a `FrameDecoder` that finds frames in a byte stream (`Feed`, `Process`, `Flush`) and delivers a payload only after its CRC matched. After a bad length or a failed CRC it drops one byte and rescans, so a good frame after garbage is found; `Frames`, `Errors` and `Skipped` count what it did.
 
 ## Usage Patterns
 
@@ -294,6 +296,7 @@ decoder := ecc.NewFourB5BDecoder()
 ```
 
 **Known Quirks**:
+- The decoder skips a byte pair with an invalid symbol and counts the invalid symbols: `Decoder.Errors()` (cleared by `Reset`)
 - Output size: input_size * 2 (2 bytes per input byte)
 - Each 4-bit nibble becomes 5-bit symbol (stored in byte)
 - Ensures no more than 3 consecutive zeros
