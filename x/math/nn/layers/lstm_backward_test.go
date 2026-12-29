@@ -237,6 +237,85 @@ func checkLSTMSequence(t *testing.T, c lstmSeq) {
 	t.Logf("%d gradient entries, worst relative error %.3g (tolerance %.3g)", entries, worst, tol)
 }
 
+// TestLSTMBackwardDefaultWindow: a layer that can learn keeps one step by default, so after several Forward calls one
+// Backward gives the truncated gradient: that of the last step alone, started from the state the earlier steps left, which
+// counts as a constant. It is checked as in TestLSTMBackwardGradients, against central differences of the float64
+// reference run for that one step from that state, for the parameters, the input and the state, and a second Backward fails.
+func TestLSTMBackwardDefaultWindow(t *testing.T) {
+	defer deadline(t)()
+	const tol = 1e-3
+	c := lstmSeq{"", 2, 3, 3, 4}
+	dt := tensor.DTFP32
+	l, err := NewLSTM(c.in, c.hid, learnable(dt)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Init(c.inShape()); err != nil {
+		t.Fatal(err)
+	}
+	r := rand.New(rand.NewSource(77))
+	xs := make([]tensorTypes.Tensor, c.steps)
+	for s := range xs {
+		xs[s] = randomTensor(r, dt, c.inShape(), 1)
+	}
+	g := randomTensor(r, dt, c.stateShape(), 1)
+	l.ZeroGrad()
+	for s := 0; s < c.steps-1; s++ {
+		if _, err := l.Forward(xs[s]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h0, c0 := l.GetState() // the state the last step starts from
+	last := xs[c.steps-1]
+	if _, err := l.Forward(last); err != nil {
+		t.Fatal(err)
+	}
+	dx, err := l.Backward(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Backward(g); err == nil {
+		t.Fatal("a second Backward did not fail: the default window is one step")
+	}
+	dh0, dc0 := l.StateGradient()
+
+	wih, _ := l.Parameter(types.ParamLSTMWeightIH)
+	whh, _ := l.Parameter(types.ParamLSTMWeightHH)
+	bias, _ := l.Parameter(types.ParamLSTMBias)
+	ref := refLSTM{batch: c.batch, in: c.in, hid: c.hid, h0: tensorValues(h0), c0: tensorValues(c0),
+		xs: [][]float64{tensorValues(last)}, gs: [][]float64{tensorValues(g)},
+		wih: tensorValues(wih.Data), whh: tensorValues(whh.Data), bias: tensorValues(bias.Data)}
+	grad := func(idx types.ParamIndex) []float64 {
+		p, _ := l.Parameter(idx)
+		return tensorValues(p.Grad)
+	}
+	for _, tg := range []struct {
+		name  string
+		value []float64
+		ana   []float64
+	}{
+		{"weight_ih", ref.wih, grad(types.ParamLSTMWeightIH)},
+		{"weight_hh", ref.whh, grad(types.ParamLSTMWeightHH)},
+		{"bias", ref.bias, grad(types.ParamLSTMBias)},
+		{"state before the step, hidden", ref.h0, tensorValues(dh0)},
+		{"state before the step, cell", ref.c0, tensorValues(dc0)},
+		{"input of the step", ref.xs[0], tensorValues(dx)},
+	} {
+		for i, ana := range tg.ana {
+			w := tg.value[i]
+			h := stepFor(tensor.DTFP64, w)
+			tg.value[i] = w + h
+			lp, _ := ref.run()
+			tg.value[i] = w - h
+			lm, _ := ref.run()
+			tg.value[i] = w
+			if e := relErr((lp-lm)/(2*h), ana); e > tol {
+				t.Errorf("%s[%d]: analytic %.8g numeric %.8g (relative error %.3g)", tg.name, i, ana, (lp-lm)/(2*h), e)
+			}
+		}
+	}
+}
+
 // TestLSTMBackwardTruncated: a ring of 2 steps lets the newest two steps be walked back and no more. The input gradient of
 // a step depends only on the later steps, so for those two it equals the one of the full walk.
 func TestLSTMBackwardTruncated(t *testing.T) {
