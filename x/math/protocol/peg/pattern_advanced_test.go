@@ -700,43 +700,11 @@ func TestSimplePatternMatch(t *testing.T) {
 	require.Equal(uint16(0x00FC), fields[2].Value, "third field should be 0x00FC")
 }
 
-// TestLengthDrivenEmitWildcard tests length-driven packet emission with wildcard
+// TestLengthDrivenEmitWildcard: "^*%ll*$" has two unbounded '*', so the first would take everything and the length field
+// could never be read; it is refused when compiled (see TestMultipleUnboundedWildcards).
 func TestLengthDrivenEmitWildcard(t *testing.T) {
-	require := require.New(t)
-
-	// Pattern: * %ll (where %ll sets DeclaredLength)
-	// Data: [skip 1 byte] [length=2 LE] [2 bytes of data]
-	pattern := "^*%ll*$"
-	data := []byte{0xFF, 0x02, 0x00, 0xAA, 0xBB}
-
-	prog, err := Compile(pattern)
-	require.NoError(err)
-
-	state := NewDefaultState()
-	for _, b := range data {
-		state.AppendPacket(b)
-	}
-
-	decision, err := prog.Decide(state)
-	require.NoError(err)
-	require.Equal(DecisionEmit, decision)
-
-	fields := state.Fields()
-	require.GreaterOrEqual(len(fields), 1, "should have at least length field")
-
-	// Find the length field (ll field with FieldKindLength)
-	var lengthField *DecodedField
-	for i := range fields {
-		if fields[i].Type == FieldUint16LE {
-			// Check if this is a length field by looking at the pattern
-			// In this test, ll field should be the first FieldUint16LE
-			if lengthField == nil {
-				lengthField = &fields[i]
-			}
-		}
-	}
-	require.NotNil(lengthField, "should have length field")
-	require.Equal(uint16(2), lengthField.Value, "length should be 2")
+	_, err := Compile("^*%ll*$")
+	require.ErrorIs(t, err, ErrMultipleWildcards)
 }
 
 // TestLoopSimulation tests a simulation of a loop with multiple packets

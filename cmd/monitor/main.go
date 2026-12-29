@@ -18,7 +18,7 @@ import (
 var (
 	serialPort      = flag.String("port", "", "Serial port device (e.g., /dev/ttyUSB0 or COM3)")
 	baudRate        = flag.Int("baud", 115200, "Serial port baud rate")
-	headerHex       = flag.String("header", "AA", "Packet pattern (e.g., AA*L or AA**LL***1)")
+	headerHex       = flag.String("header", "AA", "Packet pattern (e.g., AA*L or AA*2LL; at most one * without a number)")
 	bytesPerLine    = flag.Int("bytes-per-line", 64, "Number of bytes per line in hex output (default: 64)")
 	strictCRC       = flag.Bool("crc", false, "Discard packets with invalid CRC (default: warn only)")
 	showHelp        = flag.Bool("h", false, "Print detailed packet parsing format guide")
