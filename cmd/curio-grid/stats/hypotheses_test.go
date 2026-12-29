@@ -61,7 +61,7 @@ func h1SummarySpread(tShare, b1Share, b6Share, tpeShare, offShare, tCov, b1Cov, 
 }
 
 func TestH1HoldsWhenTLowerThanEveryBaselineWithCoverageAndTheTrapExists(t *testing.T) {
-	e := &Env{Sum: h1Summary(0.01, 0.30, 0.25, 0.10, 0.02, 990, 1000), Alias: map[string]string{}}
+	e := &Env{GapFloor: testFloor, Sum: h1Summary(0.01, 0.30, 0.25, 0.10, 0.02, 990, 1000), Alias: map[string]string{}}
 	h, err := H1(e)
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +85,7 @@ func TestH1HoldsWhenTLowerThanEveryBaselineWithCoverageAndTheTrapExists(t *testi
 
 // A baseline TV share equal on and off is not trapped: H1 is uninformative whatever T does.
 func TestH1IsUninformativeWhenNeitherBaselineIsTrapped(t *testing.T) {
-	e := &Env{Sum: h1Summary(0.01, 0.30, 0.25, 0.10, 0.30, 990, 1000), Alias: map[string]string{}}
+	e := &Env{GapFloor: testFloor, Sum: h1Summary(0.01, 0.30, 0.25, 0.10, 0.30, 990, 1000), Alias: map[string]string{}}
 	// B1 and B6 read 0.30/0.25 with the TV on and 0.30 with it off (the same for every arm off)
 	for k, row := range e.Sum.Rows {
 		if k.tv == "off" && (k.agent == "B1" || k.agent == "B6") {
@@ -103,7 +103,7 @@ func TestH1IsUninformativeWhenNeitherBaselineIsTrapped(t *testing.T) {
 
 // T lower than B1 and B6 but not than T-PE: the refutation that says LP adds nothing over raw prediction error.
 func TestH1FailureAgainstTPEOnlyNamesTheLPDecision(t *testing.T) {
-	e := &Env{Sum: h1Summary(0.01, 0.30, 0.25, 0.01, 0.02, 990, 1000), Alias: map[string]string{}}
+	e := &Env{GapFloor: testFloor, Sum: h1Summary(0.01, 0.30, 0.25, 0.01, 0.02, 990, 1000), Alias: map[string]string{}}
 	for k, row := range e.Sum.Rows { // T-PE is T-multi plus noise of mixed sign
 		if k.agent == "T-PE" && k.tv == "on" {
 			row["tv_share"] = e.Sum.Rows[key{"T-multi", k.seed, "on"}]["tv_share"] + 0.0004*wobble(k.seed*5+2)
@@ -123,7 +123,7 @@ func TestH1FailureAgainstTPEOnlyNamesTheLPDecision(t *testing.T) {
 
 // Coverage of T more than 10% under B1's refutes H1 even when T is lowest at the TV; 10% is the margin on the lower bound of the interval.
 func TestH1CoverageInferiorToB1Refutes(t *testing.T) {
-	e := &Env{Sum: h1Summary(0.01, 0.30, 0.25, 0.10, 0.02, 800, 1000), Alias: map[string]string{}}
+	e := &Env{GapFloor: testFloor, Sum: h1Summary(0.01, 0.30, 0.25, 0.10, 0.02, 800, 1000), Alias: map[string]string{}}
 	h, err := H1(e)
 	if err != nil {
 		t.Fatal(err)
@@ -131,14 +131,14 @@ func TestH1CoverageInferiorToB1Refutes(t *testing.T) {
 	if !strings.Contains(h.Verdict, "coverage is inferior") {
 		t.Fatalf("verdict %q, want a coverage refutation", h.Verdict)
 	}
-	e = &Env{Sum: h1Summary(0.01, 0.30, 0.25, 0.10, 0.02, 930, 1000), Alias: map[string]string{}}
+	e = &Env{GapFloor: testFloor, Sum: h1Summary(0.01, 0.30, 0.25, 0.10, 0.02, 930, 1000), Alias: map[string]string{}}
 	if h, _ = H1(e); h.Verdict != "H1 HOLDS" {
 		t.Errorf("coverage 7%% under B1: verdict %q, want H1 HOLDS (inside the margin)", h.Verdict)
 	}
 }
 
 func TestHypothesisIsNotComputableWithoutItsArms(t *testing.T) {
-	e := &Env{Sum: synth([]string{"B1", "B6"}, 10, func(string, int, string) map[string]float64 { return map[string]float64{} }), Alias: map[string]string{}}
+	e := &Env{GapFloor: testFloor, Sum: synth([]string{"B1", "B6"}, 10, func(string, int, string) map[string]float64 { return map[string]float64{} }), Alias: map[string]string{}}
 	for _, f := range []func(*Env) (*HypReport, error){H1, H2, H3, H4} {
 		h, err := f(e)
 		if err != nil {
@@ -156,12 +156,12 @@ func TestHypothesisIsNotComputableWithoutItsArms(t *testing.T) {
 
 // sSummary makes B0 score 0 and every specialist 1 on each of the four drives, and each other arm score[arm] + a per-seed wobble, so S of an arm is that.
 func sSummary(seeds int, score map[string]float64, noise float64) *Summary {
-	arms := []string{"B0", "Spec-nov", "Spec-skill", "Spec-val", "Spec-en"}
+	arms := []string{"B0", "Spec-novelty", "Spec-skill", "Spec-valence", "Spec-energy"}
 	for a := range score {
 		arms = append(arms, a)
 	}
 	return synth(arms, seeds, func(a string, seed int, tv string) map[string]float64 {
-		base := map[string]float64{"B0": 0, "Spec-nov": 1, "Spec-skill": 1, "Spec-val": 1, "Spec-en": 1}
+		base := map[string]float64{"B0": 0, "Spec-novelty": 1, "Spec-skill": 1, "Spec-valence": 1, "Spec-energy": 1}
 		v, ok := base[a]
 		if !ok {
 			v = score[a] + noise*wobble(seed)
@@ -175,14 +175,14 @@ func sSummary(seeds int, score map[string]float64, noise float64) *Summary {
 func TestScoreNormalisesEachDriveBetweenB0AndItsSpecialist(t *testing.T) {
 	// m_nov: B0 100, specialist 500, arm 300: 0.5; m_skill: B0 0.2, specialist 0.8, arm 0.8: 1; m_val: B0 -5, specialist 15, arm -15: -0.5; m_en: B0 0.5, specialist 1, arm 0.5: 0.
 	s := &Summary{Hash: "h", Rows: map[key]map[string]float64{
-		{"B0", 1, "on"}:         {"m_nov": 100, "m_skill": 0.2, "m_val": -5, "m_en": 0.5},
-		{"Spec-nov", 1, "on"}:   {"m_nov": 500, "m_skill": 0, "m_val": 0, "m_en": 0},
-		{"Spec-skill", 1, "on"}: {"m_nov": 0, "m_skill": 0.8, "m_val": 0, "m_en": 0},
-		{"Spec-val", 1, "on"}:   {"m_nov": 0, "m_skill": 0, "m_val": 15, "m_en": 0},
-		{"Spec-en", 1, "on"}:    {"m_nov": 0, "m_skill": 0, "m_val": 0, "m_en": 1},
-		{"X", 1, "on"}:          {"m_nov": 300, "m_skill": 0.8, "m_val": -15, "m_en": 0.5},
+		{"B0", 1, "on"}:           {"m_nov": 100, "m_skill": 0.2, "m_val": -5, "m_en": 0.5},
+		{"Spec-novelty", 1, "on"}: {"m_nov": 500, "m_skill": 0, "m_val": 0, "m_en": 0},
+		{"Spec-skill", 1, "on"}:   {"m_nov": 0, "m_skill": 0.8, "m_val": 0, "m_en": 0},
+		{"Spec-valence", 1, "on"}: {"m_nov": 0, "m_skill": 0, "m_val": 15, "m_en": 0},
+		{"Spec-energy", 1, "on"}:  {"m_nov": 0, "m_skill": 0, "m_val": 0, "m_en": 1},
+		{"X", 1, "on"}:            {"m_nov": 300, "m_skill": 0.8, "m_val": -15, "m_en": 0.5},
 	}}
-	e := &Env{Sum: s, Alias: map[string]string{}}
+	e := &Env{GapFloor: testFloor, Sum: s, Alias: map[string]string{}}
 	drv, err := e.driveScores("X", "on", []int{1})
 	if err != nil {
 		t.Fatal(err)
@@ -193,25 +193,12 @@ func TestScoreNormalisesEachDriveBetweenB0AndItsSpecialist(t *testing.T) {
 	near(t, "S", score(drv)[0], 0.25, 1e-12)
 }
 
-func TestScoreRefusesAZeroNormaliser(t *testing.T) {
-	s := sSummary(3, map[string]float64{"X": 0.5}, 0)
-	for k, row := range s.Rows {
-		if k.agent == "Spec-val" && k.seed == 2 {
-			row["m_val"] = s.Rows[key{"B0", 2, k.tv}]["m_val"]
-		}
-	}
-	e := &Env{Sum: s, Alias: map[string]string{}}
-	if _, err := e.driveScores("X", "on", []int{0, 1, 2}); err == nil || !strings.Contains(err.Error(), "seed 2") || !strings.Contains(err.Error(), "valence") {
-		t.Errorf("error %v, want one naming seed 2 and the valence drive", err)
-	}
-}
-
 func h2Scores(b3 float64) map[string]float64 {
 	return map[string]float64{"T-multi": 0.8, "B3": b3, "B5": 0.4, "B4": 0.2, "B7": 0.3}
 }
 
 func TestH2HoldsWhenTBeatsAllFour(t *testing.T) {
-	e := &Env{Sum: sSummary(12, h2Scores(0.5), 0.05), Alias: map[string]string{}}
+	e := &Env{GapFloor: testFloor, Sum: sSummary(12, h2Scores(0.5), 0.05), Alias: map[string]string{}}
 	h, err := H2(e)
 	if err != nil {
 		t.Fatal(err)
@@ -227,7 +214,7 @@ func TestH2HoldsWhenTBeatsAllFour(t *testing.T) {
 }
 
 func TestH2FailureAgainstB3OnlyIsTheDesignerResult(t *testing.T) {
-	e := &Env{Sum: sSummary(12, h2Scores(0.8), 0.05), Alias: map[string]string{}}
+	e := &Env{GapFloor: testFloor, Sum: sSummary(12, h2Scores(0.8), 0.05), Alias: map[string]string{}}
 	// B3 = T-multi + a wobble of the opposite phase so that the paired differences straddle zero
 	for k, row := range e.Sum.Rows {
 		if k.agent == "B3" {
@@ -248,7 +235,7 @@ func TestH2FailureAgainstB3OnlyIsTheDesignerResult(t *testing.T) {
 
 func TestH3TestedInTVOnAndDescribedInTVOff(t *testing.T) {
 	s := sSummary(12, map[string]float64{"T-multi": 0.8, "T-single": 0.5}, 0.05)
-	e := &Env{Sum: s, Alias: map[string]string{}}
+	e := &Env{GapFloor: testFloor, Sum: s, Alias: map[string]string{}}
 	h, err := H3(e)
 	if err != nil {
 		t.Fatal(err)
@@ -260,9 +247,9 @@ func TestH3TestedInTVOnAndDescribedInTVOff(t *testing.T) {
 	near(t, "holm of the tested row", h.Comparisons[0].Holm, h.Comparisons[0].Raw, 1e-15)
 }
 
-// hazard builds an h4.csv: hard = base + gap(a), belief = base, per seed; kappa 1 only.
+// hazard builds the H4 input: hard = base + gap(a), belief = base, per seed; kappa 1 only.
 func hazard(seeds int, gap map[float64]float64) *Hazard {
-	h := &Hazard{Hash: "h"}
+	h := &Hazard{}
 	for _, a := range []float64{0.9, 0.75, 0.6, 1.0} {
 		for s := 0; s < seeds; s++ {
 			base := 0.05 + 0.01*wobble(s)
@@ -274,7 +261,7 @@ func hazard(seeds int, gap map[float64]float64) *Hazard {
 }
 
 func TestH4HoldsWhenTheGapIsLargeAtLowAccuracyAndGrowsAsAccuracyFalls(t *testing.T) {
-	h, err := H4(&Env{Sum: &Summary{}, Haz: hazard(12, map[float64]float64{0.9: 0.01, 0.75: 0.05, 0.6: 0.12, 1.0: 0}), Alias: map[string]string{}})
+	h, err := H4(&Env{GapFloor: testFloor, Sum: &Summary{}, Haz: hazard(12, map[float64]float64{0.9: 0.01, 0.75: 0.05, 0.6: 0.12, 1.0: 0}), Alias: map[string]string{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +274,7 @@ func TestH4HoldsWhenTheGapIsLargeAtLowAccuracyAndGrowsAsAccuracyFalls(t *testing
 }
 
 func TestH4LevelsPassTrendFailsWhenTheGapIsLargeButFlat(t *testing.T) {
-	h, err := H4(&Env{Sum: &Summary{}, Haz: hazard(12, map[float64]float64{0.9: 0.10, 0.75: 0.10, 0.6: 0.10, 1.0: 0}), Alias: map[string]string{}})
+	h, err := H4(&Env{GapFloor: testFloor, Sum: &Summary{}, Haz: hazard(12, map[float64]float64{0.9: 0.10, 0.75: 0.10, 0.6: 0.10, 1.0: 0}), Alias: map[string]string{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +285,7 @@ func TestH4LevelsPassTrendFailsWhenTheGapIsLargeButFlat(t *testing.T) {
 
 func TestH4RefutedWhenBeliefIsNotBetterAtBothLowLevels(t *testing.T) {
 	// a pass at a = 0.6 alone is not support: the gap is zero at 0.75
-	h, err := H4(&Env{Sum: &Summary{}, Haz: hazard(12, map[float64]float64{0.9: 0, 0.75: 0, 0.6: 0.12, 1.0: 0}), Alias: map[string]string{}})
+	h, err := H4(&Env{GapFloor: testFloor, Sum: &Summary{}, Haz: hazard(12, map[float64]float64{0.9: 0, 0.75: 0, 0.6: 0.12, 1.0: 0}), Alias: map[string]string{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -319,7 +306,7 @@ func TestH4NeedsEveryAccuracyOfTheTrend(t *testing.T) {
 		}
 	}
 	hz.Rows = rows
-	h, err := H4(&Env{Sum: &Summary{}, Haz: hz, Alias: map[string]string{}})
+	h, err := H4(&Env{GapFloor: testFloor, Sum: &Summary{}, Haz: hz, Alias: map[string]string{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,7 +318,7 @@ func TestH4NeedsEveryAccuracyOfTheTrend(t *testing.T) {
 // Holm across the 11 primary tests: a result that passes within its hypothesis and fails across them is flagged.
 func TestSensitivityFlagsAResultThatPassesOnlyWithinItsHypothesis(t *testing.T) {
 	scores := map[string]float64{"T-multi": 0.8, "T-single": 0.4, "B3": 0.8, "B5": 0.8, "B4": 0.8, "B7": 0.8}
-	e := &Env{Sum: sSummary(8, scores, 0.3), Alias: map[string]string{}}
+	e := &Env{GapFloor: testFloor, Sum: sSummary(8, scores, 0.3), Alias: map[string]string{}}
 	// H3: every one of 8 seeds favours T-multi: p = 2/256 = 0.0078, passes within H3 (one test) and is 11 * 0.0078 = 0.086 across 11.
 	for k, row := range e.Sum.Rows {
 		if k.agent == "T-multi" {
@@ -357,11 +344,11 @@ func TestSensitivityFlagsAResultThatPassesOnlyWithinItsHypothesis(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	h1, err := H1(&Env{Sum: h1SummarySpread(0.10, 0.10, 0.10, 0.10, 0.02, 990, 1000, 0), Alias: map[string]string{}})
+	h1, err := H1(&Env{GapFloor: testFloor, Sum: h1SummarySpread(0.10, 0.10, 0.10, 0.10, 0.02, 990, 1000, 0), Alias: map[string]string{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h4, err := H4(&Env{Sum: &Summary{}, Haz: hazard(8, map[float64]float64{0.9: 0, 0.75: 0, 0.6: 0}), Alias: map[string]string{}})
+	h4, err := H4(&Env{GapFloor: testFloor, Sum: &Summary{}, Haz: hazard(8, map[float64]float64{0.9: 0, 0.75: 0, 0.6: 0}), Alias: map[string]string{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -383,14 +370,14 @@ func TestSensitivityFlagsAResultThatPassesOnlyWithinItsHypothesis(t *testing.T) 
 }
 
 func TestSensitivityIsNotComputedWithAMissingHypothesis(t *testing.T) {
-	h, _ := H4(&Env{Sum: &Summary{}, Alias: map[string]string{}})
+	h, _ := H4(&Env{GapFloor: testFloor, Sum: &Summary{}, Alias: map[string]string{}})
 	if n := strings.Join(Sensitivity([]*HypReport{h}), " "); !strings.Contains(n, "NOT COMPUTABLE") {
 		t.Errorf("notes %q, want NOT COMPUTABLE", n)
 	}
 }
 
 func TestStandInReportsAreMarkedAsNotAResult(t *testing.T) {
-	e := &Env{Sum: h1Summary(0.01, 0.30, 0.25, 0.10, 0.02, 990, 1000), Alias: map[string]string{}}
+	e := &Env{GapFloor: testFloor, Sum: h1Summary(0.01, 0.30, 0.25, 0.10, 0.02, 990, 1000), Alias: map[string]string{}}
 	r := &Run{PreregSHA: "abc", Summary: "s.csv", Alias: map[string]string{"T-multi": "B1"}}
 	h, _ := H1(e)
 	md := r.Markdown(h)
@@ -405,7 +392,7 @@ func TestStandInReportsAreMarkedAsNotAResult(t *testing.T) {
 
 func TestAliasReadsTheOtherAgentsRows(t *testing.T) {
 	s := h1Summary(0.01, 0.30, 0.25, 0.10, 0.02, 990, 1000)
-	e := &Env{Sum: s, Alias: map[string]string{"T-multi": "B6"}}
+	e := &Env{GapFloor: testFloor, Sum: s, Alias: map[string]string{"T-multi": "B6"}}
 	got := e.metric("T-multi", "on", "tv_share", []int{3})[0]
 	want := s.Rows[key{"B6", 3, "on"}]["tv_share"]
 	if got != want {
@@ -424,7 +411,7 @@ func writeFile(t *testing.T, dir, name, text string) string {
 
 func TestReadSummaryParsesStepOnesFormat(t *testing.T) {
 	dir := t.TempDir()
-	p := writeFile(t, dir, "summary.csv", "# prereg_sha256=abc123\nagent,seed,tv,steps,coverage,tv_share,m_nov,m_skill,m_val,m_en,falls,reflex_stops,bumps,toy_solved\nB1,3,on,20000,812,0.250000,120.0,0.5000,12.5000,0.9000,0,4,7,2\nB1,3,off,20000,900,0.020000,100.0,0.4000,10.0000,0.8000,0,3,6,1\n")
+	p := writeFile(t, dir, "summary.csv", "# prereg_sha256=abc123\nagent,seed,tv,steps,coverage,tv_share,m_nov,m_skill,m_val,m_en,cov_gain_q4,hazard_miss,hazard_steps,falls,reflex_stops,bumps,toy_solved\nB1,3,on,20000,812,0.250000,120.0,0.5000,12.5000,0.9000,2.0,-1.000000,0,0,4,7,2\nB1,3,off,20000,900,0.020000,100.0,0.4000,10.0000,0.8000,0.0,0.250000,310,0,3,6,1\n")
 	s, err := ReadSummary(p)
 	if err != nil {
 		t.Fatal(err)
@@ -434,6 +421,8 @@ func TestReadSummaryParsesStepOnesFormat(t *testing.T) {
 	}
 	near(t, "tv_share", s.Rows[key{"B1", 3, "on"}]["tv_share"], 0.25, 1e-12)
 	near(t, "coverage off", s.Rows[key{"B1", 3, "off"}]["coverage"], 900, 1e-12)
+	near(t, "column added after step 1, read by name", s.Rows[key{"B1", 3, "off"}]["hazard_miss"], 0.25, 1e-12)
+	near(t, "falls is not shifted by the inserted columns", s.Rows[key{"B1", 3, "on"}]["bumps"], 7, 1e-12)
 	if got := s.Seeds(); len(got) != 1 || got[0] != 3 {
 		t.Errorf("seeds %v, want [3]", got)
 	}
@@ -456,15 +445,21 @@ func TestReadSummaryRefusesWhatItCannotTrust(t *testing.T) {
 
 func TestPreregHashAndSeedGuard(t *testing.T) {
 	dir := t.TempDir()
-	cfg := writeFile(t, dir, "configs.json", `{"seeds":{"development":[0,1,2],"confirmatory":[1000,1001]}}`)
+	cfg := writeFile(t, dir, "configs.json", `{"seeds":{"development":[0,1,2],"confirmatory":[1000,1001]},"metrics":{"gapFloor":{"nov":20,"skill":0.1,"val":5,"en":0.05}}}`)
 	md := writeFile(t, dir, "PREREGISTRATION.md", "prereg text\n")
 	p, err := LoadPrereg(cfg, md)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// sha256 of "prereg text\n" followed by the configs bytes, computed offline with hashlib: the order of step 1's PreregSHA (markdown, then configs).
-	if want := "374c092c7ba47fcf5d3b50ef4ff4ed2cd3deae1ef16c8e27fbd553120b2952c2"; p.Hash != want {
+	if want := "5801c8258362c25954e03913e9c23280ab95a3e989ed0af27bfe0dfb80781193"; p.Hash != want {
 		t.Errorf("hash %s, want %s", p.Hash, want)
+	}
+	if p.GapFloor["nov"] != 20 || p.GapFloor["en"] != 0.05 {
+		t.Errorf("gap floors %v, want the ones of metrics.gapFloor", p.GapFloor)
+	}
+	if _, err := LoadPrereg(writeFile(t, dir, "nofloor.json", `{"seeds":{}}`), md); err == nil {
+		t.Error("configs without gap floors: want an error")
 	}
 	if err := p.CheckSeeds([]int{0, 2}, false); err != nil {
 		t.Errorf("development seeds refused: %v", err)
@@ -482,15 +477,20 @@ func TestPreregHashAndSeedGuard(t *testing.T) {
 
 func TestLedgerGuardCountsFocusChanges(t *testing.T) {
 	dir := t.TempDir()
+	// the companion file of the focus decisions sits next to the ledger and is not one
+	if err := os.WriteFile(filepath.Join(dir, "T-multi-seed1-tvon.focus.csv.gz"), []byte("not gzip"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	f, err := os.Create(filepath.Join(dir, "T-multi-seed1-tvon.csv.gz"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	zw := gzip.NewWriter(f)
-	fmt.Fprint(zw, "# prereg_sha256=abc agent=T-multi seed=1 tv=on\nstep,x,y,action,state,focus,reward,energy,probe,toy_solved,refused,near_tv\n")
+	fmt.Fprint(zw, "# prereg_sha256=abc agent=T-multi seed=1 tv=on\nstep,x,y,action,state,focus,reason,reward,energy,probe,toy_solved,refused,near_tv\n")
 	focus := []string{"nov", "nov", "val", "val", "val", "nov", "nov", "nov", "nov", "nov"} // 2 changes in 10 steps
+	reason := []string{"0", "0", "4", "0", "0", "", "0", "0", "0", "0"}                     // the switch at step 5 has none
 	for i, fo := range focus {
-		fmt.Fprintf(zw, "%d,0,0,0,s,%s,0,100.00,-1,false,false,false\n", i, fo)
+		fmt.Fprintf(zw, "%d,0,0,0,s,%s,%s,0,100.00,-1,false,false,false\n", i, fo, reason[i])
 	}
 	zw.Close()
 	f.Close()
@@ -502,41 +502,37 @@ func TestLedgerGuardCountsFocusChanges(t *testing.T) {
 		t.Fatalf("%+v, want 1 ledger of 10 steps with 2 switches", got)
 	}
 	near(t, "per 1000", got[0].SwitchesPer1000, 200, 1e-9)
+	if !got[0].HasReason || got[0].NoReason != 1 {
+		t.Errorf("%+v, want 1 of the 2 switches without a reason", got[0])
+	}
 }
 
-// S needs Spec-d - B0 on every drive; a seed where it is zero has no S. It is an error, and with the opt-in flag the seed is dropped and the report says so.
-func TestZeroNormaliserSeedsAreAnErrorUnlessExcludedAndThenReported(t *testing.T) {
-	s := sSummary(12, h2Scores(0.5), 0.05)
+var testFloor = map[string]float64{"nov": 20, "skill": 0.1, "val": 5, "en": 0.05}
+
+// The gap Spec-d minus B0 is floored before S divides by it (amendment 1): a specialist level with B0, or under it, does not make S undefined or flip its sign.
+func TestGapFloorReplacesAZeroOrNegativeGap(t *testing.T) {
+	s := sSummary(4, map[string]float64{"T-multi": 0.5}, 0)
 	for k, row := range s.Rows {
-		if k.agent == "Spec-nov" && (k.seed == 3 || k.seed == 7) {
-			row["m_nov"] = s.Rows[key{"B0", k.seed, k.tv}]["m_nov"]
+		switch {
+		case k.agent == "Spec-novelty" && k.seed == 1:
+			row["m_nov"] = s.Rows[key{"B0", k.seed, k.tv}]["m_nov"] // gap 0
+		case k.agent == "Spec-novelty" && k.seed == 2:
+			row["m_nov"] = s.Rows[key{"B0", k.seed, k.tv}]["m_nov"] - 50 // gap -50
 		}
 	}
-	e := &Env{Sum: s, Alias: map[string]string{}}
-	_, err := H2(e)
-	if err == nil || !strings.Contains(err.Error(), "seed 3 (novelty)") || !strings.Contains(err.Error(), "seed 7 (novelty)") {
-		t.Fatalf("error %v, want one naming seeds 3 and 7 on the novelty drive", err)
-	}
-	e.ExcludeUndefined = true
-	h, err := H2(e)
+	e := &Env{GapFloor: testFloor, Sum: s, Alias: map[string]string{}}
+	drv, err := e.driveScores("T-multi", "on", []int{0, 1, 2, 3})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(h.Seeds) != 10 || contains2(h.Seeds, 3) || contains2(h.Seeds, 7) {
-		t.Errorf("seeds %v, want 10 without 3 and 7", h.Seeds)
+	// T-multi's m_nov is 200 and B0's 0: the gap is 400 on seeds 0 and 3 and floored to 20 on seeds 1 and 2.
+	for i, want := range []float64{0.5, 10, 10, 0.5} {
+		near(t, "novelty score", drv[0][i], want, 1e-12)
 	}
-	if len(h.Lines) == 0 || !strings.Contains(h.Lines[0], "DEVIATION: 2 of 12 seeds excluded") {
-		t.Errorf("lines %q, want the deviation note", h.Lines)
+	e.GapFloor = nil
+	if _, err := e.driveScores("T-multi", "on", []int{1}); err == nil {
+		t.Error("no error for a gap of 0 without a floor")
 	}
-}
-
-func contains2(s []int, v int) bool {
-	for _, x := range s {
-		if x == v {
-			return true
-		}
-	}
-	return false
 }
 
 // Six seeds all pointing one way give an exact two-sided p of 2/64 = 0.031 for each of the three H1 comparisons: significant alone, but Holm over 3
@@ -548,7 +544,7 @@ func TestHolmWithinTheHypothesisCanTurnARawSignificantResultIntoANonResult(t *te
 			delete(s.Rows, k)
 		}
 	}
-	h, err := H1(&Env{Sum: s, Alias: map[string]string{}})
+	h, err := H1(&Env{GapFloor: testFloor, Sum: s, Alias: map[string]string{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -573,7 +569,7 @@ func TestH1CoverageUsesTheLowerBoundNotThePointEstimate(t *testing.T) {
 			row["coverage"] = 950 + 600*wobble(k.seed)
 		}
 	}
-	h, err := H1(&Env{Sum: s, Alias: map[string]string{}})
+	h, err := H1(&Env{GapFloor: testFloor, Sum: s, Alias: map[string]string{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -588,5 +584,45 @@ func TestH1CoverageUsesTheLowerBoundNotThePointEstimate(t *testing.T) {
 	}
 	if !strings.Contains(line, "= -0.0") {
 		t.Errorf("line %q: the point estimate should be a few percent under B1, inside the margin", line)
+	}
+}
+
+func TestHazardIsReadFromTheH4AgentsOfTheSummary(t *testing.T) {
+	s := &Summary{Rows: map[key]map[string]float64{
+		{"H4-belief-a0.75-k1", 4, "off"}: {"hazard_miss": 0.10},
+		{"H4-hard-a0.75-k1", 4, "off"}:   {"hazard_miss": 0.20},
+		{"H4-hard-a1-k0.5", 4, "off"}:    {"hazard_miss": 0.01},
+		{"T-multi", 4, "on"}:             {"hazard_miss": -1},
+	}}
+	h, err := HazardFromSummary(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []HazardRow{{4, 0.75, 1, "belief", 0.10}, {4, 0.75, 1, "hard", 0.20}, {4, 1, 0.5, "hard", 0.01}}
+	if len(h.Rows) != 3 || h.Rows[0] != want[0] || h.Rows[1] != want[1] || h.Rows[2] != want[2] {
+		t.Errorf("rows %+v, want %+v", h.Rows, want)
+	}
+	if h, err := HazardFromSummary(&Summary{Rows: map[key]map[string]float64{{"B0", 0, "on"}: {}}}); h != nil || err != nil {
+		t.Errorf("no H4 agents: %v, %v, want nil and no error", h, err)
+	}
+	s.Rows[key{"H4-hard-a0.6-k1", 4, "off"}] = map[string]float64{"hazard_miss": -1}
+	if _, err := HazardFromSummary(s); err == nil || !strings.Contains(err.Error(), "no judge") {
+		t.Errorf("a life with no judge: %v, want an error", err)
+	}
+}
+
+func TestReasonGuardNamesTheLedgersWithASwitchWithoutAReason(t *testing.T) {
+	ls := []LedgerGuard{
+		{Name: "T-multi-seed0-tvon", FocusSwitches: 30, HasReason: true},
+		{Name: "T-PE-seed0-tvon", FocusSwitches: 10, HasReason: true, NoReason: 2},
+		{Name: "B3-seed0-tvon", FocusSwitches: 5, HasReason: true, NoReason: 5}, // a schedule, not the arbiter
+	}
+	got := strings.Join(reasonGuard(ls, "d"), "\n")
+	if !strings.Contains(got, "2 of 40 switches without a reason over 2 ledgers: VIOLATED") || !strings.Contains(got, "T-PE-seed0-tvon (2)") || strings.Contains(got, "B3") {
+		t.Errorf("guard %q", got)
+	}
+	ls[1].NoReason = 0
+	if got := strings.Join(reasonGuard(ls, "d"), ""); !strings.Contains(got, "0 of 40 switches without a reason over 2 ledgers: OK") {
+		t.Errorf("guard %q", got)
 	}
 }

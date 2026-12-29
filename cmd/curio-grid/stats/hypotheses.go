@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 )
@@ -13,22 +14,23 @@ const alpha = 0.05
 const coverageMargin = -0.10
 
 // drives are the four drive metrics of the multi-drive score S, each with the specialist that fixes the focus on it.
-var drives = []struct{ Name, Metric, Specialist string }{
-	{"novelty", "m_nov", "Spec-nov"},
-	{"skill", "m_skill", "Spec-skill"},
-	{"valence", "m_val", "Spec-val"},
-	{"energy", "m_en", "Spec-en"},
+// Floor names the drive's key in the gap floors of the pre-registration (configs.json metrics.gapFloor).
+var drives = []struct{ Name, Metric, Specialist, Floor string }{
+	{"novelty", "m_nov", "Spec-novelty", "nov"},
+	{"skill", "m_skill", "Spec-skill", "skill"},
+	{"valence", "m_val", "Spec-valence", "val"},
+	{"energy", "m_en", "Spec-energy", "en"},
 }
 
 // Env is the data of one run of the program.
 type Env struct {
 	Sum   *Summary
-	Haz   *Hazard           // nil when there is no h4.csv
+	Haz   *Hazard           // nil when the summary has no H4-* agents
 	Alias map[string]string // pre-registered arm name -> the agent whose rows stand in for it (a pipeline check only)
 
-	// ExcludeUndefined drops the seeds on which a drive's normaliser (Spec-d minus B0) is zero from S, and says so in the report
-	// as a deviation. Without it such a seed is an error: S is undefined there, and silently dropping seeds is not allowed.
-	ExcludeUndefined bool
+	// GapFloor is the smallest gap, per drive (keys nov, skill, val, en), that S divides by: the gap Spec-d minus B0 is floored at it
+	// (amendment 1), so a gap near 0 cannot blow up a seed's score.
+	GapFloor map[string]float64
 }
 
 // agent returns the agent whose rows an arm name reads.
@@ -91,7 +93,7 @@ func (e *Env) metric(arm, tv, name string, seeds []int) []float64 {
 }
 
 // driveScores returns, per drive, the arm's normalised drive metric over the seeds:
-// (m_d(arm) - m_d(B0)) / (m_d(Spec-d) - m_d(B0)), with B0 and the specialist of the same seed. Values below 0 or above 1 are kept.
+// (m_d(arm) - m_d(B0)) / max(m_d(Spec-d) - m_d(B0), floor_d), with B0 and the specialist of the same seed. Values below 0 or above 1 are kept.
 func (e *Env) driveScores(arm, tv string, seeds []int) ([][]float64, error) {
 	out := make([][]float64, len(drives))
 	for d, dr := range drives {
@@ -100,41 +102,14 @@ func (e *Env) driveScores(arm, tv string, seeds []int) ([][]float64, error) {
 		sp := e.metric(dr.Specialist, tv, dr.Metric, seeds)
 		out[d] = make([]float64, len(seeds))
 		for i := range seeds {
-			den := sp[i] - b0[i]
-			if den > -1e-9 && den < 1e-9 {
-				return nil, fmt.Errorf("seed %d, drive %s: %s and B0 have the same %s (%g): the normaliser is zero, so S is undefined", seeds[i], dr.Name, dr.Specialist, dr.Metric, b0[i])
+			den := math.Max(sp[i]-b0[i], e.GapFloor[dr.Floor])
+			if den <= 0 {
+				return nil, fmt.Errorf("seed %d, drive %s: %s does not beat B0 on %s and there is no gap floor for it", seeds[i], dr.Name, dr.Specialist, dr.Metric)
 			}
 			out[d][i] = (x[i] - b0[i]) / den
 		}
 	}
 	return out, nil
-}
-
-// usable returns the seeds on which every drive has a non-zero normaliser (Spec-d minus B0), and a report line when some do not.
-func (e *Env) usable(tv string, seeds []int) ([]int, []string, error) {
-	var ok []int
-	var bad []string
-	for _, seed := range seeds {
-		var why []string
-		for _, dr := range drives {
-			d := e.metric(dr.Specialist, tv, dr.Metric, []int{seed})[0] - e.metric("B0", tv, dr.Metric, []int{seed})[0]
-			if d > -1e-9 && d < 1e-9 {
-				why = append(why, dr.Name)
-			}
-		}
-		if len(why) == 0 {
-			ok = append(ok, seed)
-		} else {
-			bad = append(bad, fmt.Sprintf("seed %d (%s)", seed, strings.Join(why, ", ")))
-		}
-	}
-	if len(bad) == 0 {
-		return ok, nil, nil
-	}
-	if !e.ExcludeUndefined {
-		return nil, nil, fmt.Errorf("S is undefined where a specialist and B0 have the same drive metric (normaliser zero): %s; run with -exclude-undefined-normaliser to drop those seeds and report the deviation", strings.Join(bad, "; "))
-	}
-	return ok, []string{fmt.Sprintf("DEVIATION: %d of %d seeds excluded because a drive normaliser is zero (S undefined): %s.", len(bad), len(seeds), strings.Join(bad, "; "))}, nil
 }
 
 // score is S per seed: the mean over the drives of the normalised drive metrics.
@@ -333,14 +308,8 @@ func H2(e *Env) (*HypReport, error) {
 	if notComputable(h, "on", e.missing("on", arms...)) {
 		return h, nil
 	}
-	var err error
-	var notes []string
-	if h.Seeds, notes, err = e.usable("on", e.seedsOf("on", arms...)); err != nil {
-		return nil, fmt.Errorf("H2: %w", err)
-	}
-	h.Lines = append(h.Lines, notes...)
-	if len(h.Seeds) < 2 {
-		return nil, fmt.Errorf("H2: fewer than 2 seeds have every arm and a usable normaliser")
+	if h.Seeds = e.seedsOf("on", arms...); len(h.Seeds) < 2 {
+		return nil, fmt.Errorf("H2: fewer than 2 seeds have every arm")
 	}
 	scored := map[string][][]float64{}
 	for _, a := range append(armsList("T-multi"), comps...) {
@@ -393,13 +362,8 @@ func H3(e *Env) (*HypReport, error) {
 		return h, nil
 	}
 	var err error
-	var notes []string
-	if h.Seeds, notes, err = e.usable("on", e.seedsOf("on", arms...)); err != nil {
-		return nil, fmt.Errorf("H3: %w", err)
-	}
-	h.Lines = append(h.Lines, notes...)
-	if len(h.Seeds) < 2 {
-		return nil, fmt.Errorf("H3: fewer than 2 seeds have every arm and a usable normaliser")
+	if h.Seeds = e.seedsOf("on", arms...); len(h.Seeds) < 2 {
+		return nil, fmt.Errorf("H3: fewer than 2 seeds have every arm")
 	}
 	multi, err := e.driveScores("T-multi", "on", h.Seeds)
 	if err != nil {
@@ -416,10 +380,7 @@ func H3(e *Env) (*HypReport, error) {
 	c.IQM = []ArmIQM{iqmStrata("T-multi", multi), iqmStrata("T-single", single)}
 	h.Comparisons = append(h.Comparisons, c)
 	if len(e.missing("off", arms...)) == 0 {
-		offSeeds, _, uerr := e.usable("off", e.seedsOf("off", arms...))
-		if uerr != nil {
-			offSeeds = nil
-		}
+		offSeeds := e.seedsOf("off", arms...)
 		m2, e1 := e.driveScores("T-multi", "off", offSeeds)
 		s2, e2 := e.driveScores("T-single", "off", offSeeds)
 		if e1 == nil && e2 == nil && len(offSeeds) >= 2 {
@@ -458,8 +419,8 @@ var (
 func H4(e *Env) (*HypReport, error) {
 	h := &HypReport{ID: "H4", Title: "belief tracking commits fewer hazard misses than the judge's top state, increasingly as accuracy falls", Endpoint: "hazard-miss rate at kappa = 1; the per-seed gap (hard - belief) across a = 0.9, 0.75, 0.6"}
 	if e.Haz == nil {
-		h.Missing = []string{"h4.csv (seed,a,kappa,mode,hazard_miss)"}
-		h.Verdict = "NOT COMPUTABLE: no h4.csv: the summary of step 1 has no noise-controlled judge and no hazard-miss column"
+		h.Missing = []string{"H4-<belief|hard>-a<a>-k<kappa> agents (T-multi with the noise-controlled judge, TV off)"}
+		h.Verdict = "NOT COMPUTABLE: the summary has no H4-<belief|hard>-a<a>-k<kappa> agents"
 		return h, nil
 	}
 	cell := func(a float64, mode string) map[int]float64 {
@@ -481,7 +442,7 @@ func H4(e *Env) (*HypReport, error) {
 	}
 	if len(missing) > 0 {
 		h.Missing = missing
-		h.Verdict = "NOT COMPUTABLE: h4.csv has no rows for " + strings.Join(missing, "; ")
+		h.Verdict = "NOT COMPUTABLE: the H4 agents have no rows for " + strings.Join(missing, "; ")
 		return h, nil
 	}
 	seedSet := map[int]bool{}
@@ -560,7 +521,7 @@ func H4(e *Env) (*HypReport, error) {
 	return h, nil
 }
 
-// hazardCells describes every (a, kappa, mode) cell of h4.csv descriptively: the other cells are not tested.
+// hazardCells describes every (a, kappa, mode) cell of the H4 agents descriptively: the other cells are not tested.
 func (e *Env) hazardCells() []string {
 	type ck struct {
 		a, k float64
@@ -585,7 +546,7 @@ func (e *Env) hazardCells() []string {
 		}
 		return a.mode < b.mode
 	})
-	out := []string{"Every cell of h4.csv, descriptively (not tested): median hazard-miss rate over seeds."}
+	out := []string{"Every H4 cell, descriptively (not tested): median hazard-miss rate over seeds."}
 	for _, k := range keys {
 		out = append(out, fmt.Sprintf("  a=%g kappa=%g %s: median %.4f over %d seeds", k.a, k.k, k.mode, Median(cells[k]), len(cells[k])))
 	}

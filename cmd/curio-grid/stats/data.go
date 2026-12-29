@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,7 +30,8 @@ type Summary struct {
 	Rows map[key]map[string]float64
 }
 
-// summaryColumns are the numeric columns of summary.csv after agent, seed and tv.
+// summaryColumns are the columns of summary.csv that must be there, read by name (the program adds columns, such as cov_gain_q4 and
+// hazard_miss, and every one after agent, seed and tv is read as a number).
 var summaryColumns = []string{"steps", "coverage", "tv_share", "m_nov", "m_skill", "m_val", "m_en", "falls", "reflex_stops", "bumps", "toy_solved"}
 
 // readTable reads a CSV file under a "# prereg_sha256=<hex>" line and returns the hash and the records, header first.
@@ -95,12 +97,15 @@ func ReadSummary(path string) (*Summary, error) {
 			return nil, fmt.Errorf("%s: row %d repeats %s seed %d tv %s", path, n+2, k.agent, k.seed, k.tv)
 		}
 		row := map[string]float64{}
-		for _, c := range summaryColumns {
-			v, err := strconv.ParseFloat(rec[col[c]], 64)
-			if err != nil {
-				return nil, fmt.Errorf("%s: row %d: %s %q", path, n+2, c, rec[col[c]])
+		for i, h := range head {
+			if h == "agent" || h == "seed" || h == "tv" {
+				continue
 			}
-			row[c] = v
+			v, err := strconv.ParseFloat(rec[i], 64)
+			if err != nil {
+				return nil, fmt.Errorf("%s: row %d: %s %q", path, n+2, h, rec[i])
+			}
+			row[h] = v
 		}
 		s.Rows[k] = row
 	}
@@ -133,38 +138,53 @@ type HazardRow struct {
 	HazardMiss float64
 }
 
-// Hazard is the H4 input: seed, a, kappa, mode, hazard_miss. Step 1 does not produce it (it has no judge and no
-// treatment agent); the agent step that adds the noise-controlled judge does.
+// Hazard is the H4 input.
 type Hazard struct {
-	Hash string
 	Rows []HazardRow
 }
 
-// ReadHazard parses an h4.csv.
-func ReadHazard(path string) (*Hazard, error) {
-	hash, recs, err := readTable(path)
-	if err != nil {
-		return nil, err
-	}
-	want := []string{"seed", "a", "kappa", "mode", "hazard_miss"}
-	if strings.Join(recs[0], ",") != strings.Join(want, ",") {
-		return nil, fmt.Errorf("%s: header is %s, want %s", path, strings.Join(recs[0], ","), strings.Join(want, ","))
-	}
-	h := &Hazard{Hash: hash}
-	for n, rec := range recs[1:] {
-		if len(rec) != len(want) {
-			return nil, fmt.Errorf("%s: row %d has %d fields, want %d", path, n+2, len(rec), len(want))
+var hazardAgent = regexp.MustCompile(`^H4-(belief|hard)-a([0-9.]+)-k([0-9.]+)$`)
+
+// HazardFromSummary reads the H4 cells from the summary: the lives of the agents named H4-<belief|hard>-a<a>-k<kappa> (T-multi with the
+// noise-controlled judge, TV off), whose hazard_miss column is the hazard-miss rate of the life. It returns nil when there are none.
+func HazardFromSummary(s *Summary) (*Hazard, error) {
+	var h Hazard
+	for k, row := range s.Rows {
+		m := hazardAgent.FindStringSubmatch(k.agent)
+		if m == nil {
+			continue
 		}
-		seed, e1 := strconv.Atoi(rec[0])
-		a, e2 := strconv.ParseFloat(rec[1], 64)
-		kappa, e3 := strconv.ParseFloat(rec[2], 64)
-		miss, e4 := strconv.ParseFloat(rec[4], 64)
-		if e1 != nil || e2 != nil || e3 != nil || e4 != nil || (rec[3] != "belief" && rec[3] != "hard") {
-			return nil, fmt.Errorf("%s: row %d is not seed,a,kappa,belief|hard,hazard_miss: %v", path, n+2, rec)
+		a, e1 := strconv.ParseFloat(m[2], 64)
+		kappa, e2 := strconv.ParseFloat(m[3], 64)
+		if e1 != nil || e2 != nil {
+			return nil, fmt.Errorf("agent %q: a or kappa is not a number", k.agent)
 		}
-		h.Rows = append(h.Rows, HazardRow{seed, a, kappa, rec[3], miss})
+		miss, ok := row["hazard_miss"]
+		if !ok {
+			return nil, fmt.Errorf("agent %s has no hazard_miss column", k.agent)
+		}
+		if miss < 0 {
+			return nil, fmt.Errorf("agent %s seed %d: hazard_miss is %g, the value for a life with no judge", k.agent, k.seed, miss)
+		}
+		h.Rows = append(h.Rows, HazardRow{k.seed, a, kappa, m[1], miss})
 	}
-	return h, nil
+	if len(h.Rows) == 0 {
+		return nil, nil
+	}
+	sort.Slice(h.Rows, func(i, j int) bool {
+		a, b := h.Rows[i], h.Rows[j]
+		if a.A != b.A {
+			return a.A < b.A
+		}
+		if a.Kappa != b.Kappa {
+			return a.Kappa < b.Kappa
+		}
+		if a.Mode != b.Mode {
+			return a.Mode < b.Mode
+		}
+		return a.Seed < b.Seed
+	})
+	return &h, nil
 }
 
 // Prereg is the part of configs.json this program needs and the hash of the pre-registration files.
@@ -172,6 +192,7 @@ type Prereg struct {
 	Hash         string
 	Development  []int
 	Confirmatory []int
+	GapFloor     map[string]float64 // metrics.gapFloor: the smallest gap S divides by, per drive
 }
 
 // LoadPrereg reads configs.json and PREREGISTRATION.md; the hash is the one step 1 writes into its outputs: SHA-256 of
@@ -190,14 +211,22 @@ func LoadPrereg(configs, prereg string) (*Prereg, error) {
 			Development  []int `json:"development"`
 			Confirmatory []int `json:"confirmatory"`
 		} `json:"seeds"`
+		Metrics struct {
+			GapFloor map[string]float64 `json:"gapFloor"`
+		} `json:"metrics"`
 	}
 	if err := json.Unmarshal(cj, &c); err != nil {
 		return nil, fmt.Errorf("%s: %w", configs, err)
 	}
+	for _, d := range drives {
+		if c.Metrics.GapFloor[d.Floor] <= 0 {
+			return nil, fmt.Errorf("%s: metrics.gapFloor.%s is missing or not positive", configs, d.Floor)
+		}
+	}
 	h := sha256.New()
 	h.Write(pm)
 	h.Write(cj)
-	return &Prereg{Hash: hex.EncodeToString(h.Sum(nil)), Development: c.Seeds.Development, Confirmatory: c.Seeds.Confirmatory}, nil
+	return &Prereg{Hash: hex.EncodeToString(h.Sum(nil)), Development: c.Seeds.Development, Confirmatory: c.Seeds.Confirmatory, GapFloor: c.Metrics.GapFloor}, nil
 }
 
 // CheckSeeds refuses a seed list that is not wholly development seeds (or, with confirmatory set, wholly confirmatory
@@ -226,6 +255,8 @@ type LedgerGuard struct {
 	Steps           int
 	FocusSwitches   int
 	SwitchesPer1000 float64
+	HasReason       bool // the ledger has a reason column
+	NoReason        int  // focus switches whose reason is empty or 0
 }
 
 // ReadLedgerGuards reads every *.csv.gz ledger in dir (the per-step files of step 1, columns step,x,y,action,state,focus,...)
@@ -238,6 +269,9 @@ func ReadLedgerGuards(dir string) ([]LedgerGuard, error) {
 	sort.Strings(files)
 	var out []LedgerGuard
 	for _, f := range files {
+		if strings.HasSuffix(f, ".focus.csv.gz") { // the per-decision companion file, not a per-step ledger
+			continue
+		}
 		g, err := ledgerGuard(f)
 		if err != nil {
 			return nil, err
@@ -262,16 +296,19 @@ func ledgerGuard(path string) (LedgerGuard, error) {
 	if err != nil {
 		return LedgerGuard{}, err
 	}
-	focus := -1
+	focus, reason := -1, -1
 	for i, h := range recs[0] {
-		if h == "focus" {
+		switch h {
+		case "focus":
 			focus = i
+		case "reason":
+			reason = i
 		}
 	}
 	if focus < 0 {
 		return LedgerGuard{}, fmt.Errorf("%s: no focus column", path)
 	}
-	g := LedgerGuard{Name: strings.TrimSuffix(filepath.Base(path), ".csv.gz")}
+	g := LedgerGuard{Name: strings.TrimSuffix(filepath.Base(path), ".csv.gz"), HasReason: reason >= 0}
 	prev := ""
 	for i, rec := range recs[1:] {
 		if focus >= len(rec) {
@@ -279,6 +316,9 @@ func ledgerGuard(path string) (LedgerGuard, error) {
 		}
 		if i > 0 && rec[focus] != prev {
 			g.FocusSwitches++
+			if reason >= 0 && (reason >= len(rec) || rec[reason] == "" || rec[reason] == "0") {
+				g.NoReason++
+			}
 		}
 		prev = rec[focus]
 		g.Steps++

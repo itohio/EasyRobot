@@ -151,8 +151,44 @@ func (r *Run) GuardReport(sum *Summary, ledgers []LedgerGuard, ledgerDir string)
 			out = append(out, fmt.Sprintf("  - %s: %.2f [%.2f, %.2f] over %d ledgers", a, Median(v), v[0], v[len(v)-1], len(v)))
 		}
 	}
-	out = append(out, "- ledger completeness (every focus switch has a reason): not checkable: the ledger has no column that carries a reason")
+	out = append(out, reasonGuard(ledgers, ledgerDir)...)
 	return strings.Join(out, "\n") + "\n"
+}
+
+// arbiterAgents are the agents whose focus switches the arbiter decides and must each carry a reason (the other agents switch by a schedule or a rule of their own).
+var arbiterAgents = map[string]bool{"T-multi": true, "T-single": true, "T-PE": true}
+
+// reasonGuard renders the completeness of the ledgers: every focus switch of an arbiter agent has a reason (a reason column that is not empty or 0).
+func reasonGuard(ledgers []LedgerGuard, ledgerDir string) []string {
+	const head = "- ledger completeness (every arbiter focus switch has a reason): "
+	if ledgerDir == "" || len(ledgers) == 0 {
+		return []string{head + "not checked (no ledgers)"}
+	}
+	switches, missing, arbiter := 0, 0, 0
+	var elsewhere []string
+	for _, l := range ledgers {
+		agent := l.Name[:strings.Index(l.Name, "-seed")]
+		if !arbiterAgents[agent] {
+			continue
+		}
+		if !l.HasReason {
+			return []string{head + "not checkable: the ledger " + l.Name + " has no reason column"}
+		}
+		arbiter++
+		switches += l.FocusSwitches
+		if l.NoReason > 0 {
+			missing += l.NoReason
+			elsewhere = append(elsewhere, fmt.Sprintf("%s (%d)", l.Name, l.NoReason))
+		}
+	}
+	if arbiter == 0 {
+		return []string{head + "not checked: no ledger of T-multi, T-single or T-PE"}
+	}
+	line := head + fmt.Sprintf("%d of %d switches without a reason over %d ledgers: %s", missing, switches, arbiter, yesNo(missing == 0, "OK", "VIOLATED"))
+	if missing > 0 {
+		line += ": " + strings.Join(elsewhere, "; ")
+	}
+	return []string{line}
 }
 
 // WriteReports writes one file per hypothesis, the guards and an index into dir, and returns the paths.
@@ -171,7 +207,18 @@ func WriteReports(dir string, r *Run, hs []*HypReport, sens []string, guards str
 			return nil, err
 		}
 	}
-	idx := r.header("E1 statistics: index", nil)
+	seen := map[int]bool{}
+	var seeds []int
+	for _, h := range hs {
+		for _, sd := range h.Seeds {
+			if !seen[sd] {
+				seen[sd] = true
+				seeds = append(seeds, sd)
+			}
+		}
+	}
+	sort.Ints(seeds)
+	idx := r.header("E1 statistics: index", seeds)
 	idx = append(idx, "")
 	for _, h := range hs {
 		idx = append(idx, fmt.Sprintf("- %s: %s", h.ID, h.Verdict))
