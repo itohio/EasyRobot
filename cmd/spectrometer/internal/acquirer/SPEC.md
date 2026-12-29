@@ -153,7 +153,7 @@ if err := acquirer.Measure(ctx, dst); err != nil {
 // Extract wavelengths and values
 wavelengths := dst.Row(0).(vec.Vector)
 values := dst.Row(1).(vec.Vector)
-spd := colorscience.NewSPD(wavelengths, values)
+spd, err := colorscience.NewSPD(wavelengths, values)
 ```
 
 ## Future Device Support

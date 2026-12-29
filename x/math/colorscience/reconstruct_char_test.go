@@ -17,9 +17,9 @@ import (
 func reconstructReport() string {
 	wl := vec.Vector{400, 450, 500, 550}
 	mk := func(name string, wls, resp vec.Vector, reading float32) SensorResponse {
-		return SensorResponse{Name: name, Response: NewSPD(wls, resp).Matrix, Reading: reading}
+		return SensorResponse{Name: name, Response: mustSPD(wls, resp).Matrix, Reading: reading}
 	}
-	fresh := func() SPD { return NewSPD(vec.Vector{400, 450, 500, 550}, vec.Vector{9, 9, 9, 9}) }
+	fresh := func() SPD { return mustSPD(vec.Vector{400, 450, 500, 550}, vec.Vector{9, 9, 9, 9}) }
 	square := []SensorResponse{ // as many sensors as wavelengths
 		mk("a", wl, vec.Vector{1, 0, 0, 0}, 1), mk("b", wl, vec.Vector{0, 1, 0, 0}, 2),
 		mk("c", wl, vec.Vector{0, 0, 1, 0}, 3), mk("d", wl, vec.Vector{0, 0, 0, 1}, 4),
@@ -57,7 +57,7 @@ func reconstructReport() string {
 	run("damped negative lambda is squared", fresh(), tall, true, -0.5)
 	run("nil matrix", SPD{}, square, false, 0)
 	run("no sensors", fresh(), nil, false, 0)
-	run("empty wavelengths", NewSPD(vec.Vector{}, vec.Vector{}), square, false, 0)
+	run("empty wavelengths", mustSPD(vec.Vector{}, vec.Vector{}), square, false, 0)
 	run("values shorter than wavelengths", SPD{Matrix: mat.Matrix{{400, 450, 500, 550}, {1, 2}}}, square, false, 0)
 	run("all-zero wavelengths", SPD{Matrix: mat.New(2, 4)}, square, false, 0)
 	nilResp := slices.Clone(square)

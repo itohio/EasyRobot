@@ -1631,7 +1631,7 @@ err := csvMarshaller.Marshal(file, spdMatrix)
 // Load SPD from CSV
 var loadedMatrix mat.Matrix
 err := csvUnmarshaller.Unmarshal(file, &loadedMatrix)
-spd := colorscience.NewSPD(loadedMatrix.Row(0).(vec.Vector), loadedMatrix.Row(1).(vec.Vector))
+spd, err := colorscience.NewSPD(loadedMatrix.Row(0).(vec.Vector), loadedMatrix.Row(1).(vec.Vector))
 ```
 
 **CSV Format for SPDs**:

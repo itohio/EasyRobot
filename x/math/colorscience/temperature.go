@@ -401,7 +401,7 @@ func generatePlanckianSPD(t float32, wavelengths vec.Vector) (SPD, error) {
 		}
 	}
 
-	return NewSPD(wavelengths, values), nil
+	return newSPD(wavelengths, values), nil
 }
 
 // getCIETestColorSamples returns the 8 CIE test color sample reflectance spectra.

@@ -55,7 +55,7 @@ func TestComputeXYZ10DegFinite(t *testing.T) {
 		for i := range ones {
 			ones[i] = 1
 		}
-		flat := NewSPD(wl, ones)
+		flat := mustSPD(wl, ones)
 		xyz, err := cs.ComputeXYZ(flat.Matrix)
 		if err != nil {
 			t.Fatal(err)

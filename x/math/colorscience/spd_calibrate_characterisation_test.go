@@ -37,7 +37,7 @@ func TestCalibrateCharacterisation(t *testing.T) {
 				wl[i] = -1
 				vals[i] = float32(i*i + 1)
 			}
-			spd := NewSPD(wl, vals)
+			spd := mustSPD(wl, vals)
 			got, err := spd.Calibrate(tc.pairs...)
 			if err != nil {
 				t.Fatal(err)
@@ -61,7 +61,7 @@ func TestCalibrateCharacterisation(t *testing.T) {
 }
 
 func TestCalibrateErrorsCharacterisation(t *testing.T) {
-	five := NewSPD(vec.New(5), vec.New(5))
+	five := mustSPD(vec.New(5), vec.New(5))
 	cases := []struct {
 		name  string
 		spd   SPD
@@ -71,7 +71,7 @@ func TestCalibrateErrorsCharacterisation(t *testing.T) {
 		{"nil matrix", SPD{}, []float32{0, 1, 1, 2}, "SPD matrix cannot be nil"},
 		{"no pairs", five, nil, "pairs cannot be empty"},
 		{"odd pairs", five, []float32{0, 1, 2}, "pairs length must be even (index, wavelength pairs), got 3"},
-		{"empty SPD", NewSPD(vec.New(0), vec.New(0)), []float32{0, 1, 1, 2}, "SPD cannot be empty"},
+		{"empty SPD", mustSPD(vec.New(0), vec.New(0)), []float32{0, 1, 1, 2}, "SPD cannot be empty"},
 		{"index too large", five, []float32{0, 1, 5, 2}, "calibration point index 5 out of range [0, 5)"},
 		{"index negative", five, []float32{-1, 1, 2, 2}, "calibration point index -1 out of range [0, 5)"},
 		{"range error before count error", five, []float32{7, 1}, "calibration point index 7 out of range [0, 5)"},

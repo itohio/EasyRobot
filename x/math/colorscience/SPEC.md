@@ -62,7 +62,7 @@ type SPD struct {
 - Row 1: values
 
 **Methods:**
-- `NewSPD(wavelengths, values)` – Create from vectors (returns SPD)
+- `NewSPD(wavelengths, values)` – Create from vectors (returns `(SPD, error)`; `ErrSPDLengthMismatch` if the lengths differ)
 - `(spd SPD) Wavelengths()` – Get wavelength vector (row 0)
 - `(spd SPD) Values()` – Get values vector (row 1)
 - `(spd SPD) Len()` – Get number of wavelength/value pairs
@@ -73,7 +73,7 @@ type SPD struct {
 **Usage:**
 Since `SPD` embeds `matTypes.Matrix`, all matrix interface methods are promoted and available:
 ```go
-spd := NewSPD(wavelengths, values)
+spd, err := NewSPD(wavelengths, values)
 wavelengths := spd.Wavelengths()  // Method
 rows := spd.Rows()  // Promoted interface method
 ```
@@ -565,7 +565,7 @@ Calibrates SPD wavelengths using known (index, wavelength) pairs with cubic Catm
 ```go
 initialWl := vec.NewFrom(0.0, 0.0, 0.0, 0.0, 0.0) // Unknown wavelengths
 values := vec.NewFrom(1.0, 2.0, 3.0, 4.0, 5.0)
-spd := NewSPD(initialWl, values)
+spd, err := NewSPD(initialWl, values)
 
 // Calibrate: index 0 = 400nm, index 2 = 500nm, index 4 = 600nm
 calibrated, err := spd.Calibrate(0, 400.0, 2, 500.0, 4, 600.0)
@@ -604,7 +604,7 @@ cs, _ := New(
 
 targetWl := vec.NewFrom(400, 410, 420, /* ... */)
 zeroVals := vec.New(targetWl.Len())
-dst := NewSPD(targetWl, zeroVals)
+dst, err := NewSPD(targetWl, zeroVals)
 
 err := cs.Calibrate(&dst, rawMeasurementSPD)
 // dst now contains normalized values [0,1] relative to light SPD
@@ -682,7 +682,7 @@ Returns (index, wavelength) pairs that can be used with `SPD.Calibrate()`.
 
 **Example:**
 ```go
-measured := NewSPD(unknownWl, measuredValues)
+measured, err := NewSPD(unknownWl, measuredValues)
 referenceSPD, _ := LoadIlluminantSPD("D65") // Or any other reference SPD
 calPoints := measured.DetectCalibrationPoints(referenceSPD, 0.8)
 
@@ -794,7 +794,7 @@ Reconstructs SPD values from multiple photodetector measurements. Modifies the S
 ```go
 targetWl := vec.NewFrom(400, 410, 420, /* ... */)
 zeroVals := vec.New(targetWl.Len())
-spd := NewSPD(targetWl, zeroVals)
+spd, err := NewSPD(targetWl, zeroVals)
 
 sensors := []SensorResponse{
     {Name: "Sensor1", Response: sensor1SPD, Reading: 0.85},

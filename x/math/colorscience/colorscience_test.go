@@ -40,7 +40,7 @@ func TestNewWithCustomIlluminant(t *testing.T) {
 	withDeadline(t, func() {
 		customWl := vec.NewFrom(400.0, 450.0, 500.0, 550.0, 600.0)
 		customVals := vec.NewFrom(1.0, 1.1, 1.2, 1.1, 1.0)
-		customSPD := NewSPD(customWl, customVals)
+		customSPD := mustSPD(customWl, customVals)
 
 		cs, err := New(WithIlluminantSPD(customSPD.Matrix))
 		require.NoError(t, err)
@@ -137,7 +137,7 @@ func TestComputeXYZ(t *testing.T) {
 	spdValues := vec.NewFrom(0.5, 0.6, 0.7, 0.65, 0.55, 0.5, 0.45)
 
 	// Create 2-row matrix: row 0 = wavelengths, row 1 = values
-	spdMatrix := NewSPD(wavelengths, spdValues)
+	spdMatrix := mustSPD(wavelengths, spdValues)
 
 	xyz, err := cs.ComputeXYZ(spdMatrix.Matrix)
 	require.NoError(t, err)
@@ -173,7 +173,7 @@ func TestCalibrate(t *testing.T) {
 	// Create SPD with initial wavelengths (these will be replaced by calibration)
 	initialWl := vec.NewFrom(0.0, 0.0, 0.0, 0.0, 0.0) // Unknown wavelengths
 	values := vec.NewFrom(1.0, 2.0, 3.0, 4.0, 5.0)
-	spd := NewSPD(initialWl, values)
+	spd := mustSPD(initialWl, values)
 
 	// Calibrate with pairs: (index, wavelength)
 	// Index 0 = 400nm, index 2 = 500nm, index 4 = 600nm
@@ -212,7 +212,7 @@ func TestCalibrateTwoPoints(t *testing.T) {
 	// Test with just two calibration points
 	initialWl := vec.NewFrom(0.0, 0.0, 0.0, 0.0, 0.0)
 	values := vec.NewFrom(1.0, 2.0, 3.0, 4.0, 5.0)
-	spd := NewSPD(initialWl, values)
+	spd := mustSPD(initialWl, values)
 
 	// Calibrate: index 0 = 400nm, index 4 = 700nm
 	calibrated, err := spd.Calibrate(0, 400.0, 4, 700.0)
@@ -236,7 +236,7 @@ func TestCalibrateTwoPoints(t *testing.T) {
 func TestCalibrateOutOfRange(t *testing.T) {
 	initialWl := vec.NewFrom(0.0, 0.0, 0.0)
 	values := vec.NewFrom(1.0, 2.0, 3.0)
-	spd := NewSPD(initialWl, values)
+	spd := mustSPD(initialWl, values)
 
 	// Try to calibrate with out-of-range index
 	_, err := spd.Calibrate(0, 400.0, 10, 700.0) // Index 10 is out of range
@@ -253,7 +253,7 @@ func TestCalibrateNilInput(t *testing.T) {
 func TestCalibrateEmptyMapping(t *testing.T) {
 	initialWl := vec.NewFrom(0.0, 0.0, 0.0)
 	values := vec.NewFrom(1.0, 2.0, 3.0)
-	spd := NewSPD(initialWl, values)
+	spd := mustSPD(initialWl, values)
 
 	_, err := spd.Calibrate()
 	assert.Error(t, err)
@@ -263,7 +263,7 @@ func TestCalibrateEmptyMapping(t *testing.T) {
 func TestCalibrateOddPairs(t *testing.T) {
 	initialWl := vec.NewFrom(0.0, 0.0, 0.0)
 	values := vec.NewFrom(1.0, 2.0, 3.0)
-	spd := NewSPD(initialWl, values)
+	spd := mustSPD(initialWl, values)
 
 	_, err := spd.Calibrate(0, 400.0, 1.0) // Odd number of arguments
 	assert.Error(t, err)
@@ -273,7 +273,7 @@ func TestCalibrateOddPairs(t *testing.T) {
 func TestCalibrateSinglePoint(t *testing.T) {
 	initialWl := vec.NewFrom(0.0, 0.0, 0.0)
 	values := vec.NewFrom(1.0, 2.0, 3.0)
-	spd := NewSPD(initialWl, values)
+	spd := mustSPD(initialWl, values)
 
 	_, err := spd.Calibrate(0, 400.0) // Only one point
 	assert.Error(t, err)
@@ -283,7 +283,7 @@ func TestCalibrateSinglePoint(t *testing.T) {
 func TestCalibrateDuplicateIndices(t *testing.T) {
 	initialWl := vec.NewFrom(0.0, 0.0, 0.0)
 	values := vec.NewFrom(1.0, 2.0, 3.0)
-	spd := NewSPD(initialWl, values)
+	spd := mustSPD(initialWl, values)
 
 	_, err := spd.Calibrate(0, 400.0, 0, 450.0) // Duplicate index
 	assert.Error(t, err)
@@ -391,7 +391,7 @@ func TestSPDMatrix(t *testing.T) {
 	wavelengths := vec.NewFrom(400.0, 450.0, 500.0)
 	values := vec.NewFrom(1.0, 2.0, 3.0)
 
-	spd := NewSPD(wavelengths, values)
+	spd := mustSPD(wavelengths, values)
 	assert.NotNil(t, spd)
 	assert.Equal(t, 3, spd.Len())
 	assert.Equal(t, wavelengths, spd.Wavelengths())
@@ -426,7 +426,7 @@ func TestSPDInterpolate(t *testing.T) {
 	// Create SPD with lower resolution
 	sourceWl := vec.NewFrom(400.0, 500.0, 600.0, 700.0)
 	sourceVals := vec.NewFrom(1.0, 2.0, 3.0, 4.0)
-	spd := NewSPD(sourceWl, sourceVals)
+	spd := mustSPD(sourceWl, sourceVals)
 
 	// Interpolate to higher resolution (like CMF/illuminant)
 	targetWl := vec.NewFrom(400.0, 450.0, 500.0, 550.0, 600.0, 650.0, 700.0)

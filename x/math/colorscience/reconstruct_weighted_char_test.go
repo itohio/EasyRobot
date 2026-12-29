@@ -10,9 +10,9 @@ import (
 // rwFixture: two wavelengths; three sensors s1=[1,0] r=1, s2=[0,1] r=1, s3=[1,1] r=4 (inconsistent on purpose).
 func rwFixture() (SPD, []SensorResponse) {
 	wl := vec.Vector{400, 500}
-	target := NewSPD(wl, vec.Vector{9, 9})
+	target := mustSPD(wl, vec.Vector{9, 9})
 	mk := func(name string, resp vec.Vector, reading float32) SensorResponse {
-		return SensorResponse{Name: name, Response: NewSPD(wl, resp).Matrix, Reading: reading}
+		return SensorResponse{Name: name, Response: mustSPD(wl, resp).Matrix, Reading: reading}
 	}
 	return target, []SensorResponse{mk("s1", vec.Vector{1, 0}, 1), mk("s2", vec.Vector{0, 1}, 1), mk("s3", vec.Vector{1, 1}, 4)}
 }
@@ -112,12 +112,12 @@ func TestReconstructWeightedCharacterisation(t *testing.T) {
 				t.Errorf("%s: err = %v, want %q", tc.name, err, tc.want)
 			}
 		}
-		empty := NewSPD(vec.Vector{}, vec.Vector{})
+		empty := mustSPD(vec.Vector{}, vec.Vector{})
 		if err := empty.ReconstructWeighted(sensors, nil, false, 0); err == nil || err.Error() != "SPD wavelengths must not be empty" {
 			t.Errorf("empty wavelengths: %v", err)
 		}
 		// all-zero sensors make the weighted normal matrix singular
-		zero := []SensorResponse{{Name: "z", Response: NewSPD(vec.Vector{400, 500}, vec.Vector{0, 0}).Matrix, Reading: 1}}
+		zero := []SensorResponse{{Name: "z", Response: mustSPD(vec.Vector{400, 500}, vec.Vector{0, 0}).Matrix, Reading: 1}}
 		target, _ = rwFixture()
 		if err := target.ReconstructWeighted(zero, vec.Vector{1}, false, 0); err == nil || !strings.HasPrefix(err.Error(), "failed to invert weighted matrix: ") {
 			t.Errorf("singular: %v", err)

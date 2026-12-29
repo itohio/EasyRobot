@@ -43,7 +43,7 @@ func ReconstructSPDWithConstraints(
 
 	// Create SPD with wavelengths and zeroed values
 	zeroVals := vec.New(targetWl.Len())
-	spd := NewSPD(targetWl, zeroVals)
+	spd := newSPD(targetWl, zeroVals)
 
 	// Reconstruct values
 	if err := spd.Reconstruct(sensorResponses, useDampedLS, lambda); err != nil {
@@ -110,7 +110,7 @@ func FilterSPDFromChannel(channel SensorChannel, wavelengths vecTypes.Vector) SP
 	if sigma <= 0 {
 		// Invalid FWHM, return zero response
 		zeroVals := vec.New(wl.Len())
-		return NewSPD(wl, zeroVals)
+		return newSPD(wl, zeroVals)
 	}
 
 	// Compute filter response at each wavelength
@@ -130,7 +130,7 @@ func FilterSPDFromChannel(channel SensorChannel, wavelengths vecTypes.Vector) SP
 		values[i] = filterResponse(shape, channel.FWHM, sigma, center, effectiveCenter, wl[i])
 	}
 
-	return NewSPD(wl, values)
+	return newSPD(wl, values)
 }
 
 // filterSigma converts a FWHM to the sigma of the filter shape.
@@ -348,7 +348,7 @@ func ReconstructSPDFromChannels(
 
 	// Create SPD with wavelengths and zeroed values
 	zeroVals := vec.New(targetWl.Len())
-	spd := NewSPD(targetWl, zeroVals)
+	spd := newSPD(targetWl, zeroVals)
 
 	// Reconstruct from channels
 	if err := spd.ReconstructFromChannels(channels, useDampedLS, lambda); err != nil {

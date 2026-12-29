@@ -38,7 +38,7 @@ Embedded data (`data/`, ≈57 KB): CIE 1931 2° and CIE 1964 10° CMF, 360–830
 
 - **Instance:** `New(opts...) (*ColorScience, error)`. Options: `WithObserver(Observer2Deg|Observer10Deg)` (default 10°), `WithIlluminant("A"|"D50"|"D65")` (default D65, auto white point), `WithIlluminantSPD(m)`, `WithWhitePoint(wp)`, `WithDark(m)`, `WithLight(m)`. Methods: `ComputeXYZ(m) (XYZ, error)`, `ComputeLuminance`, `ComputeColorTemperature(SPD)`, `ComputeCRI(SPD)`, `Calibrate(dst *SPD, meas SPD, wp...)`, `WhitePoint()`.
 - **Data:** `LoadCMF(obs)`, `LoadIlluminantSPD(name)`, `AvailableIlluminants()`, `NewDataLoader()`.
-- **SPD** (`struct{ matTypes.Matrix }`, row 0 = nm, row 1 = values): `NewSPD(wl, v)` (panics on length mismatch), `Wavelengths`, `Values`, `Len`, `Interpolate`, `Calibrate(pairs...)`, `Reconstruct`, `ReconstructWeighted`, `ReconstructFromChannels`, `Peaks`, `Valleys`, `DetectCalibrationPoints`.
+- **SPD** (`struct{ matTypes.Matrix }`, row 0 = nm, row 1 = values): `NewSPD(wl, v)` (returns `(SPD, error)`; a length mismatch is `ErrSPDLengthMismatch`), `Wavelengths`, `Values`, `Len`, `Interpolate`, `Calibrate(pairs...)`, `Reconstruct`, `ReconstructWeighted`, `ReconstructFromChannels`, `Peaks`, `Valleys`, `DetectCalibrationPoints`.
 - **Colour values:** `XYZ`, `LAB`, `RGB` (`vec.Vector3D` aliases) with `ToLAB/ToRGB/ToXYZ/Adapt/Luminance`; free functions `XYZToLAB`, `LABToXYZ`, `XYZToRGB`, `RGBToXYZ`, `RGBToLAB`, `LABToRGB`, `AdaptXYZ`, `DeltaE76/94/2000`.
 - **Misc:** `IntegrationKernel`, `Integrate`, `FindWavelengthIndex`, `CalibrateSensorSensitivity[WithDark]`, `FilterSPDFromChannel`, `SensorChannelsToResponses`, `ReconstructSPDFromChannels`, `ReconstructSPDWithConstraints`, `NewSpectrumDatabase()` (`SpectrumDatabase` interface).
 
@@ -135,7 +135,7 @@ Counts: 2 tested · 3 implemented · 6 partial · 1 stub · 0 unverified (12 alg
   - `ComputeXYZ` returns XYZ with Y = 100, the white points are on 0–100, but `XYZToRGB` expects 0–1 and `RGBToXYZ` guesses 0–1 vs 0–255.
   - No type distinguishes a reflectance from an emissive SPD. `ComputeXYZ`, `ComputeColorTemperature` and `ComputeCRI` all silently multiply by the illuminant.
   - Proposal: an explicit `Kind` (reflective/emissive), or separate `ReflectiveXYZ` and `EmissiveXYZ`; a normalised `XYZ` convention (Y = 1); 8-bit RGB as a separate type.
-- **Shape-by-convention matrices.** SPD = 2 rows, CMF = 4 rows, and a 1-row/2-row overload in `ComputeXYZ`. These are easy to misuse. `NewSPD` panics where everything else returns errors.
+- **Shape-by-convention matrices.** SPD = 2 rows, CMF = 4 rows, and a 1-row/2-row overload in `ComputeXYZ`. These are easy to misuse.
 - **In-place vs copy is inconsistent.**
   - `SPD.Calibrate` returns a new SPD, while `Reconstruct*` and `ColorScience.Calibrate` write into the receiver or `dst`.
   - `ReconstructWeighted` mutates the caller's weights.
