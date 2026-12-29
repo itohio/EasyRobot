@@ -1,8 +1,6 @@
 package crc
 
 import (
-	"io"
-
 	"github.com/itohio/EasyRobot/x/buffer"
 	"github.com/itohio/EasyRobot/x/chain"
 )
@@ -10,12 +8,15 @@ import (
 // Decoder implements CRC (Cyclic Redundancy Check) decoding at the byte level.
 // It implements the chain.Processor[byte, byte] interface for composability.
 // CRC provides error detection but not error correction.
-// Decodes data by validating CRC and returning data only (CRC removed).
+//
+// One Process call decodes one frame: everything src holds is the data followed by its CRC (what Encoder writes).
+// Decoder checks the CRC before it delivers anything: the data is written to dst only when the CRC matches. A frame
+// that does not match, or is shorter than the CRC, writes nothing, Process returns 0 and Errors counts it. A stream
+// of several frames, or one that may hold garbage, needs a length to find the frame ends: see FrameDecoder.
 type Decoder struct {
 	algorithm
-	crcBuf      []byte // Buffer for CRC bytes (last crcBytes)
-	dataBuf     []byte // Buffer for data bytes (for CRC calculation)
-	combinedBuf []byte // Reusable buffer for combining crcBuf + new chunk
+	dataBuf []byte // The frame read so far (data and CRC); kept between calls so Process allocates nothing once warm
+	errors  int    // Frames refused: CRC mismatch or shorter than the CRC
 }
 
 // NewDecoder creates a new CRC-32 decoder (default, most common).
@@ -52,41 +53,28 @@ func NewDecoderReflectedWith(polynomial, initial, xorOut uint32, width int) *Dec
 	return d
 }
 
-// Process processes CRC-encoded bytes to original data bytes (data only, CRC removed).
+// Errors returns the number of frames Process has refused since NewDecoder or the last Reset: a frame whose CRC did
+// not match, or a non-empty input shorter than the CRC. An empty input is not a frame and is not counted.
+func (c *Decoder) Errors() int { return c.errors }
+
+// Process processes a CRC-encoded frame to its data bytes (data only, CRC removed).
 // Reads from buffer.Reader[byte] and writes to buffer.Writer[byte].
-// Writes data bytes as soon as they are available, but validates CRC at the end.
+// It reads src to its end, checks the CRC, and only then writes the data to dst, so a frame that fails the check is
+// never delivered: it returns 0, writes nothing and is counted by Errors. On success it returns the number of data
+// bytes dst took.
 // If dst is nil, calculates and returns the theoretical maximum output size.
-// If CRC validation fails, returns 0 bytes written (but data may have already been written).
 // Process implements chain.Processor[byte, byte] interface.
 func (c *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int {
-	// Small buffer for reading chunks - enough for data bytes
-	// CRC bytes are small (1, 2, or 4 bytes), so we buffer them separately
+	// Small buffer for reading chunks. Heap allocated once per call because it is passed to the interface src.
 	var srcBuf [256]byte
-	// Clear buffers at start (they're reused from previous calls)
-	c.dataBuf = c.dataBuf[:0]
-	c.crcBuf = c.crcBuf[:0]
-	totalRead := 0
-	totalWritten := 0
-	var readErr error
 	crcBytes := c.width / 8
 
 	// If dst is nil, calculate and return size
 	if dst == nil {
-		for readErr == nil {
+		totalRead := 0
+		for {
 			n, err := src.Read(srcBuf[:])
-			if n == 0 {
-				if err == io.EOF {
-					break
-				}
-				if err != nil {
-					break
-				}
-				continue
-			}
 			totalRead += n
-			if err == io.EOF {
-				break
-			}
 			if err != nil {
 				break
 			}
@@ -97,103 +85,34 @@ func (c *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 		return totalRead - crcBytes
 	}
 
-	// Process incrementally - write data bytes as we read them
-	// We need to buffer the last crcBytes to extract and validate CRC
-	// Strategy: always keep the last crcBytes buffered, write everything else as data
-	for readErr == nil {
+	// Read the whole frame: the CRC is the last crcBytes, and is known to be the last only at the end.
+	frame := c.dataBuf[:0]
+	for {
 		n, err := src.Read(srcBuf[:])
-		if n == 0 {
-			if err == io.EOF {
-				break
-			}
-			if err != nil {
-				break
-			}
-			continue
-		}
-
-		totalRead += n
-
-		// Process the chunk
-		chunk := srcBuf[:n]
-		
-		// Combine buffered CRC bytes with new chunk
-		// The buffered bytes might be data (if more data is coming) or CRC (if this is the end)
-		combinedSize := len(c.crcBuf) + len(chunk)
-		if cap(c.combinedBuf) < combinedSize {
-			c.combinedBuf = make([]byte, combinedSize, combinedSize*2)
-		}
-		combined := c.combinedBuf[:combinedSize]
-		copy(combined, c.crcBuf)
-		copy(combined[len(c.crcBuf):], chunk)
-		c.crcBuf = c.crcBuf[:0]
-
-		// If we have enough bytes, the first (len(combined) - crcBytes) are definitely data
-		// The last crcBytes might be CRC (if EOF) or data (if more data is coming)
-		if len(combined) > crcBytes {
-			// We can write some bytes as data
-			dataPart := combined[:len(combined)-crcBytes]
-			
-			// Write data part immediately
-			_, writeErr := dst.Write(dataPart)
-			if writeErr != nil {
-				return totalWritten
-			}
-			totalWritten += len(dataPart)
-			c.dataBuf = append(c.dataBuf, dataPart...)
-
-			// Buffer the last crcBytes (might be CRC or might be data if more chunks come)
-			c.crcBuf = append(c.crcBuf, combined[len(combined)-crcBytes:]...)
-		} else {
-			// Not enough bytes yet - buffer everything (might all be CRC or might be partial)
-			c.crcBuf = append(c.crcBuf, combined...)
-		}
-
-		if err == io.EOF {
-			break
-		}
+		frame = append(frame, srcBuf[:n]...)
 		if err != nil {
 			break
 		}
 	}
+	c.dataBuf = frame
 
-	// After reading all data, validate CRC
-	if totalRead < crcBytes {
+	if len(frame) == 0 {
 		return 0
 	}
-
-	// Extract CRC from buffered CRC bytes
-	if len(c.crcBuf) != crcBytes {
-		// Something went wrong - we should have exactly crcBytes
+	if len(frame) < crcBytes {
+		c.errors++
 		return 0
 	}
-
-	receivedCRC := c.extractCRC(c.crcBuf)
-
-	// Calculate expected CRC from all data bytes we wrote
-	expectedCRC := c.calculateCRC(c.dataBuf)
-
-	// Validate CRC
-	if receivedCRC != expectedCRC {
-		// CRC mismatch - data is corrupted
-		// Note: We've already written the data, but return 0 to indicate failure
+	data, crc := frame[:len(frame)-crcBytes], frame[len(frame)-crcBytes:]
+	if c.extractCRC(crc) != c.calculateCRC(data) {
+		c.errors++
 		return 0
 	}
-
-	return totalWritten
-}
-
-// extractCRC extracts the CRC value from the CRC bytes (little-endian).
-func (c *Decoder) extractCRC(crcBytes []byte) uint32 {
-	var crc uint32
-	for i, b := range crcBytes {
-		crc |= uint32(b) << (i * 8)
+	if len(data) == 0 {
+		return 0
 	}
-	mask := uint32((1 << c.width) - 1)
-	if c.width == 32 {
-		mask = 0xFFFFFFFF
-	}
-	return crc & mask
+	written, _ := dst.Write(data)
+	return written
 }
 
 // calculateCRC calculates the CRC value for the given data.
@@ -201,12 +120,11 @@ func (c *Decoder) calculateCRC(data []byte) uint32 {
 	return c.sum(data)
 }
 
-// Reset resets the decoder state.
+// Reset resets the decoder state: it drops what is kept from the last call and clears the Errors count.
 // Reset implements chain.Processor interface.
 func (c *Decoder) Reset() {
-	c.crcBuf = c.crcBuf[:0]
 	c.dataBuf = c.dataBuf[:0]
-	c.combinedBuf = c.combinedBuf[:0]
+	c.errors = 0
 }
 
 // Width returns the CRC width in bits.

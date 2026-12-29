@@ -16,7 +16,8 @@ import (
 //
 // Invalid symbols are skipped: a pair of input bytes in which either 5-bit symbol (the low 5 bits of the byte) is not
 // one of the 16 data symbols, such as an Idle, J, K, T, R, S, Q or H control symbol, produces no output byte and
-// Process reports nothing, so the decoded stream is shorter than the data sent.
+// Process reports nothing, so the decoded stream is shorter than the data sent. Errors counts the invalid symbols, so
+// a caller can see that a link is losing data.
 type Decoder struct {
 	// Scratch kept between calls so that Process allocates nothing once warm: the bytes read and the bytes
 	// made from them. A Decoder keeps state and is not for concurrent use.
@@ -24,6 +25,7 @@ type Decoder struct {
 	outBuf      []byte
 	decodeTable [32]byte // Lookup table for 5-bit to 4-bit mapping
 	buffer      []byte   // Buffer for partial symbols
+	errors      int      // Invalid symbols seen while decoding
 }
 
 // Build 4b/5b reverse lookup table (5-bit -> 4-bit)
@@ -49,6 +51,12 @@ func NewDecoder() *Decoder {
 		decodeTable: decodeTable,
 	}
 }
+
+// Errors returns the number of invalid 5-bit symbols the decoder has skipped since NewDecoder or the last Reset. A
+// symbol is invalid when it is not one of the 16 data symbols. Both symbols of a skipped pair are examined, so a pair
+// with two invalid symbols counts 2. Only Process with a destination decodes and counts: a size query (dst nil) does
+// not.
+func (f *Decoder) Errors() int { return f.errors }
 
 // Process processes 4b/5b-encoded bytes to original data bytes.
 // Reads from buffer.Reader[byte] and writes to buffer.Writer[byte].
@@ -128,7 +136,13 @@ func (f *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 
 			// Check for invalid symbols
 			if nibble1 == 0xFF || nibble2 == 0xFF {
-				// Invalid symbol - skip this pair
+				// Invalid symbol - skip this pair, and count the invalid symbols of it
+				if nibble1 == 0xFF {
+					f.errors++
+				}
+				if nibble2 == 0xFF {
+					f.errors++
+				}
 				processedIdx += 2
 				continue
 			}
@@ -172,10 +186,11 @@ func (f *Decoder) Process(dst buffer.Writer[byte], src buffer.Reader[byte]) int 
 	return totalWritten
 }
 
-// Reset resets the decoder state.
+// Reset resets the decoder state: it drops a kept half pair and clears the Errors count.
 // Reset implements chain.Processor interface.
 func (f *Decoder) Reset() {
 	f.buffer = f.buffer[:0]
+	f.errors = 0
 }
 
 // Verify interface compliance

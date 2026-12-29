@@ -82,3 +82,16 @@ func (a *algorithm) finish(crc uint32) uint32 {
 func (a *algorithm) sum(data []byte) uint32 {
 	return a.finish(a.update(a.start, data))
 }
+
+// extractCRC extracts the CRC value from the CRC bytes (little-endian).
+func (a *algorithm) extractCRC(crcBytes []byte) uint32 {
+	var crc uint32
+	for i, b := range crcBytes {
+		crc |= uint32(b) << (i * 8)
+	}
+	mask := uint32((1 << a.width) - 1)
+	if a.width == 32 {
+		mask = 0xFFFFFFFF
+	}
+	return crc & mask
+}
