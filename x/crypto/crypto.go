@@ -1,3 +1,6 @@
+// Package crypto makes and reads ed25519 key pairs. PrivKey and PubKey are plain byte slices; PrivKey redacts itself
+// when printed through fmt, which is a guard and not a seal: read the rule for callers on PrivKey before putting a key
+// in a struct, a log line or an encoder.
 package crypto
 
 import (
@@ -11,14 +14,22 @@ import (
 )
 
 // PrivKey is an ed25519 private key, a byte slice of ed25519.PrivateKeySize (64) bytes when made by this package. It
-// never prints its bytes: String and Format (every fmt verb) give "PrivKey(redacted, N bytes)". The bytes themselves
-// are reachable by conversion to []byte, and encoders other than fmt (encoding/json, reflection) do not go through
-// Format.
+// is deliberately a plain slice, not an opaque type: a plain conversion takes it to and from []byte and
+// ed25519.PrivateKey. What it adds is a printing guard: String and Format (every fmt verb) give
+// "PrivKey(redacted, N bytes)".
 //
-// One fmt path PrivKey cannot close: a verb that is wrong for a container (for example %p of a struct or of an array
-// or []any holding a key) makes fmt print the container's bad-verb form, and on that path fmt does not call Format, so
-// the raw bytes are printed. Callers must never format containers of keys with %p (or any verb that is not valid for
-// them).
+// The guard covers only the paths on which fmt calls Format: a PrivKey given to the fmt print functions and to log
+// directly, by pointer, in a slice, in an array, as a map value, in []any, or as an exported struct field (also of a
+// struct given by pointer). It does not cover:
+//   - a PrivKey in an unexported struct field: fmt cannot call methods on it, so %v, %+v and %#v print every byte;
+//   - a verb that is wrong for a container (for example %p of a struct or of an array holding a key): fmt prints the
+//     container's bad-verb form and does not call Format, so the raw bytes are printed;
+//   - a conversion to []byte or string, on any verb or print function (fmt.Sprintf("%x", []byte(k)) prints the key);
+//   - encoders other than fmt: encoding/json writes the key as a base64 string (direct or as an exported field),
+//     encoding/gob writes the bytes, and reflection (reflect.Value.Bytes) reads them. They do not call Format.
+//
+// The rule for callers: never print or log a PrivKey, or a struct, array, slice or map holding one; convert it
+// explicitly to []byte (or encode it) only to store it or hand it to a signer.
 type PrivKey ed25519.PrivateKey
 
 // PubKey is an ed25519 public key, a byte slice of PublicKeySize (32) bytes when made by this package; its String is
@@ -72,7 +83,8 @@ func (k PrivKey) String() string {
 }
 
 // Format implements fmt.Formatter. Every verb (%v, %+v, %#v, %s, %q, %x, %d, ...) writes String, so a PrivKey given to
-// fmt, directly, by pointer, in a slice or as an exported field, never writes its bytes.
+// fmt, directly, by pointer, in a slice, in an array, as a map value, in []any or as an exported field, never writes
+// its bytes. See PrivKey for the paths on which fmt does not call Format.
 func (k PrivKey) Format(f fmt.State, _ rune) {
 	_, _ = io.WriteString(f, k.String())
 }
