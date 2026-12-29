@@ -35,7 +35,7 @@ No build tags. Declared docs: `nn/SPEC.md`, `nn/REQ_OPS.md`, `layers/SPEC.md` (l
 
 Status and evidence per note (value probes by the layer slice `densegrad`, `embed1d`, `gradcheck`, `micro`, `xavier`, `utilcheck`):
 
-<!-- vault:algorithms h=e8911f50ae2b -->
+<!-- vault:algorithms h=2e983f64829c -->
 
 Counts: 2 tested · 3 implemented · 10 partial · 0 stub · 0 unverified (15 algorithms)
 
@@ -52,7 +52,7 @@ Counts: 2 tested · 3 implemented · 10 partial · 0 stub · 0 unverified (15 al
 | [[gpt-attention-layer]] | partial | none | `Forward` always panics; `Backward` zeroes gradient; no RoPE/GQA/KV cache |
 | [[gpt-positional-encoding-layer]] | partial | none | panics for seqLen ≥ 2; reversed `Copy` (`gpt_encoding.go:193,209,271`) |
 | [[gpt-token-embedding-layer]] | partial | fail | 2-D path correct; 1-D path panics or overwrites the table (`gpt_embedding.go:145-147`) |
-| [[lstm-layer]] | partial | none | forward wrong (all gates read `gates[0:h]`, reproduced by probe); `Backward` not implemented… |
+| [[lstm-layer]] | partial | pass | one stateful time step per Forward; Backward is BPTT over the recorded steps (checked against float64 differences); FP32 only… |
 | [[pooling-layers]] | partial | pass | Max/Avg gradients correct; `GlobalAvgPool2D.Backward` returns zeros of shape `[B,C]`… |
 | [[sequential-model-and-backprop]] | partial | pass | `Sequential.Parameters()` merges by `ParamIndex`, so Dense→Dense returns 2 of 4 tensors… |
 | [[shape-utility-layers]] | partial | pass | `Squeeze`/`Unsqueeze` `Backward` panic (`utility.go:427,587`); `PadReflect` zero-pads… |
