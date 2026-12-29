@@ -56,6 +56,9 @@ type AgentCfg struct {
 	Role    string             `json:"role"`
 	Tunable map[string]Tunable `json:"tunable"`
 	Fixed   map[string]float64 `json:"fixed"`
+	Uses    string             `json:"uses"`
+	Mode    string             `json:"mode"`
+	Flag    float64            `json:"predictionError"`
 }
 
 // Value is the parameter name: the tunable's default, else the fixed value.
