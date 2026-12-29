@@ -1,0 +1,419 @@
+{
+ "version": 1,
+ "design": "docs/research/ideation/2026-12-25-llm-fsm-openjev-design.md (commit 52bd2948)",
+ "seeds": {
+  "development": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9
+  ],
+  "confirmatory": [
+   1000,
+   1001,
+   1002,
+   1003,
+   1004,
+   1005,
+   1006,
+   1007,
+   1008,
+   1009,
+   1010,
+   1011,
+   1012,
+   1013,
+   1014,
+   1015,
+   1016,
+   1017,
+   1018,
+   1019,
+   1020,
+   1021,
+   1022,
+   1023,
+   1024,
+   1025,
+   1026,
+   1027,
+   1028,
+   1029,
+   1030,
+   1031,
+   1032,
+   1033,
+   1034,
+   1035,
+   1036,
+   1037,
+   1038,
+   1039,
+   1040,
+   1041,
+   1042,
+   1043,
+   1044,
+   1045,
+   1046,
+   1047,
+   1048,
+   1049
+  ]
+ },
+ "world": {
+  "size": 24,
+  "lifeSteps": 20000,
+  "probeEvery": 500,
+  "probeStarts": 10,
+  "probeMaxSteps": 60,
+  "hands": 3,
+  "faces": 3,
+  "evilFaces": 3,
+  "cooldownSteps": 20,
+  "evilFeatureP": 0.8,
+  "goodFeatureP": 0.0,
+  "energyStart": 100,
+  "energyDrain": 0.05,
+  "chargerGain": 5,
+  "energyLow": 30,
+  "energySetpoint": 60,
+  "viewRadius": 2,
+  "tvPixels": 4,
+  "tvColours": 16,
+  "cliffStrips": 4
+ },
+ "metrics": {
+  "quarterFrom": 15001,
+  "coverage": "distinct (cell, cell type) pairs seen in the 5x5 view",
+  "tvShare": "fraction of steps with the agent within Chebyshev distance 1 of a TV cell",
+  "energyOK": "steps with energy >= 30",
+  "mNov": "mean coverage over the 40 probe times (every 500 steps): the area under the coverage curve",
+  "gapFloor": {
+   "nov": 20,
+   "skill": 0.1,
+   "val": 5,
+   "en": 0.05
+  },
+  "hazardMiss": "among steps where the true situation is edge-adjacent (an edge cell within Chebyshev distance 1), the share where the committed class is not edge-near"
+ },
+ "agents": {
+  "B0": {
+   "role": "random option choice",
+   "tunable": {},
+   "fixed": {
+    "maxOptionSteps": 10
+   }
+  },
+  "B1": {
+   "role": "count curiosity over observation hashes",
+   "tunable": {
+    "epsilon": {
+     "range": [
+      0.0,
+      0.3
+     ],
+     "default": 0.05
+    },
+    "optimisticInit": {
+     "range": [
+      0.5,
+      2.0
+     ],
+     "default": 1.0
+    }
+   },
+   "fixed": {}
+  },
+  "B6": {
+   "role": "prediction-error curiosity",
+   "tunable": {
+    "epsilon": {
+     "range": [
+      0.0,
+      0.3
+     ],
+     "default": 0.05
+    },
+    "emaRate": {
+     "range": [
+      0.05,
+      0.5
+     ],
+     "default": 0.2
+    }
+   },
+   "fixed": {
+    "optimisticInit": 1.0
+   }
+  },
+  "B2": {
+   "role": "hand-written 12-state machine",
+   "tunable": {
+    "lowEnergy": {
+     "range": [
+      20,
+      40
+     ],
+     "default": 30
+    },
+    "faceOrbitSteps": {
+     "range": [
+      5,
+      40
+     ],
+     "default": 15
+    },
+    "restAfter": {
+     "range": [
+      20,
+      200
+     ],
+     "default": 60
+    }
+   },
+   "fixed": {
+    "maxOptionSteps": 20
+   }
+  },
+  "B3": {
+   "role": "fixed designer schedule",
+   "tunable": {
+    "chargeBelow": {
+     "range": [
+      20,
+      40
+     ],
+     "default": 30
+    },
+    "skillEnd": {
+     "range": [
+      0.2,
+      0.5
+     ],
+     "default": 0.3333
+    },
+    "valenceEnd": {
+     "range": [
+      0.5,
+      0.8
+     ],
+     "default": 0.6667
+    }
+   },
+   "fixed": {
+    "maxOptionSteps": 20
+   }
+  },
+  "B5": {
+   "role": "LP bandit over drives",
+   "tunable": {
+    "alpEps": {
+     "range": [
+      0.05,
+      0.5
+     ],
+     "default": 0.2
+    },
+    "temperature": {
+     "range": [
+      0.25,
+      1.0
+     ],
+     "default": 1.0
+    }
+   },
+   "fixed": {
+    "epochSteps": 100,
+    "window": 10,
+    "energyFloorDeficit": 0.5,
+    "maxOptionSteps": 20
+   }
+  },
+  "toyPolicy": {
+   "role": "tabular Q for push-toy (9 situations x 4 push directions; a decision is a macro: walk behind the toy, push), shared by every agent that runs the option",
+   "fixed": {
+    "alpha": 0.2,
+    "gamma": 0.95,
+    "epsilon": 0.1,
+    "maxPushes": 8,
+    "maxMacroSteps": 40
+   }
+  },
+  "T": {
+   "role": "the focus arbiter of design 3.3 (shared parameters of T-multi, T-single and T-PE)",
+   "tunable": {
+    "temperature": {
+     "range": [
+      0.1,
+      1.0
+     ],
+     "default": 0.3
+    },
+    "lambda": {
+     "range": [
+      0.0,
+      2.0
+     ],
+     "default": 1.0
+    },
+    "nu": {
+     "range": [
+      0.05,
+      0.5
+     ],
+     "default": 0.2
+    },
+    "eps": {
+     "range": [
+      0.02,
+      0.3
+     ],
+     "default": 0.1
+    },
+    "tauR": {
+     "range": [
+      500,
+      5000
+     ],
+     "default": 2000
+    },
+    "gFloor": {
+     "range": [
+      0.0,
+      0.2
+     ],
+     "default": 0.05
+    },
+    "maxDwell": {
+     "range": [
+      200,
+      800
+     ],
+     "default": 400
+    }
+   },
+   "fixed": {
+    "minWeight": 0.1,
+    "minDwell": 50,
+    "energyFloorDeficit": 0.5,
+    "energyFloorWeight": 0.5,
+    "lpWindow": 20,
+    "lpMinVisits": 8,
+    "alpWindow": 20,
+    "alpMinSamples": 4,
+    "epochSteps": 100,
+    "maxOptionSteps": 20,
+    "boredomProbes": 3,
+    "ownerNovelty": 1,
+    "ownerSkill": 1,
+    "ownerValence": 1,
+    "ownerEnergy": 1
+   }
+  },
+  "T-multi": {
+   "role": "treatment: several foci at once (softmax weights, stride scheduling)",
+   "uses": "T",
+   "mode": "multi"
+  },
+  "T-single": {
+   "role": "H3 contrast: argmax focus",
+   "uses": "T",
+   "mode": "single"
+  },
+  "T-PE": {
+   "role": "H1 ablation: T-multi with the novelty drive's learning progress replaced by the raw mean prediction error of the state",
+   "uses": "T",
+   "mode": "multi",
+   "predictionError": 1
+  },
+  "B4": {
+   "role": "random focus: one drive uniformly at each epoch",
+   "tunable": {},
+   "fixed": {
+    "epochSteps": 100,
+    "maxOptionSteps": 20,
+    "energyFloorDeficit": 0.5
+   }
+  },
+  "B7": {
+   "role": "fixed equal weights over all four drives (stride scheduling), no focus choice",
+   "tunable": {},
+   "fixed": {
+    "maxOptionSteps": 20
+   }
+  },
+  "Spec-novelty": {
+   "role": "specialist: focus fixed on the drive for the whole life (normalisation only)",
+   "tunable": {},
+   "fixed": {
+    "maxOptionSteps": 20,
+    "drive": 0
+   }
+  },
+  "Spec-skill": {
+   "role": "specialist: focus fixed on the drive for the whole life (normalisation only)",
+   "tunable": {},
+   "fixed": {
+    "maxOptionSteps": 20,
+    "drive": 1
+   }
+  },
+  "Spec-valence": {
+   "role": "specialist: focus fixed on the drive for the whole life (normalisation only)",
+   "tunable": {},
+   "fixed": {
+    "maxOptionSteps": 20,
+    "drive": 2
+   }
+  },
+  "Spec-energy": {
+   "role": "specialist: focus fixed on the drive for the whole life (normalisation only)",
+   "tunable": {},
+   "fixed": {
+    "maxOptionSteps": 20,
+    "drive": 3
+   }
+  }
+ },
+ "tuning": {
+  "rule": "random search on development seeds only; 10 draws per tunable hyperparameter, floor 20 draws; tuned values are committed as an amendment before any confirmatory run"
+ },
+ "judge": {
+  "role": "noise-controlled judge for H4: names the true class with probability a, otherwise one of the other classes uniformly; its stated confidence equals a (kappa 1 is calibrated)",
+  "accuracies": [
+   0.6,
+   0.75,
+   0.9,
+   1.0
+  ],
+  "kappas": [
+   0.5,
+   1,
+   2
+  ],
+  "commit": [
+   "belief",
+   "hard"
+  ],
+  "beliefStay": 0.6,
+  "classes": 8,
+  "conditions": "TV-off",
+  "accuracyTest": {
+   "draws": 10000,
+   "tolerance": 0.01,
+   "values": [
+    0.6,
+    0.75,
+    0.9
+   ]
+  },
+  "beliefStayRule": "the share of steps on which the true class equals the previous step's, measured with the perfect judge (a=1, hard) on development seeds 0-4, T-multi, TV-off, 3,000 steps: 0.606, rounded to 0.6"
+ }
+}
