@@ -42,7 +42,7 @@ func (n *fieldNode) eval(ctx *evalContext, data []byte, offset int, state State)
 	case FieldVarintU, FieldVarintS:
 		// Varints are variable length, need to check if we have enough bytes
 		// Try to decode with up to 10 bytes (max for uint64)
-		maxLen := 10
+		maxLen := maxVarintLen
 		if offset+maxLen > len(data) {
 			maxLen = len(data) - offset
 		}
@@ -54,29 +54,20 @@ func (n *fieldNode) eval(ctx *evalContext, data []byte, offset int, state State)
 		if n.spec.Type == FieldVarintU {
 			val, nbytes := decodeVarintU(data[offset:])
 			if nbytes <= 0 {
-				// Incomplete varint - check if last byte has continuation bit
-				if maxLen > 0 && len(data) > offset && (data[offset+maxLen-1]&0x80) != 0 {
-					return statusNeedMore, 0, nil
+				if varintMalformed(maxLen) {
+					return statusMatch, 0, fmt.Errorf("invalid varint")
 				}
-				// If we have less than 10 bytes and haven't hit end of data, might need more
-				if maxLen < 10 {
-					return statusNeedMore, 0, nil
-				}
-				return statusMatch, 0, fmt.Errorf("invalid varint")
+				return statusNeedMore, 0, nil
 			}
 			value = val
 			consumed = nbytes
 		} else {
 			val, nbytes := decodeVarintS(data[offset:])
 			if nbytes <= 0 {
-				// Incomplete varint - check if last byte has continuation bit
-				if maxLen > 0 && len(data) > offset && (data[offset+maxLen-1]&0x80) != 0 {
-					return statusNeedMore, 0, nil
+				if varintMalformed(maxLen) {
+					return statusMatch, 0, fmt.Errorf("invalid varint")
 				}
-				if maxLen < 10 {
-					return statusNeedMore, 0, nil
-				}
-				return statusMatch, 0, fmt.Errorf("invalid varint")
+				return statusNeedMore, 0, nil
 			}
 			value = val
 			consumed = nbytes

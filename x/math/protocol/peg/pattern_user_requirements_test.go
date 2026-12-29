@@ -54,21 +54,9 @@ func TestUserRequirements(t *testing.T) {
 	})
 
 	t.Run("expression_with_condition", func(t *testing.T) {
-		// "AA*%(ll<50)*%cc" - accepts packets starting with AA* that have length up to 50 with checksum at the end
-		prog := mustCompile(t, "^AA*%ll*%(ll<50)*%cc$")
-		state := NewDefaultState()
-		// Packet: AA (header), 30 (length), 30 bytes of data, checksum
-		data := []byte{0xAA, 0x1E, 0x00} // length = 30
-		for i := 0; i < 30; i++ {
-			data = append(data, byte(i))
-		}
-		data = append(data, 0xCC) // checksum
-		state.SetPacket(data)
-		decision, err := prog.Decide(state)
-		// This test depends on expression evaluation working correctly
-		// For now, just check it compiles
-		require.NoError(err)
-		_ = decision
+		// "AA*%ll*%(ll<50)*%cc" has three unbounded '*': the first takes everything, so it is refused when compiled.
+		_, err := Compile("^AA*%ll*%(ll<50)*%cc$")
+		require.ErrorIs(err, ErrMultipleWildcards)
 	})
 
 	t.Run("separator_with_checksum", func(t *testing.T) {

@@ -1,6 +1,7 @@
 package peg
 
 import (
+	"bytes"
 	"encoding/hex"
 	"testing"
 
@@ -166,10 +167,56 @@ func TestVarintEdgeCases(t *testing.T) {
 		state.SetPacket(data)
 		state.SetOffset(0)
 		decision, complete := op(state, nil)
-		// Should return need more bytes since we check maxLen < 10 first
-		require.Equal(DecisionContinue, decision)
-		require.False(complete)
+		// Ten bytes that all continue are not a varint, however many more bytes follow: the packet is dropped.
+		require.Equal(DecisionDrop, decision)
+		require.True(complete)
 	})
+}
+
+// TestVarintMalformedDrops: a varint whose first ten bytes all continue is malformed. Nine of them are only an
+// incomplete varint (more bytes may still end it); the tenth makes the packet drop, in a pattern as well as in the
+// field operation, and the next packet after the caller starts afresh is matched.
+func TestVarintMalformedDrops(t *testing.T) {
+	continuing := func(n int) []byte { return bytes.Repeat([]byte{0x80}, n) }
+	for _, pattern := range []string{"^%v$", "^%V$"} {
+		prog := mustCompile(t, pattern)
+		for _, tc := range []struct {
+			name string
+			data []byte
+			want Decision
+		}{
+			{"nine continuing bytes wait", continuing(9), DecisionContinue},
+			{"ten continuing bytes drop", continuing(10), DecisionDrop},
+			{"twelve continuing bytes drop", continuing(12), DecisionDrop},
+			{"nine continuing bytes then the end byte emit", append(continuing(9), 0x01), DecisionEmit},
+		} {
+			state := NewDefaultState()
+			state.AppendPacket(tc.data...)
+			decision, err := prog.Decide(state)
+			require.NoError(t, err, "%s %s", pattern, tc.name)
+			require.Equal(t, tc.want, decision, "%s %s", pattern, tc.name)
+		}
+
+		// Byte by byte, as a stream delivers it: waiting up to the ninth byte, a drop at the tenth.
+		state := NewDefaultState()
+		for i := 1; i <= 10; i++ {
+			state.AppendPacket(0x80)
+			decision, err := prog.Decide(state)
+			require.NoError(t, err)
+			if i < 10 {
+				require.Equal(t, DecisionContinue, decision, "%s after %d bytes", pattern, i)
+			} else {
+				require.Equal(t, DecisionDrop, decision, "%s after %d bytes", pattern, i)
+			}
+		}
+
+		// The caller starts the next packet on a new state; a good varint is matched.
+		next := NewDefaultState()
+		next.AppendPacket(0xAC, 0x02)
+		decision, err := prog.Decide(next)
+		require.NoError(t, err)
+		require.Equal(t, DecisionEmit, decision)
+	}
 }
 
 func TestPascalStringField(t *testing.T) {

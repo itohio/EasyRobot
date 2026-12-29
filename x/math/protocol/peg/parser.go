@@ -1,6 +1,7 @@
 package peg
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"unicode"
@@ -58,11 +59,17 @@ func Compile(pattern string) (*Program, error) {
 	return newProgram(pattern, root, anchorStart, anchorEnd, maxLen)
 }
 
+// ErrMultipleWildcards is returned (wrapped, with the position of the second '*') by Compile for a pattern in which one
+// path through the pattern has two or more unbounded wildcards ('*' without a count). The first one takes every byte there
+// is, so nothing after it could ever match. Use a counted wildcard (*N) or skip-until (*?..?) for the others.
+var ErrMultipleWildcards = errors.New("peg: more than one unbounded '*' in a pattern")
+
 type parser struct {
 	input    string
 	pos      int
 	fieldIdx int
 	declared map[string]bool // names of the fields parsed so far, which an expression refers to by name
+	stars    int             // unbounded wildcards on the path parsed so far (the branches of a group are separate paths)
 }
 
 func (p *parser) parseSequence() (node, error) {
@@ -132,11 +139,14 @@ func (p *parser) parseGroup() (node, error) {
 	p.pos++ // skip '('
 	lookahead := p.peek() == '#'
 	branches := make([]node, 0)
+	starsBefore, starsAfter := p.stars, p.stars // each branch is a path of its own; after the group the longest one counts
 	for {
+		p.stars = starsBefore
 		seq, err := p.parseSequence()
 		if err != nil {
 			return nil, err
 		}
+		starsAfter = max(starsAfter, p.stars)
 		branches = append(branches, seq)
 
 		if p.peek() == ',' { // Changed from '|' to ',' for group separator
@@ -149,6 +159,7 @@ func (p *parser) parseGroup() (node, error) {
 		return nil, fmt.Errorf("missing closing ) at %d", p.pos)
 	}
 	p.pos++
+	p.stars = starsAfter
 
 	// If only one branch, return it as a sequence (not a choice)
 	// This enables backtracking within groups
@@ -185,6 +196,7 @@ func (p *parser) parseLiteral() (node, error) {
 }
 
 func (p *parser) parseWildcard() (node, error) {
+	at := p.pos
 	p.pos++ // skip *
 
 	// Check for skip until pattern: *?pattern?
@@ -200,6 +212,12 @@ func (p *parser) parseWildcard() (node, error) {
 			return nil, err
 		}
 		count = num
+	}
+	if count < 0 {
+		p.stars++
+		if p.stars > 1 {
+			return nil, fmt.Errorf("%w: the second one is at position %d", ErrMultipleWildcards, at)
+		}
 	}
 	return &wildcardNode{count: count}, nil
 }

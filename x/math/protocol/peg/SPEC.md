@@ -108,7 +108,7 @@ element      := literal | wildcard | group | field | array | struct | anchor | o
 separator    := ";" element             # Separator allows matching at specific offsets
 group        := "(" sequence ("," sequence)+ ")"  # Groups use comma separator (changed from | to avoid confusion with bitwise OR |)
 literal      := HEXBYTE+
-wildcard     := "*" NUMBER?              # *N skips N bytes, * alone matches until MaxLength
+wildcard     := "*" NUMBER?              # *N skips N bytes, * alone matches until MaxLength; at most one * without a number on a path (see below)
 offset       := "#" ("+" | "-")? NUMBER  # #N (absolute), #+N (forward), #-N (backward)
 anchor       := "$" (NUMBER | "(" expr ")")?
 field        := "%" array_prefix? (typed | string | struct | expr_field)
@@ -135,6 +135,11 @@ DECIMAL      := [0-9]+ ("." [0-9]+)?
 HEX_CONSTANT := "0x" [0-9a-fA-F]+  # Hexadecimal constant (e.g., 0x2000, 0xFF)
 identifier   := [a-zA-Z_][a-zA-Z0-9_]*
 ```
+
+Two rules that the grammar does not show:
+
+- **One unbounded `*` per path.** A `*` without a number takes every byte there is, so a second one on the same path could never match anything. `Compile` refuses such a pattern with `ErrMultipleWildcards` (wrapped: the message names the position of the second `*`, and `errors.Is` finds the sentinel). Counted wildcards (`*5`), skip-until (`*?..?`) and a `*` in each branch of a group of alternatives are fine: `^AA*%ll$`, `AA*5BB*3` and `(AA*,BB*)` compile; `^*%ll*$` does not.
+- **A varint is at most ten bytes.** `%v` and `%V` decode an unsigned or a zigzag varint. With fewer than ten bytes available, all of them continuing, the program waits for more input; when the first ten bytes all continue, it is not a varint and the packet is dropped (`DecisionDrop`), so garbage does not hold the matcher waiting for ever.
 
 ## Testing
 - Table-driven tests covering literals, choices, wildcards, length fields, strings, anchors.
